@@ -137,7 +137,8 @@ fn isp_plane(vs: &[Vertex; 4]) -> Plane {
     let area = tz(tz(e1 + e2) + e3);
     let inv = tz(1.0 / area);
     let cc = tz(tz(tz(e1 * a1) + tz(e3 * a3)) + tz(e2 * a2));
-    Plane { a: tz(aa * inv), b: tz(bb * inv), c: tz(cc * inv) }
+    let m = |v: f64| crate::tsp::x86_nan(v * inv, &[v, inv]);
+    Plane { a: tz(m(aa)), b: tz(m(bb)), c: tz(m(cc)) }
 }
 
 /// ISP depth at a pixel centre, as the chip steps it (`z_slope`, `z_ruler`,
@@ -170,7 +171,7 @@ pub fn isp_z_origin(p: &Plane, x0: f64, y0: f64) -> (f64, f64, f64) {
     let s = floor_bits(p.c + p.a * (x0 + 0.5) + p.b * (y0 + 0.5), 20);
     let q = |v: f64| {
         let g = pow2(expo(s) - 25);
-        (v / g).trunc() * g
+        crate::tsp::x86_nan((v / g).trunc() * g, &[v, g])
     };
     (s, q(p.a), q(p.b))
 }

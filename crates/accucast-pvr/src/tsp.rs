@@ -175,7 +175,8 @@ impl PlaneGeom {
         let bb = sum3(r(self.dx[0] * a1), r(self.dx[1] * a2), r(self.dx[2] * a3));
         let (c1, c2, c3) = (r(e1 * a1), r(e2 * a2), r(e3 * a3));
         let cc = if c_last { r(r(c1 + c3) + c2) } else { sum3(c1, c2, c3) };
-        Plane { a: t15(r(aa * self.inv)), b: t15(r(bb * self.inv)), c: t15(r(cc * self.inv)) }
+        let m = |v: f64| x86_nan(v * self.inv, &[v, self.inv]);
+        Plane { a: t15(r(m(aa))), b: t15(r(m(bb))), c: t15(r(m(cc))) }
     }
 }
 
@@ -200,7 +201,8 @@ fn hw_plane_whole(vs: &[crate::param::Vertex; 4], f: &dyn Fn(&crate::param::Vert
     let cc = if c_last { r(r(c1 + c3) + c2) } else { sum3(c1, c2, c3) };
     let d = sum3(e1, e2, e3);
     let inv = r(1.0 / d);
-    Plane { a: t15(r(aa * inv)), b: t15(r(bb * inv)), c: t15(r(cc * inv)) }
+    let m = |v: f64| x86_nan(v * inv, &[v, inv]);
+    Plane { a: t15(r(m(aa))), b: t15(r(m(bb))), c: t15(r(m(cc))) }
 }
 
 
@@ -232,6 +234,16 @@ pub fn ev_hw(p: &Plane, x: f64, y: f64, x0: f64) -> f64 {
     let q = |v: f64| if nz(v) { -g } else { (v / g).floor() * g };
     let rowc = p.b * y + p.c - if nz(p.b) { g / 256.0 } else { 0.0 };
     q(p.a * x0) + rowc + (x - x0) * q(p.a)
+}
+
+/// `r`, the result of an operation on `ins`, with x86 SSE's bits for a NaN the operation
+/// made itself (0 * inf, inf - inf, 0 / 0): the negative default NaN. AArch64's default
+/// NaN is positive; the model (and the shaders that carry its NaNs on, d64.glsl) follows
+/// x86, against which the fixtures were fitted (`z_extremes`: a NaN depth's sign decides
+/// its compare). A NaN passed on from an input is already the same on both.
+#[inline]
+pub(crate) fn x86_nan(r: f64, ins: &[f64]) -> f64 {
+    if r.is_nan() && !ins.iter().any(|v| v.is_nan()) { f64::from_bits(0xFFF8_0000_0000_0000) } else { r }
 }
 
 /// Round `x` to f32 toward zero (the TSP FPU truncates results).
