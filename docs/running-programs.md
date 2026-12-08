@@ -1,0 +1,238 @@
+# Running programs on the emulator
+
+`accucast run <elf>` (`cargo run --release -p accucast -- run <elf>`) starts a
+KOS program the way `dc-tool -x` does on the console. It needs the boot ROM
+image (`--bios`, by default `dc_boot.bin` in `bios/` in the current directory, then in
+`$DC_BIOS_DIR`; never committed) and stops without it. The ROM is mapped at `0x0000_0000`, but its
+code does not run here unless `--rom-boot` is given: then it runs from reset until
+its first GD-ROM call, and the program starts from there with the ROM's own
+syscalls (KOS then waits on the GD-ROM drive, which is not modelled yet).
+`accucast boot` runs the ROM from reset on its own. Without `--rom-boot`:
+
+- `accucast_core::elf` loads the `PT_LOAD` segments at `vaddr & 0x1FFF_FFFF`.
+- `accucast_core::dcload` stands in for dcload-ip. The magic word is at `0x8C00_4004`
+  and the syscall vector at `0x8C00_4008`. Console writes go to the host's
+  stdout. `/pc` files go under `--pc-root DIR` and fail without it; dc-tool
+  maps `/pc` to `/`, and the HIL programs write to absolute `HIL_OUT_DIR`
+  paths. The CPU starts in the state dcload-ip's `go` leaves (`go.s`), with
+  `CCR = 0x0909`.
+- `accucast_core::bios` stands in for the boot ROM's six syscall vectors (the ROM
+  itself puts its own there during boot)
+  (`0x8C00_00B0`-`0x8C00_00E0`): system info, font, flash, GD-ROM (no disc),
+  and the system call (reset or menu, which stops the run).
+- `accucast_core::machine::Machine` steps the CPU behind the caches
+  (`CacheBus`). It also handles the on-chip registers (`sh4::onchip`): the
+  exception registers, the interrupt controller, the TMU, the performance
+  counters, the DMA controller (`sh4::dmac`, including Holly's CH2-DMA), and plain
+  storage for everything else. Interrupts come from Holly's IRL lines and the
+  on-chip interrupt controller. The physical memory is
+  `accucast_pvr::system::System`, the memory map plus the TA and the Vulkan renderer.
+  `boot_dcload` also sets the DMAC and CH2-DMA registers the way the console's
+  boot ROM and dcload leave them.
+
+When the run stops, the runner prints:
+- why it stopped (exit, return to dcload, an exception dcload would catch, the
+  CPU asleep with nothing to wake it, or the step limit);
+- the last `--trace N` PCs, with symbols from the ELF;
+- the first exceptions and interrupts taken;
+- every on-chip register the program touched that has no behaviour yet;
+- the first unmapped accesses.
+
+## Booting as the console does, and dc-tool over the network
+
+`accucast boot` powers the console on: the boot ROM runs from reset, boots the disc in
+the drive (`--disc`, by default the dcload-ip CD dumped to `dcload-ip-cd` beside the boot ROM)
+and starts dcload-ip from it, as on the HIL console. A Broadband Adapter is in the
+expansion port (`accucast_core::bba`; `--no-bba` leaves it out), cabled to a small virtual
+LAN on the host (`accucast/src/net.rs`): a gateway, 10.0.2.2, answers ARP and DHCP
+(the console gets 10.0.2.15) and relays dcload-ip's UDP ports, 31313 and 53535, to the
+same ports on a host address (`--net`, by default 127.0.0.2). So the real dc-tool
+drives the emulated console, and the HIL scripts work unchanged:
+
+    accucast boot --max-steps 1000000000000 &
+    dc-tool-ip -t 127.0.0.2 -x prog.elf
+    DC_IP=127.0.0.2 hil/run_classified.sh prog.elf log 3000
+
+dcload-ip, not a stand-in, then serves the program's console output and `/pc` files
+through dc-tool. `DCEMU_NET_LOG=1` prints every frame the console sends. The host is
+not on console time: a frame waiting for the console is held until its receive ring
+has room (on a cable it would be lost), and frames follow each other at 100 Mbit/s of
+console time.
+
+## Recording the picture
+
+`accucast boot --video boot.mp4` records what the console shows (`accucast_core::display`,
+`accucast/src/video.rs`). At the end of each field the display controller's read of
+the framebuffer is redone: `FB_R_SOF1`/`FB_R_SOF2`, `FB_R_SIZE`, the format in
+`FB_R_CTRL` (0555, 565, 888, 0888), its place on the screen (`VO_STARTX`, `VO_STARTY`)
+with pixel and line doubling, the border colour, and the two fields of an interlaced
+mode woven together. By default the video holds the image (640x480 in the usual
+modes); `--video-border` records the whole visible raster with the border, and
+`--video-size WxH` sets the canvas each picture is centred on. Frames come at 59.94 a
+second of console time, so the video plays at the console's speed however slowly the
+emulator ran; ffmpeg (H.264) writes the file, which stays playable if the run is cut
+off. The sound (the AICA's DAC) goes in when the run ends, as 192 kb/s AAC, or with
+`--video-flac` as FLAC, lossless. The field is read whole as it ends, where the console reads it line by line as it
+goes: a program changing the framebuffer mid-field can look different here.
+
+## Scripted controller input
+
+`--input SCRIPT` (on `boot` and `run`) plays controller input at set console times
+(`accucast_core::maple::script`): a line per change, the time in console seconds (from
+power-on for `boot`, from the program's start for `run`), an optional port (A-D, A
+without one), then what happens:
+
+    20    press X        # held from 20 s on
+    25.5  release X
+    30    tap A          # pressed for 0.1 s (tap A 0.5: half a second)
+    32 B  hold START     # exactly these held on port B's pad, the rest released
+    33    hold           # nothing held
+    41    stick 255 128  # stick X and Y (128 centred); stick2 for the second
+    43    ltrig 255      # triggers 0-255; rtrig for the right one
+
+Buttons: A B C D X Y Z START UP DOWN LEFT RIGHT. Each change reaches its pad at the
+first Maple transfer that starts at or after its time, where the console reads the
+pads (once a field under KOS), so a run repeats cycle for cycle with the same script,
+`--clock` and disc. With `--realtime` or the window the script and the player's input
+both go to port A's pad. A program sent with dc-tool starts when dc-tool's transfer
+ends, which depends on the host: give it a margin.
+
+## Time
+
+`Machine::cycles` counts CPU cycles at one per instruction. That is a
+placeholder until the core is timed: real code dual-issues and stalls. The
+TMU (`sh4::tmu`) counts from Pφ = CPU / 4 through its prescaler. Underflows
+with `UNIE` raise TUNI0-2 in the interrupt controller. The performance
+counters count CPU cycles in elapsed-time mode, which KOS uses for
+`timer_ns_gettime64`. A CPU in `SLEEP` skips straight to the next timer
+interrupt. So programs run at the right speed by their own clocks, though not
+by the wall clock.
+
+## Video timing and Maple
+
+`accucast_core::spg` keeps the raster position to the video clock from `SPG_LOAD`, the
+clock (`FB_R_CTRL.vclk_div`) and interlace. VBlank In and Out are raised at the start of
+their lines and HBlank at its position in the line, and `SPG_STATUS` gives the count,
+field, hsync, vsync and blank as the console does (`hil/tests/spg_time`, replayed by
+`tests/spg_time.rs`: VGA, NTSC interlaced and 240p, PAL interlaced). `accucast_core::maple` runs the Maple DMA command table on
+`SB_MDST`, or on VBlank Out with the hardware trigger. A port with nothing
+plugged in times out and gets `0xFFFFFFFF`. A `MapleDevice` on a port
+answers instead. `maple::controller::Controller` is the standard pad. It
+answers device info, condition, reset and kill, and its state is held through
+a shared `Pad` handle. `accucast run --pads N` plugs N of them (default 1, in port
+A, as on the HIL console). `maple::vmu::Vmu` is the Visual
+Memory unit. It goes in a slot (`Maple::slots`), and the port device's replies
+then report it. It provides the memory card (block read, four-phase block
+write, sync, media info), the LCD image and the clock (buttons, date and time).
+Its 128 KB card is a shared `Card`, either `Card::formatted` (the standard
+file system) or loaded from an image. The HIL console has no VMU now, so by default
+the slot is empty; `--vmu FILE` puts one in A1 with that card and saves it back,
+`--vmu-blank` one with a fresh card (as the earlier captures, `cache_suite`'s among
+them, had). KOS's device list is then line for line the console's. The transfer's
+timing is the console's (`hil/tests/maple_time`, replayed by `tests/maple_time.rs`
+within 2.4 us): frames go out at the bus rate in `SB_MSYS`, the controller answers at
+its own measured pace, replies land in RAM 32 bytes at a time as they arrive, an empty
+port waits out the timeout and gets 32 bytes of `0xFF`, and timeout `0xFFFF` never
+ends. At the end `ISTNRM` bit 12 is raised. The controller's replies are word for word
+the console's (`hil/tests/maple_info`); the VMU's are not checked (the HIL console has
+none).
+
+## Status (2026-11-29)
+
+| Program | Result |
+|---|---|
+| `exc_suite` | runs to `exit`; identical to `hil/hw/exc_suite/exc_out.txt`, `sc_i_latency` included now that instructions are timed. The opcode sweep and `sw_alias` are checked separately (`tests/sw_alias.rs`) |
+| `dma_suite` | runs to `exit`; identical to `hil/hw/dma_suite.txt` but for the `DMA boot` lines, which on the console carry what the previous program left |
+| `vmu_rw`, `pad_read`, `clock_read` | run to `exit`; each checked line for line (below) |
+| `cache_suite` | runs to `exit`; 23 of 24 lines identical to `hil/hw/cache_suite.txt`, and the odd one is scenario 19, unexplained on the console itself (docs/sh4-core.md). Its `CT` lines are the CPU cycles each scenario took: +0.5% in all against `hil/hw/cache_suite_cycles.txt` |
+| `sq_suite` | runs to `exit`; identical to `hil/hw/sq_suite.txt` |
+| `tri_textured` | runs to `exit` (with `--pc-root`); `vram_pre.bin` and `vram_post.bin` are byte for byte the console's fixture (`crates/accucast-hil/tests/elf_capture.rs`) |
+| `pvr_suite` | runs all 80 scenes to `exit` (4 billion instructions, about 7 minutes). The TA output (parameters and object lists) matches the console in 77 of 78 fixture scenes (`crates/accucast-hil/tests/ta_kos_streams.rs`); `user_clip` is TA timing. 41 scenes' whole VRAM is byte for byte the console's. The rest differ in pixels of scenes the renderer is known not to reproduce exactly, plus `tr_layers` (the console's render was still writing when the capture dumped; render timing) and `tile_edges` (32 bytes at `0x1B6300`, unexplained, probably left from before) |
+
+`crates/accucast-core/tests/elf_suites.rs` runs all but `tri_textured` and `pvr_suite`
+as tests when the ELFs are built (`make -C hil/tests/<suite>`), in about 25 s
+(`exc_suite` is most of it); `crates/accucast-hil/tests/elf_capture.rs` runs
+`tri_textured`.
+
+`vmu_rw` writes, reads back, lists and deletes a file on `/vmu/a1`.
+`elf_suites.rs` checks every line and the data left in the card's blocks.
+`pad_read` prints what KOS's controller driver reports.
+`elf_suites.rs` holds buttons, a trigger and the stick, and checks that KOS
+sees exactly that.
+
+`accucast_core::rtc` is the AICA clock at `0x0071_0000`: seconds since 1950, counted
+in machine time from the host's clock at power-on, with KOS's
+unlock/low/high write sequence. `clock_read` reads it, sets it and sees
+it advance; the test starts it at a fixed time. The cache suite now makes no
+unmapped accesses at all.
+
+Next:
+0. Timing: `Machine` runs the measured pipeline and bus model (`docs/sh4-timing.md`),
+   which costs speed: 5 to 13 MIPS for now on the reference core (`--core ref`; the
+   default on an x86-64 host is `--core fast`, the generated-code core, which runs the
+   same steps several times faster). The
+   figures below are from before it. `accucast run --block-stats` says how much of a
+   program's time its blocks decide. `pvr_suite` with `@time` in `scenes.txt` runs every
+   scene without capturing and writes the CPU cycles of each draw to `draw_cycles.txt`
+   (`@mode NN` counts another performance-counter event, `@only` keeps to the scenes
+   named); the console's are in `hil/hw/pvr_draw_cycles.txt` and move with the build.
+   A console that stalls after "Transferred" is still in the last program:
+   `hil/tools/dcload_reboot.py`. The whole `timing_suite` needs `TIMEOUT=2400`.
+1. Speed: about 40-45 MIPS on KOS programs (61 on `mips_bench`'s loop); a
+   console runs ~200 million cycles a second. `cargo run --release -p accucast-core
+   --example mips_bench` times the layers. Done (2026-11-29): the interrupt poll
+   returns at once with nothing pending, Holly keeps its asserted levels instead
+   of rescanning them, the entry-point checks sit behind one range test, the
+   memory map serves aligned RAM/VRAM accesses after one decode, the
+   interpreter decodes through a 64K-entry table, and `Machine::run` skips the
+   syscall and interrupt checks while the CPU can take nothing: until a device's
+   next event, a write to anything but RAM/VRAM (`PhysMem::io_writes`), a change
+   of SR.IMASK/BL, the PC entering dcload's 64 KB, or `SLEEP` (KOS programs
+   ~16 -> ~20 MIPS, with the same step and cycle counts and output). Done
+   (2026-11-30): release builds use fat LTO and one codegen unit (the core's small
+   helpers were calls across crates; ~10-15% on KOS programs), and the FPU has fast
+   paths for the common cases (single precision, round to nearest, no exception
+   enabled, normal or zero operands and result): the moves skip status work, FADD
+   FSUB FMUL FMAC FCMP compute once, FIPR/FTRV form each sum once (FADD 64 -> 26 ns,
+   FMAC 80 -> 28, FTRV 437 -> 215; `sh4::tests::fpu_fast_paths_match_the_slow_path`
+   holds them to the full path). On x86-64, FDIV, FSQRT, double precision and
+   round to zero run on the host's SSE unit with FPSCR's modes in MXCSR
+   (`sh4/host_fp.rs`), kept only when the host raised nothing but inexact (FDIV 78 ->
+   30 ns, double FMUL 100 -> 32, FADD with RM = 1 97 -> 33; single precision rounding
+   to nearest stays in software, which is cheaper). Then, from a sampling profile
+   (`PROF=<file>` on `mips_bench`; there is no `perf` here), 26-29 -> 39-46 MIPS with
+   the same cache statistics, test results and SingleStepTests results:
+   - `exec` handed its result (`Flow`, an enum) back through memory, written a byte at a
+     time and read back whole: a store-forwarding stall on every instruction, 10% of all
+     time. It is now one word, and `exec` is inlined into the step at a single place (the
+     delay slot loops back to it), so each instruction ends in a jump, not a value.
+   - Cache hits are inline (`CacheBus::fetch`, `read*`, `write*` to a copy-back line);
+     misses and everything else stay in the out-of-line general paths.
+   - `Machine::run`'s quiet loop has the step inlined, takes exceptions out of line,
+     copies the exception registers to the on-chip block once instead of every step (in
+     that loop only an exception or a P4 write changes them, and both end it), and the
+     device clocks compare against their deadline inline.
+   - The memory map decodes by the address's top byte (RAM and the TA came last in a
+     chain of ranges), the user-mode address check is one test in privileged mode, the
+     interpreter's loads and stores are inlined, and `Spg::line_at` remembers the current
+     line (a program polling `SPG_STATUS` cost a 128-bit division per read).
+   Tried and dropped: `-C target-cpu=haswell` (no change for integer code) and decoded
+   instructions kept beside each I-cache line (no change: the 512 KB decode table was
+   not the cost). What is left per instruction (~16 ns on the loop, ~22-25 on KOS
+   programs) is spread evenly: ~8 the core, ~4 the cache model, ~4 the machine loop,
+   the rest the program's own bus traffic. Going further means not paying the fetch,
+   the checks and the loop per instruction: running decoded blocks, valid while their
+   I-cache lines are. `pvr_suite` takes minutes, so the test replays its saved KOS streams
+   through the TA instead.
+2. Live input: a window or a script driving the `Pad` handle while a program
+   runs (and showing the VMU's LCD).
+3. The GD-ROM (a disc image behind the ROM's GD-ROM syscalls and G1 DMA),
+   and the G2 DMA KOS uses for sound RAM.
+
+Comparing a run with the fixtures: `cargo run --release -p accucast-hil --example
+elf_vs_fixtures -- <dir the program wrote to>`. Add `--ta` to replay the
+saved streams through the TA only, in seconds.
+
+Everything on-chip that has no behaviour still reads back what was last
+written. That covers the bus state controller, clock and power, the watchdog,
+the on-chip RTC, the UBC and the serial ports.

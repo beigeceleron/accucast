@@ -1,0 +1,37 @@
+// Applies one d64.glsl operation per case, for the host to compare with its own f64.
+#version 460
+#include "d64.glsl"
+layout(local_size_x = 256) in;
+layout(std430, binding = 0) readonly buffer Cases { uint64_t cases[]; }; // op, a, b
+layout(std430, binding = 1) writeonly buffer Results { uint64_t results[]; };
+layout(push_constant) uniform P { uint n; };
+
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= n) return;
+    uint op = uint(cases[3 * i]);
+    uint64_t a = cases[3 * i + 1], b = cases[3 * i + 2];
+    uint64_t r = 0UL;
+    switch (op) {
+    case 0: r = d_add(a, b); break;
+    case 1: r = d_sub(a, b); break;
+    case 2: r = d_mul(a, b); break;
+    case 3: r = d_div(a, b); break;
+    case 4: r = d_trunc(a); break;
+    case 5: r = d_floor(a); break;
+    case 6: r = uint64_t(d_to_f32(a)); break;
+    case 7: r = d_from_f32(uint(a)); break;
+    case 8: r = uint64_t(d_to_i64(a)); break;
+    case 9: r = d_from_i64(int64_t(a)); break;
+    case 10: r = uint64_t(d_lt(a, b)) | uint64_t(d_le(a, b)) << 1 | uint64_t(d_eq(a, b)) << 2 | uint64_t(d_gt(a, b)) << 3 | uint64_t(d_ge(a, b)) << 4; break;
+    case 11: r = d_min(a, b); break;
+    case 12: r = d_max(a, b); break;
+    case 13: r = d_pow2(int(int64_t(a))); break;
+    case 14: r = uint64_t(d_to_u32(a)); break;
+    case 15: r = d_trunc_bits(a, int(b)); break;
+    case 16: r = d_floor_bits(a, int(b)); break;
+    case 17: r = d_divp2(a, int(int64_t(b))); break;
+    case 18: r = d_mulp2(a, int(int64_t(b))); break;
+    }
+    results[i] = r;
+}

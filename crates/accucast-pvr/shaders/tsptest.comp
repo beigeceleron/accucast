@@ -1,0 +1,15 @@
+// fx_ev + fx_bits16 per case, for the host to compare with tsp.rs.
+#version 460
+#include "tsp_fx.glsl"
+layout(local_size_x = 256) in;
+struct Case { FxPlane p; uint X2, Y2, d, pad; };
+layout(std430, binding = 0) readonly buffer Cases { Case cases[]; };
+layout(std430, binding = 1) writeonly buffer Results { ivec4 results[]; }; // floor (M,E), trunc (M,E)
+layout(push_constant) uniform P { uint n; };
+void main() {
+    uint i = gl_GlobalInvocationID.x;
+    if (i >= n) return;
+    Case c = cases[i];
+    int64_t v = fx_ev(c.p, c.X2, c.Y2, c.d);
+    results[i] = ivec4(fx_bits16(v, c.p.U, true), fx_bits16(v, c.p.U, false));
+}

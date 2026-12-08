@@ -1,0 +1,7 @@
+{
+  "name": "yuv_stage",
+  "description": "YUV422 conversion probe: every U, V pair at Y = 128 and 200, 1:1 into a 32-bit FB",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-11-30T01:58:19Z",
+  "hw_rerender_matches": true
+}

@@ -1,0 +1,21 @@
+[package]
+name = "accucast"
+description = "Desktop shell: windowing, audio, input, debugger"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+# The window (`--window`): SDL3, built from source and linked in, a Vulkan presenter, and
+# Dear ImGui (built from source by imgui-sys) for its menu. Off by default, so a plain build
+# or test never builds SDL or Dear ImGui.
+gui = ["dep:sdl3", "dep:ash", "dep:imgui"]
+
+[dependencies]
+accucast-core.workspace = true
+accucast-pvr.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+ash = { workspace = true, features = ["loaded"], optional = true }
+sdl3 = { version = "0.23", features = ["ash", "build-from-source-static"], optional = true }
+imgui = { version = "0.12", optional = true }

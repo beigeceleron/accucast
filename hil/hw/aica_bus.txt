@@ -1,0 +1,93 @@
+# hil/tests/aica_bus on the HIL console, 2026-12-02, after aica_regs; the sound CPU held in reset. Line formats: see the probe's header.
+L enable 0 207
+L clear 0 227
+L enable 1 181
+L clear 1 201
+L enable 2 211
+L clear 2 211
+L enable 3 211
+L clear 3 211
+L enable 4 211
+L clear 4 211
+L enable 5 210
+L clear 5 211
+L enable 6 211
+L clear 6 217
+L enable 7 181
+L clear 7 211
+L sample-enable 0 251
+L sample-clear 0 221
+L sample-again 0 4312
+L sample-enable 1 2921
+L sample-clear 1 210
+L sample-again 1 4288
+L sample-enable 2 3019
+L sample-clear 2 210
+L sample-again 2 4304
+L sample-enable 3 3009
+L sample-clear 3 210
+L sample-again 3 4300
+K kyonb-set 00004000
+K kyonb-clear 00000000
+P 3400-after-3c00-write 00000000
+P 3c00 00005678 3400 00005678 3800 00000000
+B ram w8 0 000033a5
+B ram w8 1 a5441122
+B ram w8 2 000033a5
+B ram w8 3 a5441122
+B ram w16 0 11221122
+B ram w16 2 0bcd1122
+B ram w8 0 0bcd0bcd
+B ram w8 1 a5441122
+B ram w8 2 334433a5
+B ram w8 3 a5441122
+B ram w16 0 11220bcd
+B ram w16 2 0bcd1122
+B pan w8 0 000011a5
+B pan w8 1 000011a5
+B pan w8 2 00001122
+B pan w8 3 00001122
+B pan w16 0 00001122
+B pan w16 2 00000bcd
+B pan w8 0 000011a5
+B pan w8 1 000011a5
+B pan w8 2 0bcd1122
+B pan w8 3 00001122
+B pan w16 0 11220bcd
+B pan w16 2 00000bcd
+B flv0 w8 0 000011a5
+B flv0 w8 1 000011a5
+B flv0 w8 2 0bcd1122
+B flv0 w8 3 00001122
+B flv0 w16 0 11220bcd
+B flv0 w16 2 00000bcd
+B flv0 w8 0 00001122
+B flv0 w8 1 000011a5
+B flv0 w8 2 0bcd1122
+B flv0 w8 3 00001122
+B flv0 w16 0 11220bcd
+B flv0 w16 2 00000bcd
+X 2800 49 0000002e
+X 2810 49 0000002e
+X 2814 49 0000002e
+X 3300 49 0000002e
+X 4500 49 0000002e
+X 4580 49 0000002e
+X 45bc 49 0000002e
+X 45c0 49 0000002e
+X 45c4 49 0000002e
+X 45c8 49 0000002e
+X 45cc 49 0000002e
+X 45d0 49 0000002e
+X 45d4 49 0000002e
+X 45d8 49 0000002e
+X 45dc 49 0000002e
+X 45e0 49 0000002e
+X 45e4 49 0000002e
+X 45e8 49 0000002e
+X 45ec 49 0000002e
+X 45f0 49 0000002e
+X 45f4 49 0000002e
+X 45f8 49 0000002e
+X 45fc 53 0000002e
+X done

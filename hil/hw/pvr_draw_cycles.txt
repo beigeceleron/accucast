@@ -1,0 +1,318 @@
+# pvr_suite @time: CPU cycles in each scene's three draws (draw_cycles.txt), console, 2026-11-30.
+# The figures move with the build: where the linker puts code in the instruction cache.
+HIL: begin shading
+HIL: draw_cycles 0 15007
+HIL: draw_cycles 1 11893
+HIL: draw_cycles 2 12797
+HIL: begin subpixel
+HIL: draw_cycles 0 57816
+HIL: draw_cycles 1 49860
+HIL: draw_cycles 2 51314
+HIL: begin tile_edges
+HIL: draw_cycles 0 196932
+HIL: draw_cycles 1 203946
+HIL: draw_cycles 2 203864
+HIL: begin strips
+HIL: draw_cycles 0 21849
+HIL: draw_cycles 1 18201
+HIL: draw_cycles 2 19275
+HIL: begin depth_compare
+HIL: draw_cycles 0 25282
+HIL: draw_cycles 1 22718
+HIL: draw_cycles 2 23776
+HIL: begin culling
+HIL: draw_cycles 0 38860
+HIL: draw_cycles 1 35392
+HIL: draw_cycles 2 36560
+HIL: begin z_extremes
+HIL: draw_cycles 0 21480
+HIL: draw_cycles 1 19512
+HIL: draw_cycles 2 20560
+HIL: begin guard_band
+HIL: draw_cycles 0 8006
+HIL: draw_cycles 1 6422
+HIL: draw_cycles 2 7254
+HIL: begin op_many
+HIL: draw_cycles 0 2698526
+HIL: draw_cycles 1 2711200
+HIL: draw_cycles 2 2693858
+HIL: begin op_many_small_bins
+HIL: draw_cycles 0 2706114
+HIL: draw_cycles 1 2710670
+HIL: draw_cycles 2 2693830
+HIL: begin op_many_big_bins
+HIL: draw_cycles 0 2701638
+HIL: draw_cycles 1 2710406
+HIL: draw_cycles 2 2693976
+HIL: begin tile_stress
+HIL: draw_cycles 0 281584
+HIL: draw_cycles 1 283660
+HIL: draw_cycles 2 286890
+HIL: begin tex_nontwiddled
+HIL: draw_cycles 0 162910
+HIL: draw_cycles 1 160780
+HIL: draw_cycles 2 161472
+HIL: begin tex_twiddled
+HIL: draw_cycles 0 172244
+HIL: draw_cycles 1 171518
+HIL: draw_cycles 2 172072
+HIL: begin tex_vq
+HIL: draw_cycles 0 152900
+HIL: draw_cycles 1 163002
+HIL: draw_cycles 2 151406
+HIL: begin pal_argb8888
+HIL: draw_cycles 0 170238
+HIL: draw_cycles 1 168718
+HIL: draw_cycles 2 169450
+HIL: begin pal_argb1555
+HIL: draw_cycles 0 170936
+HIL: draw_cycles 1 168816
+HIL: draw_cycles 2 169426
+HIL: begin pal_rgb565
+HIL: draw_cycles 0 170912
+HIL: draw_cycles 1 168792
+HIL: draw_cycles 2 169364
+HIL: begin pal_argb4444
+HIL: draw_cycles 0 171042
+HIL: draw_cycles 1 168756
+HIL: draw_cycles 2 169580
+HIL: begin tex_filter
+HIL: draw_cycles 0 156474
+HIL: draw_cycles 1 154952
+HIL: draw_cycles 2 155822
+HIL: begin tex_uv_modes
+HIL: draw_cycles 0 22570
+HIL: draw_cycles 1 19436
+HIL: draw_cycles 2 20490
+HIL: begin tex_mipmap
+HIL: draw_cycles 0 15473
+HIL: draw_cycles 1 13170
+HIL: draw_cycles 2 13876
+HIL: begin mip_affine
+HIL: draw_cycles 0 156423
+HIL: draw_cycles 1 145416
+HIL: draw_cycles 2 147044
+HIL: begin mip_persp
+HIL: draw_cycles 0 62401
+HIL: draw_cycles 1 56102
+HIL: draw_cycles 2 57004
+HIL: begin bump_probe
+HIL: draw_cycles 0 20202
+HIL: draw_cycles 1 18356
+HIL: draw_cycles 2 19238
+HIL: begin bump_tables
+HIL: draw_cycles 0 18542
+HIL: draw_cycles 1 15788
+HIL: draw_cycles 2 16530
+HIL: begin bump_trig
+HIL: draw_cycles 0 32390
+HIL: draw_cycles 1 28814
+HIL: draw_cycles 2 29888
+HIL: begin uv_probe
+HIL: draw_cycles 0 69083
+HIL: draw_cycles 1 65366
+HIL: draw_cycles 2 66564
+HIL: begin uv_bilinear
+HIL: draw_cycles 0 69045
+HIL: draw_cycles 1 65364
+HIL: draw_cycles 2 66536
+HIL: begin uv_grid
+HIL: draw_cycles 0 123071
+HIL: draw_cycles 1 119176
+HIL: draw_cycles 2 120276
+HIL: begin uv_ladder
+HIL: draw_cycles 0 77251
+HIL: draw_cycles 1 73414
+HIL: draw_cycles 2 74316
+HIL: begin uv_ruler
+HIL: draw_cycles 0 152063
+HIL: draw_cycles 1 147536
+HIL: draw_cycles 2 149088
+HIL: begin uv_persp
+HIL: draw_cycles 0 126567
+HIL: draw_cycles 1 122796
+HIL: draw_cycles 2 124192
+HIL: begin uv_wrap
+HIL: draw_cycles 0 229132
+HIL: draw_cycles 1 222430
+HIL: draw_cycles 2 227096
+HIL: begin uv_big
+HIL: draw_cycles 0 12371
+HIL: draw_cycles 1 9964
+HIL: draw_cycles 2 10904
+HIL: begin yuv_stage
+HIL: draw_cycles 0 5746
+HIL: draw_cycles 1 4107
+HIL: draw_cycles 2 4757
+HIL: begin env_stage
+HIL: draw_cycles 0 107188
+HIL: draw_cycles 1 101096
+HIL: draw_cycles 2 102746
+HIL: begin mip_stage
+HIL: draw_cycles 0 5160299
+HIL: draw_cycles 1 5182374
+HIL: draw_cycles 2 5164188
+HIL: begin uv_recip
+HIL: draw_cycles 0 47201
+HIL: draw_cycles 1 42502
+HIL: draw_cycles 2 43644
+HIL: begin uv_recip_hi
+HIL: draw_cycles 0 10402
+HIL: draw_cycles 1 8487
+HIL: draw_cycles 2 9117
+HIL: begin uv_prod
+HIL: draw_cycles 0 71499
+HIL: draw_cycles 1 66386
+HIL: draw_cycles 2 70192
+HIL: begin uv_eval
+HIL: draw_cycles 0 153627
+HIL: draw_cycles 1 148694
+HIL: draw_cycles 2 149786
+HIL: begin z_probe
+HIL: draw_cycles 0 132216
+HIL: draw_cycles 1 129680
+HIL: draw_cycles 2 130984
+HIL: begin z_cmp
+HIL: draw_cycles 0 823052
+HIL: draw_cycles 1 854306
+HIL: draw_cycles 2 833484
+HIL: begin z_cmp_low
+HIL: draw_cycles 0 829974
+HIL: draw_cycles 1 856294
+HIL: draw_cycles 2 834932
+HIL: begin z_cmp_one
+HIL: draw_cycles 0 828396
+HIL: draw_cycles 1 854814
+HIL: draw_cycles 2 833658
+HIL: begin z_slope
+HIL: draw_cycles 0 201712
+HIL: draw_cycles 1 203436
+HIL: draw_cycles 2 206564
+HIL: begin z_ruler
+HIL: draw_cycles 0 490564
+HIL: draw_cycles 1 499170
+HIL: draw_cycles 2 487450
+HIL: begin z_ruler_gt
+HIL: draw_cycles 0 485816
+HIL: draw_cycles 1 499426
+HIL: draw_cycles 2 486876
+HIL: begin z_flat
+HIL: draw_cycles 0 6785378
+HIL: draw_cycles 1 6792882
+HIL: draw_cycles 2 6794614
+HIL: begin z_flat_b
+HIL: draw_cycles 0 6788528
+HIL: draw_cycles 1 6795240
+HIL: draw_cycles 2 6793254
+HIL: begin tri_order
+HIL: draw_cycles 0 245105
+HIL: draw_cycles 1 248892
+HIL: draw_cycles 2 252206
+HIL: begin tex_env
+HIL: draw_cycles 0 256222
+HIL: draw_cycles 1 258724
+HIL: draw_cycles 2 261920
+HIL: begin offset_color
+HIL: draw_cycles 0 15732
+HIL: draw_cycles 1 13386
+HIL: draw_cycles 2 14274
+HIL: begin color_clamp
+HIL: draw_cycles 0 15712
+HIL: draw_cycles 1 13388
+HIL: draw_cycles 2 14252
+HIL: begin bump_map
+HIL: draw_cycles 0 23206
+HIL: draw_cycles 1 20176
+HIL: draw_cycles 2 21004
+HIL: begin sprites
+HIL: draw_cycles 0 11034
+HIL: draw_cycles 1 9136
+HIL: draw_cycles 2 9620
+HIL: begin color_formats
+HIL: draw_cycles 0 8126
+HIL: draw_cycles 1 6316
+HIL: draw_cycles 2 7032
+HIL: begin blend_modes
+HIL: draw_cycles 0 96158
+HIL: draw_cycles 1 88370
+HIL: draw_cycles 2 90050
+HIL: begin tr_autosort
+HIL: draw_cycles 0 263584
+HIL: draw_cycles 1 270428
+HIL: draw_cycles 2 272922
+HIL: begin tr_presort
+HIL: draw_cycles 0 269032
+HIL: draw_cycles 1 270220
+HIL: draw_cycles 2 273626
+HIL: begin tr_intersect
+HIL: draw_cycles 0 208634
+HIL: draw_cycles 1 209058
+HIL: draw_cycles 2 212062
+HIL: begin tr_layers
+HIL: draw_cycles 0 1032924
+HIL: draw_cycles 1 1041726
+HIL: draw_cycles 2 1101134
+HIL: begin tr_accum
+HIL: draw_cycles 0 240410
+HIL: draw_cycles 1 238474
+HIL: draw_cycles 2 241662
+HIL: begin punch_through
+HIL: draw_cycles 0 159460
+HIL: draw_cycles 1 156634
+HIL: draw_cycles 2 157330
+HIL: begin modvol_include
+HIL: draw_cycles 0 22650
+HIL: draw_cycles 1 18178
+HIL: draw_cycles 2 19450
+HIL: begin modvol_exclude
+HIL: draw_cycles 0 20562
+HIL: draw_cycles 1 18160
+HIL: draw_cycles 2 19438
+HIL: begin modvol_translucent
+HIL: draw_cycles 0 164546
+HIL: draw_cycles 1 163082
+HIL: draw_cycles 2 163776
+HIL: begin modvol_textured
+HIL: draw_cycles 0 13412
+HIL: draw_cycles 1 10660
+HIL: draw_cycles 2 11382
+HIL: begin cheap_shadow
+HIL: draw_cycles 0 22058
+HIL: draw_cycles 1 18284
+HIL: draw_cycles 2 19350
+HIL: begin fog_table
+HIL: draw_cycles 0 58142
+HIL: draw_cycles 1 53158
+HIL: draw_cycles 2 54374
+HIL: begin fog_linear
+HIL: draw_cycles 0 33622
+HIL: draw_cycles 1 30214
+HIL: draw_cycles 2 31178
+HIL: begin fog_vertex
+HIL: draw_cycles 0 7520
+HIL: draw_cycles 1 5954
+HIL: draw_cycles 2 6716
+HIL: begin fb_rgb555
+HIL: draw_cycles 0 12920
+HIL: draw_cycles 1 10128
+HIL: draw_cycles 2 10890
+HIL: begin fb_rgb888
+HIL: draw_cycles 0 12806
+HIL: draw_cycles 1 10116
+HIL: draw_cycles 2 10978
+HIL: begin fb_rgb0888
+HIL: draw_cycles 0 12762
+HIL: draw_cycles 1 10226
+HIL: draw_cycles 2 10822
+HIL: begin res_320x240
+HIL: draw_cycles 0 12856
+HIL: draw_cycles 1 9884
+HIL: draw_cycles 2 10920
+HIL: begin fsaa
+HIL: draw_cycles 0 12870
+HIL: draw_cycles 1 10158
+HIL: draw_cycles 2 10900
+HIL: begin user_clip
+HIL: draw_cycles 0 8070
+HIL: draw_cycles 1 6440
+HIL: draw_cycles 2 7174

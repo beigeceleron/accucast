@@ -1,0 +1,51 @@
+# cache_suite's CT lines (CPU cycles from the start of each scenario to the next,
+# performance counter 2), two runs on the console, 2026-11-30.
+CT  0 ccr_rw: 272
+CT  1 cache_off: 4075
+CT  2 copy_back_mirror: 4270
+CT  3 write_through_p1: 4185
+CT  4 p0_policy: 7829
+CT  5 ocbi: 4033
+CT  6 ocbp: 4021
+CT  7 movca: 5457
+CT  8 alias_16k_and_oix: 20443
+CT  9 oci_discards: 4036
+CT 10 address_array: 4396
+CT 11 data_array: 4332
+CT 12 icache_stale: 4249
+CT 13 icache_vs_dirty_ocache: 4479
+CT 14 icache_arrays: 4753
+CT 15 pref: 4050
+CT 16 ora_ram: 8040
+CT 17 movca_data: 5630
+CT 18 assoc_write: 12337
+CT 19 ocbwb_clean: 4272
+CT 20 array_trace: 4482
+CT 21 movca_pair: 19299
+CT 22 ocbwb_trace: 4465
+CT all: 143405
+# second run
+CT  0 ccr_rw: 272
+CT  1 cache_off: 4053
+CT  2 copy_back_mirror: 4268
+CT  3 write_through_p1: 4205
+CT  4 p0_policy: 7809
+CT  5 ocbi: 4063
+CT  6 ocbp: 3991
+CT  7 movca: 5447
+CT  8 alias_16k_and_oix: 20463
+CT  9 oci_discards: 4016
+CT 10 address_array: 4428
+CT 11 data_array: 4310
+CT 12 icache_stale: 4249
+CT 13 icache_vs_dirty_ocache: 4485
+CT 14 icache_arrays: 4749
+CT 15 pref: 4070
+CT 16 ora_ram: 8052
+CT 17 movca_data: 5606
+CT 18 assoc_write: 12337
+CT 19 ocbwb_clean: 4266
+CT 20 array_trace: 4478
+CT 21 movca_pair: 19325
+CT 22 ocbwb_trace: 4439
+CT all: 143381

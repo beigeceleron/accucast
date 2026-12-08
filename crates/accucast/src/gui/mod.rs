@@ -1,0 +1,471 @@
+//! The window: the console's picture as it runs, the keyboard and a gamepad as its
+//! controller, and a menu over the picture.
+//!
+//! Three threads (needs the `gui` feature, which brings in SDL3 and Dear ImGui):
+//! - the main thread pumps SDL's events (macOS requires it there): keys ([`keys`]) and the
+//!   gamepad ([`gamepad`]) go to the pad, mouse and keys to the menu while it shows
+//!   ([`ui`]), resizes to the present thread; the menu's actions boot, pause or stop the
+//!   console ([`session`]) or change the window;
+//! - the emulation thread makes and runs the machine in real time ([`crate::live`]), each
+//!   field into a triple buffer ([`crate::present`]); booting again from the menu ends it
+//!   and starts another;
+//! - the present thread shows the newest field ([`vulkan`]) on its own Vulkan device,
+//!   never the renderer's, and the menu's triangles over it while it shows.
+//!
+//! The menu ([`menu`]) shows when the window opens; Escape hides and shows it while a
+//! console runs. It never reaches the machine but through [`crate::live::Command`]s (pause,
+//! resume, quit), so what the console computes is the same with it open or not. Keys besides
+//! the pad's: P pauses and resumes, F11 is fullscreen. The title shows the speed the host
+//! could run at (`live::Throttle::host_speed`), the menu's status line that and the share of
+//! real time kept.
+//!
+//! The gamepad is the first SDL knows as one, at the start or when plugged in (or the one
+//! picked in the menu); when it is unplugged, the next one if there is another. What it
+//! held is let go when it goes, and while the window does not have the focus (SDL sends no
+//! gamepad events then).
+//!
+//! `ACCUCAST_FRAME_LOG=DIR` writes, for checking the window against the scan, every
+//! field the scan produced (`scanned.txt`, [`crate::present::scan_log`]; any `boot` writes
+//! it, and each boot from the menu starts it again), every field the present thread
+//! uploaded (`presented.txt`, the same), and the last one uploaded (`last.ppm`).
+
+#![cfg_attr(not(feature = "gui"), allow(dead_code))]
+
+mod gamepad;
+mod keys;
+mod menu;
+mod session;
+#[cfg(feature = "gui")]
+mod ui;
+#[cfg(feature = "gui")]
+mod vulkan;
+
+use crate::live::Live;
+use crate::options::Options;
+use accucast_core::machine::Machine;
+use accucast_pvr::system::System;
+use anyhow::Result;
+
+/// The emulation thread's work for each boot: make the machine with the options and run it
+/// with the [`Live`] given.
+pub trait Start: Fn(&Options, Live<Machine<System>>) -> Result<()> + Send + Sync + 'static {}
+impl<F: Fn(&Options, Live<Machine<System>>) -> Result<()> + Send + Sync + 'static> Start for F {}
+
+#[cfg(not(feature = "gui"))]
+pub fn run(_first: Option<Options>, _defaults: Options, _start: impl Start) -> Result<()> {
+    anyhow::bail!("this accucast was built without the window: build it with `cargo build --release --features gui`")
+}
+
+#[cfg(feature = "gui")]
+pub use window::run;
+
+#[cfg(feature = "gui")]
+mod window {
+    use super::gamepad::{self, Choice, Gamepad};
+    use super::menu::{self, Action, Key, Menu, Target};
+    use super::session::{Session, State};
+    use super::ui::{Overlay, Ui, View};
+    use super::{Start, keys::Keys, vulkan};
+    use crate::options::Options;
+    use crate::present;
+    use accucast_core::maple::controller::Pad;
+    use anyhow::{Context, Result, anyhow};
+    use sdl3::event::{Event, WindowEvent};
+    use sdl3::joystick::JoystickId;
+    use std::path::PathBuf;
+    use std::sync::Arc;
+    use std::sync::atomic::Ordering;
+    use std::sync::mpsc::{Sender, channel};
+    use std::time::{Duration, Instant};
+
+    /// The window's first size: the 640x480 picture at 1.5x.
+    const SIZE: (u32, u32) = (960, 720);
+
+    /// The gamepad driving the controller, if one is plugged in, and what it holds.
+    struct Pads {
+        sdl: Option<sdl3::GamepadSubsystem>,
+        open: Option<(JoystickId, sdl3::gamepad::Gamepad)>,
+        state: Gamepad,
+        /// Which one the menu said to use.
+        choice: Choice<JoystickId>,
+    }
+
+    impl Pads {
+        /// Open the gamepad [`Pads::choice`] picks, if it is not the one open.
+        fn update(&mut self) {
+            let Some(sdl) = &self.sdl else { return };
+            let plugged = sdl.gamepads().unwrap_or_default();
+            let want = gamepad::pick(self.choice, &plugged, self.open.as_ref().map(|(id, _)| *id));
+            if want == self.open.as_ref().map(|(id, _)| *id) {
+                return;
+            }
+            self.open = None;
+            self.state.release_all();
+            if let Some(id) = want {
+                match sdl.open(id) {
+                    Ok(g) => {
+                        eprintln!("window: gamepad {} drives port A", g.name().unwrap_or_else(|| "(unnamed)".into()));
+                        self.open = Some((id, g));
+                    }
+                    Err(e) => eprintln!("window: opening gamepad {id}: {e}"),
+                }
+            }
+            self.sync();
+        }
+
+        /// Read everything the open gamepad holds now (after opening it, a remapping, or
+        /// the window getting the focus back).
+        fn sync(&mut self) {
+            self.state.release_all();
+            if let Some((_, g)) = &self.open {
+                for b in gamepad::BUTTONS {
+                    if let Some(m) = gamepad::from_sdl_button(b) {
+                        self.state.button(m, g.button(b));
+                    }
+                }
+                for a in gamepad::AXES {
+                    if let Some(m) = gamepad::from_sdl_axis(a) {
+                        self.state.axis(m, g.axis(a));
+                    }
+                }
+            }
+        }
+
+        fn is_open(&self, id: JoystickId) -> bool {
+            self.open.as_ref().is_some_and(|(o, _)| *o == id)
+        }
+
+        /// A gamepad has gone: if it was this one, what it held is let go and the next one
+        /// (if any, and if the choice allows) takes over.
+        fn removed(&mut self, id: JoystickId) {
+            if self.is_open(id) {
+                self.open = None;
+                self.state.release_all();
+                eprintln!("window: gamepad unplugged");
+                self.update();
+            }
+        }
+
+        /// The gamepads plugged in, by id and name, for the menu.
+        fn list(&self) -> Vec<(u32, String)> {
+            let Some(sdl) = &self.sdl else { return Vec::new() };
+            sdl.gamepads().unwrap_or_default().into_iter().map(|id| (id.raw(), sdl.name_for_id(id).unwrap_or_else(|_| format!("gamepad {id}")))).collect()
+        }
+    }
+
+    /// Ask for a file for `target` with SDL's dialog (the desktop's file chooser, through
+    /// its portal or zenity); the answer comes on `answers`.
+    fn browse(window: &sdl3::video::Window, target: Target, current: &str, answers: &Sender<Result<(Target, PathBuf), String>>) {
+        use sdl3::dialog::{DialogError, DialogFileFilter, show_open_file_dialog, show_open_folder_dialog, show_save_file_dialog};
+        let tx = answers.clone();
+        let answer = Box::new(move |r: Result<Vec<PathBuf>, DialogError>, _: Option<DialogFileFilter>| {
+            let _ = match r {
+                Ok(mut paths) if !paths.is_empty() => tx.send(Ok((target, paths.remove(0)))),
+                Ok(_) | Err(DialogError::Canceled) => Ok(()),
+                Err(e) => tx.send(Err(format!("no file dialog ({e}): type the path into the field"))),
+            };
+        });
+        // Start where the field points, if that is somewhere.
+        let at = std::path::Path::new(current.trim());
+        let at = if at.is_dir() { Some(at.to_path_buf()) } else { at.parent().filter(|p| p.is_dir()).map(|p| p.to_path_buf()) };
+        let filters: &[DialogFileFilter] = match target {
+            Target::Disc => &[DialogFileFilter { name: "Disc images (.gdi, .cdi)", pattern: "gdi;cdi" }, DialogFileFilter { name: "All files", pattern: "*" }],
+            Target::Bios | Target::Flash | Target::Vmu => &[DialogFileFilter { name: "Images (.bin)", pattern: "bin" }, DialogFileFilter { name: "All files", pattern: "*" }],
+            Target::Video => &[DialogFileFilter { name: "Videos (.mp4, .mkv)", pattern: "mp4;mkv;mov" }],
+            Target::DiscFolder => &[],
+        };
+        let r = match target {
+            Target::DiscFolder => Ok(show_open_folder_dialog(at, false, window, answer)),
+            Target::Video => show_save_file_dialog(filters, at, window, answer),
+            _ => show_open_file_dialog(filters, at, false, window, answer),
+        };
+        if let Err(e) = r {
+            let _ = answers.send(Err(format!("no file dialog ({e})")));
+        }
+    }
+
+    /// Open the window and its menu; boot `first` (the command line's options) at once, or
+    /// with none wait for the menu to boot something (from `defaults`). Each boot runs on
+    /// the emulation thread in real time with `start`. Shown until the window is closed or
+    /// the menu quits; a run that ends leaves its last picture up. A boot from the command
+    /// line that fails closes the window with its error, as before the menu; one from the
+    /// menu says why in the menu.
+    pub fn run(first: Option<Options>, defaults: Options, start: impl Start) -> Result<()> {
+        let sdl = sdl3::init().map_err(|e| anyhow!("starting SDL: {e}"))?;
+        let video = sdl.video().map_err(|e| anyhow!("starting SDL's video: {e}"))?;
+        let mut window = video
+            .window("accucast", SIZE.0, SIZE.1)
+            .vulkan()
+            .resizable()
+            .high_pixel_density()
+            .position_centered()
+            .build()
+            .context("opening the window")?;
+        eprintln!("window: SDL {} on {}", sdl3::version::version(), video.current_video_driver());
+        let extensions = window.vulkan_instance_extensions().map_err(|e| anyhow!("Vulkan surface extensions: {e}"))?;
+        let vk = Arc::new(vulkan::Instance::new(&extensions)?);
+        let surface = unsafe { window.vulkan_create_surface(vk.instance.handle()) }.map_err(|e| anyhow!("making the window's Vulkan surface: {e}"))?;
+
+        let log = std::env::var_os("ACCUCAST_FRAME_LOG").map(PathBuf::from);
+        if let Some(dir) = &log {
+            std::fs::create_dir_all(dir)?;
+        }
+        let (publisher, latest) = present::frames();
+        let waker = latest.waker();
+        let shared = Arc::new(vulkan::Shared::default());
+        shared.set_size(window.size_in_pixels());
+        let presenter = {
+            let (vk, shared, log) = (vk.clone(), shared.clone(), log.clone());
+            std::thread::Builder::new().name("present".into()).spawn(move || {
+                let r = vulkan::present(&vk, surface, latest, &shared, log.as_deref());
+                if let Err(e) = &r {
+                    eprintln!("window: {e:#}");
+                }
+                r
+            })?
+        };
+
+        let pad = Pad::new();
+        let mut session = Session::new(Arc::new(start), pad.clone(), publisher, waker.clone());
+        let mut menu = Menu::new(first.as_ref().unwrap_or(&defaults), first.is_some());
+        // A failure of the command line's boot closes the window, as it did before the menu.
+        let mut from_cli = first.is_some();
+        if let Some(o) = first {
+            session.boot(o)?;
+        }
+        let (mut ui, atlas) = Ui::new(Some(video.clipboard()));
+        let _ = shared.atlas.set(atlas);
+        let text = video.text_input();
+        let (answers, dialogs) = channel();
+
+        let mut events = sdl.event_pump().map_err(|e| anyhow!("SDL's events: {e}"))?;
+        let mut keys = Keys::default();
+        let mut pads = Pads { sdl: sdl.gamepad().map_err(|e| eprintln!("window: no gamepads: {e}")).ok(), open: None, state: Gamepad::default(), choice: Choice::First };
+        pads.update();
+        let input = |keys: &Keys, pads: &Pads| pad.set(gamepad::combine(keys.state(), pads.state.state()));
+        input(&keys, &pads);
+        let mut result = Ok(());
+        let mut title = String::new();
+        let mut titled = Instant::now();
+        // The menu's triangles last given to the present thread (None: hidden).
+        let mut shown: Option<Arc<Overlay>> = None;
+        'events: loop {
+            let first = events.wait_event_timeout(Duration::from_millis(if menu.shown { 50 } else { 100 }));
+            // Input the menu should see at once (it is drawn twice after it, so that what
+            // the input opened is laid out).
+            let mut touched = false;
+            for e in first.into_iter().chain(std::iter::from_fn(|| events.poll_event())) {
+                if menu.shown {
+                    ui.event(&e);
+                    touched |= matches!(e, Event::MouseMotion { .. } | Event::MouseButtonDown { .. } | Event::MouseButtonUp { .. } | Event::MouseWheel { .. } | Event::TextInput { .. } | Event::KeyDown { .. } | Event::KeyUp { .. });
+                }
+                match e {
+                    Event::Quit { .. } | Event::Window { win_event: WindowEvent::CloseRequested, .. } => break 'events,
+                    Event::Window { win_event: WindowEvent::PixelSizeChanged(w, h), .. } => {
+                        shared.set_size((w.max(0) as u32, h.max(0) as u32));
+                        waker.wake();
+                        touched = true;
+                    }
+                    Event::Window { win_event: WindowEvent::Exposed, .. } => {
+                        shared.redraw.store(true, Ordering::Relaxed);
+                        waker.wake();
+                    }
+                    Event::Window { win_event: WindowEvent::FocusLost, .. } => {
+                        keys.release_all();
+                        pads.state.release_all();
+                        input(&keys, &pads);
+                    }
+                    Event::Window { win_event: WindowEvent::FocusGained, .. } => {
+                        pads.sync();
+                        input(&keys, &pads);
+                    }
+                    Event::GamepadAdded { .. } => {
+                        pads.update();
+                        input(&keys, &pads);
+                    }
+                    Event::GamepadRemoved { which, .. } => {
+                        pads.removed(which);
+                        input(&keys, &pads);
+                    }
+                    Event::GamepadRemapped { which, .. } if pads.is_open(which) => {
+                        pads.sync();
+                        input(&keys, &pads);
+                    }
+                    Event::GamepadButtonDown { which, button, .. } | Event::GamepadButtonUp { which, button, .. } if pads.is_open(which) => {
+                        if let Some(b) = gamepad::from_sdl_button(button) {
+                            pads.state.button(b, matches!(e, Event::GamepadButtonDown { .. }));
+                            input(&keys, &pads);
+                        }
+                    }
+                    Event::GamepadAxisMotion { which, axis, value, .. } if pads.is_open(which) => {
+                        if let Some(a) = gamepad::from_sdl_axis(axis) {
+                            pads.state.axis(a, value);
+                            input(&keys, &pads);
+                        }
+                    }
+                    Event::KeyDown { scancode: Some(sc), repeat, .. } => match menu::route(sc as u32, menu.shown && ui.typing()) {
+                        Key::Menu if !repeat => {
+                            menu.toggle(session.state().running());
+                            touched = true;
+                        }
+                        Key::Pause if !repeat => {
+                            if let State::Running { paused, .. } = session.state() {
+                                session.pause(!paused);
+                            }
+                        }
+                        Key::Fullscreen if !repeat => {
+                            let full = window.fullscreen_state() != sdl3::video::FullscreenType::Off;
+                            let _ = window.set_fullscreen(!full);
+                        }
+                        Key::Pad if !repeat && keys.key(sc as u32, true) => input(&keys, &pads),
+                        _ => {}
+                    },
+                    // A key let go always reaches the pad (it may have been pressed before
+                    // a text field took the keyboard).
+                    Event::KeyUp { scancode: Some(sc), .. } => {
+                        if keys.key(sc as u32, false) {
+                            input(&keys, &pads);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            while let Ok(a) = dialogs.try_recv() {
+                match a {
+                    Ok((target, path)) => menu.form.chosen(target, path),
+                    Err(e) => menu.message = Some(e),
+                }
+                touched = true;
+            }
+            if let Some(r) = session.poll(false) {
+                if from_cli && r.is_err() {
+                    result = r;
+                    break;
+                }
+                if let Err(e) = &r {
+                    eprintln!("window: the console stopped: {e:#}");
+                }
+                menu.ended(r.err().map(|e| format!("the console stopped: {e:#}")));
+                touched = true;
+            }
+            if presenter.is_finished() {
+                break;
+            }
+            let state = session.state();
+            if titled.elapsed() >= Duration::from_millis(500) {
+                titled = Instant::now();
+                let hint = if menu.shown { "" } else { " (Esc: menu)" };
+                let t = match &state {
+                    State::Idle => "accucast".to_string(),
+                    State::Ended | State::Failed(_) => "accucast (ended)".to_string(),
+                    State::Running { paused: true, .. } => format!("accucast (paused){hint}"),
+                    State::Running { host, .. } => format!("accucast {:.0}%{hint}", host * 100.0),
+                };
+                if t != title {
+                    let _ = window.set_title(&t);
+                    title = t;
+                }
+            }
+            if !menu.shown {
+                if shown.take().is_some() {
+                    *shared.overlay.lock().unwrap() = None;
+                    shared.redraw.store(true, Ordering::Relaxed);
+                    waker.wake();
+                }
+                if text.is_active(&window) {
+                    text.stop(&window);
+                }
+                continue;
+            }
+            // The menu: a frame of it (two after input), given to the present thread if it
+            // changed, and what was asked in it done.
+            let (pt, px) = (window.size(), window.size_in_pixels());
+            let size = [pt.0.max(1) as f32, pt.1.max(1) as f32];
+            let scale = [px.0 as f32 / size[0], px.1 as f32 / size[1]];
+            let gamepads = pads.list();
+            let gamepad = match pads.choice {
+                Choice::First => Choice::First,
+                Choice::None => Choice::None,
+                Choice::This(id) => Choice::This(id.raw()),
+            };
+            let view = View {
+                state: &state,
+                running: session.options(),
+                gamepads: &gamepads,
+                gamepad,
+                driving: pads.open.as_ref().map(|(id, _)| id.raw()),
+                fullscreen: window.fullscreen_state() != sdl3::video::FullscreenType::Off,
+            };
+            let mut actions = Vec::new();
+            let mut overlay = Overlay::default();
+            for _ in 0..if touched { 2 } else { 1 } {
+                let (o, a) = ui.frame(size, scale, &mut menu, &view);
+                overlay = o;
+                actions.extend(a);
+            }
+            if shown.as_deref() != Some(&overlay) {
+                let o = Arc::new(overlay);
+                shown = Some(o.clone());
+                *shared.overlay.lock().unwrap() = Some(o);
+                shared.redraw.store(true, Ordering::Relaxed);
+                waker.wake();
+            }
+            match (ui.typing(), text.is_active(&window)) {
+                (true, false) => text.start(&window),
+                (false, true) => text.stop(&window),
+                _ => {}
+            }
+            for a in actions {
+                match a {
+                    Action::Boot(o) => match session.boot(o) {
+                        Ok(()) => {
+                            from_cli = false;
+                            menu.message = None;
+                            menu.settings = false;
+                        }
+                        Err(e) => menu.message = Some(format!("{e:#}")),
+                    },
+                    Action::Pause(p) => session.pause(p),
+                    Action::Fullscreen(f) => {
+                        let _ = window.set_fullscreen(f);
+                    }
+                    Action::Scale(s) => {
+                        let _ = window.set_size((640.0 * s) as u32, (480.0 * s) as u32);
+                    }
+                    Action::Gamepad(c) => {
+                        pads.choice = match c {
+                            Choice::First => Choice::First,
+                            Choice::None => Choice::None,
+                            Choice::This(id) => Choice::This(JoystickId::new(id)),
+                        };
+                        pads.update();
+                        input(&keys, &pads);
+                    }
+                    Action::Browse(t) => {
+                        let current = match t {
+                            Target::Disc | Target::DiscFolder => &menu.form.disc,
+                            Target::Bios => &menu.form.bios,
+                            Target::Flash => &menu.form.flash,
+                            Target::Vmu => &menu.form.vmu_path,
+                            Target::Video => &menu.form.video,
+                        };
+                        browse(&window, t, current, &answers);
+                    }
+                    Action::Quit => break 'events,
+                }
+            }
+        }
+
+        if let Some(r) = session.stop()
+            && result.is_ok()
+        {
+            result = r;
+        }
+        shared.stop.store(true, Ordering::Relaxed);
+        waker.wake();
+        let shown = presenter.join().map_err(|_| anyhow!("the present thread panicked")).and_then(|r| r);
+        unsafe { vk.destroy_surface(surface) };
+        drop(window);
+        result.and(shown)
+    }
+}

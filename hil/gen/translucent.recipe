@@ -1,0 +1,5 @@
+# Translucent polygons over a fixed opaque base: their number and size (VQ bilinear,
+# tiles 0-149), and the same untextured (150-299).
+op count=4 size=32 shape=quad tex=vq/bil tpp=0
+tr tiles=0..150 count=1,2,3,4,6,8,12,16 size=4,8,16,24,32@8 shape=quad tex=vq/bil tpp=0
+tr tiles=150..300 count=1,2,3,4,6,8,12,16 size=4,8,16,24,32@8 shape=quad tex=none

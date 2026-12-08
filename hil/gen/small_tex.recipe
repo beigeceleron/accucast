@@ -1,0 +1,5 @@
+# Small opaque polygons, alone in a tile: their number and size, VQ bilinear (tiles 0-99),
+# 16-bit twiddled bilinear (100-199), untextured (200-299), one texel a pixel.
+op tiles=0..100   count=1,2,4,8,16,32 size=4,8,12,16,24,32@6 shape=quad tex=vq/bil tpp=0
+op tiles=100..200 count=1,2,4,8,16,32 size=4,8,12,16,24,32@6 shape=quad tex=tw16/bil tpp=0
+op tiles=200..300 count=1,2,4,8,16,32 size=4,8,12,16,24,32@6 shape=quad tex=none

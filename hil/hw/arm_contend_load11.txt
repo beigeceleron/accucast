@@ -1,0 +1,8 @@
+L 11
+M dsp
+M slots
+M slots on
+M loaded
+M test base
+C 11 base 0 1073741837
+M test add_imm

@@ -1,0 +1,7 @@
+# Modifier volumes over a fixed opaque base (8 VQ quads of 16 a tile): opaque-list volumes
+# (tiles 0-149) and translucent-list ones over a translucent layer (150-299), their
+# number and size crossed.
+op count=8 size=16 shape=quad tex=vq/bil tpp=0
+mod tiles=0..150 list=op volumes=0,1,2,4,8,16 size=8,24,48,96,256@6
+tr tiles=150..300 count=2 size=32 shape=quad tex=vq/bil tpp=0
+mod tiles=150..300 list=tr volumes=0,1,2,4,8,16 size=8,24,48,96,256@6

@@ -1,0 +1,7 @@
+{
+  "name": "tri_textured",
+  "description": "Gouraud-shaded RGB565 non-twiddled point-sampled textured triangle, opaque, 640x480 RGB565",
+  "source": "hil/tests/tri_textured",
+  "captured": "2026-11-23T22:57:54Z",
+  "hw_rerender_matches": true
+}

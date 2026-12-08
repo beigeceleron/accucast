@@ -1,0 +1,8 @@
+{
+  "name": "z_probe",
+  "description": "ISP depth vs exact background depth 0.75: constant z +-ulps and slow ramps, GREATER/GEQUAL",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-11-30T01:58:19Z",
+  "hw_rerender_matches": true,
+  "notes": "ISP depth probe against the exact background depth 0.75 (pvr_set_zclip). Findings: (1) the ISP compares depth with the low 5 mantissa bits ignored (a 19-bit compare): constant z = ref+1 and ref+2 ulps pass GEQUAL but fail GREATER, and steep ramps under GREATER only draw about 32 ulps above the reference. (2) The depth plane is set up like the TSP planes (edge-function form, f32 results truncated, anchored at the screen origin), with the area reciprocal truncated and full-precision coefficients; ramp boundaries are exact iso-lines shifted by up to +-20 ulps, scaling with the gradient, from cancellation in the gradient sums. (3) The follow-up probes z_cmp, z_cmp_low, z_cmp_one, z_slope, z_ruler, z_ruler_gt, z_flat and z_flat_b (a depth ruler with exact setup, and stacked flat triangles) pinned the rest: the constant's three-term sum runs (term 1 + term 3) + term 2; per tile the value at the tile origin is floored to 20 mantissa bits and the x/y steps are truncated to 25 bits below its leading one; odd strip triangles set up from vertices in object-list order. The model (then the CPU renderer, accucast-pvr-sw) matched 60 px short of exact (14,774 -> 1,966 -> 60 over the three rounds). The last 60 px drop to 29 with a 25-bit tile-origin sum, which is not adopted because several variants tie and no probe separates them."
+}

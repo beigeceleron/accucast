@@ -1,0 +1,8 @@
+{
+  "name": "uv_grid",
+  "description": "Designed UV probe: dyadic affine UVs with texel boundaries on pixel centres, point sampled, 32-bit FB",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-11-30T01:58:19Z",
+  "hw_rerender_matches": true,
+  "notes": "Designed UV probe: u, v exact dyadic affine functions of screen position, so 15954 samples lie exactly on a texel boundary and the chosen texel gives the sign of the hardware's rounding error there. Far more sensitive than uv_probe: the first model (15-bit coefficients, whole-row evaluation) got 33% of boundary samples wrong, all far-from-boundary samples right. The rounding direction mostly follows the triangle's winding, and in triangle 8 (z = 1) the texel flips exactly where u crosses 0.5. See uv_ladder for the controlled follow-up. Status: 274 px differ with the current datapath (16-bit mantissas, span-stepped fixed-point sum); the rest are boundary samples where the model lands a texel off."
+}

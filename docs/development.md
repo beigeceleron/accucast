@@ -1,0 +1,138 @@
+# Development and hardware testing
+
+How the repository is laid out, the tools the hardware-in-the-loop (HIL) work needs, and
+how fixtures are captured from a real Dreamcast and scored. Building and running the
+emulator itself is in the [README](../README.md).
+
+## Layout
+
+| Path | What |
+| :--- | :--- |
+| `crates/accucast-core` | Shared hardware definitions (VRAM interleave, PVR registers); SH-4 decoder, interpreter and cache model (`sh4`, untimed; `docs/sh4-core.md`), physical memory map (`memmap`), Holly interrupt registers (`holly`), Store Queues and a recording TA FIFO; later Holly, GD-ROM, Maple, AICA |
+| `crates/accucast-pvr` | The PowerVR2: the Tile Accelerator model (`ta`; `docs/ta-model.md`), the PVR/TA glue that lets a CPU bus render (`system`), the per-polygon ISP/TSP model (`isp`, `tsp`), and the Vulkan 1.2 compute renderer that does every frame's per-pixel work (`render`, `shaders/`). A Vulkan device is required |
+| `crates/accucast-hil` | Hardware-in-the-loop harness: `dc-tool-ip` driver, fixtures, framebuffer/VRAM diffing |
+| `crates/accucast` | The `accucast` program: `accucast run <elf>`, `accucast boot` (`docs/running-programs.md`) |
+| `hil/tests/<name>` | KallistiOS test programs that run on the Dreamcast and dump state to `/pc` |
+| `fixtures/<name>` | Captured hardware ground truth (zstd-compressed) used by `cargo test` |
+| `docs/` | Design notes |
+
+## Dependencies for hardware testing (beside the repository, no root needed)
+
+The toolchain, KallistiOS and the boot ROM are not part of the repository. The
+scripts and programs look for them in `$ACCUCAST_DEPS`, by default the folder
+that holds this repository:
+
+- `toolchains/dc/sh-elf`: KOS GCC 15 cross-compiler (`kos/utils/kos-chain`)
+- `toolchains/dc/bin/dc-tool-ip`: dcload-ip host tool
+- `kos`: KallistiOS, with `kos/environ.sh` pointing at the above
+- `bios/dc_boot.bin`, `bios/dc_flash.bin`: your own console's boot ROM image and
+  flash (the flash dumped by `hil/tests/flash_dump`), and `bios/dcload-ip-cd`, the
+  dcload-ip disc; never committed. The `accucast` binary itself looks for these in
+  `bios/` in the directory it runs from, then in `$DC_BIOS_DIR`, so set
+  `DC_BIOS_DIR=$ACCUCAST_DEPS/bios` (the `fast_boot` test reads it too)
+
+## Capturing a fixture
+
+The Dreamcast must be sitting at the dcload-ip prompt. Give its IP address with
+`--ip` or `$DC_IP`; there is no default.
+
+```sh
+cargo run -p accucast-hil -- capture tri_textured --description "Gouraud textured triangle"
+```
+
+This builds `hil/tests/tri_textured`, uploads it, and writes raw dumps to
+`hil/out/tri_textured/`. It then imports them into
+`fixtures/tri_textured/` along with an `expected.png` preview.
+
+### PVR fixture suite
+
+`hil/tests/pvr_suite` holds 80 scenes (78 captured; `uv_recip_hi` and `uv_prod`, the stage probes for the reciprocal's last mantissas and the multiply stage, are waiting for a capture), each captured as its own fixture.
+They cover:
+
+- **Geometry:** shading, sub-pixel/fill rules, tile edges, strips,
+  depth-compare modes, culling, extreme z, guard band, OPB sizes.
+- **ISP depth:** `z_probe` (constant and ramped z against an exact background
+  depth) and the probes built on a depth "ruler", a plane anchored at the
+  screen origin with power-of-two edges whose setup is exact: `z_cmp`,
+  `z_cmp_low` and `z_cmp_one` (the compare against the ruler at three depth
+  scales), `z_slope` (per-pixel x and y steps), `z_ruler` and `z_ruler_gt`
+  (192 triangle cells under GEQUAL and GREATER), and `z_flat` and `z_flat_b`
+  (stacked flat triangles whose surviving copy gives the setup's loss on the
+  plane constant).
+- **Textures:** every format (twiddled, non-twiddled, strided, VQ,
+  paletted, YUV422 with the `yuv_stage` converter probe, bump), filtering, UV clamp/flip, mipmaps/bias, mip LOD probes
+  (`mip_affine`, `mip_persp`, and the stage probe `mip_stage`, which reads the level and both trilinear weights; checker in `hil/tools/mipfit`), bump intensity probes (`bump_probe`, `bump_tables`, and `bump_trig`, which reads the trig tables and multipliers at 8 bits; solver in `hil/tools/bumpfit`), a UV precision
+  probe (`uv_probe`, designed `uv_grid`, the `uv_ladder` setup ladder, the `uv_ruler` error ruler, the `uv_persp` perspective ruler, `uv_wrap` over twelve texture sizes and large repeats, `uv_big` with strips, off-screen triangles and sprites, and the stage probes `uv_recip` (reads the per-pixel reciprocal's mantissa) and `uv_eval` (reads the plane sum's mantissa); fitting tools in `hil/tools/uvfit`), trilinear placement (`tri_order`),
+  texture environments (and `env_stage`, which reads every texel alpha x level x base through each texture/shading instruction), offset colour, colour clamp, sprites, float and
+  intensity colour.
+- **Blending and translucency:** all 64 blend-factor pairs, autosort vs
+  presort, intersecting and stacked translucency, secondary accumulation
+  buffer, punch-through.
+- **Modifier volumes:** inclusion, exclusion, translucent, textured,
+  cheap shadow.
+- **Fog:** table, linear, vertex.
+- **Output:** RGB555/565/888/0888 framebuffers, 320x240, FSAA, user
+  clip, render-to-texture.
+
+```sh
+cargo run -p accucast-hil -- capture pvr_suite --each            # all scenes
+cargo run -p accucast-hil -- capture pvr_suite --only tex_vq,fsaa
+```
+
+`--each` runs every scene as a separate upload, with a timeout and retries.
+A scene is only imported if it reported a result in that run and KOS
+printed no PVR list warnings.
+
+## Scoring the renderer
+
+```sh
+cargo run --release -p accucast-hil -- render                     # every fixture
+cargo run --release -p accucast-hil -- render fixtures/shading    # just one
+```
+
+This renders each fixture with the Vulkan renderer (`accucast-pvr`), prints how
+many pixels differ from hardware, and writes
+`hil/out/render/<name>.{vk,hw,diff}.png`. Pass `--no-png` to score only, `--stats`
+for each render's work and times, and `--repeat N` to report the fastest of N
+renders. A full run takes about 5 s. `ACCUCAST_VK_DEVICE=llvmpipe` renders on the
+CPU's Vulkan instead of the GPU, and `ACCUCAST_VK_SOFT=1` sends everything through
+the software-double build of the shader (to check that path). Fixtures that are
+already bit-exact are listed in `EXACT` in `crates/accucast-hil/tests/fixtures.rs`,
+and `cargo test` fails if any of them regress.
+
+`tr_accum` is not deterministic on hardware: two captures of it differ in
+about 9,300 pixels, in the last rows of tiles that read the secondary
+accumulation buffer. The renderer models the repeatable part (the chip
+alternates two tile buffers, so a tile's secondary buffer starts as the
+previous tile's finished image) and differs from a capture by about as
+much as two captures differ from each other. See its `meta.json` notes. It
+is skipped by the bit-exact tests.
+
+### When the Dreamcast stops responding
+
+dcload-ip keeps accepting uploads after a program hangs, but it silently
+ignores further execute commands until it is restarted. Use
+`cargo run -p accucast-hil -- reset`; `accucast-hil` also does this automatically
+whenever a run times out. **Do not use `dc-tool-ip -r`**: it sends on a
+socket that only the upload/download handshake opens, so the reboot
+packet never leaves the host ("Socket operation on non-socket").
+
+dcload over UDP occasionally drops a console or file packet. When that
+happens, the KOS program waits forever, which is why `--each` retries.
+
+`hil/tools/hwreset` builds two bare-metal (no KOS) programs:
+
+- `hwprobe` dumps the hardware state to RAM at `0x8CF00000`. Read it back
+  with `dc-tool-ip -n -d out.bin -a 0x8cf00000 -s 0x400`.
+- `hwreset` stops all DMA, clears interrupts, and soft-resets the PVR.
+
+Neither uses the dcload console, so both work even when that path is
+broken.
+
+## Tests
+
+```sh
+cargo test                       # unit tests, fixture validity, the EXACT fixtures stay
+                                 # bit-exact, tr_accum stays within hardware noise
+cargo test -- --ignored          # every fixture bit-exact (fails until all of them are)
+```

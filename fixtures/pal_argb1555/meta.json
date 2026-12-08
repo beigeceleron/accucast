@@ -1,0 +1,7 @@
+{
+  "name": "pal_argb1555",
+  "description": "Paletted with ARGB1555 palette",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-11-30T01:58:19Z",
+  "hw_rerender_matches": true
+}

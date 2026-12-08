@@ -1,0 +1,56 @@
+//! How long the render-time count takes on a captured frame (host time, the render
+//! thread's work): `countbench <dir>/frame_N [reps]`.
+use accucast_core::pvr_regs::RegDump;
+use accucast_core::vram::Vram;
+
+fn main() -> anyhow::Result<()> {
+    let a: Vec<String> = std::env::args().collect();
+    let prefix = a.get(1).ok_or_else(|| anyhow::anyhow!("usage: countbench <dir>/frame_N [reps]"))?;
+    let reps: u32 = a.get(2).map_or(Ok(20), |s| s.parse())?;
+    let vram = Vram::from_dump64(&std::fs::read(format!("{prefix}.vram"))?).ok_or_else(|| anyhow::anyhow!("VRAM dump size"))?;
+    let regs = std::fs::read(format!("{prefix}.regs"))?;
+    if let Ok(xy) = std::env::var("ACCUCAST_TILE") {
+        // One tile's texture uses and what they cost (x,y as the region array has it).
+        let (x, y) = xy.split_once(',').unwrap();
+        let (x, y): (u32, u32) = (x.parse()?, y.parse()?);
+        let cfg = accucast_pvr::Config::from_regs(RegDump(&regs));
+        let at = accucast_pvr::objlist::regions(&vram, cfg.region_base, cfg.region_type2)
+            .into_iter()
+            .filter(|r| r.flush || r.lists.iter().any(|l| l.is_some()))
+            .position(|r| (r.tile_x, r.tile_y) == (x, y))
+            .unwrap();
+        let f = accucast_pvr::timing::features(&vram, RegDump(&regs));
+        let t = &f.tiles[at];
+        for u in &t.tex {
+            let (ts, m) = accucast_pvr::timing::COSTS.price(u);
+            println!("key {:2} ({} {} {}) tri {} tr {} lf {:+.2} px {:5.0} scatter {:.2}  tsp {:7.1} mem {:7.1}", u.key, accucast_pvr::timing::CLASS_NAMES[(u.key >> 2) as usize], if u.key >> 1 & 1 == 1 { "bil" } else { "point" }, if u.key & 1 == 1 { "lower" } else { "top" }, u.tri, u.tr, u.lf, u.px, u.scatter, ts, m);
+        }
+        println!("tex_entries {} tex_new {}", t.tex_entries, t.tex_new);
+        return Ok(());
+    }
+    if std::env::var_os("ACCUCAST_FEATURES").is_some() {
+        // A few tiles' features, for looking at.
+        let f = accucast_pvr::timing::features(&vram, RegDump(&regs));
+        let mut h = std::collections::BTreeMap::new();
+        for t in &f.tiles {
+            *h.entry((t.isp_entries, t.extra_tris)).or_insert(0) += 1;
+        }
+        println!("(entries, extra tris): tiles {h:?}");
+        if let Some(t) = f.tiles.get(40) {
+            println!("mix2 {} rows {:?}", t.mix2, t.vis_tri_rows);
+        }
+        for t in f.tiles.iter().skip(40).take(3) {
+            let w = accucast_pvr::timing::price_tile(t, &accucast_pvr::timing::COSTS);
+            println!("{:?} isp_entries {} edges {} vis {} runs {:?} tr {} tr_px {} rows {} extra_tris {} tex {} | isp {:.0} tsp {:.0} mem {:.0}", t.tile, t.isp_entries, t.isp_edges, t.vis_entries, t.runs, t.tr_entries, t.tr_px, t.isp_rows, t.extra_tris, t.tex.len(), w.isp, w.tsp, w.mem);
+        }
+        return Ok(());
+    }
+    let t = std::time::Instant::now();
+    let mut s = 0.0;
+    for _ in 0..reps {
+        let w = accucast_pvr::timing::work(&vram, RegDump(&regs));
+        s += w.tiles.len() as f64;
+    }
+    println!("{:.2} ms a count ({s})", t.elapsed().as_secs_f64() * 1e3 / reps as f64);
+    Ok(())
+}

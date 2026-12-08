@@ -1,0 +1,136 @@
+W reg start cnt=00 csr=00 cnt16=0000 csr16=0000 cnt32=00000000 csr32=00000000 iprb=0000
+W reg stopped cnt=00 csr=00
+W reg cnt_5a37 cnt=37 csr=00
+W reg cnt_a555 cnt=37 csr=00
+W reg cnt_0066 cnt=37 csr=00
+W reg cnt_byte_99 cnt=37 csr=00
+W reg cnt_byte1_5a cnt=37 csr=00
+W reg cnt_long_5a12 cnt=37 csr=00
+W reg cnt_long_5a005a13 cnt=37 csr=00
+W reg cnt_5a00 cnt=00 csr=00
+W reg csr_a57f cnt=00 csr=7f
+W reg csr_a500 cnt=00 csr=00
+W reg csr_a518 cnt=00 csr=18
+W reg csr_a507 cnt=00 csr=07
+W reg csr_5a05 cnt=00 csr=07
+W reg csr_0003 cnt=00 csr=07
+W reg csr_byte_02 cnt=00 csr=07
+W reg csr_long_a501 cnt=00 csr=07
+W reg csr_a500_end cnt=00 csr=00
+W reg end cnt16=0000 csr16=0000
+W run cks=0 d=0 t0=112519998(2878) set=28 c1=96 c6=224 c8=292 c10=360 iovf=8268(cnt 02) next=8329(cnt 03) csr=88
+W run cks=1 d=0 t0=112549310(3518) set=28 c1=82 c2=192 c3=260 c4=328 iovf=16436(cnt 01) next=16525(cnt 02) csr=89
+W run cks=2 d=0 t0=112584778(2122) set=28 c1=82 c2=192 c3=300 c4=448 iovf=32676(cnt 00) next=32805(cnt 01) csr=8a
+W run cks=3 d=0 t0=112636334(430) set=28 c1=82 c2=272 c3=540 c4=768 iovf=65276(cnt 00) next=65544(cnt 01) csr=8b
+W run cks=4 d=0 t0=112720562(2738) set=28 c1=82 c2=392 c3=900 c4=1408 iovf=130436(cnt 00) next=130944(cnt 01) csr=8c
+W run cks=5 d=0 t0=112870742(1366) set=28 c1=492 c2=1496 c3=2524 c4=3552 iovf=261640(cnt 00) next=262616(cnt 01) csr=8d
+W run cks=6 d=0 t0=113152898(898) set=28 c1=452 c2=2496 c3=4524 c4=6592 iovf=522720(cnt 00) next=524717(cnt 01) csr=8e
+W run cks=7 d=0 t0=113697158(390) set=28 c1=82 c2=4032 c3=8100 c4=12208 iovf=1044396(cnt 00) next=1048485(cnt 01) csr=8f
+W run cks=3 d=37 t0=114765501(3773) set=27 c1=79 c2=269 c3=497 c4=765 iovf=65273(cnt 00) next=65522(cnt 01) csr=8b
+W run cks=3 d=74 t0=114850276(2532) set=28 c1=80 c2=230 c3=458 c4=726 iovf=65234(cnt 00) next=65483(cnt 01) csr=8b
+W run cks=3 d=111 t0=114935195(1435) set=27 c1=81 c2=275 c3=543 c4=811 iovf=65339(cnt 00) next=65567(cnt 01) csr=8b
+W run cks=3 d=148 t0=115020314(538) set=28 c1=172 c2=416 c3=684 c4=912 iovf=65480(cnt 00) next=65696(cnt 01) csr=8b
+W run cks=3 d=185 t0=115105701(4005) set=27 c1=79 c2=269 c3=537 c4=805 iovf=65333(cnt 00) next=65542(cnt 01) csr=8b
+W run cks=3 d=222 t0=115191052(3340) set=28 c1=178 c2=422 c3=690 c4=958 iovf=65486(cnt 00) next=65702(cnt 01) csr=8b
+W run cks=3 d=259 t0=115276787(3059) set=27 c1=211 c2=455 c3=723 c4=951 iovf=65519(cnt 00) next=65735(cnt 01) csr=8b
+W run cks=3 d=296 t0=115362738(2994) set=28 c1=86 c2=276 c3=504 c4=772 iovf=65280(cnt 00) next=65529(cnt 01) csr=8b
+W run cks=0 d=5 t0=115448637(2877) set=27 c1=79 c5=189 c7=257 c9=325 iovf=8233(cnt 01) next=8294(cnt 02) csr=88
+W run cks=0 d=10 t0=115476740(2308) set=28 c2=88 c5=198 c7=266 c9=334 iovf=8242(cnt 02) next=8331(cnt 03) csr=88
+W run cks=0 d=15 t0=115504611(1507) set=27 c1=81 c5=191 c7=259 c9=327 iovf=8235(cnt 01) next=8296(cnt 02) csr=88
+W run cks=0 d=20 t0=115532798(1022) set=28 c1=82 c5=192 c7=260 c9=328 iovf=8236(cnt 01) next=8297(cnt 02) csr=88
+W wr cks=3 d=37 before=01 t0=117108480(3840) c1=202 c2=436 c3=696
+W wr cks=3 d=74 before=01 t0=117123600(2576) c1=176 c2=412 c3=672
+W wr cks=3 d=111 before=02 t0=117137668(260) c1=176 c2=436 c3=696
+W wr cks=3 d=148 before=02 t0=117151844(2148) c1=104 c2=340 c3=600
+W wr cks=3 d=185 before=03 t0=117165564(3580) c1=176 c2=436 c3=696
+W wr cks=3 d=222 before=03 t0=117179452(1084) c1=124 c2=384 c3=644
+W wr cks=3 d=259 before=03 t0=117193612(2956) c1=288 c2=548 c3=808
+W wr cks=3 d=296 before=04 t0=117207696(656) c1=296 c2=556 c3=816
+W wr_f0 read=f0 iovf=3984 cnt=00 csr=8b
+W hold d=0 stopped=05 later=05 csr=03 restart_to_next=81 cnt=06
+W hold d=20 stopped=05 later=05 csr=03 restart_to_next=65 cnt=06
+W hold d=40 stopped=05 later=05 csr=03 restart_to_next=65 cnt=06
+W hold d=60 stopped=05 later=05 csr=03 restart_to_next=137 cnt=06
+W iovf first=75 csr=88 wrote1=88 wrote0=80 wrote1again=88 next=8009 csr=88 stopped=00
+W cks 5to0 cnt=02 iovf=8099 csr=88
+W wtit stopped=40 back=00 cnt=00
+W glitch k=0 synced=12 stopped=12 reads=12 13 13 13
+W glitch k=1 synced=12 stopped=12 reads=12 13 13 13
+W glitch k=2 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=3 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=4 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=5 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=6 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=7 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=8 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=9 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=10 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=11 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=12 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=13 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=14 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=15 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=16 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=17 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=18 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=19 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=20 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=21 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=22 synced=12 stopped=12 reads=13 13 13 13
+W glitch k=23 synced=12 stopped=12 reads=13 13 13 13
+W glitch_cks k=0 synced=12 before=12 reads=12 13 13 13
+W glitch_cks k=2 synced=12 before=12 reads=12 13 13 13
+W glitch_cks k=4 synced=12 before=12 reads=13 13 13 13
+W glitch_cks k=6 synced=12 before=12 reads=13 13 13 13
+W glitch_cks k=8 synced=12 before=12 reads=13 13 13 13
+W glitch_cks k=10 synced=12 before=12 reads=13 13 13 13
+W glitch_cks k=12 synced=12 before=12 reads=13 13 13 13
+W glitch_cks k=14 synced=12 before=12 reads=13 13 13 13
+W glitch_cks k=16 synced=12 before=12 reads=13 13 13 13
+W glitch_cks k=18 synced=12 before=12 reads=13 13 13 13
+W glitch_cks k=20 synced=12 before=12 reads=13 13 13 13
+W glitch_cks k=22 synced=12 before=12 reads=13 13 13 13
+W phase op=0 w=150 synced=12 before=12 after=12 later=12 csr=87
+W phase op=0 w=1150 synced=12 before=12 after=12 later=12 csr=87
+W phase op=0 w=2200 synced=12 before=12 after=12 later=12 csr=87
+W phase op=0 w=3250 synced=12 before=12 after=12 later=12 csr=87
+W phase op=1 w=150 synced=12 before=12 after=12 later=12 csr=87
+W phase op=1 w=1150 synced=12 before=12 after=12 later=12 csr=87
+W phase op=1 w=2200 synced=12 before=12 after=12 later=12 csr=87
+W phase op=1 w=3250 synced=12 before=12 after=12 later=12 csr=87
+W phase op=2 w=150 synced=12 before=12 after=12 later=12 csr=87
+W phase op=2 w=1150 synced=12 before=12 after=12 later=12 csr=87
+W phase op=2 w=2200 synced=12 before=12 after=12 later=12 csr=87
+W phase op=2 w=3250 synced=12 before=12 after=12 later=12 csr=87
+W phase op=3 w=150 synced=12 before=12 after=12 later=13 csr=87
+W phase op=3 w=1150 synced=12 before=12 after=12 later=13 csr=87
+W phase op=3 w=2200 synced=12 before=12 after=12 later=12 csr=87
+W phase op=3 w=3250 synced=12 before=12 after=12 later=12 csr=87
+W phase op=4 w=150 synced=12 before=12 after=12 later=12 csr=86
+W phase op=4 w=1150 synced=12 before=12 after=12 later=12 csr=86
+W phase op=4 w=2200 synced=12 before=12 after=12 later=12 csr=86
+W phase op=4 w=3250 synced=12 before=12 after=12 later=13 csr=86
+W phase op=5 w=150 synced=12 before=12 after=12 later=12 csr=8f
+W phase op=5 w=1150 synced=12 before=12 after=12 later=12 csr=8f
+W phase op=5 w=2200 synced=12 before=12 after=12 later=12 csr=8f
+W phase op=5 w=3250 synced=12 before=12 after=12 later=12 csr=8f
+W phase op=6 w=150 synced=12 before=12 after=12 later=12 csr=07
+W phase op=6 w=1150 synced=12 before=12 after=12 later=12 csr=07
+W phase op=6 w=2200 synced=12 before=12 after=12 later=12 csr=07
+W phase op=6 w=3250 synced=12 before=12 after=12 later=12 csr=07
+W phase op=7 w=150 synced=12 before=12 after=20 later=20 csr=87
+W phase op=7 w=1150 synced=12 before=12 after=20 later=20 csr=87
+W phase op=7 w=2200 synced=12 before=12 after=20 later=20 csr=87
+W phase op=7 w=3250 synced=12 before=12 after=20 later=20 csr=87
+W reg wide cnt=37 csr=25 cnt16=0000 csr16=0000 cnt32=00000000 csr32=00000000 cnt@9=00 csr@d=00
+W irq slow cks=7 ran=12000183 n=11 cnt=72 csr=07 t0=1044610(cnt 00 csr 8f) t1=2093206(cnt 00 csr 8f) t2=3141726(cnt 00 csr 8f) t3=4190302(cnt 00 csr 8f) t4=5238930(cnt 00 csr 8f) t5=6287454(cnt 00 csr 8f)
+W irq mid cks=3 ran=1000127 n=15 cnt=43 csr=03 t0=65750(cnt 01 csr 8b) t1=131026(cnt 00 csr 8b) t2=196567(cnt 00 csr 8b) t3=262098(cnt 00 csr 8b) t4=327640(cnt 00 csr 8b) t5=393173(cnt 00 csr 8b)
+W irq fast cks=0 ran=400137 n=48 cnt=d8 csr=00 t0=8640(cnt 0e csr 88) t1=16571(cnt 06 csr 88) t2=24758(cnt 06 csr 88) t3=32951(cnt 06 csr 88) t4=41146(cnt 06 csr 88) t5=49338(cnt 06 csr 88)
+W irq at sync=0 handler=4494(cnt 00 csr 8f) last_before=4737 seen=4752
+W irq at sync=0 handler=4482(cnt 00 csr 8f) last_before=4052 seen=4722
+W irq at sync=0 handler=4530(cnt 00 csr 8f) last_before=4068 seen=4760
+W irq at sync=0 handler=4482(cnt 00 csr 8f) last_before=4052 seen=4712
+W irq at sync=0 handler=4530(cnt 00 csr 8f) last_before=4068 seen=4760
+W irq at sync=0 handler=4486(cnt 00 csr 8f) last_before=4052 seen=4712
+W irq wtit n=3 csr=48 n=4
+W irq level csr=08 n=0 raised=1 iprb=0000 again=2 cleared=00 n=2 wrote1=08 n=3

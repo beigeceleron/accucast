@@ -1,0 +1,52 @@
+DMA boot dmaor=00008201 iprc=0300 c2dstat=13780080 c2dlen=00000000 c2dst=00000000 lmmode=0,0
+DMA boot ch0 sar=0c047360 dar=0c05b5a0 tcr=00000000 chcr=000852c3 dmaor=00008201
+DMA boot ch1 sar=0cc100c0 dar=0cc200c0 tcr=00000000 chcr=00000000 dmaor=00008201
+DMA boot ch2 sar=0cc10100 dar=00000000 tcr=00000000 chcr=000012c0 dmaor=00008201
+DMA boot ch3 sar=0cc10100 dar=0cc20100 tcr=00000000 chcr=00000002 dmaor=00008201
+DMA auto_32 timeout=0
+DMA auto_32 ch1 sar=0cc100c0 dar=0cc200c0 tcr=00000000 chcr=00005443 dmaor=00008201
+DMA auto_32 data hash=f6bafdc5 first=21a5c380 last=30a5c3bc before=eeeeeeee after=eeeeeeee
+DMA auto_inc_dec timeout=0
+DMA auto_inc_dec ch1 sar=0cc100c0 dar=0cc20060 tcr=00000000 chcr=00009443 dmaor=00008201
+DMA auto_inc_dec data hash=36571c45 first=29a5c3a0 last=28a5c39c before=eeeeeeee after=eeeeeeee
+DMA auto_dec_inc timeout=0
+DMA auto_dec_inc ch3 sar=0cc10060 dar=0cc200c0 tcr=00000000 chcr=00006443 dmaor=00008201
+DMA auto_dec_inc data hash=36571c45 first=29a5c3a0 last=28a5c39c before=eeeeeeee after=eeeeeeee
+DMA auto_fixed_src timeout=0
+DMA auto_fixed_src ch3 sar=0cc10080 dar=0cc200c0 tcr=00000000 chcr=00004443 dmaor=00008201
+DMA auto_fixed_src data hash=1fcde285 first=21a5c380 last=28a5c39c before=eeeeeeee after=eeeeeeee
+DMA auto_fixed_dst timeout=0
+DMA auto_fixed_dst ch1 sar=0cc100c0 dar=0cc20080 tcr=00000000 chcr=00001443 dmaor=00008201
+DMA auto_fixed_dst data hash=47754ae5 first=29a5c3a0 last=30a5c3bc before=eeeeeeee after=eeeeeeee
+DMA auto_one timeout=0
+DMA auto_one ch3 sar=0cc100a0 dar=0cc200a0 tcr=00000000 chcr=00005443 dmaor=00008201
+DMA auto_one data hash=a37c5225 first=21a5c380 last=28a5c39c before=eeeeeeee after=eeeeeeee
+DMA kos_cb ret=0 calls=1 chcr_in_cb=00000002
+DMA kos_cb ch3 sar=0cc10100 dar=0cc20100 tcr=00000000 chcr=00000002 dmaor=00008201
+DMA kos_cb data hash=de6725c5 first=21a5c380 last=40a5c3fc before=eeeeeeee after=eeeeeeee
+DMA ch2_tex64 timeout=0 c2dstat=11700100 c2dlen=00000000 c2dst=00000000 istnrm19=1
+DMA ch2_tex64 ch2 sar=0cc10180 dar=00000000 tcr=00000000 chcr=000012c3 dmaor=00008201
+DMA ch2_tex64 data hash=44dfc2c5 first=5a000000 last=5afdfaf4 before=eeeeeeee after=eeeeeeee
+DMA ch2_tex64 other hash=c7addac5 first=eeeeeeee last=eeeeeeee
+DMA ch2_tex32 timeout=0 c2dstat=13780080 c2dlen=00000000 c2dst=00000000 istnrm19=1
+DMA ch2_tex32 ch2 sar=0cc10100 dar=00000000 tcr=00000000 chcr=000012c3 dmaor=00008201
+DMA ch2_tex32 data hash=33bf1045 first=eeeeeeee last=eeeeeeee before=eeeeeeee after=eeeeeeee
+DMA ch2_tex32 other hash=53ef9745 first=5a000000 last=5a7cf974
+DMA te_clear blind=00000002 after_read=00000000
+DMA misalign timeout=1
+DMA misalign ch1 sar=0cc10084 dar=0cc20080 tcr=00000002 chcr=00005441 dmaor=00008205
+DMA misalign data hash=921ecb05 first=eeeeeeee last=eeeeeeee before=eeeeeeee after=eeeeeeee
+DMA misalign after dmaor=00008201 (was 00008201 before the transfer)
+DMA auto_q timeout=0
+DMA auto_q ch1 sar=0cc100c0 dar=0cc200c0 tcr=00000000 chcr=00005403 dmaor=00008201
+DMA auto_q data hash=f6bafdc5 first=21a5c380 last=30a5c3bc before=eeeeeeee after=eeeeeeee
+DMA auto_b timeout=0
+DMA auto_b ch1 sar=0cc100c0 dar=0cc200c0 tcr=00000000 chcr=00005413 dmaor=00008201
+DMA auto_b data hash=f6bafdc5 first=21a5c380 last=30a5c3bc before=eeeeeeee after=eeeeeeee
+DMA auto_w timeout=0
+DMA auto_w ch1 sar=0cc100c0 dar=0cc200c0 tcr=00000000 chcr=00005423 dmaor=00008201
+DMA auto_w data hash=f6bafdc5 first=21a5c380 last=30a5c3bc before=eeeeeeee after=eeeeeeee
+DMA auto_l timeout=0
+DMA auto_l ch1 sar=0cc100c0 dar=0cc200c0 tcr=00000000 chcr=00005433 dmaor=00008201
+DMA auto_l data hash=f6bafdc5 first=21a5c380 last=30a5c3bc before=eeeeeeee after=eeeeeeee
+DMA done

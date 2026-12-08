@@ -1,0 +1,1391 @@
+// The ISP/TSP per pixel: one workgroup renders one chain of regions (one tile), one
+// invocation per sample. The model is the chip's arithmetic as measured, written as
+// doubles with explicit truncations: per polygon in Rust (src/isp.rs, src/tsp.rs,
+// src/fbw.rs, prepared on the CPU by src/prep.rs), per sample here, in the same double
+// arithmetic (d64.glsl). The per-sample part began as a port of a CPU renderer,
+// accucast-pvr-sw, which was removed once this shader matched it on every fixture
+// (the last commit with it is 0c96012): names like Tile::draw_opaque, tex.rs or
+// raster.rs blend below are its functions, kept to read the history by. Comments
+// naming src/isp.rs or src/tsp.rs point at Rust that is still here; keep those in step.
+//
+// The ISP and the TSP are integer arithmetic proven equal to the model's f64 (edges as
+// F24, depth as an exact integer sum, the TSP planes in fixed point: prep.rs, fx.rs,
+// f24.glsl, tsp_fx.glsl). What falls outside those bounds runs the model's own
+// operations in software doubles (d64.glsl): the edges and depth of the list entries
+// prep.rs gives a slot (computed by isp_soft.comp, read here through soft_cover and
+// soft_z), shades it marks soft, and any sample whose integer shading leaves its bounds.
+//
+// The doubles are compiled only into the SOFT build (render_soft.spv): in the fast
+// build their code alone, never run, made every frame several times slower. The fast
+// build skips the chains prep.rs marks (word 3) and flags them, and any chain a sample
+// of which left the integer bounds, in `fail`; the SOFT build then renders just those
+// (render.rs).
+#version 460
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#extension GL_EXT_control_flow_attributes : require
+#include "f24.glsl"
+#include "tsp_fx.glsl"
+#include "d64.glsl"
+#include "isp_samp.glsl"
+
+// A tile is split by rows across TILE / ROWS workgroups: everything a tile does is per
+// sample or per row (spans, the resolve's tag runs, span masks, FSAA's pairs), so the
+// parts are independent, and smaller workgroups let a GPU core interleave several.
+#ifndef ROWS
+#define ROWS 8u
+#endif
+#define WG_N (ROWS * 32u)
+#define PARTS (32u / ROWS)
+layout(local_size_x = WG_N) in;
+
+struct Plane { uint64_t a, b, c; };
+struct PolyRec { uint edge[24]; uint incl, n, isp, valid; uint shade0, shade1, tsp, tsp1; };
+// pad: in an entry's first record, its box in the tile (prep.rs tile_box).
+struct ZOrigin { int64_t S, A, B; int es; int pad; };
+// prep.rs put_shade: the TSP planes in fixed point (0: 1/w, 1-4: base
+// colour, 5-8: offset colour, 9: u/w, 10: v/w), K as an 8-bit mantissa and exponent,
+// whether the shading takes the doubles (`soft`), and the planes' a, b, c as doubles.
+struct ShadeRec { FxPlane fx[11]; uint isp, tsp, tcw, flat_base, flat_off, mk; int ek; uint kvalid, soft, pad; uint64_t raw[33]; };
+
+layout(std430, binding = 0) buffer Vram { uint vram[]; };
+layout(std430, binding = 1) readonly buffer Frame { uint frame[]; };
+layout(std430, binding = 2) readonly buffer Polys { PolyRec polys[]; };
+layout(std430, binding = 3) readonly buffer Shades { ShadeRec shades[]; };
+layout(std430, binding = 4) readonly buffer Regions { uint regions[]; };
+layout(std430, binding = 5) readonly buffer Chains { uint chains[]; };
+layout(std430, binding = 6) readonly buffer Lists { uint lists[]; };
+layout(std430, binding = 7) coherent buffer Scratch { uint scratch[]; };
+layout(std430, binding = 8) readonly buffer ZDat { ZOrigin zdat[]; };
+// Per chain: the fast build could not take it (see the top).
+layout(std430, binding = 9) coherent buffer Fail { uint fail[]; };
+// isp_soft.comp's results, per slot and sample: inside, depth.
+layout(std430, binding = 10) readonly buffer SoftIsp { uint soft_isp[]; };
+layout(push_constant) uniform Push { uint chain_base; uint chain_count; uint sequential; };
+
+// Frame block (prep.rs).
+#define F_PIXEL_CENTER 0
+#define F_TEXEL_CENTER 1
+#define F_PT_ALPHA_REF 2
+#define F_PRESORT 3
+#define F_BG_DEPTH 4
+#define F_TEX_STRIDE 5
+#define F_PAL_FMT 6
+#define F_FB_BASE 7
+#define F_FB_PATH64 8
+#define F_FB_STRIDE 9
+#define F_FB_MODE 10
+#define F_XCLIP0 11
+#define F_XCLIP1 12
+#define F_YCLIP0 13
+#define F_YCLIP1 14
+#define F_ALPHA_THRESHOLD 15
+#define F_FB_K 16
+#define F_DITHER 17
+#define F_HSCALE 18
+#define F_NCHAINS 19
+#define F_FOG_COL_RAM 21
+#define F_FOG_COL_VERT 22
+#define F_FOG_DENSITY 23
+#define F_FOG_CLAMP_MAX 24
+#define F_FOG_CLAMP_MIN 25
+#define F_CHEAP_SHADOW 26
+#define F_ORIGINS 27
+#define FOG_TABLE_AT 32
+#define PALETTE_AT 160
+#define RECIP_AT 1184
+#define BUMP_SIN_AT 1696
+#define BUMP_COS_AT 1952
+
+#define R_ZCLEAR 1u
+#define R_FLUSH 2u
+#define R_PRESORT 4u
+#define LIST_OP 0
+#define LIST_OP_MOD 1
+#define LIST_TR 2
+#define LIST_TR_MOD 3
+#define LIST_PT 4
+
+// prep.rs: the exponent of a list entry's depth origin records when the entry has a
+// slot (its S) in isp_soft.comp's results.
+#define ZO_RAW 0x7FFF
+
+#define TILE 32u
+#define VRAM_MASK 0x7FFFFFu
+#define D_ZERO 0UL
+#define D_HALF 0x3FE0000000000000UL
+
+// Per sample of this workgroup's rows (index: local row * 32 + column).
+shared uint s_depth[WG_N]; // f32 bits
+shared uint s_tag[WG_N];   // polygon index, or TAG_NONE
+// A tag the opaque resolve does not shade: tags are spent by each region's resolve, so a
+// region that keeps depth (region word bit 30) shades only what its own opaque list
+// wrote. The BIOS at SB_SBREV 0x10 draws each tile as a region without write-out and
+// then one that keeps depth with no lists; shading the spent tags again there would
+// paint the opaque background over the first region's translucent polygons.
+#define TAG_NONE 0xFFFFFFFFu
+shared uint s_color[WG_N];
+shared uint s_second[WG_N];
+shared uint s_mask[ROWS];  // one bit mask per row (spans)
+
+uint cur_chain;    // the chain this workgroup is rendering
+uint g_part;       // which ROWS rows of the tile it has
+uint scratch_used; // its scratch words used so far (autosort span masks)
+
+// ---- small arithmetic helpers (tsp.rs, isp.rs) --------------------------------------
+
+
+uint ch(uint c, uint i) { return (c >> (i * 8u)) & 0xFFu; }
+uint pack4(uvec4 c) { return c.x | c.y << 8 | c.z << 16 | c.w << 24; }
+uvec4 unpack4(uint c) { return uvec4(ch(c, 0u), ch(c, 1u), ch(c, 2u), ch(c, 3u)); }
+uint mul8(uint a, uint b) { return (a * b) >> 8; }
+uint ex255(uint v) { return v == 255u ? 256u : v; }
+uint mul8a(uint a, uint b) { return min((ex255(a) * ex255(b)) >> 8, 255u); }
+
+// ---- ISP (isp.rs) ---------------------------------------------------------------------
+
+F24 f24_edge(uint id, uint k) {
+    F24 r;
+    uint w = polys[id].edge[2u * k];
+    r.m = w & 0xFFFFFFu;
+    r.neg = (w >> 31) != 0u;
+    r.e = int(polys[id].edge[2u * k + 1u]);
+    return r;
+}
+
+#ifdef SOFT
+// A slot's sample in isp_soft.comp's results: inside, and the depth.
+bool soft_cover(uint slot, Samp sp) { return soft_isp[slot * 2048u + (sp.row * TILE + sp.col) * 2u] != 0u; }
+uint soft_z(uint slot, Samp sp) { return soft_isp[slot * 2048u + (sp.row * TILE + sp.col) * 2u + 1u]; }
+#endif
+
+// Setup::inside of list entry `pos` (polygon `id`) at the sample.
+bool inside_at(uint pos, uint id, Samp sp) {
+#ifdef SOFT
+    ZOrigin z0 = zdat[pos * frame[F_ORIGINS]];
+    if (z0.es == ZO_RAW) return soft_cover(uint(z0.S), sp);
+#endif
+    uint n = polys[id].n, x2 = sp.x2, y2 = sp.y2;
+    [[dont_unroll]] for (uint i = 0u; i < n; i++) {
+        F24 e = f24_add(f24_add(f24_mulx(f24_edge(id, 3u * i), x2), f24_mulx(f24_edge(id, 3u * i + 1u), y2)), f24_edge(id, 3u * i + 2u));
+        bool pass = (e.m != 0u && !e.neg) || (e.m == 0u && ((polys[id].incl >> i) & 1u) != 0u);
+        if (!pass) return false;
+    }
+    return true;
+}
+
+// isp_z for list entry `pos`, from origin `sel`, with steps dx2/2 and dy2/2: the exact
+// integer sum in units of 2^(es-26) (prep.rs checked it equals the model's f64 sums),
+// floored to 24 bits, as f32 bits.
+uint isp_z_of(int64_t S, int64_t A, int64_t B, int es, int dx2, int dy2);
+uint isp_z(uint pos, Samp sp) {
+    ZOrigin z = zdat[pos * frame[F_ORIGINS] + sp.sel];
+#ifdef SOFT
+    if (z.es == ZO_RAW) return soft_z(uint(z.S), sp);
+#endif
+    return isp_z_of(z.S, z.A, z.B, z.es, sp.dx2, sp.dy2);
+}
+uint isp_z_of(int64_t S, int64_t A, int64_t B, int es, int dx2, int dy2) {
+    int64_t sum = S + A * int64_t(dx2) + B * int64_t(dy2);
+    if (sum == 0L) return 0u;
+    bool neg = sum < 0L;
+    uint64_t mag = uint64_t(neg ? -sum : sum);
+    uint mh = uint(mag >> 32), ml = uint(mag);
+    int k = mh != 0u ? 32 + findMSB(mh) : findMSB(ml);
+    uint64_t mant;
+    if (k > 23) {
+        uint drop = uint(k - 23);
+        mant = mag >> drop;
+        if (neg && (mag & ((1UL << drop) - 1UL)) != 0UL) {
+            mant += 1UL;
+            if (mant == 0x1000000UL) {
+                mant >>= 1;
+                k++;
+            }
+        }
+    } else {
+        mant = mag << uint(23 - k);
+    }
+    int E = k + es - 26;
+    return (neg ? 0x80000000u : 0u) | (uint(E + 127) << 23) | (uint(mant) & 0x7FFFFFu);
+}
+
+// Whether list entry `pos` can cover the sample: its box (prep.rs tile_box) is
+// conservative, so outside it Setup::inside is false. A subgroup covers part of one tile
+// row, so a polygon whose box misses it is skipped by the whole subgroup at once.
+bool in_box(uint pos, Samp sp) {
+#ifdef NO_BOX
+    return true;
+#endif
+    uint b = uint(zdat[pos * frame[F_ORIGINS]].pad);
+    return sp.col >= (b & 0xFFu) && sp.col <= ((b >> 8) & 0xFFu) && sp.row >= ((b >> 16) & 0xFFu) && sp.row <= (b >> 24);
+}
+
+// ---- list entries staged in shared memory ---------------------------------------------
+//
+// Walking a list, every sample of the tile needs the same entry at the same time, and in
+// device memory that is a chain of dependent loads (list, polygon, depth origins) that
+// nothing hides. So the workgroup loads ENT_CHUNK entries' ISP data together, one word
+// per invocation, and the samples test them from shared memory, read as 4-word vectors.
+// Per entry (ENT_V vectors):
+//   0: polygon index, valid | n << 1 | incl << 4 | has a slot << 8, ISP word, tile box;
+//   1-6: the edges, F24 pairs (a, b, c per edge: 6 words);
+//   7-14: the depth origins, 8 words each (S, A, B as 2 words, es, unused).
+#define ENT_V 15u
+#define ENT_CHUNK 32u
+shared uvec4 s_ent[ENT_V * ENT_CHUNK];
+
+void load_chunk(uint pos0, uint n) {
+    uint no = frame[F_ORIGINS];
+    for (uint w = gl_LocalInvocationIndex; w < n * ENT_V * 4u; w += WG_N) {
+        uint k = w / (ENT_V * 4u), f = w % (ENT_V * 4u), pos = pos0 + k;
+        uint id = lists[pos];
+        uint v = 0u;
+        if (f == 0u) v = id;
+        else if (f == 1u) v = polys[id].valid | (polys[id].n << 1) | (polys[id].incl << 4) | (zdat[pos * no].es == ZO_RAW ? 256u : 0u);
+        else if (f == 2u) v = polys[id].isp;
+        else if (f == 3u) v = uint(zdat[pos * no].pad);
+        else if (f < 28u) v = polys[id].edge[f - 4u];
+        else {
+            uint o = (f - 28u) / 8u, g = (f - 28u) % 8u;
+            if (o < no && g < 7u) {
+                uint zi = pos * no + o;
+                if (g == 0u) v = uint(uint64_t(zdat[zi].S));
+                else if (g == 1u) v = uint(uint64_t(zdat[zi].S) >> 32);
+                else if (g == 2u) v = uint(uint64_t(zdat[zi].A));
+                else if (g == 3u) v = uint(uint64_t(zdat[zi].A) >> 32);
+                else if (g == 4u) v = uint(uint64_t(zdat[zi].B));
+                else if (g == 5u) v = uint(uint64_t(zdat[zi].B) >> 32);
+                else v = uint(zdat[zi].es);
+            }
+        }
+        s_ent[k * ENT_V + f / 4u][f % 4u] = v;
+    }
+}
+
+bool in_box_h(uvec4 h, Samp sp) {
+#ifdef NO_BOX
+    return true;
+#endif
+    uint x = h.w;
+    return sp.col >= (x & 0xFFu) && sp.col <= ((x >> 8) & 0xFFu) && sp.row >= ((x >> 16) & 0xFFu) && sp.row <= (x >> 24);
+}
+
+F24 f24_w(uint w, uint e) {
+    F24 r;
+    r.m = w & 0xFFFFFFu;
+    r.neg = (w >> 31) != 0u;
+    r.e = int(e);
+    return r;
+}
+
+// Setup::inside for staged entry `k` (header h).
+bool inside_s(uint k, uvec4 h, Samp sp) {
+#ifdef SOFT
+    if ((h.y & 256u) != 0u) return soft_cover(s_ent[k * ENT_V + 7u].x, sp); // origin 0's S: the slot
+#endif
+    uint n = (h.y >> 1) & 7u, incl = (h.y >> 4) & 15u, x2 = sp.x2, y2 = sp.y2;
+    [[dont_unroll]] for (uint i = 0u; i < n; i++) {
+        // Edge i's six words start at word 4 + 6i: vectors 1 + (6i)/4.
+        uint w0 = 4u + 6u * i;
+        uvec4 p = s_ent[k * ENT_V + w0 / 4u], q = s_ent[k * ENT_V + w0 / 4u + 1u];
+        uint a0, a1, b0, b1, c0, c1;
+        if ((w0 & 3u) == 0u) {
+            a0 = p.x; a1 = p.y; b0 = p.z; b1 = p.w; c0 = q.x; c1 = q.y;
+        } else {
+            a0 = p.z; a1 = p.w; b0 = q.x; b1 = q.y; c0 = q.z; c1 = q.w;
+        }
+        F24 e = f24_add(f24_add(f24_mulx(f24_w(a0, a1), x2), f24_mulx(f24_w(b0, b1), y2)), f24_w(c0, c1));
+        bool pass = (e.m != 0u && !e.neg) || (e.m == 0u && ((incl >> i) & 1u) != 0u);
+        if (!pass) return false;
+    }
+    return true;
+}
+
+uint isp_z_s(uint k, Samp sp) {
+    uvec4 p = s_ent[k * ENT_V + 7u + 2u * sp.sel], q = s_ent[k * ENT_V + 8u + 2u * sp.sel];
+#ifdef SOFT
+    if (int(q.z) == ZO_RAW) return soft_z(p.x, sp);
+#endif
+    int64_t S = int64_t(uint64_t(p.x) | (uint64_t(p.y) << 32));
+    int64_t A = int64_t(uint64_t(p.z) | (uint64_t(p.w) << 32));
+    int64_t B = int64_t(uint64_t(q.x) | (uint64_t(q.y) << 32));
+    return isp_z_of(S, A, B, int(q.z), sp.dx2, sp.dy2);
+}
+
+// zkey and depth_pass.
+uint zkey(uint z) {
+    uint b = z & ~31u;
+    return (b & 0x80000000u) != 0u ? ~b : (b | 0x80000000u);
+}
+bool depth_pass(uint mode, uint nz, uint oz) {
+    uint n = zkey(nz), o = zkey(oz);
+    switch (mode) {
+    case 0u: return false;
+    case 1u: return n < o;
+    case 2u: return n == o;
+    case 3u: return n <= o;
+    case 4u: return n > o;
+    case 5u: return n != o;
+    case 6u: return n >= o;
+    default: return true;
+    }
+}
+
+// Volumes::modified over list entries [off, off+cnt) (culled triangles are skipped
+// entirely, as Volumes::new's filter_map drops them).
+bool modified(uint off, uint cnt, Samp sp, uint z) {
+    bool parity = false, outv = false;
+    for (uint j = 0u; j < cnt; j++) {
+        uint id = lists[off + j];
+        if (polys[id].valid == 0u) continue;
+        if (in_box(off + j, sp) && inside_at(off + j, id, sp)) {
+            uint t = isp_z(off + j, sp);
+            if (zkey(t) > zkey(z)) parity = !parity;
+        }
+        uint instr = polys[id].isp >> 29;
+        if (instr == 1u) {
+            outv = outv || parity;
+            parity = false;
+        } else if (instr == 2u) {
+            outv = outv && parity;
+            parity = false;
+        }
+    }
+    return outv;
+}
+
+// ---- TSP (tsp.rs) --------------------------------------------------------------------
+
+bool tsp_fail;   // the integer shading of this sample left the bounds it is exact in
+bool chain_fail; // and of any sample of this chain (fast build)
+
+// Shade::interp and Shade::uv_hw: w = tsp_recip(trunc_bits(1/w plane, 16)) as R *
+// 2^(-16-ez); each colour channel floor(floor_bits(plane, 16) * w + 1/2) clamped; u and
+// v floor_bits(plane * w, 16 or 17) as v * 2^u.
+// z: the 1/w plane cut to 16 bits (M, E), which table fog reads too.
+struct TspVals { uint base, off; int64_t uv[2]; int uvu[2]; int R, ez; ivec2 z; };
+
+TspVals tsp_vals(uint s, bool gouraud, bool texd, bool has_off, bool fogt, uint X2, uint Y2, uint d) {
+    TspVals r;
+    r.base = 0u;
+    r.off = 0u;
+    r.uv[0] = 0L;
+    r.uv[1] = 0L;
+    r.uvu[0] = 0;
+    r.uvu[1] = 0;
+    r.R = 0;
+    r.ez = 0;
+    r.z = ivec2(0);
+    if (!gouraud && !texd && !fogt) return r;
+    [[dont_unroll]] for (uint k = 0u; k < 11u; k++) {
+        bool colour = k >= 1u && k <= 8u;
+        if (colour && !gouraud) continue;
+        if (k >= 5u && k <= 8u && !has_off) continue;
+        if (k >= 9u && !texd) continue;
+        // The plane at the sample, cut to 16 bits: truncated (1/w) or floored.
+        int64_t ev = fx_ev(shades[s].fx[k], X2, Y2, d);
+        int U = shades[s].fx[k].U;
+        ivec2 zt = fx_bits16(ev, U, false), zf = fx_bits16(ev, U, true);
+        if (k == 0u) {
+            // tsp_recip: 16-bit mantissa m, a table of 512 slopes.
+            ivec2 z = zt;
+            r.z = z;
+            if (z.x == 0) {
+                if (gouraud || texd) tsp_fail = true; // 1/w of 0: an infinite w
+                r.R = 1;
+                continue;
+            }
+            uint64_t m = uint64_t(abs(z.x));
+            uint64_t t = (1UL << 32) / (m & ~63UL) + 1UL, lo = m & 63UL;
+            uint idx = uint(min((m - 32768UL) >> 6, 511UL));
+            uint64_t rr = min((t * 64UL - 1UL - uint64_t(frame[RECIP_AT + idx]) * lo) >> 7, 65535UL);
+            r.R = z.x < 0 ? -int(rr) : int(rr);
+            r.ez = z.y;
+            continue;
+        }
+        ivec2 n = zf;
+        int64_t P = int64_t(n.x) * int64_t(r.R);
+        int sh = n.y - 31 - r.ez; // n * w = P * 2^sh
+        if (colour) {
+            int64_t v;
+            if (P == 0L) v = 0L;
+            else if (sh >= 0) v = sh >= 30 ? (P > 0L ? 256L : -1L) : P << sh;
+            else if (sh > -63) v = (P + (1L << (-sh - 1))) >> (-sh);
+            else v = 0L;
+            uint c = uint(clamp(v, 0L, 255L));
+            if (k <= 4u) r.base |= c << ((k - 1u) * 8u);
+            else r.off |= c << ((k - 5u) * 8u);
+        } else {
+            uint a = k - 9u;
+            if (n.x == 0) {
+                r.uv[a] = 0L;
+                r.uvu[a] = 0;
+                continue;
+            }
+            int ew = msb64(uint64_t(abs(r.R))) - 16 - r.ez;
+            int enw = msb64(uint64_t(abs(P))) + sh;
+            int keep = enw == n.y + ew ? 16 : 17;
+            // floor_bits(P * 2^sh, keep)
+            bool neg = P < 0L;
+            uint64_t mag = uint64_t(neg ? -P : P);
+            int kk = msb64(mag);
+            int drop = kk - (keep - 1);
+            if (drop > 0) {
+                uint64_t m = mag >> uint(drop);
+                if (neg && (mag & ((1UL << uint(drop)) - 1UL)) != 0UL) m += 1UL;
+                mag = m;
+                sh += drop;
+            }
+            r.uv[a] = neg ? -int64_t(mag) : int64_t(mag);
+            r.uvu[a] = sh;
+        }
+    }
+    return r;
+}
+
+// tex.rs Texture.
+struct Tex { uint addr, fmt, pal_sel, w, h; bool mipmap, vq, twiddled, stride_sel; };
+Tex tex_new(uint tcw, uint tsp) {
+    Tex t;
+    t.fmt = (tcw >> 27) & 7u;
+    bool pal = t.fmt == 5u || t.fmt == 6u;
+    t.addr = (tcw & 0x1FFFFFu) << 3;
+    t.mipmap = (tcw & (1u << 31)) != 0u;
+    t.vq = (tcw & (1u << 30)) != 0u;
+    t.twiddled = pal || (tcw & (1u << 26)) == 0u;
+    t.stride_sel = !pal && (tcw & (1u << 25)) != 0u;
+    t.pal_sel = (tcw >> 21) & 0x3Fu;
+    t.w = 8u << ((tsp >> 3) & 7u);
+    t.h = 8u << (tsp & 7u);
+    return t;
+}
+bool has_mips(Tex t) { return t.mipmap && t.twiddled; }
+
+uint rd8(uint a) {
+    a &= VRAM_MASK;
+    return (vram[a >> 2] >> ((a & 3u) * 8u)) & 0xFFu;
+}
+uint rd16(uint a) { return rd8(a) | rd8(a + 1u) << 8; }
+
+uint x5(uint v) { return (v << 3) | (v >> 2); }
+uint x6(uint v) { return (v << 2) | (v >> 4); }
+uint argb1555(uint p) { return ((p & 0x8000u) != 0u ? 0xFF000000u : 0u) | x5((p >> 10) & 31u) << 16 | x5((p >> 5) & 31u) << 8 | x5(p & 31u); }
+uint rgb565(uint p) { return 0xFF000000u | x5((p >> 11) & 31u) << 16 | x6((p >> 5) & 63u) << 8 | x5(p & 31u); }
+uint argb4444(uint p) { return ((p >> 12) & 15u) * 17u << 24 | ((p >> 8) & 15u) * 17u << 16 | ((p >> 4) & 15u) * 17u << 8 | (p & 15u) * 17u; }
+uint decode16(Tex t, uint p) {
+    switch (t.fmt) {
+    case 0u: return argb1555(p);
+    case 1u: return rgb565(p);
+    case 2u: return argb4444(p);
+    case 4u: return p;
+    default: return argb1555(p);
+    }
+}
+uint palette(uint i) {
+    uint e = frame[PALETTE_AT + (i & 1023u)];
+    switch (frame[F_PAL_FMT]) {
+    case 0u: return argb1555(e);
+    case 1u: return rgb565(e);
+    case 2u: return argb4444(e);
+    default: return e;
+    }
+}
+uint yuv(uint yy, uint u, uint v) {
+    int y = int(yy), uu = int(u) - 128, vv = int(v) - 128;
+    int gu = uu + (uu >> 2) + (uu >> 3), gv = vv + (vv >> 2) + (vv >> 3);
+    uint r = uint(clamp(y + gv, 0, 255));
+    uint g = uint(clamp(y - (gu >> 2) - (gv >> 1), 0, 255));
+    uint b = uint(clamp(y + gu + (gu >> 2), 0, 255));
+    return 0xFF000000u | r << 16 | g << 8 | b;
+}
+uint twiddle(uint x, uint y, uint w, uint h) {
+    uint s = min(w, h);
+    uint blk = w > h ? x / s : y / s;
+    x %= s;
+    y %= s;
+    uint r = 0u;
+    for (uint b = 0u; (1u << b) < s; b++) {
+        r |= ((y >> b) & 1u) << (2u * b);
+        r |= ((x >> b) & 1u) << (2u * b + 1u);
+    }
+    return blk * s * s + r;
+}
+uint mip_texel_offset(uint l) { return 3u + ((1u << (2u * l)) - 1u) / 3u; }
+
+// Texture::texel; level < 0 is None.
+uint texel(Tex t, uint x, uint y, int level) {
+    uint w = level >= 0 ? 1u << uint(level) : t.w;
+    uint h = level >= 0 ? 1u << uint(level) : t.h;
+    if (t.vq) {
+        uint cb = t.addr, base = t.addr + 2048u;
+        uint idx_off = 0u;
+        if (level == 0) idx_off = 0u;
+        else if (level > 0) idx_off = 1u + ((1u << (2u * uint(level - 1))) - 1u) / 3u;
+        else if (t.mipmap) idx_off = 1u + ((t.w * t.w / 4u) - 1u) / 3u;
+        uint iw = max(w / 2u, 1u), ih = max(h / 2u, 1u);
+        uint at = twiddle(x / 2u, y / 2u, iw, ih);
+        uint sub = w == 1u ? 0u : ((x & 1u) << 1) | (y & 1u);
+        if (!t.twiddled) {
+            // With the scan order bit set a texel's place is its row and column, and as
+            // with twiddled ones an index is for the four texels whose places differ in
+            // their low two bits: four in a row. (Not measured on the console: Bloom's
+            // texture pages are laid out so, a byte for four texels across, and show
+            // right there.)
+            uint lin = y * w + x;
+            at = lin >> 2;
+            sub = lin & 3u;
+        }
+        uint idx = rd8(base + idx_off + at);
+        return decode16(t, rd16(cb + (idx * 4u + sub) * 2u));
+    }
+    uint index;
+    if (t.twiddled) index = twiddle(x, y, w, h);
+    else {
+        uint sw = t.stride_sel ? frame[F_TEX_STRIDE] : w;
+        index = y * sw + x;
+    }
+    uint mip_off = 0u;
+    if (level >= 0) mip_off = mip_texel_offset(uint(level));
+    else if (t.mipmap && t.twiddled) mip_off = mip_texel_offset(uint(findLSB(t.w)));
+    uint tt = mip_off + index;
+    if (t.fmt == 5u) {
+        uint b = rd8(t.addr + tt / 2u);
+        uint i = (tt & 1u) == 1u ? b >> 4 : b & 15u;
+        return palette((t.pal_sel << 4) | i);
+    }
+    if (t.fmt == 6u) return palette(((t.pal_sel >> 4) << 8) | rd8(t.addr + tt));
+    if (t.fmt == 3u && !t.twiddled) {
+        uint pair = t.addr + (tt & ~1u) * 2u;
+        uint w0 = rd16(pair), w1 = rd16(pair + 2u);
+        uint yy = (tt & 1u) == 0u ? w0 >> 8 : w1 >> 8;
+        return yuv(yy, w0 & 0xFFu, w1 & 0xFFu);
+    }
+    if (t.fmt == 3u) {
+        uint px = x & ~1u;
+        uint a0 = t.addr + (mip_off + twiddle(px, y, w, h)) * 2u;
+        uint a1 = t.addr + (mip_off + twiddle(px + 1u, y, w, h)) * 2u;
+        uint w0 = rd16(a0), w1 = rd16(a1);
+        uint yy = (x & 1u) == 0u ? w0 >> 8 : w1 >> 8;
+        return yuv(yy, w0 & 0xFFu, w1 & 0xFFu);
+    }
+    return decode16(t, rd16(t.addr + tt * 2u));
+}
+
+// tex::address.
+uint tex_address(int c, uint size, bool clampm, bool flip) {
+    int s = int(size);
+    if (clampm) return uint(clamp(c, 0, s - 1));
+    int m = ((c % s) + s) % s;
+    int dq = (c - m) / s;
+    if (flip && (dq & 1) == 1) return uint(s - 1 - m);
+    return uint(m);
+}
+
+// The mip level and trilinear fraction, from w = R * 2^(-16-ez) and K's 8-bit mantissa.
+// mip_level and mip_from follow the PowerVR Series 1 simulator (Source/simulat3/texas.c,
+// copyright 1995-2022 Imagination Technologies, MIT licence: see NOTICE); the console's
+// mip_stage probe confirms them.
+uvec2 mip_from(uint s, Tex t, uint mw, int ew);
+uvec2 mip_level(uint s, Tex t, int R, int ez) {
+    uint maxl = uint(findLSB(t.w));
+    if (shades[s].kvalid == 0u || R == 0) return uvec2(maxl, 0u);
+    uint aR = uint(abs(R));
+    int kR = findMSB(aR);
+    uint mw = kR >= 7 ? aR >> uint(kR - 7) : aR << uint(7 - kR);
+    int ew = kR - 16 - ez + 1;
+    return mip_from(s, t, mw, ew);
+}
+// The rest of it, from w's 8-bit mantissa mw and exponent ew (m8).
+uvec2 mip_from(uint s, Tex t, uint mw, int ew) {
+    uint maxl = uint(findLSB(t.w));
+    uint mk = shades[s].mk;
+    int ek = shades[s].ek;
+    uint p = mw * mw;
+    int e = 2 * ew;
+    uint m;
+    if ((p & 0x8000u) != 0u) m = p >> 8; else { m = p >> 7; e -= 1; }
+    p = m * mk;
+    e += ek;
+    if ((p & 0x8000u) != 0u) m = p >> 8; else { m = p >> 7; e -= 1; }
+    int lod = e - 1;
+    if (lod < 0) return uvec2(maxl, 0u);
+    return uvec2(uint(lod) >= maxl ? 0u : maxl - uint(lod), m & 127u);
+}
+
+// Rust's `as i32` of an integer: saturating.
+int sat32(int64_t v) { return int(clamp(v, -2147483648L, 2147483647L)); }
+
+// Shade::sample's fetch and filter, at texel (c0, c1): nearest when point sampling,
+// else the floor with the 5-bit weights w0, w1.
+uint fetch_tex(uint s, Tex t, int c0, int c1, uint w0, uint w1, int level) {
+    uint tsp = shades[s].tsp;
+    uint tw = level >= 0 ? 1u << uint(level) : t.w;
+    uint th = level >= 0 ? 1u << uint(level) : t.h;
+    bool clamp_u = (tsp & (1u << 16)) != 0u, clamp_v = (tsp & (1u << 15)) != 0u;
+    bool flip_u = (tsp & (1u << 18)) != 0u, flip_v = (tsp & (1u << 17)) != 0u;
+    if (((tsp >> 13) & 3u) == 0u)
+        return texel(t, tex_address(c0, tw, clamp_u, flip_u), tex_address(c1, th, clamp_v, flip_v), level);
+    uint ax = w0, ay = w1;
+    uint xa0 = tex_address(c0, tw, clamp_u, flip_u), xa1 = tex_address(c0 + 1, tw, clamp_u, flip_u);
+    uint ya0 = tex_address(c1, th, clamp_v, flip_v), ya1 = tex_address(c1 + 1, th, clamp_v, flip_v);
+    uint c0_ = texel(t, xa0, ya0, level), c1_ = texel(t, xa1, ya0, level);
+    uint c2 = texel(t, xa0, ya1, level), c3 = texel(t, xa1, ya1, level);
+    uint o = 0u;
+    for (uint i = 0u; i < 4u; i++) {
+        uint top = (ch(c0_, i) * (32u - ax) + ch(c1_, i) * ax) >> 5;
+        uint bot = (ch(c2, i) * (32u - ax) + ch(c3, i) * ax) >> 5;
+        o |= ((top * (32u - ay) + bot * ay) >> 5) << (i * 8u);
+    }
+    return o;
+}
+
+// Shade::sample's texel coordinates, from u and v (v * 2^u each) and the mip level
+// (`level` < 0: none). Per axis the coordinate f = (u*size - h) * lsize / size
+// (filtered) or u*lsize - h, h the texel-centre half: in the model each step is exact if
+// the subtraction is (|f| < 2^53 of its lowest unit), checked here; then floor(f + 1/2)
+// when point sampling, or floor(f) and the 5-bit weight floor(frac(f) * 32).
+void coords_fx(uint s, Tex t, int64_t uv[2], int uvu[2], int level, out int c0, out int c1, out uint w0, out uint w1) {
+    uint tsp = shades[s].tsp;
+    uint tw = level >= 0 ? 1u << uint(level) : t.w;
+    uint th = level >= 0 ? 1u << uint(level) : t.h;
+    bool hc = frame[F_TEXEL_CENTER] != 0u;
+    uint filt = (tsp >> 13) & 3u;
+    int nearest[2], base[2];
+    uint wgt[2];
+    [[dont_unroll]] for (uint a = 0u; a < 2u; a++) {
+        uint size = a == 0u ? t.w : t.h, lsize = a == 0u ? tw : th;
+        int ls = findLSB(size), ll = findLSB(lsize);
+        // f = (v - h') * 2^L: the coordinate before the final scaling, at unit 2^L.
+        int64_t v = uv[a];
+        int L = uvu[a] + (filt != 0u ? ls : ll);
+        if (hc) {
+            int L2 = min(L, -1);
+            int up = L - L2;
+            if (up > 62 || (v != 0L && msb64(uint64_t(abs(v))) + up > 61)) {
+                tsp_fail = true;
+                v = 0L;
+            } else {
+                v = (v << up) - (1L << (-1 - L2));
+            }
+            L = L2;
+            if (abs(v) >= (1L << 53)) tsp_fail = true;
+        }
+        if (filt != 0u) L += ll - ls;
+        // floor(f + 1/2)
+        int64_t nf;
+        if (L >= 0) nf = L >= 31 ? (v > 0L ? (1L << 40) : v < 0L ? -(1L << 40) : 0L) : v << L;
+        else {
+            // floor(f + 1/2); the model's sum is exact below 2^53 units.
+            int sh = -L;
+            if (sh > 62) nf = 0L; // |f| < 2^-45
+            else {
+                if (abs(v) >= (1L << 53) - (1L << (sh - 1))) tsp_fail = true;
+                nf = (v + (1L << (sh - 1))) >> sh;
+            }
+        }
+        nearest[a] = sat32(nf);
+        // floor(f) and the weight floor(frac(f) * 32).
+        int64_t fl;
+        uint w5 = 0u;
+        if (L >= 0) fl = L >= 31 ? (v > 0L ? (1L << 40) : v < 0L ? -(1L << 40) : 0L) : v << L;
+        else {
+            int sh = -L;
+            if (sh > 62) {
+                fl = v < 0L ? -1L : 0L;
+                if (v != 0L) tsp_fail = true; // a fraction finer than 2^-62
+            } else {
+                fl = v >> sh;
+                int64_t frac = v - (fl << sh);
+                w5 = sh >= 5 ? uint(frac >> (sh - 5)) : uint(frac << (5 - sh));
+            }
+        }
+        base[a] = sat32(fl);
+        wgt[a] = w5;
+    }
+    c0 = filt == 0u ? nearest[0] : base[0];
+    c1 = filt == 0u ? nearest[1] : base[1];
+    w0 = wgt[0];
+    w1 = wgt[1];
+}
+
+// Shade::sample.
+uint sample_tex(uint s, Tex t, int64_t uv[2], int uvu[2], int level) {
+    int c0, c1;
+    uint w0, w1;
+    coords_fx(s, t, uv, uvu, level, c0, c1, w0, w1);
+    return fetch_tex(s, t, c0, c1, w0, w1, level);
+}
+
+#ifdef SOFT
+// coords_fx in the model's doubles, from u and v.
+void coords_d64(uint s, Tex t, uint64_t uv[2], int level, out int c0, out int c1, out uint w0, out uint w1) {
+    uint tsp = shades[s].tsp;
+    bool filt = ((tsp >> 13) & 3u) != 0u;
+    uint64_t hh = frame[F_TEXEL_CENTER] != 0u ? D_HALF : D_ZERO;
+    int c[2];
+    uint w[2];
+    [[dont_unroll]] for (uint a = 0u; a < 2u; a++) {
+        uint size = a == 0u ? t.w : t.h, lsize = level >= 0 ? 1u << uint(level) : size;
+        // Every factor and divisor a power of two (the texture sizes): exact scalings.
+        uint64_t f = filt ? d_divp2(d_ldexp(d_sub(d_ldexp(uv[a], findLSB(size)), hh), findLSB(lsize)), findLSB(size))
+                          : d_sub(d_ldexp(uv[a], findLSB(lsize)), hh);
+        if (!filt) {
+            c[a] = d_to_i32(d_floor(d_add(f, D_HALF)));
+            w[a] = 0u;
+        } else {
+            uint64_t fl = d_floor(f);
+            c[a] = d_to_i32(fl);
+            w[a] = d_to_u32(d_ldexp(d_sub(f, fl), 5)); // * 32
+        }
+    }
+    c0 = c[0];
+    c1 = c[1];
+    w0 = w[0];
+    w1 = w[1];
+}
+#endif
+
+// bump.
+uint bump(uint tx, uint off) {
+    uint s = (tx >> 8) & 0xFFu;
+    int r = int(tx & 0xFFu);
+    uint k1 = (off >> 24) & 0xFFu, k2 = (off >> 16) & 0xFFu, k3 = (off >> 8) & 0xFFu;
+    int q = int(off & 0xFFu);
+    uint d = uint(abs(r - q));
+    uint f = d & 63u;
+    uint mag;
+    bool neg;
+    switch (d >> 6) {
+    case 0u: mag = frame[BUMP_COS_AT + 4u * f]; neg = false; break;
+    case 1u: mag = frame[BUMP_COS_AT + 4u * (63u - f)]; neg = true; break;
+    case 2u: mag = frame[BUMP_COS_AT + 4u * f]; neg = true; break;
+    default: mag = frame[BUMP_COS_AT + 4u * (63u - f)]; neg = false; break;
+    }
+    int base = int(k1 + ((k2 * frame[BUMP_SIN_AT + s]) >> 8));
+    int x = int((((k3 * frame[BUMP_COS_AT + s]) >> 8) * mag) >> 8);
+    int i = neg ? base - x : base + x;
+    return uint(clamp(i, 0, 255)) << 24 | 0x00FFFFFFu;
+}
+
+// FogRegs::table_alpha of z = M * 2^(E-15) (the 16-bit 1/w): t = density * z, all
+// exact in the model; the table entry from t's exponent and top four mantissa bits, the
+// lerp weight from the next eight.
+uint table_alpha(ivec2 z) {
+    uint density = frame[F_FOG_DENSITY];
+    uint idx = 0u, w = 0u;
+    if (z.x > 0) {
+        uint P = (128u + ((density >> 8) & 0x7Fu)) * uint(z.x); // t = P * 2^sh
+        int sh = (int(density << 24) >> 24) + z.y - 22;
+        int kP = findMSB(P);
+        int ex = kP + sh;
+        if (ex >= 8) {
+            idx = 127u;
+            w = 256u;
+        } else if (ex >= 0) {
+            uint64_t R = uint64_t(P - (1u << uint(kP)));
+            idx = uint(ex) * 16u + uint((R << 4) >> uint(kP));
+            w = uint((R << 12) >> uint(kP)) & 255u;
+        }
+    }
+    uint entry = frame[FOG_TABLE_AT + idx];
+    uint hi = (entry >> 8) & 0xFFu, lo = entry & 0xFFu;
+    return min((hi * (256u - w) + lo * w) >> 8, 255u);
+}
+uvec4 fog_mix(uvec4 c, uvec4 fog, uint f) {
+    uvec4 o = (c * (256u - f) + fog * f) >> 8;
+    o.w = c.w;
+    return o;
+}
+
+// ---- the TSP's numbers in the model's doubles (tsp.rs) -------------------------------
+#ifdef SOFT
+
+uint64_t shade_raw(uint s, uint k, uint j) { return shades[s].raw[3u * k + j]; }
+bool d_negzero(uint64_t v) { return v == D64_SIGN; }
+// ev_hw's q: v floored to a multiple of g = pow2(n), a -0 to -g. (Every division here
+// is by a power of two, as d_divp2 gives it: d_div would be inlined at each site.)
+uint64_t d_q(uint64_t v, uint64_t g, int n) { return d_negzero(v) ? d_neg(g) : d_mulp2(d_floor(d_divp2(v, n)), n); }
+
+// ev_hw: plane k of shade s at the span start x0 = X2/2 in row y = Y2/2, d samples on.
+uint64_t d_ev_hw(uint s, uint k, uint X2, uint Y2, uint d) {
+    uint64_t a = shade_raw(s, k, 0u), b = shade_raw(s, k, 1u), c = shade_raw(s, k, 2u);
+    uint64_t x0 = d_ldexp(d_from_uint(X2), -1), y = d_ldexp(d_from_uint(Y2), -1), dx = d_from_uint(d);
+    uint64_t ax = d_mul(a, x0), by = d_mul(b, y);
+    // start + (x - x0) * step; each operation written once (every copy of the doubles
+    // costs the driver's compiler).
+    uint64_t start, step;
+    if (d_iszero(c)) {
+        start = d_floor_bits(d_add(d_floor_bits(ax, 24), d_floor_bits(by, 24)), 24);
+        step = a;
+    } else {
+        int gn = d_expo(c) - 21;
+        uint64_t g = d_pow2(gn);
+        uint64_t rowc = d_sub(d_add(by, c), d_negzero(b) ? d_divp2(g, 8) : D_ZERO); // g / 256
+        start = d_add(d_q(ax, g, gn), rowc);
+        step = d_q(a, g, gn);
+    }
+    return d_add(start, d_mul(dx, step));
+}
+
+// tsp_recip. A mantissa outside 16 bits (z within 2^15 of the least normal, where the
+// model indexes past its table) is held to the table's ends.
+uint64_t d_tsp_recip(uint64_t z) {
+    // 1 / z: an infinity for a zero, a zero for an infinity, a NaN quietened.
+    if (d_isnan(z)) return z | 0x0008000000000000UL;
+    if (d_iszero(z)) return (z & D64_SIGN) | 0x7FF0000000000000UL;
+    if (d_isinf(z)) return z & D64_SIGN;
+    int e = d_expo(z);
+    uint64_t m = uint64_t(clamp(d_to_i64(d_divp2(d_abs(z), e - 15)), 32768L, 65535L));
+    uint64_t t = (1UL << 32) / (m & ~63UL) + 1UL, lo = m & 63UL;
+    uint64_t r = min((t * 64UL - 1UL - uint64_t(frame[RECIP_AT + uint((m - 32768UL) >> 6)]) * lo) >> 7, 65535UL);
+    uint64_t v = d_mulp2(d_from_i64(int64_t(r)), -16 - e);
+    return (v & ~D64_SIGN) | (z & D64_SIGN);
+}
+
+// A colour channel: v.clamp(0, 255) as u32.
+uint d_chan(uint64_t v) {
+    if (d_isnan(v) || d_lt(v, D_ZERO)) return 0u;
+    if (d_gt(v, 0x406FE00000000000UL)) return 255u; // 255
+    return d_to_u32(v);
+}
+
+// A 16-bit 1/w (trunc_bits(.., 16): normal, NaN or infinite) as table_alpha's (M, E).
+ivec2 d_bits16(uint64_t z) {
+    if (d_isnan(z) || d_iszero(z)) return ivec2(0);
+    if (d_isinf(z)) return ivec2(d_sign(z) ? -32768 : 32768, 4096);
+    int m = int(32768u | uint(d_frac(z) >> 37));
+    return ivec2(d_sign(z) ? -m : m, d_expo(z));
+}
+#endif
+
+// ---- Shade::color ---------------------------------------------------------------------
+
+// The level sampled: trilinear pass B reads the next coarser one.
+int tex_level(uint tsp, bool mips, uvec2 mip) {
+    if (!mips) return -1;
+    uint coarser = ((tsp >> 13) & 3u) == 3u ? 1u : 0u;
+    return int(mip.x >= coarser ? mip.x - coarser : 0u);
+}
+
+#ifdef SOFT
+// In the model's doubles, what Shade::color computes per sample before its texture
+// fetch: Shade::interp, uv_hw, mip_level, sample's coordinates (level, c0, c1, w0, w1)
+// and the 1/w table fog reads.
+struct Nums { uint base, off; uvec2 mip; ivec2 z; int level, c0, c1; uint w0, w1; };
+Nums nums_d64(uint s, Tex t, bool gouraud, bool texd, bool has_off, bool fogt, bool mips, uint X2, uint Y2, uint d) {
+    Nums n;
+    n.base = 0u;
+    n.off = 0u;
+    n.mip = uvec2(0u);
+    n.z = ivec2(0);
+    n.level = -1;
+    n.c0 = 0;
+    n.c1 = 0;
+    n.w0 = 0u;
+    n.w1 = 0u;
+    if (!gouraud && !texd && !fogt) return n;
+    uint64_t w = D_ZERO;
+    uint64_t uv[2];
+    uv[0] = D_ZERO;
+    uv[1] = D_ZERO;
+    // Plane 0 (1/w) first: its reciprocal scales the others. One ev_hw for all.
+    [[dont_unroll]] for (uint k = 0u; k < 11u; k++) {
+        bool colour = k >= 1u && k <= 8u;
+        if (colour && !gouraud) continue;
+        if (k >= 5u && k <= 8u && !has_off) continue;
+        if (k >= 9u && !texd) continue;
+        uint64_t ev = d_ev_hw(s, k, X2, Y2, d);
+        if (k == 0u) {
+            uint64_t hz = d_trunc_bits(ev, 16);
+            n.z = d_bits16(hz);
+            w = d_tsp_recip(hz);
+            continue;
+        }
+        uint64_t nv = d_floor_bits(ev, 16);
+        uint64_t p = d_mul(nv, w);
+        if (colour) {
+            uint c = d_chan(d_floor(d_add(p, D_HALF)));
+            if (k <= 4u) n.base |= c << ((k - 1u) * 8u);
+            else n.off |= c << ((k - 5u) * 8u);
+        } else {
+            // Cut at a fixed bit of the mantissa product: 16 bits when it does not carry.
+            int keep = (!d_iszero(nv) && d_expo(p) == d_expo(nv) + d_expo(w)) ? 16 : 17;
+            uv[k - 9u] = d_floor_bits(p, keep);
+        }
+    }
+    if (mips) {
+        uint64_t wa = d_abs(w);
+        if (shades[s].kvalid == 0u || !d_gt(wa, D_ZERO) || !d_isfinite(wa)) n.mip = uvec2(uint(findLSB(t.w)), 0u);
+        else n.mip = mip_from(s, t, d_to_u32(d_divp2(wa, d_expo(wa) - 7)), d_expo(wa) + 1);
+    }
+    n.level = tex_level(shades[s].tsp, mips, n.mip);
+    if (texd) coords_d64(s, t, uv, n.level, n.c0, n.c1, n.w0, n.w1);
+    return n;
+}
+#endif
+
+// Shade::color, for the sample d into the span that starts at X2/2 in row Y2/2.
+uint shade_color(uint s, uint X2, uint Y2, uint d) {
+    uint isp = shades[s].isp, tsp = shades[s].tsp;
+    bool gouraud = (isp & (1u << 23)) != 0u;
+    bool texd = (isp & (1u << 25)) != 0u;
+    bool has_off = (isp & (1u << 24)) != 0u && texd;
+    uint fogc = (tsp >> 22) & 3u;
+    // The numbers in integers; a soft shade, or a sample that leaves their bounds
+    // (tsp_fail), takes the doubles (SOFT build) or flags its chain (fast build).
+    tsp_fail = false;
+    TspVals tv = tsp_vals(s, gouraud, texd, has_off, fogc == 0u || fogc == 3u, X2, Y2, d);
+#ifdef SOFT
+    // One texture fetch for both: GPU compilers inline every call, and two made this
+    // pipeline take minutes to build.
+    Tex t = tex_new(shades[s].tcw, tsp);
+    bool mips = texd && has_mips(t);
+    uvec2 mip = mips ? mip_level(s, t, tv.R, tv.ez) : uvec2(0u);
+    int level = tex_level(tsp, mips, mip);
+    int c0 = 0, c1 = 0;
+    uint w0 = 0u, w1 = 0u, stx = 0u;
+    if (texd) coords_fx(s, t, tv.uv, tv.uvu, level, c0, c1, w0, w1);
+    if (shades[s].soft != 0u || tsp_fail) {
+        Nums n = nums_d64(s, t, gouraud, texd, has_off, fogc == 0u || fogc == 3u, mips, X2, Y2, d);
+        tv.base = n.base;
+        tv.off = n.off;
+        tv.z = n.z;
+        mip = n.mip;
+        level = n.level;
+        c0 = n.c0;
+        c1 = n.c1;
+        w0 = n.w0;
+        w1 = n.w1;
+    }
+    if (texd) stx = fetch_tex(s, t, c0, c1, w0, w1, level);
+#endif
+    uint base = gouraud ? tv.base : shades[s].flat_base;
+    if ((tsp & (1u << 20)) == 0u) base |= 0xFF000000u;
+    uvec4 off = has_off ? unpack4(gouraud ? tv.off : shades[s].flat_off) : uvec4(0u);
+#ifndef SOFT
+    // The committed order (the compiler's schedule is sensitive to it).
+    Tex t = tex_new(shades[s].tcw, tsp);
+    bool mips = texd && has_mips(t);
+    uvec2 mip = mips ? mip_level(s, t, tv.R, tv.ez) : uvec2(0u);
+#endif
+    uvec4 o;
+    if (!texd) {
+        o = unpack4(base);
+    } else {
+#ifdef SOFT
+        uint tx = stx;
+#else
+        uint tx = sample_tex(s, t, tv.uv, tv.uvu, tex_level(tsp, mips, mip));
+#endif
+#ifdef NO_TEX
+        tx = 0xFFFFFFFFu;
+#endif
+        bool isbump = t.fmt == 4u && !t.vq;
+        if (isbump) tx = bump(tx, has_off ? pack4(off) : 0u);
+        if ((tsp & (1u << 19)) != 0u) tx |= 0xFF000000u;
+        uvec4 tc = unpack4(tx), bc = unpack4(base);
+        switch ((tsp >> 6) & 3u) {
+        case 0u: o = tc; break;
+        case 1u: o = uvec4(mul8(tc.x, bc.x), mul8(tc.y, bc.y), mul8(tc.z, bc.z), tc.w); break;
+        case 2u: {
+            uint a = tc.w == 255u ? 256u : tc.w;
+            o = uvec4(((tc.x * a) >> 8) + ((bc.x * (256u - a)) >> 8), ((tc.y * a) >> 8) + ((bc.y * (256u - a)) >> 8),
+                      ((tc.z * a) >> 8) + ((bc.z * (256u - a)) >> 8), bc.w);
+            break;
+        }
+        default: o = uvec4(mul8(tc.x, bc.x), mul8(tc.y, bc.y), mul8(tc.z, bc.z), mul8a(tc.w, bc.w)); break;
+        }
+        if (has_off && !isbump) o.xyz = min(o.xyz + off.xyz, uvec3(255u));
+    }
+#ifndef SOFT
+    chain_fail = chain_fail || tsp_fail;
+#endif
+    if ((tsp & (1u << 21)) != 0u) {
+        uvec4 lo = unpack4(frame[F_FOG_CLAMP_MIN]), hi = unpack4(frame[F_FOG_CLAMP_MAX]);
+        o = clamp(o, lo, max(hi, lo));
+    }
+    uint fa = 0u;
+    if (fogc == 0u || fogc == 3u) fa = table_alpha(tv.z);
+    if (fogc == 0u) o = fog_mix(o, unpack4(frame[F_FOG_COL_RAM]), fa);
+    else if (fogc == 1u) o = fog_mix(o, unpack4(frame[F_FOG_COL_VERT]), has_off ? off.w : 0u);
+    else if (fogc == 3u) o = uvec4(unpack4(frame[F_FOG_COL_RAM]).xyz, fa);
+    if (mips) {
+        uint filt = (tsp >> 13) & 3u;
+        if (filt >= 2u) {
+            uint fr = mip.y;
+            uint f = fr == 127u ? 256u : fr * 2u;
+            uint wgt = filt == 2u ? 256u - f : f;
+            o = (o * wgt) >> 8;
+        }
+    }
+    return pack4(o);
+}
+
+// PolyShade::color.
+uint poly_color(uint id, uint X2, uint Y2, uint d, bool modv) {
+    uint s = (modv && polys[id].shade1 != 0xFFFFFFFFu) ? polys[id].shade1 : polys[id].shade0;
+    return shade_color(s, X2, Y2, d);
+}
+
+// raster.rs blend.
+uvec4 blend_factor(uint instr, uint other, bool is_src, uint sa, uint da) {
+    uvec4 c = unpack4(other);
+    uvec4 oth = uvec4(is_src ? c.x : ex255(c.x), is_src ? c.y : ex255(c.y), is_src ? c.z : ex255(c.z), ex255(c.w));
+    switch (instr) {
+    case 0u: return uvec4(0u);
+    case 1u: return uvec4(256u);
+    case 2u: return oth;
+    case 3u: return uvec4(256u) - oth;
+    case 4u: return uvec4(ex255(sa));
+    case 5u: return uvec4(256u - ex255(sa));
+    case 6u: return uvec4(ex255(da));
+    default: return uvec4(256u - ex255(da));
+    }
+}
+uint blend(uint si, uint di, uint src, uint dst) {
+    uint sa = src >> 24, da = dst >> 24;
+    uvec4 fs = blend_factor(si, dst, true, sa, da), fd = blend_factor(di, src, false, sa, da);
+    uvec4 s = unpack4(src), d = unpack4(dst);
+    return pack4(min(((s * fs) >> 8) + ((d * fd) >> 8), uvec4(255u)));
+}
+
+// Tile::accumulate. A sample of a two-volume polygon inside a modifier volume (`vol1`)
+// blends by volume 1's instructions (modvol_blend_tr).
+void accumulate(uint i, uint id, uint shaded, bool vol1) {
+    uint tsp = vol1 ? polys[id].tsp1 : polys[id].tsp;
+    uint src = (tsp & (1u << 25)) != 0u ? s_second[i] : shaded;
+    bool dsel = (tsp & (1u << 24)) != 0u;
+    uint dst = dsel ? s_second[i] : s_color[i];
+    uint r = blend(tsp >> 29, (tsp >> 26) & 7u, src, dst);
+    if (dsel) s_second[i] = r; else s_color[i] = r;
+}
+
+// The start of the run of set bits of `mask` that ends at bit `col` (Span::start).
+uint span_start(uint mask, uint col) {
+    uint below = ~mask & ((1u << col) - 1u);
+    return below == 0u ? 0u : uint(findMSB(below)) + 1u;
+}
+
+// ---- framebuffer (fbw.rs) ------------------------------------------------------------
+
+uint dither4(uint x, uint y) {
+    const uint D2[4] = uint[4](1u, 3u, 2u, 0u); // [y][x]
+    return 4u * D2[(y & 1u) * 2u + (x & 1u)] + D2[((y >> 1) & 1u) * 2u + ((x >> 1) & 1u)];
+}
+uint fb_pack(uint c, uint x, uint y) {
+    uint mode = frame[F_FB_MODE];
+    uint a = c >> 24, r = (c >> 16) & 0xFFu, g = (c >> 8) & 0xFFu, b = c & 0xFFu;
+    if (frame[F_DITHER] != 0u) {
+        uint d = dither4(x, y);
+        uint d5 = d >> 1, d6 = d >> 2, d4 = d;
+        uvec3 dd = uvec3(0u);
+        if (mode == 1u) dd = uvec3(d5, d6, d5);
+        else if (mode == 0u || mode == 3u) dd = uvec3(d5);
+        else if (mode == 2u) dd = uvec3(d4);
+        r = min(r + dd.x, 255u);
+        g = min(g + dd.y, 255u);
+        b = min(b + dd.z, 255u);
+    }
+    uint k = frame[F_FB_K];
+    switch (mode) {
+    case 0u: return (k >> 7) << 15 | (r >> 3) << 10 | (g >> 3) << 5 | b >> 3;
+    case 1u: return (r >> 3) << 11 | (g >> 2) << 5 | b >> 3;
+    case 2u: return (a >> 4) << 12 | (r >> 4) << 8 | (g >> 4) << 4 | b >> 4;
+    case 3u: return (a >= frame[F_ALPHA_THRESHOLD] ? 1u : 0u) << 15 | (r >> 3) << 10 | (g >> 3) << 5 | b >> 3;
+    case 4u: return c & 0xFFFFFFu;
+    case 5u: return k << 24 | (c & 0xFFFFFFu);
+    default: return c;
+    }
+}
+uint map32(uint o) {
+    o &= VRAM_MASK;
+    uint bank = (o & 0x400000u) >> 22;
+    return (o & 3u) | ((o & 0x3FFFFFu & ~3u) << 1) | (bank << 2);
+}
+void put_byte(uint o, uint v) {
+    o &= VRAM_MASK;
+    uint p = frame[F_FB_PATH64] != 0u ? o : map32(o);
+    uint sh = (p & 3u) * 8u;
+    atomicAnd(vram[p >> 2], ~(0xFFu << sh));
+    atomicOr(vram[p >> 2], (v & 0xFFu) << sh);
+}
+// Target::write_tile, for this invocation's output pixel.
+void write_pixel(uint tx, uint ty, uint row, uint lrow, uint col) {
+    bool hs = frame[F_HSCALE] != 0u;
+    uint cols = hs ? TILE / 2u : TILE;
+    if (col >= cols) return;
+    uint x = tx * cols + col, y = ty * TILE + row;
+    if (x < frame[F_XCLIP0] || x > frame[F_XCLIP1] || y < frame[F_YCLIP0] || y > frame[F_YCLIP1]) return;
+    uint c;
+    if (!hs) c = s_color[lrow * TILE + col];
+    else {
+        uint a = s_color[lrow * TILE + 2u * col], b = s_color[lrow * TILE + 2u * col + 1u];
+        c = 0u;
+        for (uint i = 0u; i < 4u; i++) c |= ((ch(a, i) + ch(b, i)) >> 1) << (i * 8u);
+    }
+    uint px = fb_pack(c, x, y);
+    uint mode = frame[F_FB_MODE];
+    uint bpp = mode == 4u ? 3u : (mode == 5u || mode == 6u) ? 4u : 2u;
+    uint o = frame[F_FB_BASE] + y * frame[F_FB_STRIDE] + x * bpp;
+    for (uint b = 0u; b < bpp; b++) put_byte(o + b, px >> (b * 8u));
+}
+
+// ---- one region (lib.rs render) -------------------------------------------------------
+//
+// After the opaque pass, everything that shades runs as one uniform loop of steps, so
+// that the shading pipeline and the volume test each appear once in the code (GPU
+// compilers inline every call, and the soft-double arithmetic is large):
+//   step 0: the opaque resolve;
+//   then one step per punch-through polygon, then one per presorted translucent
+//   polygon, or (autosort) one per layer: every sample blends its next fragment.
+//   Autosort's fragments are those in front of the depth after the punch-through
+//   steps (manual 3.4.4: translucent processing refers to the depth of the opaque
+//   and the punch-through polygons; Jet Grind Radio's translucent van behind a
+//   punch-through truck showed through it when only the opaque depth hid them).
+
+#define K_RESOLVE 0u
+#define K_PUNCH 1u
+#define K_TRANS 2u
+#define K_AUTO 3u
+
+shared uint s_maxfrag;
+
+void region(uint r, uint i) {
+    uint col = i % TILE, lrow = i / TILE, row = g_part * ROWS + lrow;
+    uint tile = regions[r * 12u], flags = regions[r * 12u + 1u];
+    uint tx = tile & 0xFFu, ty = (tile >> 8) & 0xFFu;
+    // The ISP's view of the sample (isp::isp_origin): with pixel centres off, a
+    // tile's first column and row step from the tile before.
+    bool pc = frame[F_PIXEL_CENTER] != 0u;
+    Samp sp = make_samp(tx, ty, col, row, pc);
+    uint off[5], cnt[5];
+    for (uint l = 0u; l < 5u; l++) {
+        off[l] = regions[r * 12u + 2u + l];
+        cnt[l] = regions[r * 12u + 7u + l];
+    }
+    if ((flags & R_ZCLEAR) != 0u) {
+        s_depth[i] = frame[F_BG_DEPTH];
+        s_tag[i] = 0u;
+    }
+    // Opaque: per sample, polygons in order (Tile::draw_opaque), staged in chunks.
+    for (uint base = 0u; base < cnt[LIST_OP]; base += ENT_CHUNK) {
+        uint nch = min(ENT_CHUNK, cnt[LIST_OP] - base);
+        barrier();
+        load_chunk(off[LIST_OP] + base, nch);
+        barrier();
+        for (uint k = 0u; k < nch; k++) {
+            uvec4 h = s_ent[k * ENT_V];
+            if ((h.y & 1u) == 0u || !in_box_h(h, sp) || !inside_s(k, h, sp)) continue;
+            uint z = isp_z_s(k, sp);
+            if (!depth_pass(h.z >> 29, z, s_depth[i])) continue;
+            if ((h.z & (1u << 26)) == 0u) s_depth[i] = z;
+            s_tag[i] = h.x;
+        }
+    }
+    bool presort = frame[F_PRESORT] != 0u || (flags & R_PRESORT) != 0u;
+    bool autosort = !presort && cnt[LIST_TR] > 0u;
+    uint sbase = chains[cur_chain * 4u + 2u] + scratch_used;
+    uint npunch = cnt[LIST_PT], ntrans = presort ? cnt[LIST_TR] : 0u;
+    // Autosort's fragments are found after the punch-through steps, at the step
+    // after them (below): the step count is known only then.
+    uint nsteps = 1u + npunch + ntrans + (autosort ? 1u : 0u);
+    uint lastk = 0u;
+    int lastj = -1;
+    // The resolve reads the row's other tags.
+    barrier();
+    for (uint step = 0u; step < nsteps; step++) {
+        if (autosort && step == 1u + npunch) {
+            // Each translucent polygon's fragments in front of the depth the opaque and
+            // punch-through polygons left (the manual: translucent processing refers to
+            // both), as row masks: the spans (Span::start) and the candidates of each step.
+            if (i == 0u) s_maxfrag = 0u;
+            for (uint j = 0u; j < cnt[LIST_TR]; j++)
+                if (i < ROWS) scratch[sbase + j * TILE + g_part * ROWS + i] = 0u;
+            memoryBarrierBuffer();
+            barrier();
+            uint dz = zkey(s_depth[i]);
+            uint nfrag = 0u;
+            for (uint base = 0u; base < cnt[LIST_TR]; base += ENT_CHUNK) {
+                uint nch = min(ENT_CHUNK, cnt[LIST_TR] - base);
+                barrier();
+                load_chunk(off[LIST_TR] + base, nch);
+                barrier();
+                for (uint k = 0u; k < nch; k++) {
+                    uvec4 h = s_ent[k * ENT_V];
+                    if ((h.y & 1u) != 0u && in_box_h(h, sp) && inside_s(k, h, sp) && zkey(isp_z_s(k, sp)) >= dz) {
+                        atomicOr(scratch[sbase + (base + k) * TILE + row], 1u << col);
+                        nfrag++;
+                    }
+                }
+            }
+            atomicMax(s_maxfrag, nfrag);
+            memoryBarrierBuffer();
+            barrier();
+            scratch_used += cnt[LIST_TR] * TILE;
+            nsteps = 1u + npunch + s_maxfrag;
+            if (step >= nsteps) break;
+        }
+        uint kind, id = 0u, z = 0u, voff = off[LIST_TR_MOD], vcnt = cnt[LIST_TR_MOD], start = col;
+        bool want = false;
+        if (step == 0u) {
+            // Tile::resolve_opaque: the span is the run of the same tag in the row.
+            kind = K_RESOLVE;
+            id = s_tag[i];
+            z = s_depth[i];
+            voff = off[LIST_OP_MOD];
+            vcnt = cnt[LIST_OP_MOD];
+            while (start > 0u && s_tag[lrow * TILE + start - 1u] == id) start--;
+            want = id != TAG_NONE;
+        } else if (step <= npunch + ntrans) {
+            // Tile::draw_punch / draw_translucent: the span is the run of samples
+            // that passed the depth test, so it takes the whole tile's results.
+            bool pt = step <= npunch;
+            kind = pt ? K_PUNCH : K_TRANS;
+            uint pos = pt ? off[LIST_PT] + step - 1u : off[LIST_TR] + step - 1u - npunch;
+            id = lists[pos];
+            if (pt) {
+                voff = off[LIST_OP_MOD];
+                vcnt = cnt[LIST_OP_MOD];
+            }
+            if (i < ROWS) s_mask[i] = 0u;
+            barrier();
+            if (polys[id].valid != 0u && in_box(pos, sp) && inside_at(pos, id, sp)) {
+                z = isp_z(pos, sp);
+                want = depth_pass(polys[id].isp >> 29, z, s_depth[i]);
+            }
+            if (want) atomicOr(s_mask[lrow], 1u << col);
+            barrier();
+            if (want) start = span_start(s_mask[lrow], col);
+        } else {
+            // Autosort: this sample's next fragment by (key, submission order).
+            kind = K_AUTO;
+            uint bestk = 0u;
+            int bestj = -1;
+            for (uint base = 0u; base < cnt[LIST_TR]; base += ENT_CHUNK) {
+                uint nch = min(ENT_CHUNK, cnt[LIST_TR] - base);
+                barrier();
+                load_chunk(off[LIST_TR] + base, nch);
+                barrier();
+                for (uint kk = 0u; kk < nch; kk++) {
+                    uint j = base + kk;
+                    if ((scratch[sbase + j * TILE + row] & (1u << col)) == 0u) continue;
+                    uint zj = isp_z_s(kk, sp);
+                    uint k = zkey(zj);
+                    bool after = lastj < 0 || k > lastk || (k == lastk && int(j) > lastj);
+                    if (after && (bestj < 0 || k < bestk)) {
+                        bestk = k;
+                        bestj = int(j);
+                        z = zj;
+                    }
+                }
+            }
+            if (bestj >= 0) {
+                want = true;
+                id = lists[off[LIST_TR] + uint(bestj)];
+                start = span_start(scratch[sbase + uint(bestj) * TILE + row], col);
+                lastk = bestk;
+                lastj = bestj;
+            }
+        }
+        // The one shading site.
+        uint c = 0u;
+        // Inside a modifier volume, a polygon with two volumes: its volume 1.
+        bool vol1 = false;
+        if (want) {
+#ifdef NO_VOLS
+            bool modv = false;
+#else
+            bool modv = modified(voff, vcnt, sp, z);
+#endif
+            vol1 = modv && polys[id].shade1 != 0xFFFFFFFFu && frame[F_CHEAP_SHADOW] == 0u;
+#ifdef NO_SHADE
+            c = id * 0x9E3779B9u;
+#else
+            c = poly_color(id, 2u * (tx * TILE + start) + (pc ? 1u : 0u), sp.y2, col - start, modv);
+#endif
+        }
+        if (want) {
+            if (kind == K_RESOLVE) {
+                s_color[i] = c;
+            } else if (kind == K_PUNCH) {
+#ifndef NO_SHADE
+                // Punch-through, inside a modifier volume: volume 1 blends, by its own
+                // instructions, over volume 0's colour, not over the tile's
+                // (modvol_blend_pt, PHONG2P's floor). That is then what the polygon puts
+                // in the tile, as volume 0 would. (Measured with volume 0 ONE/ZERO and
+                // opaque alphas only: which alpha the test reads, and volume 0's own
+                // blend after, are not.)
+                if (vol1) {
+                    uint c0 = poly_color(id, 2u * (tx * TILE + start) + (pc ? 1u : 0u), sp.y2, col - start, false);
+                    uint t1 = polys[id].tsp1;
+                    c = blend(t1 >> 29, (t1 >> 26) & 7u, c, c0);
+                }
+#endif
+                if ((c >> 24) >= frame[F_PT_ALPHA_REF]) {
+                    if ((polys[id].isp & (1u << 26)) == 0u) s_depth[i] = z;
+                    accumulate(i, id, c | 0xFF000000u, false);
+                }
+            } else {
+                if (kind == K_TRANS && (polys[id].isp & (1u << 26)) == 0u) s_depth[i] = z;
+                accumulate(i, id, c, vol1);
+            }
+        }
+        barrier();
+    }
+    s_tag[i] = TAG_NONE;
+#ifndef NO_WRITE
+    if ((flags & R_FLUSH) != 0u) write_pixel(tx, ty, row, lrow, col);
+#endif
+#ifndef SOFT
+    if (chain_fail) atomicOr(fail[cur_chain], 1u);
+#endif
+    barrier();
+}
+
+// ---- chains ------------------------------------------------------------------------
+
+void run_chain(uint c, uint i, bool swap) {
+    cur_chain = c;
+    scratch_used = 0u;
+    // Tile::set_origin after a flush: the next tile accumulates in the other buffer.
+    if (swap) {
+        uint t = s_color[i];
+        s_color[i] = s_second[i];
+        s_second[i] = t;
+    }
+    barrier();
+    uint first = chains[c * 4u], n = chains[c * 4u + 1u];
+#ifdef SOFT
+    // Only the chains the fast build could not take (all of them in sequence).
+    if (sequential == 0u && fail[c] == 0u) return;
+#else
+    if (chains[c * 4u + 3u] != 0u) {
+        if (i == 0u) fail[c] = 1u;
+        return;
+    }
+#endif
+    for (uint r = first; r < first + n; r++) region(r, i);
+}
+
+void main() {
+#ifdef EMPTY
+    return;
+#endif
+    uint i = gl_LocalInvocationIndex;
+    chain_fail = false;
+    s_depth[i] = 0u;
+    s_tag[i] = TAG_NONE;
+    s_color[i] = 0u;
+    s_second[i] = 0u;
+    barrier();
+    if (sequential != 0u) {
+        // PARTS workgroups, one per group of rows, each taking every chain in region
+        // order (a tile's state carries over, row by row).
+        g_part = gl_WorkGroupID.x;
+        for (uint c = 0u; c < chain_count; c++) run_chain(chain_base + c, i, c > 0u);
+    } else {
+        g_part = gl_WorkGroupID.x % PARTS;
+        uint c = chain_base + gl_WorkGroupID.x / PARTS;
+        if (c < chain_base + chain_count) run_chain(c, i, false);
+    }
+}

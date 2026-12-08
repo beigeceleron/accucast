@@ -1,0 +1,87 @@
+A start alt=50 ir=03 sn=22 err=04 dsel=00 ext=0
+A ident_f0 before t=118 alt=50 ir=03 sn=22 bc=0198 err=04 dsel=00 ext=0
+A ident_f0 selected t=10242 alt=50 ir=03 sn=22 bc=0198 err=04 dsel=f0 ext=0
+A ident_f0 cleared t=19618 alt=50 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=0
+A ident_f0 cmd t=208 alt=80 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=1
+A ident_f0 alt t=9348 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=1
+A ident_f0 end t=59850073 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=1
+A ident_f0 status=11
+A ident_f0 after t=59862192 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=0
+A ident_f0_again before t=48 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=0
+A ident_f0_again selected t=9050 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=0
+A ident_f0_again cleared t=18432 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=0
+A ident_f0_again cmd t=208 alt=80 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=1
+A ident_f0_again alt t=9492 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=1
+A ident_f0_again end t=59850157 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=1
+A ident_f0_again status=11
+A ident_f0_again after t=59862438 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=0
+A ident_b0 before t=48 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=0
+A ident_b0 selected t=9032 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=b0 ext=0
+A ident_b0 cleared t=18278 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=b0 ext=0
+A ident_b0 cmd t=208 alt=80 ir=03 sn=22 bc=0000 err=04 dsel=b0 ext=1
+A ident_b0 alt t=9304 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=b0 ext=1
+A ident_b0 end t=59850145 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=b0 ext=1
+A ident_b0 status=11
+A ident_b0 after t=59862148 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=b0 ext=0
+A ident_a0 before t=48 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=b0 ext=0
+A ident_a0 selected t=8956 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=0
+A ident_a0 cleared t=18274 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=0
+A ident_a0 cmd t=206 alt=80 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=1
+A ident_a0 alt t=9330 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=1
+A ident_a0 end t=59850111 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=1
+A ident_a0 status=11
+A ident_a0 after t=59862164 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=0
+A ident_a0_kept before t=48 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=0
+A ident_a0_kept selected t=9132 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=0
+A ident_a0_kept cmd t=208 alt=80 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=1
+A ident_a0_kept alt t=9404 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=1
+A ident_a0_kept end t=59850069 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=1
+A ident_a0_kept status=11
+A ident_a0_kept after t=59862158 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=0
+A identp_a0 before t=48 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=0
+A identp_a0 selected t=8980 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=0
+A identp_a0 cleared t=18262 alt=11 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=0
+A identp_a0 cmd t=208 alt=80 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=0
+A identp_a0 alt t=9388 alt=58 ir=02 sn=22 bc=0050 err=04 dsel=a0 ext=1
+A identp_a0 end t=59850081 alt=58 ir=02 sn=22 bc=0050 err=04 dsel=a0 ext=1
+A identp_a0 status=58
+A identp_a0 after t=59862238 alt=58 ir=02 sn=22 bc=0050 err=04 dsel=a0 ext=0
+A identp_a0 data
+A   2020 0020 0000 0000 0000 0000 0000 0000 4553 2020 2020 2020 2020 2020 2020 2020
+A   4443 522d 4d4f 4420 4952 4556 2020 2020 2e36 3234 2020 2020 2020 2020 2020 2020
+A   0000 0000 0000 0000 0000 0000 0000 0000
+A identp_a0 words=40
+A identp_a0 read t=59956074 alt=50 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=1
+A identp_a0 status=50
+A identp_a0 after t=59968083 alt=50 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=0
+A identp_f0 before t=48 alt=50 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=0
+A identp_f0 selected t=8968 alt=50 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=0
+A identp_f0 cleared t=18278 alt=50 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=0
+A identp_f0 cmd t=206 alt=80 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=0
+A identp_f0 alt t=9390 alt=58 ir=02 sn=22 bc=0050 err=04 dsel=f0 ext=1
+A identp_f0 end t=59850063 alt=58 ir=02 sn=22 bc=0050 err=04 dsel=f0 ext=1
+A identp_f0 status=58
+A identp_f0 after t=59862222 alt=58 ir=02 sn=22 bc=0050 err=04 dsel=f0 ext=0
+A identp_f0 data
+A   2020 0020 0000 0000 0000 0000 0000 0000 4553 2020 2020 2020 2020 2020 2020 2020
+A   4443 522d 4d4f 4420 4952 4556 2020 2020 2e36 3234 2020 2020 2020 2020 2020 2020
+A   0000 0000 0000 0000 0000 0000 0000 0000
+A identp_f0 words=40
+A identp_f0 read t=59955858 alt=50 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=1
+A identp_f0 status=50
+A identp_f0 after t=59967909 alt=50 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=0
+A nop_a0 before t=48 alt=50 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=0
+A nop_a0 selected t=8950 alt=50 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=0
+A nop_a0 cmd t=206 alt=80 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=0
+A nop_a0 alt t=10586 alt=51 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=1
+A nop_a0 end t=59850079 alt=51 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=1
+A nop_a0 status=51
+A nop_a0 after t=59862140 alt=51 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=0
+A nop_f0 before t=48 alt=51 ir=03 sn=22 bc=0000 err=04 dsel=a0 ext=0
+A nop_f0 selected t=8942 alt=51 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=0
+A nop_f0 cmd t=206 alt=80 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=1
+A nop_f0 alt t=9374 alt=51 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=1
+A nop_f0 end t=59850123 alt=51 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=1
+A nop_f0 status=51
+A nop_f0 after t=59862274 alt=51 ir=03 sn=22 bc=0000 err=04 dsel=f0 ext=0
+A end alt=51 ir=03 sn=22 err=04 dsel=00 ext=0

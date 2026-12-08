@@ -1,0 +1,7 @@
+{
+  "name": "tr_layers",
+  "description": "128 stacked translucent layers in one region + 40 full-screen layers",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-11-30T01:58:19Z",
+  "hw_rerender_matches": true
+}

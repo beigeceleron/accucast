@@ -1,0 +1,137 @@
+# accucast
+
+accucast is an experimental, opinionated LLE cycle-accurate Dreamcast emulator, written in Rust / Vulkan Compute Shaders, for the purposes of Dreamcast software development / testing in lieu of real hardware. Currently tuned for x64 architectures with at least AVX2 instruction sets, with other tuned architectures planned. Requires a Vulkan 1.2 capabable GPU or later.
+
+If you are looking for an emulator to enjoy your games, look elsewhere: your CPU will not run this at full speed. At its current stage, this emulator is best for running homebrew benchmarks or debugging code without hardware.
+
+## Goals
+The purpose of this emulator existing is Dreamcast homebrew development assistance and testing. For enjoying your favorite Dreamcast games on the platform of your choice, I would highly recommend you to use any of the more popular options, all of which are better for that purpose.
+
+Stated goals are the ability to run simulations of benchmarks, and games, and render them to a _saved_ video output as accurately as a Dreamcast:
+1) Cycle/time-accurate SH4, AICA, MMU, WDT emulation
+2) Visual/timing/logic parity with the PowerVR CLX2 Holly, using Vulkan Compute Shaders.
+3) GD-ROM seek-speed and throughput emulation.
+4) GDB support, video / audio output support (requires ffmpeg)
+
+Non-stated goals (please don't ask, though feel free to fork):
+1) High-level emulation of any kind
+2) Resolutions or speeds that differ from the Dreamcast.
+3) Full speed emulation--at this level of CPU accuracy, this is very highly unrealistic.
+
+
+## Requirements
+
+- **Rust**, a recent stable release (1.88 or later), from [rustup](https://rustup.rs).
+- **glslc**, the shader compiler from [shaderc](https://github.com/google/shaderc), on
+  your `PATH`. It is packaged as `glslc` on Fedora, Debian and Ubuntu, and as `shaderc`
+  in Homebrew.
+- **A GPU and driver with Vulkan 1.2.** Rendering always goes through Vulkan.
+- **For the window** (optional): CMake and a C and C++ compiler. SDL3 and Dear ImGui
+  are built from source.
+- **For recording video** (optional): `ffmpeg` on your `PATH`.
+
+To run anything you also need dumps from your own console, which are not included:
+
+- the boot ROM, `dc_boot.bin`, and the flash, `dc_flash.bin`;
+- games as disc images (`.gdi`, or DiscJuggler `.cdi` for CD games);
+- dcload-ip disc image and `dc-tool-ip` (dcload-ip's host tool) is also supported
+
+accucast looks for the dumps in a `bios/` folder in the directory you run it from,
+then in the folder named by `DC_BIOS_DIR`. Or pass `--bios` and `--flash`.
+
+## Building
+
+```sh
+cargo build --release                           # command line only
+cargo build --release -p accucast --features gui  # with a window
+```
+
+The program is `target/release/accucast`.
+
+## Running
+
+```sh
+target/release/accucast                                   # (gui build) opens the window and its menu
+target/release/accucast boot --disc game.gdi --window     # boot a disc in a window
+target/release/accucast boot --disc game.gdi --seconds 60 --video out.mp4
+```
+
+### Loading programs with dcload-ip
+
+With a dcload-ip disc image in the drive, `accucast boot` starts dcload-ip on an
+emulated Broadband Adapter, reachable at 127.0.0.2. The ordinary `dc-tool-ip` then
+loads programs into it as it would on a console, and shows their output:
+
+```sh
+target/release/accucast boot --disc dcload-ip.cdi --realtime &
+dc-tool-ip -t 127.0.0.2 -x program.elf
+```
+
+`accucast --help` and `accucast boot --help` list the options. More is in `docs/`:
+[running programs](docs/running-programs.md), [development and hardware
+testing](docs/development.md), and notes on how each part of the console is modelled.
+
+## Testing
+
+```sh
+cargo test
+```
+
+runs the unit tests and the renderer's fixtures, which need nothing more. Many other
+tests run small Dreamcast programs from `hil/tests/` and compare what they print with
+what the same program printed on a console. The programs are built with KallistiOS
+(KOS) and are not in the repository: a test whose program is not built is skipped
+with a note naming the missing file, `hil/tests/<folder>/<file>`. Build it with
+
+```sh
+source ../kos/environ.sh
+make -C hil/tests/<folder> <file>
+```
+
+### Installing the KOS toolchain
+
+The tests and scripts look for the toolchain and KOS beside the repository, in the
+folder that holds it (or the folder `ACCUCAST_DEPS` names):
+
+| Path | What |
+|---|---|
+| `toolchains/dc/sh-elf` | the SH-4 cross-compiler (GCC 15) |
+| `toolchains/dc/arm-eabi` | the AICA's ARM cross-compiler (GCC 8.5), for the sound tests |
+| `toolchains/dc/bin/dc-tool-ip` | dcload-ip's host tool, for running programs on a console |
+| `kos` | KallistiOS, with `kos/environ.sh` |
+
+Building the compilers needs a C and C++ compiler, `make`, `patch`, `bzip2`,
+`curl` or `wget`, `texinfo`, `git`, `python3`, and the development files of
+libjpeg, libpng and libelf (on Debian and Ubuntu: `build-essential texinfo
+libjpeg-dev libpng-dev libelf-dev git python3`). It downloads its sources and takes
+a while. From the folder that holds the repository:
+
+```sh
+git clone https://github.com/KallistiOS/KallistiOS.git kos
+cd kos/utils/kos-chain
+cp Makefile.dreamcast.cfg Makefile.cfg   # then set toolchain_path to <that folder>/toolchains/dc/sh-elf
+make
+cp Makefile.aica.cfg Makefile.cfg        # then set toolchain_path to <that folder>/toolchains/dc/arm-eabi
+make
+cd ../..
+cp doc/environ.sh.sample environ.sh      # then set KOS_BASE, KOS_CC_BASE, DC_ARM_BASE and DC_TOOLS_BASE
+source environ.sh
+make                                     # builds KOS itself
+cd ..
+git clone https://github.com/KallistiOS/dcload-ip.git
+make -C dcload-ip install TOOLINSTALLDIR=$PWD/toolchains/dc/bin
+```
+
+`kos/utils/kos-chain/README.md` and its `doc/` folder cover other systems and
+options. The console's recordings in `hil/` were made with KOS 2.3.0 (git 9926b70)
+and its stable profile, GCC 15.2.0 for the SH-4 and 8.5.0 for the ARM; the timing
+tests compare cycle counts, so build with the same versions.
+Testing against a real console (dcload-ip on a Broadband Adapter) is described in
+[docs/development.md](docs/development.md).
+
+## Licence
+
+MIT (`LICENSE`). Two small parts follow code under other licences, Berkeley
+SoftFloat (BSD-3-Clause) and the PowerVR Series 1 simulator (MIT), and the window
+(`--features gui`) builds in Dear ImGui (MIT) and SDL3 (Zlib); their notices are in
+`NOTICE`, which goes with any copy of accucast, source or binary.

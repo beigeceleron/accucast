@@ -1,0 +1,19 @@
+[package]
+name = "accucast-hil"
+description = "Hardware-in-the-loop harness: drives dc-tool-ip, stores fixtures, diffs emulator output against hardware"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+accucast-core.workspace = true
+accucast-pvr.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+zstd = "0.13"
+png = "0.17"
+

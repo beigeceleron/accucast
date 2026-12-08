@@ -1,0 +1,12 @@
+[package]
+name = "accucast-core"
+description = "SH-4, Holly bus arbiter, GD-ROM, Maple, AICA (and shared hardware definitions)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[features]
+default = ["std"]
+std = []
+
+[dependencies]

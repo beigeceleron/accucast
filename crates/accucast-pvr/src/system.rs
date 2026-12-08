@@ -1,0 +1,381 @@
+//! The console's PVR as the SH-4 sees it: [`System`] wraps the physical memory
+//! map ([`Dreamcast`]) and gives the PVR register block and the Tile
+//! Accelerator FIFO their behaviour, so a CPU core running behind
+//! `CacheBus<System>` can send a display list and get a rendered frame.
+//!
+//! - Words written to the TA polygon FIFO (`0x1000_0000`, directly or through a
+//!   Store Queue flush) are assembled into parameters and fed to [`Ta`],
+//!   which writes the parameter records and object lists into VRAM.
+//! - Writing bit 31 of `TA_LIST_INIT` configures the TA from the `TA_*`
+//!   registers and lays out the object list blocks. `TA_ISP_CURRENT` (a byte
+//!   address) and `TA_NEXT_OPB` (a word address, as on the console) read back
+//!   the TA's progress. `ISTERR` bit 3 is raised when `TA_OL_LIMIT` comes
+//!   within a block of `TA_NEXT_OPB` (at a list init, a limit write or as the
+//!   list grows; [`Ta`]).
+//! - An End Of List parameter raises the matching `ISTNRM` bit.
+//! - Writing `STARTRENDER` renders on the GPU ([`Renderer`](crate::render::Renderer))
+//!   into VRAM and raises the three render-done bits. A machine needs a Vulkan device
+//!   that meets the renderer's baseline: [`System::new`] fails without one.
+//!
+//! No timing: all of it happens at the instant of the write. (The host takes its time:
+//! the render runs on a thread and its framebuffer lands when the console next looks,
+//! [`Worker`].)
+
+use crate::worker::Worker;
+use crate::ta::{Ta, TaConfig};
+use accucast_core::holly::nrm;
+use accucast_core::memmap::Dreamcast;
+use accucast_core::pvr_regs::{self as r, RegDump};
+use accucast_core::sh4::cache::PhysMem;
+
+const PVR_BASE: u32 = 0x005F_8000;
+const PVR_END: u32 = 0x005F_A000;
+/// Offset of the PVR registers inside `Dreamcast::holly`.
+const HOLLY_PVR: usize = (PVR_BASE - 0x005F_6000) as usize;
+
+fn in_ta_fifo(a: u32) -> bool {
+    matches!(a, 0x1000_0000..=0x107F_FFFF | 0x1200_0000..=0x127F_FFFF)
+}
+
+/// `ISTNRM` bit raised when each list type's End Of List arrives.
+const LIST_DONE_BIT: [u32; 5] = [
+    nrm::TA_OPAQUE_LIST_DONE,
+    nrm::TA_OPAQUE_MODVOL_DONE,
+    nrm::TA_TRANS_LIST_DONE,
+    nrm::TA_TRANS_MODVOL_DONE,
+    nrm::TA_PUNCH_THROUGH_DONE,
+];
+
+pub struct System {
+    pub dc: Dreamcast,
+    pub ta: Option<Ta>,
+    /// Words the FIFO has received (those that do not yet make a whole parameter wait in
+    /// `dc.ta_poly`).
+    pub ta_words: u64,
+    /// `STARTRENDER`s executed.
+    pub renders: u32,
+    /// Whether the display read the framebuffer at the last STARTRENDER (`dump_frame`).
+    last_display: bool,
+    renderer: Worker,
+    /// The render in progress whose done time is not known yet: counted on the render
+    /// thread, taken when the console reaches `check` (the earliest the render could
+    /// raise a bit), which `next_event` includes. u64::MAX: none.
+    check: u64,
+    counting: Option<Counting>,
+}
+
+struct Counting {
+    start: u64,
+    display: bool,
+    counted: std::sync::Arc<crate::worker::Counted>,
+}
+
+impl System {
+    /// The console at power-on, with the GPU it renders on: an error if there is no
+    /// Vulkan device the renderer can use (`accucast vk-probe` lists them).
+    pub fn new() -> anyhow::Result<Self> {
+        let renderer = Worker::new().map_err(|e| anyhow::anyhow!("the PVR renders through Vulkan, and no usable device was found: {e:#}"))?;
+        let mut s = Self { dc: Dreamcast::new(), ta: None, ta_words: 0, renders: 0, renderer, check: u64::MAX, counting: None, last_display: true };
+        s.set_reg(r::ID, r::HOLLY_PVR_ID);
+        s.set_reg(r::REVISION, 0x11);
+        Ok(s)
+    }
+
+    /// Host time spent on renders, for measuring the emulator.
+    pub fn render_time(&self) -> crate::worker::Time {
+        self.renderer.time()
+    }
+
+    pub fn reg(&self, off: u32) -> u32 {
+        let o = HOLLY_PVR + off as usize;
+        u32::from_le_bytes(self.dc.holly[o..o + 4].try_into().unwrap())
+    }
+
+    pub fn set_reg(&mut self, off: u32, v: u32) {
+        let o = HOLLY_PVR + off as usize;
+        self.dc.holly[o..o + 4].copy_from_slice(&v.to_le_bytes());
+    }
+
+    fn list_init(&mut self) {
+        let cfg = TaConfig {
+            isp_base: self.reg(r::TA_ISP_BASE) & 0x00FF_FFFC,
+            isp_limit: self.reg(r::TA_ISP_LIMIT) & 0x00FF_FFFC,
+            ol_base: self.reg(r::TA_OL_BASE) & 0x00FF_FFFC,
+            ol_limit: self.reg(r::TA_OL_LIMIT) & 0x00FF_FFFC,
+            next_opb_init: self.reg(r::TA_NEXT_OPB_INIT) & 0x00FF_FFFC,
+            tile_x_max: 0,
+            tile_y_max: 0,
+            opb_words: [0; 5],
+            opb_down: false,
+            // The TA does not read the CORE's PARAM_BASE: entries are relative to
+            // TA_ISP_BASE's 1 MB block (docs/ta-model.md, "Hardware behaviour").
+            param_base: self.reg(r::TA_ISP_BASE) & 0x00F0_0000,
+        }
+        .with_regs(self.reg(r::TA_GLOB_TILE_CLIP), self.reg(r::TA_ALLOC_CTRL));
+        let mut ta = Ta::new(cfg);
+        ta.list_init(&mut self.dc.vram);
+        self.dc.ta_poly.clear();
+        self.ta = Some(ta);
+        self.raise_ta_errors();
+        self.sync_ta_regs();
+    }
+
+    fn sync_ta_regs(&mut self) {
+        if let Some(ta) = &self.ta {
+            let (cur, next) = (ta.isp_cur, ta.next_opb);
+            self.set_reg(r::TA_ISP_CURRENT, cur);
+            self.set_reg(r::TA_NEXT_OPB, next >> 2);
+        }
+    }
+
+    /// Feed every complete parameter the FIFO holds (`dc.ta_poly`, where its words
+    /// arrive) to the TA and raise end-of-list interrupts.
+    fn drain_fifo(&mut self) {
+        let Some(ta) = self.ta.as_mut() else {
+            self.dc.ta_poly.clear();
+            return;
+        };
+        let words = &self.dc.ta_poly;
+        let mut at = 0;
+        while at < words.len() {
+            let n = ta.param_words(words[at]);
+            if words.len() - at < n {
+                break;
+            }
+            ta.feed(&mut self.dc.vram, &words[at..at + n]);
+            at += n;
+        }
+        self.dc.ta_poly.drain(..at);
+        if !ta.list_done.is_empty() {
+            for l in std::mem::take(&mut ta.list_done) {
+                self.dc.intc.raise_normal(LIST_DONE_BIT[l]);
+            }
+        }
+        self.raise_ta_errors();
+        self.sync_ta_regs();
+    }
+
+    fn raise_ta_errors(&mut self) {
+        let Some(ta) = self.ta.as_mut() else { return };
+        let mut errors = std::mem::take(&mut ta.errors);
+        while errors != 0 {
+            self.dc.intc.raise_error(errors.trailing_zeros());
+            errors &= errors - 1;
+        }
+    }
+
+    /// `STARTRENDER`: the frame goes to the renderer, and its done bits come when the
+    /// console's would (`crate::timing`). The work is counted on the render thread; here
+    /// only the earliest the render can end, from its tiles, is reckoned, and the count is
+    /// taken there ([`System::resolve`]).
+    fn start_render(&mut self) {
+        // A render still being counted: its time first.
+        self.resolve();
+        self.dump_frame();
+        let regs = RegDump(&self.dc.holly[HOLLY_PVR..HOLLY_PVR + r::PVR_REG_DUMP_SIZE]);
+        let display = regs.get(r::FB_R_CTRL) & 1 != 0;
+        let tiles = crate::timing::tiles(&self.dc.vram, regs);
+        let counted = self.renderer.render(&mut self.dc.vram, regs);
+        self.renders += 1;
+        let now = self.dc.now();
+        self.check = now + crate::timing::earliest(tiles).max(1);
+        self.counting = Some(Counting { start: now, display, counted });
+    }
+
+    /// `ACCUCAST_FRAME_DUMP=DIR:N,M,...` (or `DIR:off-runs`, below): at the STARTRENDER of renders N, M, ... (counted
+    /// from 1 as the render log counts them), write VRAM (the 64-bit layout, 8 MB) to
+    /// `DIR/frame_N.vram` and the PVR registers (0x2000 bytes from 0x005F8000) to
+    /// `DIR/frame_N.regs`: a render to replay on the console (`hil/tests/frame_replay`).
+    fn dump_frame(&mut self) {
+        let Ok(v) = std::env::var("ACCUCAST_FRAME_DUMP") else { return };
+        let Some((dir, which)) = v.rsplit_once(':') else { return };
+        let n = self.renders + 1;
+        let display = RegDump(&self.dc.holly[HOLLY_PVR..HOLLY_PVR + r::PVR_REG_DUMP_SIZE]).get(r::FB_R_CTRL) & 1 != 0;
+        let after = std::mem::replace(&mut self.last_display, display);
+        // "off-runs": the first render of each run with the display's reads off (a
+        // pvr_timing scene's display-off repeats).
+        let wanted = if which == "off-runs" { !display && after } else { which.split(',').any(|w| w.trim().parse::<u64>().ok() == Some(n as u64)) };
+        if !wanted {
+            return;
+        }
+        self.dc.vram.settle();
+        let base = std::path::Path::new(dir);
+        let _ = std::fs::create_dir_all(base);
+        let vram = std::fs::write(base.join(format!("frame_{n}.vram")), self.dc.vram.as_bytes());
+        let regs = std::fs::write(base.join(format!("frame_{n}.regs")), &self.dc.holly[HOLLY_PVR..HOLLY_PVR + r::PVR_REG_DUMP_SIZE]);
+        eprintln!("frame dump: render {n} to {dir} ({:?}, {:?})", vram.is_ok(), regs.is_ok());
+    }
+
+    /// Take the render's count and schedule its done bits.
+    fn resolve(&mut self) {
+        let Some(c) = self.counting.take() else { return };
+        self.check = u64::MAX;
+        let t0 = std::time::Instant::now();
+        let work = c.counted.take();
+        let waited = t0.elapsed();
+        let spg = &self.dc.spg;
+        // (Never before now: `earliest` is a bound, so this would be a fault of it.)
+        let now = self.dc.now();
+        let at = crate::timing::done_at(&work, c.start, |t| c.display && spg.in_picture(t)).map(|t| t.max(now));
+        if std::env::var_os("ACCUCAST_RENDER_LOG").is_some() {
+            // The sums over the tiles of each stage's cycles, translucent passes and
+            // punch-through layers, and how many tiles each stage bounds.
+            let mut sum = [0.0f64; 3];
+            let (mut tr, mut pt, mut bound) = (0, 0, [0u32; 3]);
+            for t in &work.tiles {
+                let v = [t.isp, t.tsp, t.mem];
+                for (s, x) in sum.iter_mut().zip(v) {
+                    *s += x;
+                }
+                (tr, pt) = (tr + t.tr, pt + t.pt);
+                let m = if v[0] >= v[1] && v[0] >= v[2] { 0 } else if v[1] >= v[2] { 1 } else { 2 };
+                bound[m] += 1;
+            }
+            eprintln!(
+                "render {}: sums ISP {:.0} TSP {:.0} memory {:.0}; tiles bound by each {:?}; {tr} translucent passes, {pt} punch-through layers; ISP_FEED_CFG {:08x} FB_W_CTRL {:08x}",
+                self.renders, sum[0], sum[1], sum[2], bound,
+                RegDump(&self.dc.holly[HOLLY_PVR..HOLLY_PVR + r::PVR_REG_DUMP_SIZE]).get(r::ISP_FEED_CFG),
+                RegDump(&self.dc.holly[HOLLY_PVR..HOLLY_PVR + r::PVR_REG_DUMP_SIZE]).get(r::FB_W_CTRL)
+            );
+            eprintln!(
+                "render {} at {} line {} display {}: {} tiles, done in {} (ISP {}); taken at {} after {} us; counted in {} us",
+                self.renders,
+                c.start,
+                spg.line_at(c.start),
+                c.display,
+                work.tiles.len(),
+                at[2] - c.start,
+                at[1] - c.start,
+                now - c.start,
+                waited.as_micros(),
+                c.counted.spent_us.load(std::sync::atomic::Ordering::Relaxed)
+            );
+        }
+        self.dc.schedule_render_done(at);
+    }
+
+    /// A 32-bit write landed in the PVR register block.
+    fn pvr_write(&mut self, off: u32, v: u32) {
+        match off {
+            // Both read back as 0 on the console (tri_textured's register dump).
+            r::TA_LIST_INIT => {
+                self.set_reg(off, 0);
+                if v & 0x8000_0000 != 0 {
+                    self.list_init();
+                }
+            }
+            r::STARTRENDER => {
+                self.set_reg(off, 0);
+                self.start_render();
+            }
+            // Bits 3-0 are not kept: every fixture reads them 0, KallistiOS's
+            // pvr_set_zclip(0.0001) writes 0x38D1B717 and bruces_balls read 0x38D1B710.
+            r::ISP_BACKGND_D => self.set_reg(off, v & 0xFFFF_FFF0),
+            r::TA_ISP_LIMIT => {
+                if let Some(ta) = self.ta.as_mut() {
+                    ta.set_isp_limit(v & 0x00FF_FFFC);
+                }
+            }
+            // The TA compares the limit with its pointer as it runs (ta::Ta::set_ol_limit).
+            r::TA_OL_LIMIT => {
+                if let Some(ta) = self.ta.as_mut() {
+                    ta.set_ol_limit(v & 0x00FF_FFFC);
+                }
+                self.raise_ta_errors();
+            }
+            r::SOFTRESET if v & 1 != 0 => {
+                self.ta = None;
+                self.dc.ta_poly.clear();
+            }
+            _ => {}
+        }
+    }
+}
+
+impl PhysMem for System {
+    fn irl(&self, imask: u32) -> Option<u32> {
+        self.dc.irl(imask)
+    }
+    #[inline(always)]
+    fn advance(&mut self, now: u64) {
+        if now >= self.check {
+            self.resolve();
+        }
+        self.dc.advance(now)
+    }
+    fn next_event(&self) -> Option<u64> {
+        match self.dc.next_event() {
+            Some(t) => Some(t.min(self.check)),
+            None => (self.check != u64::MAX).then_some(self.check),
+        }
+    }
+    fn io_writes(&self) -> u64 {
+        self.dc.io_writes()
+    }
+    fn locked_up(&self) -> Option<&'static str> {
+        self.dc.locked_up()
+    }
+    fn take_dreq(&mut self) -> Option<accucast_core::sh4::dmac::Ch2Request> {
+        self.dc.take_dreq()
+    }
+    fn dreq_done(&mut self, req: accucast_core::sh4::dmac::Ch2Request, n: u32) {
+        self.dc.dreq_done(req, n)
+    }
+    fn read8(&mut self, a: u32) -> u8 {
+        self.dc.read8(a)
+    }
+    fn read16(&mut self, a: u32) -> u16 {
+        self.dc.read16(a)
+    }
+    fn read32(&mut self, a: u32) -> u32 {
+        self.dc.read32(a)
+    }
+    fn bus_ready(&mut self, p: u32, n: usize, write: bool, at: u64) -> u64 {
+        self.dc.bus_ready(p, n, write, at)
+    }
+    fn bus_start(&mut self, s: u64) {
+        self.dc.bus_start(s)
+    }
+    fn read_line(&mut self, a: u32) -> [u8; accucast_core::sh4::cache::LINE] {
+        self.dc.read_line(a)
+    }
+    fn ram_base(&self) -> *const u8 {
+        self.dc.ram_base()
+    }
+    fn prefetch_line(&self, a: u32) {
+        self.dc.prefetch_line(a)
+    }
+    fn write_line(&mut self, a: u32, d: &[u8; accucast_core::sh4::cache::LINE]) {
+        let p = a & 0x1FFF_FFFF;
+        if in_ta_fifo(p) {
+            // A store queue's burst or a DMA's unit: the line's eight words arrive in the
+            // one bus operation, and the TA takes what they complete.
+            self.dc.write_line(a, d);
+            self.ta_words += (accucast_core::sh4::cache::LINE / 4) as u64;
+            self.drain_fifo();
+        } else if (PVR_BASE..PVR_END).contains(&p) {
+            for i in 0..accucast_core::sh4::cache::LINE / 4 {
+                let w = u32::from_le_bytes(d[i * 4..i * 4 + 4].try_into().unwrap());
+                self.write32(a + i as u32 * 4, w);
+            }
+        } else {
+            self.dc.write_line(a, d)
+        }
+    }
+    fn write8(&mut self, a: u32, v: u8) {
+        self.dc.write8(a, v)
+    }
+    fn write16(&mut self, a: u32, v: u16) {
+        self.dc.write16(a, v)
+    }
+    fn write32(&mut self, a: u32, v: u32) {
+        let p = a & 0x1FFF_FFFF;
+        self.dc.write32(a, v);
+        if in_ta_fifo(p) {
+            self.ta_words += 1;
+            self.drain_fifo();
+        } else if (PVR_BASE..PVR_END).contains(&p) {
+            self.pvr_write(p - PVR_BASE, v);
+        }
+    }
+}

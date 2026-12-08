@@ -1,0 +1,6 @@
+# Strips against separate triangles (tiles 0-149: K triangles a strip, the count of strips),
+# and texel density (150-299: texels a pixel's log2, VQ bilinear and 16-bit twiddled).
+op tiles=0..150 count=2,4,8,16,32 size=8,16,32@5 shape=strip:1 tex=vq/bil tpp=0
+op tiles=0..150 count=0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,2,4,8,16,32@1 size=8,16,32@5 shape=strip:4 tex=vq/bil tpp=0
+op tiles=150..225 count=4 size=32 shape=quad tex=vq/bil tpp=-3,-2,-1,-0.5,0,0.5,1,1.5,2,3
+op tiles=225..300 count=4 size=32 shape=quad tex=tw16/bil tpp=-3,-2,-1,-0.5,0,0.5,1,1.5,2,3

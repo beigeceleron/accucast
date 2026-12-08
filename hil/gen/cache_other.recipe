@@ -1,0 +1,2 @@
+# One full-tile VQ bilinear quad a tile, one texel a pixel: the next texture each tile.
+op count=1 size=64 shape=quad tex=vq/bil tpp=0 z=0.5

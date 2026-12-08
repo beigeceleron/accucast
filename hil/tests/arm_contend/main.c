@@ -1,0 +1,171 @@
+/* arm_contend: what sound RAM traffic costs the sound CPU (ARM7DI). arm_timing's loops
+ * (arm.S, the same file: 4096 loops of 16 copies of one instruction) run while slots play
+ * and the DSP reads or writes sound RAM, the SH-4 off the G2 bus while they run.
+ *  C <load> <test> <rep> <cycles>   SH-4 cycles from releasing the CPU from reset until
+ *        SB_ISTEXT bit 1 shows its MCIPD bit 5
+ * Loads: 0 none; 1-5 1, 8, 16, 32, 64 slots of 16-bit PCM; 6 64 slots of 8-bit PCM; 7 64
+ * slots of ADPCM; 8, 9 a DSP program reading sound RAM (MRD, TABLE) on 16 or 64 odd steps;
+ * 10 writing (MWT) on 64; 11 load 9 and load 5 together. Slots play 0x20000 on in a loop
+ * (pitch 1, attenuation off, no output); the DSP's ring is at 0x100000.
+ * Tests (arm.S's numbers): base 0, add_imm 2, ldr 14, str 17, ldm8 24, ldr_reg 30,
+ * str_reg 31. Three runs of each (REPS), loads FIRST_LOAD to LAST_LOAD (`make OBSERVE="-DFIRST_LOAD=11"`).
+ * Each load's lines are printed before the next load starts. Ends by rebooting. */
+#include <kos.h>
+#include <dc/spu.h>
+#include <stdio.h>
+
+#define R32(a) (*(volatile uint32_t *)(uintptr_t)(a))
+#define REG(off) (0xA0700000u + (off))
+#define ARAM(a) (0xA0800000u + (a))
+#define FFST R32(0xA05F688Cu)
+#define ISTEXT R32(0xA05F6904u)
+#define CYC R32(0xFF100008u)
+
+__asm__(".section .rodata\n.balign 4\n.global _arm_bin\n_arm_bin:\n.incbin \"arm.bin\"\n"
+        ".global _arm_bin_end\n_arm_bin_end:\n.text\n");
+extern const uint32_t arm_bin[], arm_bin_end[];
+
+static const int tests[] = {0, 2, 14, 17, 24, 30, 31};
+static const char *tnames[] = {"base", "add_imm", "ldr", "str", "ldm8", "ldr_reg", "str_reg"};
+#define NT (int)(sizeof tests / sizeof tests[0])
+#define NLOAD 12
+#ifndef FIRST_LOAD
+#define FIRST_LOAD 0
+#endif
+#ifndef LAST_LOAD
+#define LAST_LOAD (NLOAD - 1)
+#endif
+#ifndef REPS
+#define REPS 3
+#endif
+
+static char out_buf[4096];
+static int out_len;
+#define printf(...) (out_len += snprintf(out_buf + out_len, sizeof out_buf - out_len, __VA_ARGS__))
+static void out_flush(void) {
+    for(int i = 0; i < out_len; i += 2048) {
+        int n = out_len - i < 2048 ? out_len - i : 2048;
+        fwrite(out_buf + i, 1, n, stdout);
+        fflush(stdout);
+    }
+    out_len = 0;
+}
+static void drain(void) {
+    uint32_t c0 = CYC;
+    while((FFST & 0x31) && CYC - c0 < (1u << 26)) {}
+}
+static int nwr;
+static void wr(uint32_t a, uint32_t v) { if(++nwr > 6) { drain(); nwr = 0; } R32(ARAM(a)) = v; }
+static void w(uint32_t off, uint32_t v) { if(++nwr > 6) { drain(); nwr = 0; } R32(REG(off)) = v; }
+
+static void hold(int h) {
+    drain();
+    uint32_t v = R32(REG(0x2C00));
+    R32(REG(0x2C00)) = (v & ~1u) | (h ? 1u : 0u);
+    drain();
+}
+
+static void quiet(void) {
+    for(int i = 0; i < 512; i++) w(0x3400 + 4 * i, 0);
+    for(int s = 0; s < 64; s++) w(0x80 * s, 0);
+    w(0, 0x8000);
+    drain();
+}
+
+/* Key on `n` slots playing format `fmt`. */
+static void slots(int n, int fmt) {
+    static const uint16_t sl[18] = {0x0202, 0, 0, 0x0FFF, 0x001F, 0x0F1F, 0, 0, 0x0000, 0,
+                                    0x0064, 0x1FF8, 0x1FF8, 0x1FF8, 0x1FF8, 0x1FF8, 0x1F1F, 0x1F1F};
+    for(int s = 0; s < n; s++) {
+        uint32_t base = 0x80u * s;
+        for(int i = 1; i < 18; i++) w(base + 4 * i, sl[i]);
+        w(base, 0x4202 | fmt << 7);
+    }
+    drain();
+    w(0, 0xC202 | fmt << 7);
+    drain();
+}
+
+/* A DSP program reading (or writing) sound RAM on `n` odd steps. */
+static void dsp(int n, int write) {
+    for(int s = 0; s < 128; s++) for(int k = 0; k < 4; k++) w(0x3400 + 16 * s + 4 * k, 0);
+    for(int i = 0; i < n; i++) w(0x3408 + 16 * (2 * i + 1), write ? 0xC000 : 0xA000);
+    drain();
+}
+
+static void load(int l) {
+    quiet();
+    switch(l) {
+    case 1: slots(1, 0); break;
+    case 2: slots(8, 0); break;
+    case 3: slots(16, 0); break;
+    case 4: slots(32, 0); break;
+    case 5: slots(64, 0); break;
+    case 6: slots(64, 1); break;
+    case 7: slots(64, 2); break;
+    case 8: dsp(16, 0); break;
+    case 9: dsp(64, 0); break;
+    case 10: dsp(64, 1); break;
+    case 11:
+        printf("M dsp\n"); out_flush();
+        dsp(64, 0);
+        printf("M slots\n"); out_flush();
+        slots(64, 0);
+        printf("M slots on\n"); out_flush();
+        break;
+    }
+    thd_sleep(5);
+    printf("M loaded\n"); out_flush();
+}
+
+int main(void) {
+    spu_disable();
+    hold(1);
+    R32(REG(0x289C)) = 0;
+    R32(REG(0x28B4)) = 0;
+    R32(REG(0x28BC)) = 0x7FF;
+    drain();
+    w(0x2804, 0x100000 >> 11);
+    for(int i = 0; i < 64; i++) w(0x3200 + 4 * i, 0x100 * i);
+    for(int i = 0; i < 128; i++) w(0x3000 + 4 * i, 0);
+    for(uint32_t a = 0; a < 0x2000; a += 4) wr(0x20000 + a, 0x12345678);
+    drain();
+    for(const uint32_t *p = arm_bin; p < arm_bin_end; p++) wr(4 * (p - arm_bin), *p);
+    drain();
+    for(int rep = 0; rep < REPS; rep++)
+        for(int l = FIRST_LOAD; l <= LAST_LOAD; l++) {
+            printf("L %d\n", l);
+            out_flush();
+            load(l);
+            for(int t = 0; t < NT; t++) {
+                printf("M test %s\n", tnames[t]); out_flush();
+                wr(0x1F00, tests[t]);
+                drain();
+                int old = irq_disable();
+                R32(REG(0x28B4)) = 0x20;
+                drain();
+                uint32_t v = R32(REG(0x2C00)) & ~1u;
+                drain();
+                uint32_t c0 = CYC, c1;
+                R32(REG(0x2C00)) = v;
+                while(!(ISTEXT & 2) && (c1 = CYC) - c0 < (1u << 30)) {}
+                c1 = CYC;
+                R32(REG(0x2C00)) = v | 1;
+                R32(REG(0x28B4)) = 0;
+                R32(REG(0x28BC)) = 0x20;
+                drain();
+                uint32_t c2 = CYC;
+                while((ISTEXT & 2) && CYC - c2 < (1u << 24)) {}
+                irq_restore(old);
+                printf("C %d %s %d %lu\n", l, tnames[t], rep, (unsigned long)(c1 - c0));
+            }
+            quiet();
+            out_flush();
+        }
+    quiet();
+    printf("T done\n");
+    out_flush();
+    thd_sleep(500);
+    arch_reboot();
+    return 0;
+}

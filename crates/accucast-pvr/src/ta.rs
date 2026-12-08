@@ -1,0 +1,1291 @@
+//! Tile Accelerator model: turns the parameter stream the
+//! CPU sends to the TA FIFO into what the hardware leaves in VRAM, namely
+//! the ISP/TSP parameter records (at `TA_ISP_BASE`) and the object pointer
+//! blocks (from `TA_OL_BASE`). The region array is not the TA's job; the
+//! CPU writes it from the OPB layout formulas of the manual (section 3.7.3.4).
+//!
+//! What is modelled (and checked against hardware fixtures by
+//! `accucast-hil`'s `tareplay` example):
+//! - control parameters: end of list, user tile clip;
+//! - polygon global parameters (packed/intensity colour types, two volumes),
+//!   vertex parameters, strip partitioning by `Strip_Len`, odd-triangle
+//!   reordering in one-triangle partitions;
+//! - tile division by truncated bounding box, global and user tile clip;
+//! - object pointer blocks: initial layout, linking of additional blocks
+//!   from `TA_NEXT_OPB`, end-of-list markers, triangle-array merging;
+//! - running out of object list memory at `TA_OL_LIMIT` (pvr_suite's
+//!   `opb_overflow`, on the console, and the manual's section 3.7.3.4.3): a
+//!   tile whose block is full when no block is left still gets its link, to
+//!   `TA_NEXT_OPB`, which stays at the limit; its later entries are dropped,
+//!   and the list's end word is written at the limit. Only a limit on a block
+//!   boundary has been seen, so "no block left" is taken as "the block would
+//!   end past the limit";
+//! - `ISTERR` bit 3, which is not that failure but a comparison the TA keeps
+//!   making (`ta_limits`, on the console): `TA_OL_LIMIT` below `TA_NEXT_OPB`
+//!   plus a block plus 32 bytes, so it comes one block before any is refused.
+//!   It fires once per list init: at the init, at a limit write, or as
+//!   `TA_NEXT_OPB` moves. The block is the opaque list's with no list open
+//!   (8 words when that list is off) and is taken to be the open list's
+//!   otherwise (not measured). On the console a limit write shows in
+//!   `ISTERR` only after a register access or two; here at once.
+//!
+//! - `TA_ALLOC_CTRL.OPB_Mode` 1 (HOLLY2 bit 20): additional blocks are taken
+//!   downwards, each ending at `TA_NEXT_OPB`, and refused below `TA_OL_LIMIT`.
+//!   Jet Grind Radio runs this way (`TA_NEXT_OPB_INIT` = `TA_OL_BASE`, the limit
+//!   1.3 MB lower, just above its parameters); taken as the mirror of the
+//!   ascending mode, not yet measured on the console.
+//!
+//! - running out of parameter memory at `TA_ISP_LIMIT` (`hil/tests/isp_overflow`, on
+//!   the console): a record is stored a word at a time while the word's address is at
+//!   most the limit, so the record that crosses it is cut short there, yet still gets
+//!   its object pointers; `TA_ISP_CURRENT` then holds at the limit, and every later
+//!   record is dropped whole (no parameters, no object pointers). `ISTERR` bit 2
+//!   once, at the record cut short; the render after it goes as usual.
+//!
+//! Not yet: sprites, modifier volumes, object list set, floating-point
+//! colour conversion, the HOLLY1 OPB mode,
+//! YUV, Sort-DMA words.
+
+use accucast_core::vram::{map32, Vram, VRAM_SIZE};
+
+pub const LIST_OP: usize = 0;
+pub const LIST_OP_MOD: usize = 1;
+pub const LIST_TR: usize = 2;
+pub const LIST_TR_MOD: usize = 3;
+pub const LIST_PT: usize = 4;
+
+/// Register state the TA reads when a list is initialised.
+#[derive(Clone, Debug)]
+pub struct TaConfig {
+    /// Where ISP/TSP parameters go (32-bit path byte address).
+    pub isp_base: u32,
+    pub isp_limit: u32,
+    pub ol_base: u32,
+    pub ol_limit: u32,
+    /// First address available for additional OPBs.
+    pub next_opb_init: u32,
+    /// Global tile clip, lower right corner (the upper left is (0, 0)).
+    pub tile_x_max: u32,
+    pub tile_y_max: u32,
+    /// OPB size in 32-bit words per list type; 0 = list not allocated.
+    pub opb_words: [u32; 5],
+    /// `TA_ALLOC_CTRL` bit 20 (`OPB_Mode`, HOLLY2): additional OPBs are taken in
+    /// the direction of decreasing addresses, each ending where `TA_NEXT_OPB`
+    /// points, and the free space ends at `TA_OL_LIMIT` below it.
+    pub opb_down: bool,
+    /// The base object list entries are word offsets from. The CORE adds
+    /// `PARAM_BASE` to them; the TA writes them relative to `TA_ISP_BASE`
+    /// rounded down to 1 MB (`PARAM_BASE`'s granularity), see `System::list_init`.
+    pub param_base: u32,
+}
+
+impl TaConfig {
+    /// Decode `TA_GLOB_TILE_CLIP` and `TA_ALLOC_CTRL`.
+    pub fn with_regs(mut self, glob_tile_clip: u32, alloc_ctrl: u32) -> Self {
+        self.tile_x_max = glob_tile_clip & 0x3F;
+        self.tile_y_max = (glob_tile_clip >> 16) & 0xF;
+        let size = |code: u32| match code & 3 {
+            0 => 0,
+            1 => 8,
+            2 => 16,
+            _ => 32,
+        };
+        // O_OPB 1:0, OM_OPB 5:4, T_OPB 9:8, TM_OPB 13:12, PT_OPB 17:16.
+        self.opb_words = [
+            size(alloc_ctrl),
+            size(alloc_ctrl >> 4),
+            size(alloc_ctrl >> 8),
+            size(alloc_ctrl >> 12),
+            size(alloc_ctrl >> 16),
+        ];
+        self.opb_down = alloc_ctrl & (1 << 20) != 0;
+        self
+    }
+
+    pub fn tiles(&self) -> u32 {
+        (self.tile_x_max + 1) * (self.tile_y_max + 1)
+    }
+}
+
+/// How a user tile clip rectangle applies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+enum UserClip {
+    #[default]
+    Off,
+    Inside,
+    Outside,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Rect {
+    x0: u32,
+    y0: u32,
+    x1: u32,
+    y1: u32,
+}
+
+impl Rect {
+    /// The box around both.
+    fn union(self, o: Rect) -> Rect {
+        Rect {
+            x0: self.x0.min(o.x0),
+            y0: self.y0.min(o.y0),
+            x1: self.x1.max(o.x1),
+            y1: self.y1.max(o.y1),
+        }
+    }
+}
+
+/// Global parameter state kept between vertex parameters.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Kind {
+    #[default]
+    Poly,
+    Sprite,
+    Modvol,
+}
+
+#[derive(Clone, Copy, Debug, Default)]
+struct Header {
+    kind: Kind,
+    /// Sprite base and offset colour (packed), stored in the third vertex.
+    sprite_colours: [u32; 2],
+    #[allow(dead_code)]
+    pcw: u32,
+    /// Words stored in front of the vertices: the first `nwords` of these (3, or 5
+    /// with two volumes; 0 before the first header).
+    words: [u32; 5],
+    nwords: u32,
+    texture: bool,
+    offset: bool,
+    uv16: bool,
+    volume: bool,
+    shadow: bool,
+    col_type: u32,
+    /// Face colour for intensity mode, as ARGB floats (volume 0, volume 1).
+    face: [[f32; 4]; 2],
+    face_offset: [f32; 4],
+    /// `face[0]` and `face_offset` as channels (`channel`), which is all a vertex's
+    /// intensity needs of them: converted once per header, not per vertex.
+    face_ch: [u32; 4],
+    face_offset_ch: [u32; 4],
+    skip: u32,
+}
+
+/// Words a stored polygon vertex has at most: x, y, z and four per volume.
+const VERTEX_WORDS: usize = 11;
+
+#[derive(Clone, Copy, Debug)]
+struct Cursor {
+    /// Address of the next free slot of the current block.
+    slot: u32,
+    /// Address of the last slot of the current block (reserved for a link).
+    last: u32,
+    /// The tile ran out of object list memory: its entries are dropped.
+    out: bool,
+}
+
+pub struct Ta {
+    pub cfg: TaConfig,
+    /// Next free address for ISP/TSP parameters (`TA_ISP_CURRENT`).
+    pub isp_cur: u32,
+    /// Next additional OPB (`TA_NEXT_OPB`).
+    pub next_opb: u32,
+    cur: [Vec<Cursor>; 5],
+    list: Option<usize>,
+    hdr: Header,
+    strip_len: u32,
+    user: UserClip,
+    user_rect: Rect,
+    /// The open strip's vertices as stored (`store_vertex`), one after the other: all
+    /// of one header's have the same number of words. The buffer is kept between strips.
+    verts: Vec<u32>,
+    /// The tile column and row of each of those vertices (`tile_of`).
+    vert_tiles: Vec<[i32; 2]>,
+    /// The tile box around the triangles of the modifier volume being sent (those on
+    /// the screen), until the volume's last one.
+    vol: Option<Rect>,
+    /// Per tile column of a strip partition, the triangles reaching it (scratch).
+    cols: Vec<u8>,
+    /// Parameter words received since the last parameter boundary.
+    pending: Vec<u32>,
+    /// Count of parameters the model ignored (unsupported or malformed).
+    pub ignored: u32,
+    /// Lists whose End Of List parameter arrived, in order; the caller drains it to raise interrupts.
+    pub list_done: Vec<usize>,
+    /// `ISTERR` bits to raise; the caller drains it.
+    pub errors: u32,
+    /// `ISTERR` bit 3 was raised since the list init.
+    ol_warned: bool,
+    /// The record being stored ran past `TA_ISP_LIMIT` ([`Ta::store`]).
+    clamped: bool,
+}
+
+/// `ISTERR` bit 2: the parameters reached `TA_ISP_LIMIT`.
+pub const ERR_ISP_FULL: u32 = 2;
+
+/// `ISTERR` bit 3: the object list memory ran out (KallistiOS's
+/// `ASIC_EVT_PVR_OPB_OUTOFMEM`).
+pub const ERR_OL_FULL: u32 = 3;
+
+/// ISP/TSP instruction word bit 21: the TA sets it on a polygon that lands in
+/// exactly one tile, whose TSP parameters are then used once (manual: "Cache
+/// Bypass ... When the list is generated by the TA, this bit is set
+/// automatically"; seen in subpixel, culling, mip_stage on the console).
+const CACHE_BYPASS: u32 = 1 << 21;
+
+/// A colour channel from a float, as the TA converts it: `floor(x * 256) - 1`,
+/// clamped to 0-255. For floating colour (color_formats: 1.0, 0.5, 0.25, 0.125
+/// and values outside 0-1) this agrees with `floor(x * 255)`; the intensity
+/// results (below) need the face colour 0.2 to be 50, which only this gives.
+/// A probe with float vertex colours like 0.2 or 0.6 would settle it.
+///
+/// Computed without the library's `floor`: the product is exact (a power of two;
+/// past the largest float it is infinite and clamps the same), the cast rounds
+/// towards zero, which is the floor from 0 up and clamps to the same 0 below, and
+/// it makes a NaN 0.
+fn channel(x: f32) -> u32 {
+    ((x * 256.0) as i32).clamp(1, 256) as u32 - 1
+}
+
+/// Packed ARGB from four floats A, R, G, B.
+fn pack_float(c: &[u32]) -> u32 {
+    c.iter().fold(0, |acc, &w| acc << 8 | channel(f32::from_bits(w)))
+}
+
+/// Intensity mode: the face colour (ARGB floats, here as their channels) scaled by
+/// `i`. The colour channels are `(channel(face) * floor(i * 256)) >> 8`, with an
+/// intensity of 1.0 as 256 (and a NaN as 0); alpha is the face's own. Fits all 18
+/// channel values of color_formats' intensity-mode vertices on the console.
+fn intensity(face: [u32; 4], i: f32) -> u32 {
+    // floor(clamp(i, 0, 1) * 256) by a cast, as in `channel`.
+    let k = ((i * 256.0) as i32).clamp(0, 256) as u32;
+    face[1..].iter().fold(face[0], |acc, &c| acc << 8 | (c * k) >> 8)
+}
+
+fn f(w: u32) -> f32 {
+    f32::from_bits(w)
+}
+
+/// The tile column (or row) a vertex's x (or y) is in: the coordinate rounded down,
+/// over 32. Rounded down: a vertex at x = -0.5 is left of the screen (op_many: a
+/// triangle with x in [-11, -0.5] is not stored on the console).
+///
+/// The floor is taken from the cast, which rounds towards zero (and makes a NaN 0):
+/// one less where that came out above the float. Coordinates beyond the 32-bit range
+/// stay at its ends, 2^26 tiles out: off any screen on their side.
+fn tile_of(w: u32) -> i32 {
+    let x = f(w);
+    let t = x as i32;
+    ((t as i64 - (t as f32 > x) as i64) >> 5) as i32
+}
+
+/// Write `words` to consecutive addresses from `a` on (as `Vram::write32_32` does
+/// each); returns the address after them.
+///
+/// On this path a bank's words are every other word of the memory (`map32`), so a
+/// run that stays in its bank is written into the one span from its first word to
+/// its last, without working out each word's place. A late write to any of the span
+/// lands first: where the word-by-word way would land it only after the first words,
+/// or (were it to fit between two of them) not at all yet, it does not reach those
+/// words, and what it leaves is the same.
+#[inline]
+fn write_words(vram: &mut Vram, a: u32, words: &[u32]) -> u32 {
+    const BANK: usize = VRAM_SIZE / 2;
+    let end = a + 4 * words.len() as u32;
+    let first = a & !3;
+    if !words.is_empty() && (first as usize & (BANK - 1)) + 4 * words.len() <= BANK {
+        let span = vram.at(map32(first) as usize, 8 * words.len() - 4);
+        for (to, w) in span.chunks_mut(8).zip(words) {
+            to[..4].copy_from_slice(&w.to_le_bytes());
+        }
+    } else {
+        for (i, &w) in words.iter().enumerate() {
+            vram.write32_32(a + 4 * i as u32, w);
+        }
+    }
+    end
+}
+
+impl Ta {
+    pub fn new(cfg: TaConfig) -> Self {
+        Self {
+            isp_cur: cfg.isp_base,
+            clamped: false,
+            next_opb: cfg.next_opb_init,
+            cfg,
+            cur: Default::default(),
+            list: None,
+            hdr: Header::default(),
+            strip_len: 6,
+            user: UserClip::Off,
+            user_rect: Rect::default(),
+            verts: Vec::new(),
+            vert_tiles: Vec::new(),
+            vol: None,
+            cols: Vec::new(),
+            pending: Vec::new(),
+            ignored: 0,
+            list_done: Vec::new(),
+            errors: 0,
+            ol_warned: false,
+        }
+    }
+
+    /// `TA_LIST_INIT`: reset the TA and lay out the initial OPBs. Nothing is
+    /// written to VRAM: each block gets its end-of-list word when its list's
+    /// End Of List arrives. On the console the object lists of the previous
+    /// frame survive a list init: KOS starts a render and then inits the TA on
+    /// the same buffer, and `tri_textured` dumped the old lists after such an
+    /// init (docs/ta-model.md).
+    pub fn list_init(&mut self, _vram: &mut Vram) {
+        let t = self.cfg.tiles();
+        let mut off = self.cfg.ol_base;
+        for l in 0..5 {
+            let s = self.cfg.opb_words[l];
+            self.cur[l].clear();
+            if s == 0 {
+                continue;
+            }
+            for _ in 0..t {
+                self.cur[l].push(Cursor {
+                    slot: off,
+                    last: off + (s - 1) * 4,
+                    out: false,
+                });
+                off += s * 4;
+            }
+        }
+        self.isp_cur = self.cfg.isp_base;
+        self.next_opb = self.cfg.next_opb_init;
+        self.ol_warned = false;
+        self.list = None;
+        self.strip_len = 6;
+        self.user = UserClip::Off;
+        self.hdr = Header::default();
+        self.drop_strip();
+        self.vol = None;
+        self.pending.clear();
+        self.check_ol();
+    }
+
+    /// `TA_ISP_LIMIT` written while the TA runs.
+    pub fn set_isp_limit(&mut self, limit: u32) {
+        self.cfg.isp_limit = limit;
+    }
+
+    /// Whether the parameters have reached `TA_ISP_LIMIT`: a record starting here is
+    /// dropped.
+    fn isp_full(&self) -> bool {
+        self.isp_cur >= self.cfg.isp_limit
+    }
+
+    /// Store `words` of a parameter record at `a`, those whose address is at most
+    /// `TA_ISP_LIMIT` (the rest noted in `clamped`); where the next words go.
+    fn store(&mut self, vram: &mut Vram, a: u32, words: &[u32]) -> u32 {
+        let lim = self.cfg.isp_limit as u64;
+        if words.is_empty() || a as u64 + 4 * (words.len() as u64 - 1) <= lim {
+            return write_words(vram, a, words);
+        }
+        for (i, &w) in words.iter().enumerate() {
+            let at = a as u64 + 4 * i as u64;
+            if at > lim {
+                break;
+            }
+            vram.write32_32(at as u32, w);
+        }
+        self.clamped = true;
+        a.wrapping_add(4 * words.len() as u32)
+    }
+
+    /// The record stored ends at `end`: `TA_ISP_CURRENT` there, or at the limit (and
+    /// `ISTERR` bit 2) when it was cut short.
+    fn end_record(&mut self, end: u32) {
+        if std::mem::take(&mut self.clamped) {
+            self.isp_cur = self.cfg.isp_limit;
+            self.errors |= 1 << ERR_ISP_FULL;
+        } else {
+            self.isp_cur = end;
+        }
+    }
+
+    /// `TA_OL_LIMIT` written while the TA runs.
+    pub fn set_ol_limit(&mut self, limit: u32) {
+        self.cfg.ol_limit = limit;
+        self.check_ol();
+    }
+
+    /// Raise `ISTERR` bit 3 if the limit is within a block and 32 bytes of
+    /// `TA_NEXT_OPB`, once per list init.
+    fn check_ol(&mut self) {
+        let words = self.cfg.opb_words[self.list.unwrap_or(LIST_OP)].max(8);
+        // Descending (OPB_Mode 1): the mirror of the ascending comparison (not measured).
+        let near = if self.cfg.opb_down {
+            (self.next_opb as u64) < self.cfg.ol_limit as u64 + words as u64 * 4 + 32
+        } else {
+            (self.cfg.ol_limit as u64) < self.next_opb as u64 + words as u64 * 4 + 32
+        };
+        if !self.ol_warned && near {
+            self.ol_warned = true;
+            self.errors |= 1 << ERR_OL_FULL;
+        }
+    }
+
+    /// Byte address of the first initial OPB of list `l` (what the region
+    /// array points at for the tile at row-major index `t`).
+    pub fn opb_start(&self, l: usize, t: u32) -> u32 {
+        let tiles = self.cfg.tiles();
+        let before: u32 = self.cfg.opb_words[..l].iter().sum();
+        self.cfg.ol_base + 4 * (before * tiles + self.cfg.opb_words[l] * t)
+    }
+
+    /// Words in the next parameter, given its first word. Vertex parameters
+    /// need the header state: 64 bytes for sprites, modifier volumes,
+    /// textured floating-colour polygons and textured two-volume polygons.
+    pub fn param_words(&self, w0: u32) -> usize {
+        match w0 >> 29 {
+            4 | 5 => {
+                let col = (w0 >> 4) & 3;
+                let off = w0 & 4 != 0;
+                let vol = w0 & 0x40 != 0;
+                let list = (w0 >> 24) & 7;
+                if w0 >> 29 == 4
+                    && col == 2
+                    && (off || vol)
+                    && list != 1
+                    && list != 3
+                    && self.list != Some(1)
+                    && self.list != Some(3)
+                {
+                    16
+                } else {
+                    8
+                }
+            }
+            7 => match self.hdr.kind {
+                Kind::Modvol | Kind::Sprite => 16,
+                Kind::Poly if self.hdr.texture && (self.hdr.col_type == 1 || self.hdr.volume) => 16,
+                Kind::Poly => 8,
+            },
+            _ => 8,
+        }
+    }
+
+    /// Feed raw parameter words (any number of complete parameters).
+    pub fn feed(&mut self, vram: &mut Vram, words: &[u32]) {
+        let mut i = 0;
+        while i < words.len() {
+            let n = self.param_words(words[i]);
+            if i + n > words.len() {
+                break;
+            }
+            self.param(vram, &words[i..i + n]);
+            i += n;
+        }
+    }
+
+    fn param(&mut self, vram: &mut Vram, p: &[u32]) {
+        let w0 = p[0];
+        match w0 >> 29 {
+            0 => self.end_of_list(vram),
+            1 => {
+                self.user_rect = Rect {
+                    x0: p[4] & 0x3F,
+                    y0: p[5] & 0xF,
+                    x1: p[6] & 0x3F,
+                    y1: p[7] & 0xF,
+                };
+            }
+            4 | 5 => self.global(w0, p),
+            7 => self.vertex(vram, p),
+            _ => self.ignored += 1,
+        }
+    }
+
+    fn end_of_list(&mut self, vram: &mut Vram) {
+        if let Some(l) = self.list.take() {
+            self.list_done.push(l);
+            for c in &self.cur[l] {
+                vram.write32_32(c.slot, 0xF000_0000);
+            }
+        }
+    }
+
+    /// Forget the vertices of a strip that was not ended.
+    fn drop_strip(&mut self) {
+        self.verts.clear();
+        self.vert_tiles.clear();
+    }
+
+    fn global(&mut self, w0: u32, p: &[u32]) {
+        let list = ((w0 >> 24) & 7) as usize;
+        if self.list.is_none() {
+            if list > 4 || self.cur[list].is_empty() {
+                self.ignored += 1;
+                return;
+            }
+            self.list = Some(list);
+        }
+        if w0 & (1 << 23) != 0 {
+            self.strip_len = [1, 2, 4, 6][((w0 >> 18) & 3) as usize];
+            self.user = match (w0 >> 16) & 3 {
+                2 => UserClip::Inside,
+                3 => UserClip::Outside,
+                _ => UserClip::Off,
+            };
+        }
+        let kind = if w0 >> 29 == 5 {
+            Kind::Sprite
+        } else if matches!(self.list, Some(1 | 3)) {
+            Kind::Modvol
+        } else {
+            Kind::Poly
+        };
+        if kind == Kind::Modvol {
+            // The record keeps the instruction word; the two words after it are
+            // stored as zero, whatever the header held (KOS leaves a 1 there).
+            self.hdr = Header {
+                kind,
+                words: [p[1], 0, 0, 0, 0],
+                nwords: 3,
+                volume: w0 & 0x40 != 0,
+                skip: 0,
+                ..Default::default()
+            };
+            self.drop_strip();
+            return;
+        }
+        let mut h = Header {
+            kind,
+            pcw: w0,
+            texture: w0 & 8 != 0,
+            offset: w0 & 4 != 0,
+            uv16: w0 & 1 != 0,
+            volume: w0 & 0x40 != 0,
+            shadow: w0 & 0x80 != 0,
+            col_type: (w0 >> 4) & 3,
+            ..Default::default()
+        };
+        // Four ISP/TSP instruction word bits come from the control word; Offset
+        // only with Texture (fog_vertex: an untextured header with Offset set
+        // was stored without it).
+        let pcw_bits = if w0 & 8 != 0 { w0 & 0xF } else { w0 & 0xB };
+        let isp = (p[1] & !(0xF << 22)) | pcw_bits << 22;
+        if kind == Kind::Sprite {
+            h.sprite_colours = [p[4], p[5]];
+            h.volume = false;
+        }
+        h.words = [isp, p[2], p[3], 0, 0];
+        h.nwords = 3;
+        if h.volume {
+            h.words[3] = p[4];
+            h.words[4] = p[5];
+            h.nwords = 5;
+        }
+        h.skip = match (h.texture, h.offset, h.uv16) {
+            (false, _, _) => 1,
+            (true, false, false) => 3,
+            (true, false, true) => 2,
+            (true, true, false) => 4,
+            (true, true, true) => 3,
+        };
+        if kind == Kind::Sprite {
+        } else if h.col_type == 2 && p.len() >= 16 {
+            let fc = |o: usize| [f(p[o]), f(p[o + 1]), f(p[o + 2]), f(p[o + 3])];
+            if h.volume {
+                h.face = [fc(8), fc(12)];
+            } else {
+                h.face[0] = fc(8);
+                if h.offset {
+                    h.face_offset = fc(12);
+                }
+            }
+        } else if h.col_type == 2 {
+            // Polygon type 1: face colour in words 4..8.
+            h.face[0] = [f(p[4]), f(p[5]), f(p[6]), f(p[7])];
+        } else if h.col_type == 3 {
+            h.face = self.hdr.face;
+            h.face_offset = self.hdr.face_offset;
+        }
+        if h.col_type >= 2 {
+            h.face_ch = h.face[0].map(channel);
+            h.face_offset_ch = h.face_offset.map(channel);
+        }
+        self.hdr = h;
+        self.drop_strip();
+    }
+
+    fn vertex(&mut self, vram: &mut Vram, p: &[u32]) {
+        if self.list.is_none() || self.hdr.nwords == 0 {
+            self.ignored += 1;
+            return;
+        }
+        match self.hdr.kind {
+            Kind::Modvol => return self.modvol_vertex(vram, p),
+            Kind::Sprite => return self.sprite_vertex(vram, p),
+            Kind::Poly => {}
+        }
+        self.store_vertex(p);
+        if p[0] & (1 << 28) != 0 {
+            self.finish_strip(vram);
+        }
+    }
+
+    /// Pack a polygon vertex parameter into the words the ISP/TSP parameter
+    /// record holds for it, at the end of `verts`: x, y, z, then per volume the UV
+    /// (one word for 16-bit, two for 32-bit), the base colour, and the offset
+    /// colour when the polygon has one. Only packed colour is converted so far.
+    fn store_vertex(&mut self, p: &[u32]) {
+        let h = &self.hdr;
+        if h.col_type != 0 && h.volume {
+            self.ignored += 1;
+        }
+        // Written where they are kept: room for the most a vertex has, and the words
+        // it does not use dropped at the end.
+        let at = self.verts.len();
+        self.verts.resize(at + VERTEX_WORDS, 0);
+        let out: &mut [u32; VERTEX_WORDS] = (&mut self.verts[at..]).try_into().unwrap();
+        out[..3].copy_from_slice(&p[1..4]);
+        let mut n = 3;
+        let mut push = |w: u32| {
+            out[n] = w;
+            n += 1;
+        };
+        if !h.volume {
+            // Base and offset colour as the TA stores them: packed ARGB.
+            let base = match (h.col_type, h.texture) {
+                (0, _) => p[6],
+                (1, false) => pack_float(&p[4..8]),
+                (1, true) => pack_float(&p[8..12]),
+                (_, _) => intensity(h.face_ch, f(p[6])),
+            };
+            if h.texture {
+                push(p[4]);
+                if !h.uv16 {
+                    push(p[5]);
+                }
+                push(base);
+                if h.offset {
+                    push(match h.col_type {
+                        0 => p[7],
+                        1 => pack_float(&p[12..16]),
+                        _ => intensity(h.face_offset_ch, f(p[7])),
+                    });
+                }
+            } else {
+                push(base);
+            }
+        } else if h.texture {
+            for vol in 0..2 {
+                let b = vol * 4;
+                push(p[4 + b]);
+                if !h.uv16 {
+                    push(p[5 + b]);
+                }
+                push(p[6 + b]);
+                if h.offset {
+                    push(p[7 + b]);
+                }
+            }
+        } else {
+            push(p[4]);
+            push(p[5]);
+        }
+        self.verts.truncate(at + n);
+        self.vert_tiles.push([tile_of(p[1]), tile_of(p[2])]);
+    }
+
+    /// A sprite vertex parameter carries all four corners; the record keeps
+    /// them as four vertices, with the base and offset colour in the third
+    /// and D's z left zero (the CORE derives it).
+    fn sprite_vertex(&mut self, vram: &mut Vram, p: &[u32]) {
+        let list = self.list.unwrap();
+        let h = self.hdr;
+        let corner = |i: usize| [tile_of(p[1 + 3 * i]), tile_of(p[2 + 3 * i])];
+        let Some(r) = self.tile_rect(&[corner(0), corner(1), corner(2), corner(3)]) else {
+            self.ignored += 1;
+            return;
+        };
+        if self.isp_full() {
+            return;
+        }
+        let addr = self.isp_cur;
+        let mut a = self.store(vram, addr, &h.words[..h.nwords as usize]);
+        let uv = [p[13], p[14], p[15], 0];
+        for (i, &uvw) in uv.iter().enumerate() {
+            let mut v = [p[1 + 3 * i], p[2 + 3 * i], if i < 3 { p[3 + 3 * i] } else { 0 }, 0, 0, 0];
+            let mut n = 3;
+            if h.texture {
+                v[n] = uvw;
+                n += 1;
+            }
+            let c = if i == 2 { h.sprite_colours } else { [0, 0] };
+            v[n] = c[0];
+            n += 1;
+            if h.texture && h.offset {
+                v[n] = c[1];
+                n += 1;
+            }
+            a = self.store(vram, a, &v[..n]);
+        }
+        self.end_record(a);
+        let rec_words = h.nwords + 4 * (3 + h.skip);
+        let entry = 0xA000_0000
+            | (h.shadow as u32) << 24
+            | h.skip << 21
+            | (((addr - self.cfg.param_base) >> 2) & 0x1F_FFFF);
+        if r.x0 == r.x1 && r.y0 == r.y1 {
+            vram.write32_32(addr, h.words[0] | CACHE_BYPASS);
+        }
+        self.add_arrays(vram, list, r, entry, rec_words);
+    }
+
+    /// A modifier volume triangle is stored at once and registered in the
+    /// tiles of its own bounding box; the volume's last triangle is registered
+    /// in every tile of the union box instead.
+    fn modvol_vertex(&mut self, vram: &mut Vram, p: &[u32]) {
+        let list = self.list.unwrap();
+        let last = self.hdr.volume;
+        let corner = |i: usize| [tile_of(p[1 + 3 * i]), tile_of(p[2 + 3 * i])];
+        let r = self.tile_rect(&[corner(0), corner(1), corner(2)]);
+        // A triangle wholly outside the tile clip is not stored at all, unless it
+        // ends the volume (modvol_include: two triangles at y = 500 on a 480-line
+        // screen are missing from the console's parameters).
+        if r.is_none() && !last {
+            return;
+        }
+        if self.isp_full() {
+            return;
+        }
+        let addr = self.isp_cur;
+        let mut rec = [0; 12];
+        rec[..3].copy_from_slice(&self.hdr.words[..3]);
+        rec[3..].copy_from_slice(&p[1..10]);
+        let end = self.store(vram, addr, &rec);
+        self.end_record(end);
+        let entry = 0x8000_0000 | (((addr - self.cfg.param_base) >> 2) & 0x1F_FFFF);
+        if let Some(r) = r {
+            self.vol = Some(self.vol.map_or(r, |u| u.union(r)));
+        }
+        // The volume's last triangle goes into every tile any of its
+        // triangles touches, so each of those tiles resolves the volume.
+        let tiles = if last { self.vol.take() } else { r };
+        if let Some(tiles) = tiles {
+            self.add_arrays(vram, list, tiles, entry, 12);
+        }
+    }
+
+    /// A triangle-array object in each tile of `r` that survives the user tile clip,
+    /// in row-major order: merged into the tile's previous array entry when its
+    /// triangles end where this record starts, appended otherwise.
+    fn add_arrays(&mut self, vram: &mut Vram, list: usize, r: Rect, entry: u32, rec_words: u32) {
+        let across = self.cfg.tile_x_max + 1;
+        let clip = self.user != UserClip::Off;
+        let block = self.cfg.opb_words[list] * 4;
+        let base = self.cfg.param_base;
+        for y in r.y0..=r.y1 {
+            for x in r.x0..=r.x1 {
+                if clip && !self.tile_valid(x, y) {
+                    continue;
+                }
+                let ti = y * across + x;
+                let c = self.cur[list][ti as usize];
+                // Previous entry in this block, if any: read and, to merge, written
+                // back in its place (as `Vram::load32_32` and `write32_32` reach it).
+                let first = c.last + 4 - block;
+                if c.slot > first {
+                    let prev_addr = c.slot - 4;
+                    let word: &mut [u8; 4] = vram.at(map32(prev_addr & !3) as usize, 4).try_into().unwrap();
+                    let prev = u32::from_le_bytes(*word);
+                    if prev >> 29 == entry >> 29 && (prev ^ entry) & 0x01E0_0000 == 0 {
+                        let count = ((prev >> 25) & 0xF) + 1;
+                        let size = rec_words;
+                        let pstart = (prev & 0x1F_FFFF) * 4 + base;
+                        let nstart = (entry & 0x1F_FFFF) * 4 + base;
+                        if count < 16 && pstart + count * size * 4 == nstart {
+                            *word = (prev + (1 << 25)).to_le_bytes();
+                            continue;
+                        }
+                    }
+                }
+                if !c.out {
+                    self.push_entry(vram, list, ti, entry);
+                }
+            }
+        }
+    }
+
+    /// The tiles around vertices in these tile columns and rows (`tile_of`), within
+    /// the global tile clip; `None` if they are all off one side of it.
+    fn tile_rect(&self, verts: &[[i32; 2]]) -> Option<Rect> {
+        let (mut tx0, mut ty0, mut tx1, mut ty1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+        for &[x, y] in verts {
+            tx0 = tx0.min(x);
+            tx1 = tx1.max(x);
+            ty0 = ty0.min(y);
+            ty1 = ty1.max(y);
+        }
+        let (gx, gy) = (self.cfg.tile_x_max as i64, self.cfg.tile_y_max as i64);
+        if tx1 < 0 || ty1 < 0 || tx0 as i64 > gx || ty0 as i64 > gy {
+            return None;
+        }
+        Some(Rect {
+            x0: tx0.max(0) as u32,
+            y0: ty0.max(0) as u32,
+            x1: (tx1 as i64).min(gx) as u32,
+            y1: (ty1 as i64).min(gy) as u32,
+        })
+    }
+
+    fn tile_valid(&self, x: u32, y: u32) -> bool {
+        let r = self.user_rect;
+        let inside = x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1;
+        match self.user {
+            UserClip::Off => true,
+            UserClip::Inside => inside,
+            UserClip::Outside => !inside,
+        }
+    }
+
+    /// The strip's last vertex is in: store the strip and register it, and keep the
+    /// buffers its vertices were in for the next strip's.
+    fn finish_strip(&mut self, vram: &mut Vram) {
+        let verts = std::mem::take(&mut self.verts);
+        let tiles = std::mem::take(&mut self.vert_tiles);
+        self.strip(vram, &verts, &tiles);
+        self.verts = verts;
+        self.vert_tiles = tiles;
+        self.drop_strip();
+    }
+
+    /// `verts` holds the strip's vertices as stored, `tiles` the tile each is in.
+    fn strip(&mut self, vram: &mut Vram, verts: &[u32], tiles: &[[i32; 2]]) {
+        let n = tiles.len();
+        if n < 3 {
+            self.ignored += 1;
+            return;
+        }
+        let list = self.list.unwrap();
+        let tris = n - 2;
+        let l = self.strip_len as usize;
+        let h = self.hdr;
+        let hw = h.nwords;
+        let vw = 3 + h.skip * if h.volume { 2 } else { 1 };
+        let ctl = (h.shadow as u32) << 24 | h.skip << 21;
+        let across = self.cfg.tile_x_max + 1;
+        let mut start = 0;
+        while start < tris {
+            let cnt = l.min(tris - start);
+            // Tile coverage per triangle (the first 0x20 in `on`, the next 0x10 and so
+            // on, as in an object's mask) and the box around them all.
+            let mut rects = [Rect::default(); 6];
+            let mut on = 0u32;
+            let mut all = Rect { x0: u32::MAX, y0: u32::MAX, x1: 0, y1: 0 };
+            for t in 0..cnt {
+                if let Some(r) = self.tile_rect(&tiles[start + t..start + t + 3]) {
+                    rects[t] = r;
+                    on |= 0x20 >> t;
+                    all = all.union(r);
+                }
+            }
+            if on != 0 && !self.isp_full() {
+                let addr = self.isp_cur;
+                let a = self.store(vram, addr, &h.words[..hw as usize]);
+                // Vertices of this partition; one-triangle partitions at odd
+                // positions swap their first two vertices to keep the winding.
+                let vw = vw as usize;
+                let v = &verts[start * vw..(start + cnt + 2) * vw];
+                let end = if l == 1 && start & 1 == 1 {
+                    let a = self.store(vram, a, &v[vw..2 * vw]);
+                    let a = self.store(vram, a, &v[..vw]);
+                    self.store(vram, a, &v[2 * vw..])
+                } else {
+                    self.store(vram, a, v)
+                };
+                self.end_record(end);
+                let word = ((addr - self.cfg.param_base) >> 2) & 0x1F_FFFF;
+                let rec_words = hw + (cnt as u32 + 2) * vw as u32;
+                // The cache bypass goes by the tiles the partition covers before the
+                // user clip (z_cmp's full-screen quads clipped to one tile do not get
+                // it on the console): one tile. A tile the user clip takes away was
+                // counted once for each triangle in it, and still is: then the bypass
+                // only with one triangle there (not measured).
+                let one = all.x0 == all.x1 && all.y0 == all.y1;
+                if one && (on.count_ones() == 1 || self.tile_valid(all.x0, all.y0)) {
+                    vram.write32_32(addr, h.words[0] | CACHE_BYPASS);
+                }
+                if cnt == 1 {
+                    // A partition of one triangle is a triangle-array entry also when
+                    // the strip ended before Strip_Len: tri_textured's single triangle
+                    // under KOS's Strip_Len 2 is one on the console.
+                    self.add_arrays(vram, list, all, 0x8000_0000 | ctl | word, rec_words);
+                } else if one {
+                    // All the triangles on the screen are in the one tile.
+                    if self.tile_valid(all.x0, all.y0) {
+                        self.push_entry(vram, list, all.y0 * across + all.x0, on << 25 | ctl | word);
+                    }
+                } else {
+                    // The tiles any triangle touches, in row-major order, each with the
+                    // triangles whose boxes hold it: those that reach both its column
+                    // and its row.
+                    self.cols.clear();
+                    self.cols.resize((all.x1 - all.x0 + 1) as usize, 0);
+                    for (t, r) in rects[..cnt].iter().enumerate() {
+                        if on & (0x20 >> t) != 0 {
+                            for c in &mut self.cols[(r.x0 - all.x0) as usize..=(r.x1 - all.x0) as usize] {
+                                *c |= 0x20 >> t;
+                            }
+                        }
+                    }
+                    for y in all.y0..=all.y1 {
+                        let mut row = 0u32;
+                        for (t, r) in rects[..cnt].iter().enumerate() {
+                            if on & (0x20 >> t) != 0 && y >= r.y0 && y <= r.y1 {
+                                row |= 0x20 >> t;
+                            }
+                        }
+                        for x in all.x0..=all.x1 {
+                            let mask = row & self.cols[(x - all.x0) as usize] as u32;
+                            if mask != 0 && self.tile_valid(x, y) {
+                                self.push_entry(vram, list, y * across + x, mask << 25 | ctl | word);
+                            }
+                        }
+                    }
+                }
+            }
+            start += cnt;
+        }
+    }
+
+    /// Append an object to a tile's list.
+    #[inline]
+    fn push_entry(&mut self, vram: &mut Vram, list: usize, ti: u32, entry: u32) {
+        let c = self.cur[list][ti as usize];
+        if c.out {
+            return;
+        }
+        if c.slot == c.last {
+            return self.push_linked(vram, list, ti, entry);
+        }
+        // Room in the block, the usual case.
+        vram.write32_32(c.slot, entry);
+        self.cur[list][ti as usize].slot = c.slot + 4;
+    }
+
+    /// `push_entry` when the tile's block is full: link a new one taken from
+    /// TA_NEXT_OPB, if one is left, and put the entry there.
+    #[inline(never)]
+    fn push_linked(&mut self, vram: &mut Vram, list: usize, ti: u32, entry: u32) {
+        let size = self.cfg.opb_words[list] * 4;
+        let full = self.cur[list][ti as usize];
+        // Descending: the block ends at TA_NEXT_OPB (it starts there ascending).
+        let nb = if self.cfg.opb_down { self.next_opb.wrapping_sub(size) } else { self.next_opb };
+        vram.write32_32(full.slot, 0xE000_0000 | (nb & 0x00FF_FFFC));
+        let left = if self.cfg.opb_down {
+            self.next_opb.checked_sub(size).is_some_and(|start| start >= self.cfg.ol_limit)
+        } else {
+            nb.checked_add(size).is_some_and(|end| end <= self.cfg.ol_limit)
+        };
+        let mut c = Cursor {
+            slot: nb,
+            last: nb + size - 4,
+            out: !left,
+        };
+        if !left {
+            self.check_ol();
+            self.cur[list][ti as usize] = c;
+            return;
+        }
+        if self.cfg.opb_down {
+            self.next_opb = nb;
+        } else {
+            self.next_opb += size;
+        }
+        self.check_ol();
+        vram.write32_32(c.slot, entry);
+        c.slot += 4;
+        self.cur[list][ti as usize] = c;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cfg() -> TaConfig {
+        TaConfig {
+            isp_base: 0x1000,
+            isp_limit: u32::MAX,
+            ol_base: 0x8000,
+            ol_limit: u32::MAX,
+            next_opb_init: 0,
+            tile_x_max: 1,
+            tile_y_max: 1,
+            opb_words: [0; 5],
+            opb_down: false,
+            param_base: 0,
+        }
+        .with_regs(0x0001_0001, 0x0000_0001) // 2x2 tiles, opaque OPB of 8 words
+    }
+
+    fn ta(vram: &mut Vram) -> Ta {
+        let mut c = cfg();
+        c.next_opb_init = c.ol_base + 8 * 4 * 4;
+        let mut t = Ta::new(c);
+        t.list_init(vram);
+        t
+    }
+
+    /// Opaque, untextured, packed colour triangle: one global and three vertex parameters.
+    fn tri(list: u32, strip_code: u32, pts: [(f32, f32); 3]) -> Vec<u32> {
+        let mut v = vec![
+            4 << 29 | list << 24 | 1 << 23 | strip_code << 18,
+            0x1234_0000,
+            0x5678,
+            0,
+            0,
+            0,
+            0,
+            0,
+        ];
+        for (i, (x, y)) in pts.iter().enumerate() {
+            let eos = if i == 2 { 1 << 28 } else { 0 };
+            v.extend([
+                7 << 29 | eos,
+                x.to_bits(),
+                y.to_bits(),
+                1f32.to_bits(),
+                0,
+                0,
+                0xFF00_FF00 + i as u32,
+                0,
+            ]);
+        }
+        v
+    }
+
+    #[test]
+    fn single_triangle_becomes_an_array_entry_in_each_tile_it_touches() {
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        t.feed(
+            &mut vram,
+            &tri(0, 0, [(10.0, 10.0), (50.0, 10.0), (10.0, 50.0)]),
+        );
+        // Header (3 words) + 3 vertices of 4 words, written at the ISP base.
+        // The control word's texture/offset/gouraud/uv16 bits replace ISP bits 25:22.
+        assert_eq!(vram.read32_32(0x1000), 0x1034_0000);
+        assert_eq!(vram.read32_32(0x1000 + 12), 10f32.to_bits());
+        assert_eq!(t.isp_cur, 0x1000 + 15 * 4);
+        let entry = 0x8000_0000 | 1 << 21 | 0x1000 >> 2;
+        for tile in 0..4 {
+            assert_eq!(vram.read32_32(0x8000 + tile * 32), entry, "tile {tile}");
+        }
+        t.feed(&mut vram, &[0; 8]);
+        assert_eq!(vram.read32_32(0x8000 + 4), 0xF000_0000);
+    }
+
+    #[test]
+    fn parameters_stop_at_the_isp_limit() {
+        // hil/tests/isp_overflow on the console: 60-byte records, the limit 256 bytes on.
+        let mut vram = Vram::new();
+        let mut c = cfg();
+        c.next_opb_init = c.ol_base + 8 * 4 * 4;
+        c.isp_limit = 0x1000 + 256;
+        let mut t = Ta::new(c);
+        t.list_init(&mut vram);
+        for k in 0..8u32 {
+            let (x, y) = (32.0 * (k % 2) as f32, 32.0 * (k / 2 % 2) as f32);
+            t.feed(&mut vram, &tri(0, 0, [(x + 8.0, y + 24.0), (x + 8.0, y + 8.0), (x + 24.0, y + 24.0)]));
+        }
+        t.feed(&mut vram, &[0; 8]);
+        // The fifth record (at 0xF0) is stored through the word at the limit, no further.
+        assert_eq!(t.isp_cur, 0x1100);
+        assert_eq!(vram.read32_32(0x1100), 24f32.to_bits(), "its first vertex's y");
+        assert_eq!(vram.read32_32(0x1104), 0, "past the limit");
+        assert_eq!(t.errors, 1 << ERR_ISP_FULL);
+        // It has its object pointer (tile 0's second); the three after it none.
+        let at = |tile: u32, k: u32| vram.read32_32(0x8000 + tile * 32 + 4 * k);
+        assert_eq!(at(0, 1) & 0x1F_FFFF, (0x1000 + 4 * 60) >> 2);
+        assert_eq!(at(0, 2), 0xF000_0000);
+        for tile in 1..4 {
+            assert_eq!(at(tile, 0) & 0x1F_FFFF, (0x1000 + tile * 60) >> 2, "tile {tile}");
+            assert_eq!(at(tile, 1), 0xF000_0000, "tile {tile}");
+        }
+    }
+
+    #[test]
+    fn consecutive_triangles_merge_and_full_blocks_link() {
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        let one = tri(0, 0, [(1.0, 1.0), (9.0, 1.0), (1.0, 9.0)]);
+        for _ in 0..9 {
+            t.feed(&mut vram, &one);
+        }
+        // Nine contiguous triangles in tile 0 are one array entry of count 9.
+        assert_eq!(
+            vram.read32_32(0x8000),
+            0x8000_0000 | 8 << 25 | 1 << 21 | 0x1000 >> 2
+        );
+        // A different stream: triangles that cannot merge fill the 7 slots, then link.
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        for k in 0..8 {
+            t.feed(&mut vram, &tri(0, 0, [(1.0, 1.0), (9.0, 1.0), (1.0, 9.0)]));
+            // A triangle elsewhere in between breaks contiguity in tile 0 only.
+            t.feed(
+                &mut vram,
+                &tri(0, 0, [(40.0, 40.0), (41.0, 40.0), (40.0, 41.0)]),
+            );
+            let _ = k;
+        }
+        assert_eq!(
+            vram.read32_32(0x8000 + 7 * 4) >> 29,
+            7,
+            "last slot of the block links"
+        );
+        assert_eq!(vram.read32_32(0x8000 + 7 * 4) & 0xFF_FFFC, 0x8000 + 4 * 32);
+    }
+
+    /// pvr_suite's `opb_overflow` in small: room for two extra blocks, then none.
+    #[test]
+    fn object_list_memory_runs_out_at_the_limit() {
+        let mut vram = Vram::new();
+        let mut c = cfg();
+        c.next_opb_init = c.ol_base + 8 * 4 * 4;
+        let init = c.next_opb_init;
+        c.ol_limit = init + 64;
+        let mut t = Ta::new(c);
+        t.list_init(&mut vram);
+        assert_eq!(t.errors, 0, "a block and 32 bytes to spare");
+        // Triangles in tile 0 and tile 3 by turns: none merges.
+        let a = tri(0, 0, [(1.0, 1.0), (9.0, 1.0), (1.0, 9.0)]);
+        let b = tri(0, 0, [(40.0, 40.0), (41.0, 40.0), (40.0, 41.0)]);
+        for k in 0..20 {
+            t.feed(&mut vram, &a);
+            t.feed(&mut vram, &b);
+            match k {
+                6 => assert_eq!(t.errors, 0, "first blocks full, no extra one yet"),
+                7 => {
+                    assert_eq!(t.errors, 1 << ERR_OL_FULL, "warned with one block left");
+                    t.errors = 0;
+                }
+                _ => {}
+            }
+        }
+        assert_eq!(t.errors, 0, "once per list init");
+        assert_eq!(t.next_opb, init + 64, "TA_NEXT_OPB stays at the limit");
+        assert_eq!(t.isp_cur, 0x1000 + 40 * 15 * 4, "the parameters are all stored");
+        assert_eq!(vram.read32_32(0x8000 + 28), 0xE000_0000 | init);
+        assert_eq!(vram.read32_32(0x8000 + 3 * 32 + 28), 0xE000_0000 | (init + 32));
+        // Each tile's extra block is full, and links to the limit for the block it did not get.
+        assert_eq!(vram.read32_32(init + 28), 0xE000_0000 | (init + 64));
+        assert_eq!(vram.read32_32(init + 32 + 28), 0xE000_0000 | (init + 64));
+        t.feed(&mut vram, &[0; 8]);
+        assert_eq!(vram.read32_32(init + 64), 0xF000_0000, "the end of list at the limit");
+        assert_eq!(vram.read32_32(init + 68), 0);
+    }
+
+    /// `OPB_Mode` 1 (JGR: `TA_NEXT_OPB_INIT` = `TA_OL_BASE`, `TA_OL_LIMIT` below it):
+    /// extra blocks go downwards, each ending where the one before it starts.
+    #[test]
+    fn descending_blocks_grow_down_to_the_limit() {
+        let mut vram = Vram::new();
+        let mut c = cfg().with_regs(0x0001_0001, 1 << 20 | 1);
+        assert!(c.opb_down);
+        c.next_opb_init = c.ol_base;
+        c.ol_limit = c.ol_base - 64;
+        let mut t = Ta::new(c);
+        t.list_init(&mut vram);
+        assert_eq!(t.errors, 0, "a block and 32 bytes to spare");
+        let a = tri(0, 0, [(1.0, 1.0), (9.0, 1.0), (1.0, 9.0)]);
+        let b = tri(0, 0, [(40.0, 40.0), (41.0, 40.0), (40.0, 41.0)]);
+        for _ in 0..12 {
+            t.feed(&mut vram, &a);
+            t.feed(&mut vram, &b);
+        }
+        assert_eq!(vram.read32_32(0x8000 + 28), 0xE000_0000 | (0x8000 - 32));
+        assert_eq!(vram.read32_32(0x8000 + 3 * 32 + 28), 0xE000_0000 | (0x8000 - 64));
+        assert_eq!(t.next_opb, 0x8000 - 64);
+        // The extra blocks hold the eighth triangle on: nothing is written over tile 0's block.
+        assert_eq!(vram.read32_32(0x8000 - 32) >> 29, 4);
+        assert_eq!(vram.read32_32(0x8000) >> 29, 4);
+        t.feed(&mut vram, &[0; 8]);
+        assert_eq!(vram.read32_32(0x8000 - 32 + 5 * 4), 0xF000_0000);
+        assert_eq!(vram.read32_32(0x8000) >> 29, 4, "tile 0's first entry survives the end of list");
+    }
+
+    /// `ta_limits` on the console: the limit compared with `TA_NEXT_OPB` as it is written,
+    /// once per list init.
+    #[test]
+    fn limit_writes_warn_once_per_list_init() {
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        let next = t.next_opb;
+        t.set_ol_limit(next + 64);
+        assert_eq!(t.errors, 0, "8-word blocks: a block and 32 bytes is enough");
+        t.set_ol_limit(next + 60);
+        assert_eq!(t.errors, 1 << ERR_OL_FULL);
+        t.errors = 0;
+        t.set_ol_limit(next + 0x1000);
+        t.set_ol_limit(next);
+        assert_eq!(t.errors, 0, "not again before a list init");
+        t.list_init(&mut vram);
+        assert_eq!(t.errors, 1 << ERR_OL_FULL, "the init compares too");
+    }
+
+    #[test]
+    fn strip_partitions_and_user_clip() {
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        // A 4-vertex strip with Strip_Len code 3 (6) is one record with a two-triangle mask.
+        let mut s = vec![4 << 29 | 1 << 23 | 3 << 18, 0, 0, 0, 0, 0, 0, 0];
+        for (i, (x, y)) in [(1.0f32, 1.0f32), (1.0, 40.0), (40.0, 1.0), (40.0, 40.0)]
+            .iter()
+            .enumerate()
+        {
+            let eos = if i == 3 { 1 << 28 } else { 0 };
+            s.extend([
+                7 << 29 | eos,
+                x.to_bits(),
+                y.to_bits(),
+                1f32.to_bits(),
+                0,
+                0,
+                0,
+                0,
+            ]);
+        }
+        t.feed(&mut vram, &s);
+        assert_eq!(
+            vram.read32_32(0x8000),
+            0x30 << 25 | 1 << 21 | 0x1000 >> 2,
+            "mask T0|T1 in tile 0"
+        );
+        // User clip inside tile (1,1) only: a polygon in all tiles registers only there.
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        t.feed(&mut vram, &[1 << 29, 0, 0, 0, 1, 1, 1, 1]);
+        let mut p = tri(0, 0, [(1.0, 1.0), (60.0, 1.0), (1.0, 60.0)]);
+        p[0] |= 2 << 16;
+        t.feed(&mut vram, &p);
+        assert_eq!(vram.read32_32(0x8000 + 3 * 32) >> 29, 4);
+        assert_eq!(vram.read32_32(0x8000), 0, "tile 0 untouched");
+        t.feed(&mut vram, &[0; 8]);
+        assert_eq!(vram.read32_32(0x8000), 0xF000_0000, "end marker from the End Of List");
+        assert_eq!(vram.read32_32(0x8000 + 3 * 32 + 4), 0xF000_0000);
+    }
+
+    #[test]
+    fn list_init_leaves_the_previous_lists_in_vram() {
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        t.feed(&mut vram, &tri(0, 0, [(10.0, 10.0), (50.0, 10.0), (10.0, 50.0)]));
+        t.feed(&mut vram, &[0; 8]);
+        let before: Vec<u32> = (0..32).map(|i| vram.read32_32(0x8000 + 4 * i)).collect();
+        t.list_init(&mut vram);
+        let after: Vec<u32> = (0..32).map(|i| vram.read32_32(0x8000 + 4 * i)).collect();
+        assert_eq!(before, after);
+        assert_eq!(t.isp_cur, 0x1000);
+    }
+}

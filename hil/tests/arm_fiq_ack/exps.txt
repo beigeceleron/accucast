@@ -1,0 +1,12 @@
+0 MM; W; RL; MM; W
+1 W; RL; MM; W
+2 MM; W; RL; W; MM; W
+3 W; RL; MM; RL; W
+4 MM; W; MM; W
+5 W; MM; W
+6 W; RL; N64; MM; W
+7 W; RL; MM; RP; W
+8 RP; W; RL; W
+9 RL; WR SCIEB, 0; WR SCIEB, 0x60; W; MM; W
+10 RL; WR SCIRE, 0x20; W; WR SCIPD, 0x20; W; MM; W
+11 W; W; RL; MM; W

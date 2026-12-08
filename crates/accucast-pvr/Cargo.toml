@@ -1,0 +1,11 @@
+[package]
+name = "accucast-pvr"
+description = "PowerVR2 (CLX2) emulation: Tile Accelerator model, polygon setup, Vulkan compute renderer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+ash = { workspace = true, features = ["loaded"] }
+anyhow.workspace = true
+accucast-core.workspace = true

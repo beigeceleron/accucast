@@ -1,0 +1,16 @@
+/target
+/hil/out/
+*.elf
+!fixtures/**
+*.o
+hil/suite-*.log
+__pycache__/
+refsim/template.bin
+refsim/template.sym
+refsim/template_hw.bin
+refsim/template_hw.sym
+# Boot ROM and flash images: the user's own dumps, never committed.
+dc_boot.bin
+dc_flash.bin
+/bios/
+hil/tests/*/arm.bin

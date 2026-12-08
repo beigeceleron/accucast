@@ -1,0 +1,345 @@
+//! The menu's state and decisions, apart from drawing it ([`super::ui`] draws it with Dear
+//! ImGui): when it shows, where a key goes, the settings form, and what the window is asked
+//! to do ([`Action`]).
+//!
+//! - The menu bar shows when the window opens. Escape hides and shows it while a console
+//!   runs; with none running it stays up (there is nothing else to do).
+//! - Keys go to the pad unless a text field has the keyboard. Escape, P (pause) and F11
+//!   (fullscreen) are the window's own.
+//! - The settings form holds what the console boots with next, as typed; it becomes
+//!   [`Options`] only when it reads as such, and the console boots again with them only when
+//!   asked to.
+
+#![cfg_attr(not(feature = "gui"), allow(dead_code))]
+
+use super::gamepad::Choice;
+use crate::options::{self, CORES, DRIVES, Options, Video, Vmu};
+use std::path::PathBuf;
+
+/// SDL's scancodes (USB HID usages) for the window's own keys.
+pub const ESCAPE: u32 = 41;
+pub const P: u32 = 19;
+pub const F11: u32 = 68;
+
+/// What a key pressed does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Key {
+    /// Show or hide the menu.
+    Menu,
+    Pause,
+    Fullscreen,
+    /// It belongs to the text field being typed in.
+    Text,
+    /// It goes to the pad (if it is one of the pad's keys).
+    Pad,
+}
+
+/// Where a key pressed goes, while a text field has the keyboard (`typing`) or not.
+pub fn route(scancode: u32, typing: bool) -> Key {
+    match scancode {
+        _ if typing => Key::Text,
+        ESCAPE => Key::Menu,
+        P => Key::Pause,
+        F11 => Key::Fullscreen,
+        _ => Key::Pad,
+    }
+}
+
+/// A file the settings name, which a file dialog can fill in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Target {
+    Disc,
+    /// A disc as a directory (`disc.txt` and its tracks).
+    DiscFolder,
+    Bios,
+    Flash,
+    Vmu,
+    /// The recording (a file to write).
+    Video,
+}
+
+/// What the menu asks of the window.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Action {
+    /// Boot the console (again) with these.
+    Boot(Options),
+    Pause(bool),
+    Fullscreen(bool),
+    /// The window's size: the 640x480 picture at this scale.
+    Scale(f32),
+    /// Which gamepad drives port A (SDL's ids).
+    Gamepad(Choice<u32>),
+    /// Ask for a file with a dialog.
+    Browse(Target),
+    Quit,
+}
+
+/// The menu's state.
+pub struct Menu {
+    /// The menu bar (and any of its windows) is drawn.
+    pub shown: bool,
+    /// The settings window is open.
+    pub settings: bool,
+    /// The key and gamepad mapping's window is open.
+    pub mapping: bool,
+    pub form: Form,
+    /// The last thing to tell the user (a boot that failed, a file dialog missing).
+    pub message: Option<String>,
+}
+
+impl Menu {
+    /// The menu as the window opens: shown, with the settings for `options` (the console's,
+    /// or with none running the defaults, the settings window open to pick a disc).
+    pub fn new(options: &Options, running: bool) -> Self {
+        Self { shown: true, settings: !running, mapping: false, form: Form::from(options), message: None }
+    }
+
+    /// Escape: hide the menu, or show it; with no console running it stays.
+    pub fn toggle(&mut self, running: bool) {
+        self.shown = !self.shown || !running;
+    }
+
+    /// The run has ended or failed: the menu comes back; if it failed, with the settings
+    /// open saying why.
+    pub fn ended(&mut self, why: Option<String>) {
+        self.shown = true;
+        if why.is_some() {
+            self.settings = true;
+            self.message = why;
+        }
+    }
+}
+
+/// The settings as the form's fields hold them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Form {
+    /// Empty: no disc.
+    pub disc: String,
+    pub bios: String,
+    pub flash: String,
+    /// Index into [`DRIVES`] and [`CORES`].
+    pub drive: usize,
+    pub core: usize,
+    /// A fixed clock reading at power-on (else the host's), in Unix seconds.
+    pub fixed_clock: bool,
+    pub clock: String,
+    pub pads: i32,
+    /// 0 none, 1 a blank card, 2 the card in `vmu_path`.
+    pub vmu: usize,
+    pub vmu_path: String,
+    pub bba: bool,
+    pub net: String,
+    pub record: bool,
+    pub video: String,
+    pub border: bool,
+    pub size: String,
+}
+
+/// The form's VMU choices, by [`Form::vmu`].
+pub const VMUS: [&str; 3] = ["none", "blank card (thrown away)", "card image"];
+
+impl From<&Options> for Form {
+    fn from(o: &Options) -> Self {
+        let text = |p: &PathBuf| p.display().to_string();
+        let video = o.video.as_ref();
+        Self {
+            disc: o.disc.as_ref().map(text).unwrap_or_default(),
+            bios: text(&o.bios),
+            flash: text(&o.flash),
+            drive: DRIVES.iter().position(|&d| d == o.drive).unwrap_or(0),
+            core: CORES.iter().position(|&c| c == o.core).unwrap_or(0),
+            fixed_clock: o.clock.is_some(),
+            clock: o.clock.map(|c| c.to_string()).unwrap_or_default(),
+            pads: o.pads as i32,
+            vmu: match o.vmu {
+                Vmu::None => 0,
+                Vmu::Blank => 1,
+                Vmu::Card(_) => 2,
+            },
+            vmu_path: match &o.vmu {
+                Vmu::Card(p) => text(p),
+                _ => String::new(),
+            },
+            bba: o.net.is_some(),
+            net: o.net.unwrap_or(options::NET).to_string(),
+            record: video.is_some(),
+            video: video.map(|v| text(&v.path)).unwrap_or_default(),
+            border: video.is_some_and(|v| v.border),
+            size: video.map(|v| format!("{}x{}", v.size.0, v.size.1)).unwrap_or_default(),
+        }
+    }
+}
+
+impl Form {
+    /// The options the fields say, or what is wrong with them.
+    pub fn options(&self) -> Result<Options, String> {
+        let path = |s: &str| PathBuf::from(s.trim());
+        let needed = |s: &str, what: &str| if s.trim().is_empty() { Err(format!("{what}: no file given")) } else { Ok(path(s)) };
+        let clock = match self.fixed_clock {
+            false => None,
+            true => Some(self.clock.trim().parse::<u64>().map_err(|_| format!("clock: {:?} is not a number of seconds", self.clock))?),
+        };
+        let vmu = match self.vmu {
+            0 => Vmu::None,
+            1 => Vmu::Blank,
+            _ => Vmu::Card(needed(&self.vmu_path, "VMU card")?),
+        };
+        let net = match self.bba {
+            false => None,
+            true => Some(self.net.trim().parse().map_err(|_| format!("network: {:?} is not an IPv4 address", self.net))?),
+        };
+        let video = match self.record {
+            false => None,
+            true => {
+                let size = if self.size.trim().is_empty() { None } else { Some(self.size.as_str()) };
+                let size = options::parse_size(size, self.border).map_err(|e| format!("recording size: {e:#}"))?;
+                Some(Video { path: needed(&self.video, "recording")?, border: self.border, size, flac: false })
+            }
+        };
+        Ok(Options {
+            bios: needed(&self.bios, "boot ROM")?,
+            flash: needed(&self.flash, "flash")?,
+            disc: (!self.disc.trim().is_empty()).then(|| path(&self.disc)),
+            drive: DRIVES[self.drive.min(DRIVES.len() - 1)].into(),
+            core: CORES[self.core.min(CORES.len() - 1)].into(),
+            clock,
+            pads: self.pads.clamp(0, 4) as usize,
+            vmu,
+            net,
+            video,
+        })
+    }
+
+    /// A file chosen in a dialog, into its field.
+    pub fn chosen(&mut self, target: Target, path: PathBuf) {
+        let text = path.display().to_string();
+        match target {
+            Target::Disc | Target::DiscFolder => self.disc = text,
+            Target::Bios => self.bios = text,
+            Target::Flash => self.flash = text,
+            Target::Vmu => {
+                self.vmu = 2;
+                self.vmu_path = text;
+            }
+            Target::Video => {
+                self.record = true;
+                self.video = text;
+            }
+        }
+    }
+
+    /// How the form differs from what the console runs with (none running: from nothing),
+    /// in words; `Err` if the form does not read as options.
+    pub fn pending(&self, running: Option<&Options>) -> Result<Vec<&'static str>, String> {
+        let o = self.options()?;
+        Ok(running.map(|r| r.changes(&o)).unwrap_or_default())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn options() -> Options {
+        Options {
+            bios: "/d/bios/dc_boot.bin".into(),
+            flash: "/d/bios/dc_flash.bin".into(),
+            disc: Some("/discs/Jet Grind Radio (USA).gdi".into()),
+            drive: "katana".into(),
+            core: "fast".into(),
+            clock: Some(1796390000),
+            pads: 2,
+            vmu: Vmu::Card("/d/vmu.bin".into()),
+            net: None,
+            video: Some(Video { path: "/tmp/a.mp4".into(), border: true, size: (720, 480), flac: false }),
+        }
+    }
+
+    #[test]
+    fn keys_go_where_they_belong() {
+        assert_eq!(route(ESCAPE, false), Key::Menu);
+        assert_eq!(route(P, false), Key::Pause);
+        assert_eq!(route(F11, false), Key::Fullscreen);
+        assert_eq!(route(29, false), Key::Pad);
+        // Typing: everything is the text field's, Escape (which leaves it) and P included.
+        for k in [ESCAPE, P, F11, 29, 40] {
+            assert_eq!(route(k, true), Key::Text);
+        }
+    }
+
+    #[test]
+    fn the_menu_shows_and_hides() {
+        let mut m = Menu::new(&options(), true);
+        assert!(m.shown && !m.settings);
+        m.toggle(true);
+        assert!(!m.shown);
+        m.toggle(true);
+        assert!(m.shown);
+        // Nothing running: it stays up.
+        m.toggle(false);
+        assert!(m.shown);
+        m.toggle(true);
+        m.ended(None);
+        assert!(m.shown && !m.settings);
+        m.toggle(true);
+        m.ended(Some("bad disc".into()));
+        assert!(m.shown && m.settings);
+        assert_eq!(m.message.as_deref(), Some("bad disc"));
+        // Nothing booted at the start: the settings are open to pick a disc.
+        assert!(Menu::new(&Options::no_disc("ref"), false).settings);
+    }
+
+    /// The form shows the options it was made from and reads back as them exactly.
+    #[test]
+    fn the_form_round_trips() {
+        let o = options();
+        let f = Form::from(&o);
+        assert_eq!(f.disc, "/discs/Jet Grind Radio (USA).gdi");
+        assert_eq!((f.drive, f.core, f.pads, f.vmu), (1, 2, 2, 2));
+        assert_eq!((f.clock.as_str(), f.size.as_str()), ("1796390000", "720x480"));
+        assert_eq!(f.options().unwrap(), o);
+        let d = Options::no_disc("block");
+        let f = Form::from(&d);
+        assert_eq!(f.disc, "");
+        assert_eq!(f.options().unwrap(), d);
+        assert_eq!(f.pending(Some(&d)).unwrap(), Vec::<&str>::new());
+        assert_eq!(f.pending(None).unwrap(), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn the_form_says_what_is_wrong() {
+        let mut f = Form::from(&options());
+        f.clock = "soon".into();
+        assert!(f.options().unwrap_err().starts_with("clock"));
+        f.fixed_clock = false;
+        assert_eq!(f.options().unwrap().clock, None);
+        f.bba = true;
+        f.net = "localhost".into();
+        assert!(f.options().unwrap_err().starts_with("network"));
+        f.net = " 127.0.0.3 ".into();
+        assert_eq!(f.options().unwrap().net, Some("127.0.0.3".parse().unwrap()));
+        f.size = "641x480".into();
+        assert!(f.options().unwrap_err().starts_with("recording size"));
+        f.size = String::new();
+        assert_eq!(f.options().unwrap().video.unwrap().size, (720, 480));
+        f.bios = " ".into();
+        assert_eq!(f.options().unwrap_err(), "boot ROM: no file given");
+    }
+
+    #[test]
+    fn dialogs_fill_the_fields_and_changes_are_listed() {
+        let o = options();
+        let mut f = Form::from(&o);
+        f.chosen(Target::Disc, "/discs/240pSuite.cdi".into());
+        f.core = 0;
+        assert_eq!(f.pending(Some(&o)).unwrap(), ["disc", "CPU core"]);
+        f.vmu = 0;
+        f.chosen(Target::Vmu, "/d/other.bin".into());
+        assert_eq!(f.options().unwrap().vmu, Vmu::Card("/d/other.bin".into()));
+        f.record = false;
+        f.chosen(Target::Video, "/tmp/b.mkv".into());
+        assert_eq!(f.options().unwrap().video.unwrap().path, PathBuf::from("/tmp/b.mkv"));
+        f.chosen(Target::DiscFolder, "/d/bios/dcload-ip-cd".into());
+        assert_eq!(f.options().unwrap().disc, Some("/d/bios/dcload-ip-cd".into()));
+    }
+}

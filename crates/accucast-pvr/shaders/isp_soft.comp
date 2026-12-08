@@ -1,0 +1,53 @@
+// The ISP's edge test and depth in the model's doubles (isp.rs Setup::inside and
+// isp_z, with tz and floor_bits as d64.glsl gives them), for the list entries prep.rs
+// could not give render.comp's integer forms: one workgroup per entry (its slot), every
+// sample of the entry's tile. render.comp's SOFT build reads the results (soft_cover,
+// soft_z). A pass of its own so the doubles are compiled once: inlined at each of the
+// render's nine ISP sites, they made its pipeline take minutes to build.
+#version 460
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#extension GL_EXT_control_flow_attributes : require
+#include "d64.glsl"
+#include "isp_samp.glsl"
+layout(local_size_x = 256) in;
+
+#define D_ZERO 0UL
+#define D_HALF 0x3FE0000000000000UL
+
+// prep.rs SOFT_ISP_BYTES: the tile (x | y << 8), the edge count | inclusion bits << 4,
+// each edge's a, b, c, and each depth origin's s, qa, qb (isp::isp_z_origin).
+struct SoftIn { uint tile, edges, pad0, pad1; uint64_t e[12]; uint64_t z[12]; };
+layout(std430, binding = 0) readonly buffer In { SoftIn ins[]; };
+// Per slot and sample (row * 32 + column): inside (0 or 1), and the depth as f32 bits.
+layout(std430, binding = 1) writeonly buffer Out { uint outw[]; };
+layout(push_constant) uniform P { uint pixel_center; };
+
+// One edge of Setup::inside: tz(tz(tz(a*x) + tz(b*y)) + c) > 0, or 0 on an included edge.
+bool edge_pass(uint64_t a, uint64_t b, uint64_t c, uint x2, uint y2, bool incl) {
+    uint64_t x = d_ldexp(d_from_uint(x2), -1), y = d_ldexp(d_from_uint(y2), -1);
+    uint64_t e = d_trunc_bits(d_add(d_trunc_bits(d_add(d_trunc_bits(d_mul(a, x), 24), d_trunc_bits(d_mul(b, y), 24)), 24), c), 24);
+    return d_gt(e, D_ZERO) || (d_iszero(e) && incl);
+}
+
+void main() {
+    uint slot = gl_WorkGroupID.x;
+    uint tile = ins[slot].tile, edges = ins[slot].edges;
+    uint n = edges & 7u, incl = (edges >> 4) & 15u;
+    [[dont_unroll]] for (uint i = gl_LocalInvocationID.x; i < 1024u; i += 256u) {
+        Samp sp = make_samp(tile & 0xFFu, (tile >> 8) & 0xFFu, i % 32u, i / 32u, pixel_center != 0u);
+        bool cov = true;
+        [[dont_unroll]] for (uint k = 0u; k < n; k++) {
+            if (!edge_pass(ins[slot].e[3u * k], ins[slot].e[3u * k + 1u], ins[slot].e[3u * k + 2u], sp.x2, sp.y2, ((incl >> k) & 1u) != 0u)) {
+                cov = false;
+                break;
+            }
+        }
+        // isp_z: floor_bits(s + qa*(xi - x0) + qb*(yi - y0), 24) as f32, the steps
+        // being dx2/2 and dy2/2.
+        uint o = 3u * sp.sel;
+        uint64_t dx = d_ldexp(d_from_int(sp.dx2), -1), dy = d_ldexp(d_from_int(sp.dy2), -1);
+        uint64_t zs = d_add(d_add(ins[slot].z[o], d_mul(ins[slot].z[o + 1u], dx)), d_mul(ins[slot].z[o + 2u], dy));
+        outw[slot * 2048u + 2u * i] = cov ? 1u : 0u;
+        outw[slot * 2048u + 2u * i + 1u] = d_to_f32(d_floor_bits(zs, 24));
+    }
+}

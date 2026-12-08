@@ -1,0 +1,233 @@
+# Tile Accelerator model (`accucast-pvr::ta`)
+
+The TA turns the parameter stream the CPU writes to the TA
+FIFO (`0x10000000`, see `accucast-core::memmap`) into two things in VRAM: ISP/TSP
+parameter records (from `TA_ISP_BASE`) and object pointer blocks (from
+`TA_OL_BASE`, extra blocks from `TA_NEXT_OPB`). The region array is written by
+the CPU (KOS) from the OPB layout formulas, not by the TA.
+
+## What is modelled
+
+- Control parameters: end of list, user tile clip. Global parameters: polygon
+  (packed colour; single and two-volume; textured or not; 16-bit UV), sprite,
+  modifier volume. Vertex parameters including the 64-byte forms.
+- Strip partitioning by `Strip_Len` (1, 2, 4, 6 triangles). One-triangle
+  partitions are stored independently, odd ones with their first two vertices
+  swapped, and registered as triangle *array* entries; longer partitions are
+  strip entries with a per-triangle tile mask.
+- Tile division by the truncated bounding box of each triangle (quad: of the
+  four corners), the global tile clip, and the user tile clip (inside/outside).
+- OPB layout: initial blocks per list and tile (row-major, lists in the order
+  opaque, opaque modvol, translucent, translucent modvol, punch-through), an
+  end-of-list word in each, additional blocks from `TA_NEXT_OPB` linked
+  through the last slot, `n` contiguous arrays merged into one entry (up to
+  16).
+- Running out of object list memory at `TA_OL_LIMIT` (below, "Object list
+  overflow").
+- Modifier volumes: each triangle is stored at once and registered in its own
+  tiles; the volume's last triangle (ISP volume instruction non-zero) is
+  registered in every tile of the union of all the volume's boxes.
+
+Floating-point and intensity colour are converted to packed ARGB (below),
+except with two volumes (counted in `Ta::ignored`). Not yet: Object List Set, YUV converter, `TA_ISP_LIMIT`, a `TA_OL_LIMIT` off a block boundary, the `TA_ALLOC_CTRL` down
+mode, HOLLY1, list continuation, Sort-DMA words, interrupt timing.
+
+## How it is checked
+
+The fixtures hold what the hardware TA left in VRAM, not what the CPU sent it.
+`accucast_hil::tareplay` therefore rebuilds a stream from the hardware's own
+records (headers, vertices, list types, strip lengths, a user clip rectangle
+chosen to explain the tiles each record appears in), runs `Ta` on a VRAM with
+those areas cleared, and compares the parameter buffer and every object
+pointer block word for word. `cargo run -p accucast-hil --example tareplay [-v]
+[fixture..]` prints the table; `crates/accucast-hil/tests/ta_replay.rs` fails on any
+difference. All 79 fixtures match except `user_clip` (below), including
+`op_many` (OPB linking), `tile_stress` (array merging), `z_flat` (12,288
+records) and the modifier volume scenes.
+
+This proves the binning and the output encoding. It does not prove the
+input parsing, because the stream is derived from the output: that needs the
+CPU's own stream. The capture programs now log it: `hil/tests/common/hil_ta_log.h`
+redirects `pvr_prim`, `pvr_list_begin/finish` and `pvr_scene_begin/finish` to
+wrappers that record every payload, plus what KallistiOS adds itself (read from
+its `pvr_scene.c`): for each list it closes, a blank polygon header
+(`list << 24 | 0x80840012`, no vertices) and the End Of List marker, and the
+same pair for every enabled list the scene never opened. A re-capture stores
+this as `ta_stream.bin` in the fixture (the old fixtures have none), and
+`tareplay::replay_real` / `tests/ta_replay.rs` then require the TA fed with
+that stream to reproduce the hardware's parameter buffer and object lists.
+Not logged: the YUV converter FIFO. Every `pvr_suite` fixture has carried its
+console stream since the 2026-11-29 recapture: the TA fed with it reproduces the
+parameter buffer and object lists word for word in every scene but the
+timing-dependent ones, so KOS's blank headers and group-control words behave as
+modelled. 64 of the 80 streams equal what KOS sends on the emulator; the other 16
+differ only in polygon header words 4-7, padding KOS leaves uninitialised, which the
+TA ignores.
+
+## Hardware behaviour the fixtures showed
+
+- Single-triangle strips use array entries; the odd triangle of a
+  one-triangle partition is stored (v1, v0, v2).
+- Every initial block starts with an end-of-list word, also for lists never
+  fed; an exactly full block keeps its end marker in the last slot.
+- A modifier volume's non-last triangles are registered only in their own
+  boxes; the last one covers the union (the ISP resolves the volume there).
+- `user_clip` is timing dependent: the TA keeps binning a large polygon tile
+  by tile (row-major) while the CPU's next parameters are already in, and a
+  user clip parameter takes effect part-way through. In the fixture the full-
+  screen strip is registered in 101 tiles before the inside clip applies, and
+  the triangle after it in about 90 tiles before the outside clip applies.
+  A functional model cannot reproduce that; it belongs to a timing model
+  of the TA and the renderer (the `zr_pause` workaround in the z
+  probes has the same cause).
+
+Learned from `tri_textured` run on the emulator (2026-11-27). That gives KOS's
+real TA stream, and the console's VRAM dump is the fixture. Now byte for byte
+equal, before and after the re-render (`crates/accucast-hil/tests/elf_capture.rs`):
+
+- **`TA_LIST_INIT` writes nothing to VRAM.** KOS starts a render and then
+  inits the TA, and the console's dump after the final init still holds the
+  previous frame's lists. The end-of-list words come from each list's End Of
+  List; KOS sends one, after a blank header, for every enabled list it did not
+  open.
+- **A one-triangle partition is a triangle-array entry whatever Strip_Len
+  says.** KOS's header asks for Strip_Len 2, and a lone triangle (a strip that
+  ended after one triangle) is stored as `0x8...`, not as a strip with mask T0.
+- **Entry addresses are relative to `TA_ISP_BASE` rounded down to 1 MB, not to
+  `PARAM_BASE`.** KOS double-buffers (TA buffer B at `0x400000` binned while
+  `PARAM_BASE` was 0 for rendering A), and the console wrote offset 0 for a
+  record at `0x400000`. The manual's example (`TA_ISP_BASE = 0x280000`, with
+  `PARAM_BASE` in 1 MB units) rules out "relative to `TA_ISP_BASE` itself".
+- `TA_LIST_INIT` and `STARTRENDER` read back 0.
+- `TA_NEXT_OPB` reads as a word address (the byte address / 4): `0x00122580`
+  right after an init with `TA_NEXT_OPB_INIT = 0x489600`, and mid-list in
+  `opb_overflow` (below). `TA_ISP_CURRENT` reads as a byte address. Modelled.
+- The rest of that register dump differs in what software never set:
+  - the fog table, left from an earlier program;
+  - words from `0x600` up that look like TA or ISP internal state;
+  - uninitialised palette RAM.
+
+The rebuilt fixture streams (`tareplay::rebuild`) now also close every enabled
+list they did not open, as KOS does.
+
+Learned from all of `pvr_suite` run on the emulator (2026-11-27). Each scene's
+real KOS stream is now in `crates/accucast-hil/tests/kos_streams`, and
+`tests/ta_kos_streams.rs` requires the TA fed with it to reproduce the
+console's parameters and object lists. 77 of 78 scenes do; `user_clip` is the
+timing case above.
+
+- **Cache bypass (ISP/TSP word bit 21) is set by the TA** on a record whose
+  bounding box covers exactly one tile, counted before the user clip. The
+  manual says the TA sets it for polygons in one tile. In `z_cmp`, full-screen
+  quads that the user clip cuts down to one tile do not get it.
+- **Offset is dropped without Texture**: the control word's Offset bit reaches
+  ISP bit 24 only when Texture is set (`fog_vertex`).
+- **Floating colour is stored packed**: each channel is clamped to 0-1, times
+  256, rounded down, minus 1. That equals `floor(x * 255)` for every value
+  seen (1, 0.5, 0.25, 0.125, and values outside 0-1); see intensity for why it
+  is written this way.
+- **Intensity colour is stored packed**:
+  `(channel(face) * floor(i * 256)) >> 8` per colour channel, with an
+  intensity of 1.0 as 256; alpha is the face colour's. All 18 channel values in
+  `color_formats` fit only if the face colour 0.2 becomes 50, which
+  `floor(x * 255)` does not give. A probe with float vertex colours such as 0.2
+  or 0.6 would show whether vertex colours follow the same rule.
+- **Modifier volume records** keep the instruction word and store zeros in the
+  next two words (KOS leaves a 1 in the first). A triangle wholly outside the
+  tile clip is not stored at all, unless it ends the volume (`modvol_*`,
+  `cheap_shadow`: triangles at y = 500 on a 480-line screen).
+- **Tile coordinates round down**: a triangle with x in [-11, -0.5] is off the
+  screen and not stored (`op_many`). The model used to truncate toward zero.
+
+## Wired into the system (`accucast-pvr::system`)
+
+`System` wraps `memmap::Dreamcast` and gives the PVR register block and the TA
+FIFO behaviour, so `CacheBus<System>` is a CPU bus that renders:
+
+- 32-bit writes to the TA polygon FIFO (`0x10000000`, from a Store Queue flush
+  or direct) are assembled into parameters (8 or 16 words, as the current
+  header says) and fed to `Ta`, which writes VRAM at once.
+- Writing bit 31 of `TA_LIST_INIT` builds the `TaConfig` from `TA_ISP_BASE`,
+  `TA_OL_BASE`, the limits, `TA_NEXT_OPB_INIT`, `TA_GLOB_TILE_CLIP`,
+  `TA_ALLOC_CTRL` and `PARAM_BASE`; `TA_ISP_CURRENT` and `TA_NEXT_OPB` read
+  back the TA's progress. `SOFTRESET` bit 0 drops the TA.
+- An End Of List parameter raises the list's `ISTNRM` bit (opaque 7 from the
+  manual; opaque modvol 8, translucent 9, translucent modvol 10 and
+  punch-through 21 from KallistiOS's event numbers, unverified).
+- Writing `STARTRENDER` renders the frame through the Vulkan renderer
+  (`render::Renderer`) and raises render-done bits 0-2 when the console would
+  (`accucast_pvr::timing`: a per-tile model of the ISP, TSP and memory fitted to
+  `hil/tests/pvr_timing` on the console, held to it by `tests/render_time.rs`).
+- The TA has no timing: it takes its input at the instant of the write. `TA_LIST_CONT`,
+  Object List Set, YUV, floating/intensity colour and the limit registers are
+  not handled.
+
+`crates/accucast-hil/tests/system_e2e.rs` checks it on 16 fixtures the renderer
+reproduces exactly: the registers are written one by one, the stream goes out
+through Store Queue 0 with `PREF`, the TA's parameter buffer and object lists
+equal the hardware's, the render-done interrupt arrives at the right Holly
+level, and the frame equals the hardware's. A second test runs SH-4 machine
+code (`hil/player/player.S`, 108 bytes, built by `hil/player/build.sh`) on the
+interpreter: it loops over a register table in RAM, copies the stream into
+Store Queue 0 and flushes it with `PREF`, writes `STARTRENDER` and polls
+`ISTNRM`. `tri_textured` takes 7,325 SH-4 instructions, `tile_stress` 97,100.
+That stream is rebuilt from the hardware's output; the real streams in the
+fixtures (above) are what check the input parsing.
+
+## Object list overflow
+
+`pvr_suite`'s `opb_overflow` and `opb_overflow_slow` (2026-12-02) give the TA 8-word
+blocks and one spare block per tile (KallistiOS's `opb_overflow_count` 1:
+`TA_OL_LIMIT = TA_NEXT_OPB_INIT + 300 * 32`), then send 20 opaque quads, each
+nearer than the last: 7 over the screen, 7 over the left half, 6 over the screen.
+On the console:
+
+- The left-half quads end at x = 320 and still take tile column 10 (the bounding
+  box's edge counts), so they use 165 spare blocks and leave 135.
+- Quad 14 needs a block in all 300 tiles. Blocks go in row-major tile order
+  until none is left; the next tile still gets its link, to `TA_NEXT_OPB`,
+  which stays at the limit (read mid-list: `0x212C0` = `0x84B00` / 4, the
+  limit; `0x20E88` before quad 14). Its entries from then on are dropped, in
+  every later quad. Tiles with room keep theirs.
+- The list's end word for such a tile goes to its cursor, the limit address:
+  `0x84B00` holds `F0000000`, and the words after it nothing.
+- `TA_ISP_CURRENT` goes on counting: the parameters are stored whether or not
+  any tile takes them (20 strips × 76 bytes).
+- `ISTERR` bit 3 (KallistiOS's `ASIC_EVT_PVR_OPB_OUTOFMEM`) is raised once per
+  frame, also when the failing quads are sent half a millisecond apart
+  (`opb_overflow_slow`), so it is not one event per failure.
+
+The manual (section 3.7.3.4.3) says the same of the lists: the End of List at
+the limit address, and every tile that could not get a block linked to it.
+
+The model does the same (`Ta::push_entry`); the replay tests reproduce both
+fixtures word for word. Not measured: a limit off a block boundary (the model
+takes "no block left" as "the block would end past the limit").
+
+### `ISTERR` bit 3 is a comparison, not the failure
+
+`bruces_balls` from sh4zam (74,400 triangles, 32-word blocks, 6 spare blocks
+per tile) raised bit 3 on the console in 300 of 600 frames, every other one,
+yet read before each End Of List `TA_NEXT_OPB` never came near the limit (164
+to 168 KB of the 230 KB spare used). The events came 0.8 ms into a frame, with
+the TA just set up on KallistiOS's buffer A. `hil/tests/ta_limits` (interrupts
+off, `ISTERR` read after each step) settles it:
+
+- With no list being sent, writing `TA_OL_LIMIT` close to `TA_NEXT_OPB` raises
+  bit 3: when the limit is below `TA_NEXT_OPB` + the block + 32 bytes. At a
+  list init the same with `TA_NEXT_OPB_INIT`: with 8-word opaque blocks it
+  fires for the limit at init + 0 to 60 and not at + 64; 16 words, + 68 and
+  not + 96; 32 words, + 132 and not + 160. The opaque list's block size counts
+  (`TA_ALLOC_CTRL` 0x300, 0x30001 behave as 8 words; 0x10003 as 32).
+- Once per list init: cleared and with the limit raised and lowered again, it
+  does not fire again until the next `TA_LIST_INIT`.
+- A limit write shows in `ISTERR` only some time after: not on the next read,
+  but within 100 µs, and by the read after the following write.
+- `TA_ISP_LIMIT` below `TA_ISP_CURRENT` raises nothing (bit 2 is not a
+  standing comparison).
+
+So in `bruces_balls`, KallistiOS switching from buffer B (`0x700000`) to A
+(`0x300000`) writes A's limit while B's pointer is still the TA's: below it,
+bit 3. From A to B the limit rises: nothing. In `opb_overflow` the comparison
+fires one block before the failure, and only once. The model compares at the
+list init, at limit writes and as `TA_NEXT_OPB` moves, at once.

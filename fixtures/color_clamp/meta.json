@@ -1,0 +1,7 @@
+{
+  "name": "color_clamp",
+  "description": "offset_color with FOG_CLAMP_MAX/MIN set",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-11-30T01:58:19Z",
+  "hw_rerender_matches": true
+}

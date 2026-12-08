@@ -1,0 +1,7 @@
+{
+  "name": "z_flat",
+  "description": "ISP setup probe: 768 cells of stacked flat triangles 64..-1 ulp above the background depth 0.75; the copy showing is the plane constant's loss in ulp",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-11-30T01:58:19Z",
+  "hw_rerender_matches": true
+}

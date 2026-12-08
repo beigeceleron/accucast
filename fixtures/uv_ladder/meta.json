@@ -1,0 +1,8 @@
+{
+  "name": "uv_ladder",
+  "description": "UV setup ladder: right triangles adding one rounding source per row (exact 1/area, odd legs, z values, 1/16 vertices)",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-11-30T01:58:19Z",
+  "hw_rerender_matches": true,
+  "notes": "UV setup ladder (texel boundaries on pixel centres; per row one more rounding source). Findings: (1) Row 0 (power-of-two legs, z=1, so 1/area is exact and every coefficient is dyadic): positive-area triangles round every boundary sample down, negative-area ones round up, whatever the gradient; the chip's reciprocal of a power of two comes out one step low (see shade.rs tsp_recip). (2) A zero gradient on a negative-area triangle (coefficient -0) also rounds down, as if a negative term were added one lsb low; the 1/w plane does not show this. Both rules are in the model now (accucast-pvr tsp.rs) (the -0 coefficient acts as the smallest negative number). Status: 1,230 px differ with the current datapath (the first model scored 17,373)."
+}
