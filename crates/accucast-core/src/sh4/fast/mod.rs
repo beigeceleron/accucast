@@ -1334,12 +1334,13 @@ impl FastCore {
         // A chain into this block that was left because the target has to wait for a fill
         // going in can have a chain for that wait (`jit::link_wait`): from the code of the
         // state the way left to the code of the state entered.
-        let mut waited = None;
+        let mut waited: Option<(u32, u8, u8)> = None;
         // A way out not linked yet into a target that waits for a fill going in: it is
         // linked to the code of the state it leaves (whose entry takes the wait by its
         // chain for it) rather than to this one (`run_compiled`).
-        let mut link_left = None;
+        let mut link_left: Option<u32> = None;
         if self.carry != left {
+            #[cfg(target_arch = "x86_64")]
             if let (Some(id), Some((later, wait)), None) = (link, self.last_wait, filled) {
                 if id & jit::FAILED != 0 && hint as usize == bi + 1 {
                     waited = Some((left, later, wait));
