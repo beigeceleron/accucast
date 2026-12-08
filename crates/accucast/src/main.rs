@@ -203,6 +203,11 @@ enum Cmd {
         /// reading repeat cycle for cycle.
         #[arg(long)]
         clock: Option<u64>,
+        /// Write the flash back to `--flash` when the run ends, if the console changed it
+        /// (the boot ROM's settings: date, language, sound). Off by default, so a dump
+        /// is only changed when asked.
+        #[arg(long)]
+        save_flash: bool,
         /// Controllers plugged into ports A, B, ... (0-4), as for `run`.
         #[arg(long, default_value_t = 1)]
         pads: usize,
@@ -276,12 +281,12 @@ fn main() -> Result<()> {
         Cmd::Run { elf, bios, rom_boot, disc, drive, flash, pc_root, max_steps, trace, pads, vmu, vmu_blank, block_stats, record, record_from, snapshot, gdb, gdb_from, audio, input } => {
             run(&cli.core, &elf, &bios, rom_boot, (&disc, drive_profile(&drive)), &flash, pc_root, max_steps, trace, pads, Vmu::from_flags(vmu, vmu_blank), block_stats, record.map(|p| (p, record_from)), snapshot, gdb.map(|p| (p, gdb_from)), audio, input)?
         }
-        Cmd::Boot { bios, disc, drive, flash, max_steps, seconds, trace, dump_ram, audio, input, gdb, gdb_from, stop_at_exception, net, no_bba, clock, pads, vmu, vmu_blank, video, video_border, video_size, video_flac, realtime, window } => {
+        Cmd::Boot { bios, disc, drive, flash, max_steps, seconds, trace, dump_ram, audio, input, gdb, gdb_from, stop_at_exception, net, no_bba, clock, save_flash, pads, vmu, vmu_blank, video, video_border, video_size, video_flac, realtime, window } => {
             let video = match video {
                 Some(path) => Some(options::Video { path, border: video_border, size: options::parse_size(video_size.as_deref(), video_border)?, flac: video_flac }),
                 None => None,
             };
-            let o = Options { bios, flash, disc: Some(disc), drive, core: cli.core, clock, pads, vmu: Vmu::from_flags(vmu, vmu_blank), net: (!no_bba).then_some(net), video };
+            let o = Options { bios, flash, disc: Some(disc), drive, core: cli.core, clock, save_flash, pads, vmu: Vmu::from_flags(vmu, vmu_blank), net: (!no_bba).then_some(net), video };
             let dev = Dev { max_steps, seconds, trace, dump_ram, audio, gdb: gdb.map(|p| (p, gdb_from)), stop_at: stop_at_exception, input };
             if window {
                 let defaults = Options::no_disc(&o.core);
@@ -603,6 +608,7 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
     if let Some(b) = &m.mem().dc.bba {
         eprintln!("  BBA: link {} frames received {} sent {} dropped {}", if b.link_up() { "up" } else { "down" }, b.received, b.sent, b.dropped);
     }
+    save_flash(m.mem(), o)?;
     save_vmu(&card, &o.vmu)?;
     Ok(())
 }
@@ -1005,4 +1011,15 @@ impl HostUse {
         );
         eprintln!("    AICA thread: {:5.1} s busy on {} messages ({:.0}% of the wall clock)", s(a.busy_ns, b.busy_ns), a.msgs - b.msgs, 100.0 * s(a.busy_ns, b.busy_ns) / wall.max(1e-9));
     }
+}
+
+/// Write the console's flash back to its file if asked and the console changed it.
+fn save_flash(m: &mut System, o: &Options) -> Result<()> {
+    let dc = &mut m.dc;
+    if o.save_flash && dc.flash_chip.dirty {
+        std::fs::write(&o.flash, &dc.flash).with_context(|| format!("writing {}", o.flash.display()))?;
+        dc.flash_chip.dirty = false;
+        eprintln!("flash saved to {}", o.flash.display());
+    }
+    Ok(())
 }

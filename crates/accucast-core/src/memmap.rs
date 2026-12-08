@@ -8,7 +8,7 @@
 //! | Physical range | Region |
 //! |---|---|
 //! | `0000_0000-001F_FFFF` | boot ROM, 2 MB, read-only |
-//! | `0020_0000-0021_FFFF` | flash, 128 KB, read-only here (programming needs its command protocol) |
+//! | `0020_0000-0021_FFFF` | flash, 128 KB, programmed by its command protocol ([`crate::flash`]) |
 //! | `005F_6900-005F_6957` | Holly interrupt registers ([`crate::holly`]) |
 //! | `005F_6C00-005F_6CFF` | Maple bus controller ([`crate::maple`]) |
 //! | `005F_80C8-005F_80DC`, `005F_810C` | sync pulse generator ([`crate::spg`]): timing registers, `SPG_STATUS` |
@@ -73,6 +73,8 @@ pub struct Dreamcast {
     pub extra_deadline: Option<u64>,
     pub rom: Vec<u8>,
     pub flash: Vec<u8>,
+    /// The flash chip's command state, and whether its contents changed ([`crate::flash`]).
+    pub flash_chip: crate::flash::Flash,
     pub ram: Vec<u8>,
     /// The AICA sound chip: its registers and sound RAM, on a host thread of its own.
     pub aica: crate::aica::Aica,
@@ -239,6 +241,7 @@ impl Dreamcast {
         let mut d = Self {
             rom: vec![0; BOOT_ROM_SIZE],
             flash: vec![0; FLASH_SIZE],
+            flash_chip: Default::default(),
             ram: vec![0; RAM_SIZE],
             aica: crate::aica::Aica::new(),
             g2w: crate::aica::bus::WritePath::new(),
@@ -745,8 +748,8 @@ impl Dreamcast {
         }
     }
 
-    /// Copy a flash image in (at most 128 KB). Writes to the flash are not modelled (its
-    /// command protocol): they are dropped.
+    /// Copy a flash image in (at most 128 KB). Writes go through its command protocol
+    /// ([`crate::flash`]).
     pub fn load_flash(&mut self, image: &[u8]) {
         let n = image.len().min(FLASH_SIZE);
         self.flash[..n].copy_from_slice(&image[..n]);
@@ -835,7 +838,8 @@ impl Dreamcast {
             self.io_writes += 1;
         }
         match loc {
-            Loc::Rom(_) | Loc::Flash(_) => {}
+            Loc::Rom(_) => {}
+            Loc::Flash(o) => self.flash_chip.write(&mut self.flash, o, v),
             // Read-only.
             Loc::Holly(o) if (SB_SBREV - HOLLY_BASE..SB_SBREV - HOLLY_BASE + 4).contains(&(o as u32)) => {}
             Loc::Holly(o) => self.holly[o] = v,

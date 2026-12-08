@@ -123,6 +123,8 @@ pub struct Form {
     /// A fixed clock reading at power-on (else the host's), in Unix seconds.
     pub fixed_clock: bool,
     pub clock: String,
+    /// Write the flash back to its file when the run ends, if the console changed it.
+    pub save_flash: bool,
     pub pads: i32,
     /// 0 none, 1 a blank card, 2 the card in `vmu_path`.
     pub vmu: usize,
@@ -150,6 +152,7 @@ impl From<&Options> for Form {
             core: CORES.iter().position(|&c| c == o.core).unwrap_or(0),
             fixed_clock: o.clock.is_some(),
             clock: o.clock.map(|c| c.to_string()).unwrap_or_default(),
+            save_flash: o.save_flash,
             pads: o.pads as i32,
             vmu: match o.vmu {
                 Vmu::None => 0,
@@ -203,6 +206,7 @@ impl Form {
             drive: DRIVES[self.drive.min(DRIVES.len() - 1)].into(),
             core: CORES[self.core.min(CORES.len() - 1)].into(),
             clock,
+            save_flash: self.save_flash,
             pads: self.pads.clamp(0, 4) as usize,
             vmu,
             net,
@@ -248,6 +252,7 @@ mod tests {
             drive: "katana".into(),
             core: "fast".into(),
             clock: Some(1796390000),
+            save_flash: true,
             pads: 2,
             vmu: Vmu::Card("/d/vmu.bin".into()),
             net: None,

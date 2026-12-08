@@ -33,6 +33,7 @@ pub mod holly;
 pub mod pvr_regs;
 pub mod spg;
 #[cfg(feature = "std")]
+pub mod flash;
 pub mod rtc;
 #[cfg(feature = "std")]
 pub mod sh4;

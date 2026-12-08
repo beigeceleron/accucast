@@ -74,6 +74,8 @@ pub struct Options {
     pub core: String,
     /// The real-time clock's reading at power-on, in Unix seconds; `None`, the host's.
     pub clock: Option<u64>,
+    /// Write the flash back to `flash` when the run ends, if the console changed it.
+    pub save_flash: bool,
     /// Controllers in ports A, B, ... (0-4).
     pub pads: usize,
     pub vmu: Vmu,
@@ -93,6 +95,7 @@ impl Options {
             drive: DRIVES[0].into(),
             core: core.into(),
             clock: None,
+            save_flash: false,
             pads: 1,
             vmu: Vmu::None,
             net: Some(NET),
@@ -114,6 +117,7 @@ impl Options {
         differ(self.drive != other.drive, "drive");
         differ(self.core != other.core, "CPU core");
         differ(self.clock != other.clock, "clock");
+        differ(self.save_flash != other.save_flash, "save flash");
         differ(self.pads != other.pads, "controllers");
         differ(self.vmu != other.vmu, "VMU");
         differ(self.net != other.net, "network");

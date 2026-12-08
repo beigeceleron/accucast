@@ -312,6 +312,7 @@ fn settings(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Acti
             ui.set_next_item_width(140.0);
             ui.input_text("##clock", &mut form.clock).build();
         }
+        ui.checkbox("Save flash changes (settings, date) to the flash file", &mut form.save_flash);
         ui.set_next_item_width(160.0);
         ui.slider("Controllers", 0, 4, &mut form.pads);
         ui.set_next_item_width(220.0);
