@@ -16,8 +16,7 @@ Stated goals are the ability to run simulations of benchmarks, and games, and re
 Non-stated goals (please don't ask, though feel free to fork):
 1) High-level emulation of any kind
 2) Resolutions or speeds that differ from the Dreamcast.
-3) Full speed emulation--at this level of CPU accuracy, this is very highly unrealistic.
-
+3) Full speed real-time CPU emulation unrealistic
 
 ## Requirements
 
