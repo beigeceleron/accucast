@@ -28,7 +28,7 @@ pub struct Gpu {
 
 impl Gpu {
     pub fn new() -> Result<Self> {
-        let entry = unsafe { ash::Entry::load() }.context("loading libvulkan")?;
+        let entry = crate::vk_entry().context("loading libvulkan")?;
         let app = vk::ApplicationInfo::default().application_name(c"accucast-pvr").api_version(vk::API_VERSION_1_2);
         let portability = [ash::khr::portability_enumeration::NAME.as_ptr()];
         let has_portability = unsafe { entry.enumerate_instance_extension_properties(None)? }

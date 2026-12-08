@@ -86,3 +86,20 @@ impl Config {
     }
 }
 
+
+/// Homebrew's Vulkan loader and MoltenVK ICD (Apple silicon prefix), which a dlopen of
+/// the bare name doesn't find when launched without `DYLD_FALLBACK_LIBRARY_PATH`.
+#[cfg(target_os = "macos")]
+pub const MACOS_VULKAN: &str = "/opt/homebrew/lib/libvulkan.1.dylib";
+#[cfg(target_os = "macos")]
+pub const MACOS_MOLTENVK_ICD: &str = "/opt/homebrew/etc/vulkan/icd.d/MoltenVK_icd.json";
+
+/// Loads libvulkan: the system's search first, then (macOS) Homebrew's.
+pub fn vk_entry() -> Result<ash::Entry, ash::LoadingError> {
+    let e = unsafe { ash::Entry::load() };
+    #[cfg(target_os = "macos")]
+    if e.is_err() && std::path::Path::new(MACOS_VULKAN).exists() {
+        return unsafe { ash::Entry::load_from(MACOS_VULKAN) };
+    }
+    e
+}

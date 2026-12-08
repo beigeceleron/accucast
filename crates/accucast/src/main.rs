@@ -266,6 +266,8 @@ fn parse_hex(s: &str) -> Result<u32, std::num::ParseIntError> {
 }
 
 fn main() -> Result<()> {
+    #[cfg(target_os = "macos")]
+    macos_vulkan_env();
     let cli = Cli::parse();
     let Some(cmd) = cli.cmd else {
         if !cfg!(feature = "gui") {
@@ -1010,6 +1012,21 @@ impl HostUse {
             self.fpscr,
         );
         eprintln!("    AICA thread: {:5.1} s busy on {} messages ({:.0}% of the wall clock)", s(a.busy_ns, b.busy_ns), a.msgs - b.msgs, 100.0 * s(a.busy_ns, b.busy_ns) / wall.max(1e-9));
+    }
+}
+
+/// Launched from Finder there is no `DYLD_FALLBACK_LIBRARY_PATH`: point SDL at Homebrew's
+/// libvulkan and the loader at MoltenVK, unless already set. Runs before any thread starts.
+#[cfg(target_os = "macos")]
+fn macos_vulkan_env() {
+    use accucast_pvr::{MACOS_MOLTENVK_ICD, MACOS_VULKAN};
+    use std::{env, path::Path};
+    let dyld = env::var_os("DYLD_FALLBACK_LIBRARY_PATH").is_some() || env::var_os("DYLD_LIBRARY_PATH").is_some();
+    if !dyld && env::var_os("SDL_VULKAN_LIBRARY").is_none() && Path::new(MACOS_VULKAN).exists() {
+        unsafe { env::set_var("SDL_VULKAN_LIBRARY", MACOS_VULKAN) };
+    }
+    if env::var_os("VK_DRIVER_FILES").is_none() && env::var_os("VK_ICD_FILENAMES").is_none() && Path::new(MACOS_MOLTENVK_ICD).exists() {
+        unsafe { env::set_var("VK_DRIVER_FILES", MACOS_MOLTENVK_ICD) };
     }
 }
 

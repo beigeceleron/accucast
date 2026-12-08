@@ -39,7 +39,7 @@ pub struct Instance {
 impl Instance {
     /// An instance with the extensions SDL needs for the window's surface.
     pub fn new(extensions: &[String]) -> Result<Self> {
-        let entry = unsafe { ash::Entry::load() }.context("loading libvulkan")?;
+        let entry = accucast_pvr::vk_entry().context("loading libvulkan")?;
         let mut names: Vec<CString> = extensions.iter().map(|e| CString::new(e.as_str())).collect::<Result<_, _>>()?;
         let available = unsafe { entry.enumerate_instance_extension_properties(None)? };
         let portability = available.iter().any(|e| e.extension_name_as_c_str() == Ok(ash::khr::portability_enumeration::NAME));

@@ -28,7 +28,7 @@ impl DeviceReport {
 }
 
 pub fn probe() -> Result<Vec<DeviceReport>> {
-    let entry = unsafe { ash::Entry::load() }.context("loading libvulkan")?;
+    let entry = crate::vk_entry().context("loading libvulkan")?;
     let app = vk::ApplicationInfo::default()
         .application_name(c"accucast-pvr probe")
         .api_version(vk::API_VERSION_1_2);
