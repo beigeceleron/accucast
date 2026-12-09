@@ -1,0 +1,263 @@
+S start mmucr=00000000 pteh=00000000 ptel=00000000 ccr=00000105
+M off p1 none c=4146,4104,4104
+M off p1 ld_hit c=4163,4104,4104
+M off p1 st_hit c=4131,4104,4104
+M off p1 ld_walk c=316,278,278
+M off p1 ldb_walk c=470,278,278
+M off p1 st_walk c=504,282,282
+M off p1 purge c=686,392,392
+M off p1 ld_cold c=1167,1184,1160
+M off p1 st_cold c=1406,1424,1400
+M off p1 pref_cold c=926,928,902
+M off p1 movca_cold c=418,392,392
+M off p1 ocbwb_dirty c=794,270,270
+M off p1_4k none c=4104,4104,4104
+M off p1_4k ld_hit c=4125,4104,4104
+M off p1_4k st_hit c=4104,4104,4104
+M off p1_4k ld_walk c=312,278,278
+M off p1_4k ldb_walk c=452,278,278
+M off p1_4k st_walk c=528,282,282
+M off p1_4k purge c=674,392,392
+M off p1_4k ld_cold c=1167,1160,1166
+M off p1_4k st_cold c=1436,1400,1400
+M off p1_4k pref_cold c=902,902,908
+M off p1_4k movca_cold c=418,392,392
+M off p1_4k ocbwb_dirty c=772,270,270
+M off p1 exec_ld_hit c=4151,4104,4104
+M off sq write64 c=955,911,922 mem=e0a80000
+M off miss ld n=64 step=32 c=1172,1186,1162
+M off miss ld_dirty n=64 step=32 c=2676,2676,2676
+M off miss ld_n4 n=64 step=32 c=1344,1290,1296
+M off miss ld_n4_dirty n=64 step=32 c=2706,2664,2680
+M off miss ld_n16 n=64 step=32 c=1722,1692,1692
+M off miss ld_n16_dirty n=64 step=32 c=2692,2692,2692
+M off miss st n=64 step=32 c=1408,1426,1426
+M off miss st_dirty n=64 step=32 c=2663,2667,2667
+M off miss st_n1 n=64 step=32 c=1433,1423,1429
+M off miss st_n1_dirty n=64 step=32 c=2664,2668,2652
+M off miss st_n2 n=64 step=32 c=1433,1421,1429
+M off miss st_n2_dirty n=64 step=32 c=2664,2668,2652
+M off miss st_n4 n=64 step=32 c=1434,1422,1426
+M off miss st_n4_dirty n=64 step=32 c=2665,2669,2649
+M off miss st_n8 n=64 step=32 c=1454,1432,1430
+M off miss st_n8_dirty n=64 step=32 c=2667,2671,2655
+M off miss st_n16 n=64 step=32 c=1444,1428,1428
+M off miss st_n16_dirty n=64 step=32 c=2709,2675,2659
+M off miss st_ld n=64 step=32 c=1446,1434,1440
+M off miss st_ld_dirty n=64 step=32 c=2682,2686,2686
+M off miss st_st4 n=64 step=32 c=1698,1674,1674
+M off miss st_st4_dirty n=64 step=32 c=2822,2826,2828
+M off miss st_st28 n=64 step=32 c=1704,1700,1688
+M off miss st_st28_dirty n=64 step=32 c=2822,2826,2826
+M off miss st_other n=64 step=32 c=1453,1403,1403
+M off miss st_other_dirty n=64 step=32 c=2648,2668,2668
+M off miss ld_st n=64 step=32 c=1726,1688,1674
+M off miss ld_st_dirty n=64 step=32 c=2822,2826,2808
+M off miss ocbwb n=64 step=32 c=420,393,393
+M off miss ocbwb_dirty n=64 step=32 c=422,393,393
+M off miss ocbp n=64 step=32 c=393,393,393
+M off miss ocbp_dirty n=64 step=32 c=393,393,393
+M off miss pref n=64 step=32 c=913,930,904
+M off miss pref_dirty n=64 step=32 c=2655,2655,2655
+M off miss movca n=64 step=32 c=420,393,393
+M off miss movca_dirty n=64 step=32 c=790,768,790
+M off miss st n=1 step=32 c=26,25,25
+M off miss ld n=1 step=32 c=33,27,27
+M off miss st n=2 step=32 c=49,37,37
+M off miss ld n=2 step=32 c=45,45,45
+M off miss st n=3 step=32 c=71,59,59
+M off miss ld n=3 step=32 c=63,63,63
+M off miss st n=4 step=32 c=93,81,81
+M off miss ld n=4 step=32 c=81,81,81
+M off miss st n=32 step=64 c=717,697,697
+M off miss ld n=32 step=64 c=599,585,585
+M off hit ocbwb clean=294,266,266 dirty=760,782,760
+M off hit ocbp clean=266,266,266 dirty=760,760,760
+S tlb mapped mmucr=00d80201 pteh=10010400 ptel=0ca2112c
+S utlb mapped i=55 a=10010700 d=0ca2132c
+S utlb mapped i=56 a=10001300 d=0ca2033c
+S utlb mapped i=57 a=1fc00300 d=0ca1038c
+S utlb mapped i=58 a=1f800300 d=0ca003ac
+S utlb mapped i=59 a=00200300 d=0c8003bc
+S utlb mapped i=60 a=00100300 d=0c9003bc
+S utlb mapped i=61 a=00000300 d=0c8003bc
+S utlb mapped i=62 a=e0000300 d=000003b4
+S utlb mapped i=63 a=e0100300 d=000003b4
+S itlb mapped i=0 a=00000000 d=00000200
+S itlb mapped i=1 a=72e290f7 d=1f7bfc5a
+S itlb mapped i=2 a=70dc70eb d=1fff7cda
+S itlb mapped i=3 a=e7d6a0ff d=0ffafcda
+M on p1 none c=4131,4104,4104
+M on p1 ld_hit c=4125,4104,4104
+M on p1 st_hit c=4104,4104,4104
+M on p1 ld_walk c=306,278,278
+M on p1 ldb_walk c=498,278,278
+M on p1 st_walk c=550,282,282
+M on p1 purge c=716,392,392
+M on p1 ld_cold c=1187,1166,1160
+M on p1 st_cold c=1418,1400,1426
+M on p1 pref_cold c=980,902,902
+M on p1 movca_cold c=438,392,392
+M on p1 ocbwb_dirty c=772,270,270
+M on v1m none c=4104,4104,4104
+M on v1m ld_hit c=4125,4104,4104
+M on v1m st_hit c=4104,4104,4104
+M on v1m ld_walk c=306,278,278
+M on v1m ldb_walk c=496,278,278
+M on v1m st_walk c=550,282,282
+M on v1m purge c=668,392,392
+M on v1m ld_cold c=1167,1182,1160
+M on v1m st_cold c=1416,1426,1400
+M on v1m pref_cold c=930,928,902
+M on v1m movca_cold c=438,392,392
+M on v1m ocbwb_dirty c=792,270,270
+M on v1m_alias none c=4104,4104,4104
+M on v1m_alias ld_hit c=4125,4104,4104
+M on v1m_alias st_hit c=4104,4104,4104
+M on v1m_alias ld_walk c=306,284,278
+M on v1m_alias ldb_walk c=494,278,278
+M on v1m_alias st_walk c=578,284,282
+M on v1m_alias purge c=676,392,392
+M on v1m_alias ld_cold c=1191,1160,1184
+M on v1m_alias st_cold c=1424,1400,1400
+M on v1m_alias pref_cold c=902,902,928
+M on v1m_alias movca_cold c=418,392,392
+M on v1m_alias ocbwb_dirty c=772,270,270
+M on v1m_b none c=4104,4104,4104
+M on v1m_b ld_hit c=4125,4104,4104
+M on v1m_b st_hit c=4104,4104,4104
+M on v1m_b ld_walk c=306,278,278
+M on v1m_b ldb_walk c=470,278,278
+M on v1m_b st_walk c=522,282,282
+M on v1m_b purge c=698,392,392
+M on v1m_b ld_cold c=1167,1166,1160
+M on v1m_b st_cold c=1406,1400,1418
+M on v1m_b pref_cold c=928,902,902
+M on v1m_b movca_cold c=418,392,392
+M on v1m_b ocbwb_dirty c=772,270,270
+M on v64k none c=4104,4104,4104
+M on v64k ld_hit c=4125,4104,4104
+M on v64k st_hit c=4104,4104,4104
+M on v64k ld_walk c=306,278,278
+M on v64k ldb_walk c=452,278,278
+M on v64k st_walk c=534,282,282
+M on v64k purge c=676,392,392
+M on v64k ld_cold c=1167,1160,1166
+M on v64k st_cold c=1428,1400,1400
+M on v64k pref_cold c=902,902,928
+M on v64k movca_cold c=418,392,392
+M on v64k ocbwb_dirty c=772,270,270
+M on v64k_ro ld_hit c=4125,4104,4104
+M on v64k_ro ld_cold c=1189,1160,1182
+M on v4k none c=4104,4104,4104
+M on v4k ld_hit c=4125,4104,4104
+M on v4k st_hit c=4104,4104,4104
+M on v4k ld_walk c=264,264,264
+M on v4k ldb_walk c=327,264,264
+M on v4k st_walk c=343,264,264
+M on v4k purge c=741,392,392
+M on v4k ld_cold c=1167,1182,1161
+M on v4k st_cold c=1425,1424,1400
+M on v4k pref_cold c=903,902,908
+M on v4k movca_cold c=417,392,392
+M on v4k ocbwb_dirty c=789,264,264
+M on v1k none c=4104,4104,4104
+M on v1k ld_hit c=4125,4104,4104
+M on v1k st_hit c=4104,4104,4104
+M on v1k ld_walk c=151,136,136
+M on v1k ldb_walk c=199,136,136
+M on v1k st_walk c=233,136,136
+M on v1k purge c=355,200,200
+M on v1k ld_cold c=605,584,585
+M on v1k st_cold c=703,696,696
+M on v1k pref_cold c=481,454,454
+M on v1k movca_cold c=225,200,200
+M on v1k ocbwb_dirty c=397,138,138
+M on v1m ld_two c=55559,55554,55541
+M on v1m ld_two_alias c=4128,4104,4104
+M on p1 ld_two c=55517,55554,55543
+S mmucr after_views=00d86201
+S urc none walk=0 same=0 (00d86201 00d86201 00d86201)
+S urc ld_v walk=5 same=5 (00d86201 00d87601 00d88a01)
+S urc st_v walk=5 same=5 (00d88a01 00d89e01 00d8b201)
+S urc ldb_v walk=5 same=5 (00d8b201 00d8c601 00d80201)
+S urc pref_v walk=0 same=0 (00d80201 00d80201 00d80201)
+S urc ocbp_v walk=5 same=5 (00d80201 00d81601 00d82a01)
+S urc ocbwb_v walk=5 same=5 (00d82a01 00d83e01 00d85201)
+S urc movca_v walk=5 same=5 (00d85201 00d86601 00d87a01)
+S urc ld_p1 walk=0 same=0 (00d87a01 00d87a01 00d87a01)
+S urc st_p1 walk=0 same=0 (00d87a01 00d87a01 00d87a01)
+S urc pref_p1 walk=0 same=0 (00d87a01 00d87a01 00d87a01)
+S urc ld_v64k walk=5 same=5 (00d87a01 00d88e01 00d8a201)
+S urc ld_v4k walk=5 same=5 (00d8a201 00d8b601 00d8ca01)
+S urc exec_v walk=0 same=0 (00d8ca01 2cd8ca01 2cd8ca01)
+S urc exec_v_ld_v walk=5 same=5 (2cd8ca01 2cd80601 2cd81a01)
+S urc sq lock=0 five=45 (2cd81a01 2cd81a01 2cd8ce01)
+S alias 1m: by_alias=11111111 by_p1=11111111; 4k: by_p1=00000022 after_purge_v=00000022 after_purge_p1=22222222 by_v=22222222
+M on v1m_b exec_ld_hit first=4104 again=4104 by_p1=4104 data_translated=4104
+S tlb executed mmucr=2cd80201 pteh=10010400 ptel=0ca2112c
+S utlb executed i=55 a=10010700 d=0ca2132c
+S utlb executed i=56 a=10001300 d=0ca2033c
+S utlb executed i=57 a=1fc00300 d=0ca1038c
+S utlb executed i=58 a=1f800300 d=0ca003ac
+S utlb executed i=59 a=00200300 d=0c8003bc
+S utlb executed i=60 a=00100300 d=0c9003bc
+S utlb executed i=61 a=00000300 d=0c8003bc
+S utlb executed i=62 a=e0000300 d=0ca003fe
+S utlb executed i=63 a=e0100300 d=0cb003fe
+S itlb executed i=0 a=00000000 d=00000200
+S itlb executed i=1 a=72e290f7 d=1f7bfc5a
+S itlb executed i=2 a=70dc70eb d=1fff7cda
+S itlb executed i=3 a=00108100 d=0c900398
+M on sq write64 c=961,924,904 mem=e0080000
+S mmucr after_sq=2cd80201
+X miss_read c=1407 n=1 [code=040 tea=20000000 pteh=20000000 mmucr=2cd80201 pc-k=0]
+X then_read c=12 n=0
+X miss_read c=877 n=1 [code=040 tea=20001000 pteh=20001000 mmucr=2cd80a01 pc-k=0]
+X then_read c=12 n=0
+X miss_read c=859 n=1 [code=040 tea=20002000 pteh=20002000 mmucr=2cd81201 pc-k=0]
+X then_read c=12 n=0
+X miss_write c=856 n=1 [code=060 tea=20003000 pteh=20003000 mmucr=2cd81a01 pc-k=32]
+X then_write c=12 n=0
+X miss_after_200 c=968 n=1 [code=040 tea=20004000 pteh=20004000 mmucr=2cd8ba01 pc-k=0]
+S tlb missed mmucr=2cd8be01 pteh=20004000 ptel=0ca4413c
+S utlb missed i=0 a=20000300 d=0ca4033c
+S utlb missed i=2 a=20001300 d=0ca4133c
+S utlb missed i=4 a=20002300 d=0ca4233c
+S utlb missed i=6 a=20003300 d=0ca4333c
+S utlb missed i=46 a=20004300 d=0ca4433c
+S utlb missed i=55 a=10010700 d=0ca2132c
+S utlb missed i=56 a=10001300 d=0ca2033c
+S utlb missed i=57 a=1fc00300 d=0ca1038c
+S utlb missed i=58 a=1f800300 d=0ca003ac
+S utlb missed i=59 a=00200300 d=0c8003bc
+S utlb missed i=60 a=00100300 d=0c9003bc
+S utlb missed i=61 a=00000300 d=0c8003bc
+S utlb missed i=62 a=e0000300 d=0ca003fe
+S utlb missed i=63 a=e0100300 d=0cb003fe
+S itlb missed i=0 a=00000000 d=00000200
+S itlb missed i=1 a=72e290f7 d=1f7bfc5a
+S itlb missed i=2 a=70dc70eb d=1fff7cda
+S itlb missed i=3 a=00108100 d=0c900398
+X write_readonly c=858 n=1 [code=0c0 tea=1fc00000 pteh=1fc00000 mmucr=2cd8be01 pc-k=32]
+X read_readonly c=32 n=0
+X odd_read_mapped c=763 n=1 [code=0e0 tea=00000001 pteh=00000000 mmucr=2cd8c201 pc-k=0]
+X odd2_read_mapped c=772 n=1 [code=0e0 tea=00000002 pteh=00000000 mmucr=2cd8c201 pc-k=0]
+X odd_write_mapped c=880 n=1 [code=100 tea=00000001 pteh=00000000 mmucr=2cd8c201 pc-k=32]
+X odd_read_unmapped c=762 n=1 [code=0e0 tea=30000001 pteh=30000000 mmucr=2cd8c201 pc-k=0]
+X odd_read_p1 c=762 n=1 [code=0e0 tea=8c800001 pteh=8c800000 mmucr=2cd8c201 pc-k=0]
+S mmucr after_exceptions=2cd8c201
+M after p1 none c=4132,4104,4104
+M after p1 ld_hit c=4125,4104,4104
+M after p1 st_hit c=4104,4104,4104
+M after p1 ld_walk c=312,278,278
+M after p1 ldb_walk c=466,278,278
+M after p1 st_walk c=540,284,282
+M after p1 purge c=696,392,392
+M after p1 ld_cold c=1189,1160,1176
+M after p1 st_cold c=1426,1400,1400
+M after p1 pref_cold c=926,902,908
+M after p1 movca_cold c=418,392,392
+M after p1 ocbwb_dirty c=794,270,270
+M after sq write64 c=929,907,904 mem=e0a80000
+S end mmucr=00000200

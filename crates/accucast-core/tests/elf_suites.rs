@@ -206,10 +206,10 @@ fn exc_suite_elf_matches_the_console() {
 }
 
 /// The cycles of each timed kernel in a probe's output: lines whose first word is
-/// `prefix` or, for `miss_tails`, any of its `MT` words (`MTw`, `MTiw`), keyed by the text
-/// before `base=` (a measured cost too) or `c=` and how many times that text came before;
-/// the value is the least of the warm repeats (the console's refreshes only add cycles).
-fn kernel_cycles(s: &str, prefix: &str) -> std::collections::HashMap<(String, usize), u64> {
+/// `prefix` or, for `miss_tails`, any of its `MT` words (`MTw`, `MTiw`, ...), keyed by the
+/// text before `base=` (a measured cost too) or `c=` and how many times that text came
+/// before; the value is the kernel's warm repeats (all after the first, cold, one).
+fn kernel_cycles(s: &str, prefix: &str) -> std::collections::HashMap<(String, usize), Vec<u64>> {
     let mut d = std::collections::HashMap::new();
     for l in s.lines() {
         let word = l.split(' ').next().unwrap_or("");
@@ -219,7 +219,7 @@ fn kernel_cycles(s: &str, prefix: &str) -> std::collections::HashMap<(String, us
         let Some(at) = l.find("c=") else { continue };
         let key = l[..l.find(" base=").unwrap_or(at)].trim_end().to_string();
         let v: Vec<u64> = l[at + 2..].split(',').map_while(|x| x.trim().parse().ok()).collect();
-        let warm = if v.len() > 1 { *v[1..].iter().min().unwrap() } else { v[0] };
+        let warm = if v.len() > 1 { v[1..].to_vec() } else { v };
         let mut n = 0;
         while d.contains_key(&(key.clone(), n)) {
             n += 1;
@@ -232,10 +232,14 @@ fn kernel_cycles(s: &str, prefix: &str) -> std::collections::HashMap<(String, us
 /// `hil/tests/miss_tails` (a store or load miss, K NOPs, then what might wait for its fill)
 /// and `hil/tests/mmu_timing` (loops of misses, write-backs and cache instructions): who
 /// waits for an operand-cache fill and how long a store miss holds the pipeline (`bsc.rs`,
-/// the store gate). Held to what the model reached on 2026-12-08: of `miss_tails`' 1,136
-/// kernels 1,066 within a cycle of the console (252 before the gate; most of the rest is
-/// where a refresh falls), of `mmu_timing`'s 175 loops 160 within 1% and none over 3% (120,
-/// and 41 over 3%, before).
+/// the store gate). The console does not repeat to the cycle (where the RAM refresh falls
+/// is set before the program starts), so each kernel is scored against the range of the
+/// warm repeats of four console runs of the same ELF (`hil/hw/<probe>.txt`, `_2` to `_4`;
+/// console runs agree with each other on 1,103-1,121 of `miss_tails`' 1,136 kernels and
+/// 156-172 of `mmu_timing`'s 175 loops within a cycle). Held to what the model reached on
+/// 2026-12-08: `miss_tails` 1,087 kernels inside the range (within a cycle of it) and none
+/// more than 2 out; `mmu_timing` 146 loops inside it and none over 3% out (the rest is
+/// small and systematic: `st_walk` +8, `pref_cold` -6, dirty-victim loops -5 to -21).
 #[test]
 fn store_misses_and_fills_are_timed_as_on_the_console() {
     for (probe, prefix) in [("miss_tails", "MT"), ("mmu_timing", "M")] {
@@ -254,26 +258,27 @@ fn store_misses_and_fills_are_timed_as_on_the_console() {
         let stop = m.run(2_000_000_000);
         assert_eq!(stop, Stop::Exit, "{probe} did not exit; pc {:08x}", m.cpu.pc);
         let out = String::from_utf8_lossy(&m.dcload.console).into_owned();
-        let (here, console) = (kernel_cycles(&out, prefix), kernel_cycles(&hw(&format!("{probe}.txt")), prefix));
-        assert_eq!(here.len(), console.len(), "{probe}: kernels here and on the console");
-        let mut far = Vec::new();
-        let (mut cycle, mut percent) = (0, 0);
-        for (k, &c) in &console {
-            let h = here[k];
-            let d = h.abs_diff(c);
-            cycle += (d <= 1) as usize;
-            percent += (d * 100 <= c) as usize;
-            if d * 100 > 3 * c && probe == "mmu_timing" {
-                far.push(format!("{} here {h}, console {c}", k.0));
+        let here = kernel_cycles(&out, prefix);
+        let runs: Vec<_> = ["".to_string(), "_2".into(), "_3".into(), "_4".into()]
+            .iter()
+            .map(|n| kernel_cycles(&hw(&format!("{probe}{n}.txt")), prefix))
+            .collect();
+        assert!(runs.iter().all(|r| r.len() == here.len()), "{probe}: kernels here and in each console run");
+        let (mut inside, mut out_of) = (0, Vec::new());
+        for (k, h) in &here {
+            let e = *h.iter().min().unwrap();
+            let all = runs.iter().flat_map(|r| r[k].iter().copied());
+            let (lo, hi) = all.fold((u64::MAX, 0), |(lo, hi), x| (lo.min(x), hi.max(x)));
+            let d = if e + 1 < lo { lo - e } else if e > hi + 1 { e - hi } else { 0 };
+            if d == 0 {
+                inside += 1;
+            } else if probe == "miss_tails" && d > 2 || probe == "mmu_timing" && d * 100 > 3 * lo {
+                out_of.push(format!("{} here {e}, console {lo}-{hi}", k.0));
             }
         }
-        eprintln!("{probe}: {cycle} of {} within a cycle, {percent} within 1%", console.len());
-        match probe {
-            "miss_tails" => assert!(cycle >= 1060, "miss_tails: {cycle} of {} within a cycle", console.len()),
-            _ => {
-                assert!(far.is_empty(), "mmu_timing over 3% out:\n{}", far.join("\n"));
-                assert!(percent >= 158, "mmu_timing: {percent} of {} within 1%", console.len());
-            }
-        }
+        eprintln!("{probe}: {inside} of {} inside the console's range", here.len());
+        assert!(out_of.is_empty(), "{probe} too far from the console:\n{}", out_of.join("\n"));
+        let floor = if probe == "miss_tails" { 1080 } else { 145 };
+        assert!(inside >= floor, "{probe}: {inside} of {} inside the console's range", here.len());
     }
 }
