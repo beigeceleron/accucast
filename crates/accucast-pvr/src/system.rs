@@ -568,8 +568,8 @@ pub fn load_state(m: &mut accucast_core::machine::Machine<System>, b: &[u8]) -> 
     let mut new: accucast_core::machine::Machine<System> = state::from_bytes(&saved.machine)?;
     {
         let (ns, os) = (new.mem(), m.mem());
-        std::mem::swap(&mut ns.renderer, &mut os.renderer);
         ns.dc.adopt_host(&mut os.dc, &saved.aica, &saved.devices)?;
+        std::mem::swap(&mut ns.renderer, &mut os.renderer);
     }
     // A fast core like the run's, with nothing generated yet.
     new.fast = m.fast.take().map(|f| {
@@ -654,4 +654,35 @@ pub fn diff_states(a: &[u8], b: &[u8]) -> Result<Vec<String>, accucast_core::sta
         out.push("maple devices differ".into());
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use accucast_core::machine::Machine;
+    use accucast_core::maple::controller::Controller;
+
+    /// A state that does not fit the run (a pad the run lacks) is refused before anything
+    /// changes, so the window can load into a running console and keep it on a refusal;
+    /// one that fits loads.
+    #[test]
+    fn a_state_that_does_not_fit_leaves_the_run_as_it_was() {
+        let Ok(s) = System::new() else { return eprintln!("no Vulkan device: skipped") };
+        let mut saved = Machine::new(s);
+        saved.mem().dc.maple.ports[0] = Some(Box::new(Controller::new().0));
+        saved.cycles = 1234;
+        let state = save_state(&mut saved);
+
+        let mut run = Machine::new(System::new().unwrap());
+        run.mem().dc.rom = vec![7; 16];
+        assert!(load_state(&mut run, &state).is_err());
+        assert_eq!(run.mem().dc.rom, vec![7; 16], "the run keeps its ROM");
+        assert_eq!(run.cycles, 0);
+
+        run.mem().dc.maple.ports[0] = Some(Box::new(Controller::new().0));
+        load_state(&mut run, &state).unwrap();
+        assert_eq!(run.cycles, 1234);
+        assert_eq!(run.mem().dc.rom, vec![7; 16], "the run's ROM, adopted");
+        assert!(run.mem().dc.maple.ports[0].is_some());
+    }
 }

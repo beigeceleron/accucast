@@ -5,7 +5,7 @@
 //! - The menu bar shows when the window opens. Escape hides and shows it while a console
 //!   runs; with none running it stays up (there is nothing else to do).
 //! - Keys go to the pad unless a text field has the keyboard. Escape, P (pause) and F11
-//!   (fullscreen) are the window's own.
+//!   (fullscreen), F5 (quick save) and F8 (quick load) are the window's own.
 //! - The settings form holds what the console boots with next, as typed; it becomes
 //!   [`Options`] only when it reads as such, and the console boots again with them only when
 //!   asked to.
@@ -21,6 +21,8 @@ use std::path::PathBuf;
 pub const ESCAPE: u32 = 41;
 pub const P: u32 = 19;
 pub const F11: u32 = 68;
+pub const F5: u32 = 62;
+pub const F8: u32 = 65;
 
 /// What a key pressed does.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -29,6 +31,8 @@ pub enum Key {
     Menu,
     Pause,
     Fullscreen,
+    QuickSave,
+    QuickLoad,
     /// It belongs to the text field being typed in.
     Text,
     /// It goes to the pad (if it is one of the pad's keys).
@@ -42,6 +46,8 @@ pub fn route(scancode: u32, typing: bool) -> Key {
         ESCAPE => Key::Menu,
         P => Key::Pause,
         F11 => Key::Fullscreen,
+        F5 => Key::QuickSave,
+        F8 => Key::QuickLoad,
         _ => Key::Pad,
     }
 }
@@ -57,6 +63,10 @@ pub enum Target {
     Vmu,
     /// The recording (a file to write).
     Video,
+    /// A save state to write from the running console, or to load into it. Not a
+    /// setting: the answer goes to the console, not the form.
+    SaveState,
+    LoadState,
 }
 
 /// What the menu asks of the window.
@@ -66,6 +76,9 @@ pub enum Action {
     Boot(Options),
     Pause(bool),
     Fullscreen(bool),
+    /// Save the running console's state to its quick slot, or load it from there.
+    QuickSave,
+    QuickLoad,
     /// The window's size: the 640x480 picture at this scale.
     Scale(f32),
     /// Which gamepad drives port A (SDL's ids).
@@ -86,13 +99,15 @@ pub struct Menu {
     pub form: Form,
     /// The last thing to tell the user (a boot that failed, a file dialog missing).
     pub message: Option<String>,
+    /// What the last save or load of a state did, shown in the menu bar.
+    pub note: Option<String>,
 }
 
 impl Menu {
     /// The menu as the window opens: shown, with the settings for `options` (the console's,
     /// or with none running the defaults, the settings window open to pick a disc).
     pub fn new(options: &Options, running: bool) -> Self {
-        Self { shown: true, settings: !running, mapping: false, form: Form::from(options), message: None }
+        Self { shown: true, settings: !running, mapping: false, form: Form::from(options), message: None, note: None }
     }
 
     /// Escape: hide the menu, or show it; with no console running it stays.
@@ -273,6 +288,7 @@ impl Form {
                 self.record = true;
                 self.video = text;
             }
+            Target::SaveState | Target::LoadState => {}
         }
     }
 

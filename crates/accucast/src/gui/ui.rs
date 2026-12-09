@@ -198,6 +198,20 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
             if ui.menu_item_config("Pause").shortcut("P").selected(paused).enabled(running).build() {
                 actions.push(Action::Pause(!paused));
             }
+            ui.separator();
+            if ui.menu_item_config("Quick save state").shortcut("F5").enabled(running).build() {
+                actions.push(Action::QuickSave);
+            }
+            if ui.menu_item_config("Quick load state").shortcut("F8").enabled(running).build() {
+                actions.push(Action::QuickLoad);
+            }
+            if ui.menu_item_config("Save state...").enabled(running).build() {
+                actions.push(Action::Browse(Target::SaveState));
+            }
+            if ui.menu_item_config("Load state...").enabled(running).build() {
+                actions.push(Action::Browse(Target::LoadState));
+            }
+            ui.separator();
             if let Some(o) = view.running
                 && ui.menu_item("Restart (same settings)")
             {
@@ -254,6 +268,10 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
             State::Running { speed, host, .. } => format!("{:.0}% speed (host)   {:.0}% of real time   Esc hides this menu", host * 100.0, speed * 100.0),
             State::Ended => "the run has ended".to_string(),
             State::Failed(_) => "the console stopped with an error".to_string(),
+        };
+        let status = match &menu.note {
+            Some(n) => format!("{n}   |   {status}"),
+            None => status,
         };
         let w = ui.calc_text_size(&status)[0];
         let x = ui.window_size()[0] - w - 12.0;

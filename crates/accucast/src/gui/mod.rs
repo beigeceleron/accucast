@@ -70,7 +70,9 @@ mod window {
     use super::{Start, keys::Keys, vulkan};
     use crate::options::Options;
     use crate::present;
+    use accucast_core::machine::Machine;
     use accucast_core::maple::controller::Pad;
+    use accucast_pvr::system::System;
     use anyhow::{Context, Result, anyhow};
     use sdl3::event::{Event, WindowEvent};
     use sdl3::joystick::JoystickId;
@@ -174,15 +176,69 @@ mod window {
             Target::Disc => &[DialogFileFilter { name: "Disc images (.gdi, .cdi)", pattern: "gdi;cdi" }, DialogFileFilter { name: "All files", pattern: "*" }],
             Target::Bios | Target::Flash | Target::Vmu => &[DialogFileFilter { name: "Images (.bin)", pattern: "bin" }, DialogFileFilter { name: "All files", pattern: "*" }],
             Target::Video => &[DialogFileFilter { name: "Videos (.mp4, .mkv)", pattern: "mp4;mkv;mov" }],
+            Target::SaveState | Target::LoadState => &[DialogFileFilter { name: "Save states (.state)", pattern: "state" }, DialogFileFilter { name: "All files", pattern: "*" }],
             Target::DiscFolder => &[],
         };
         let r = match target {
             Target::DiscFolder => Ok(show_open_folder_dialog(at, false, window, answer)),
-            Target::Video => show_save_file_dialog(filters, at, window, answer),
+            Target::Video | Target::SaveState => show_save_file_dialog(filters, at, window, answer),
             _ => show_open_file_dialog(filters, at, false, window, answer),
         };
         if let Err(e) = r {
             let _ = answers.send(Err(format!("no file dialog ({e})")));
+        }
+    }
+
+    /// The quick slot's file for a run: one per disc (by its file's name), in the data
+    /// folder's `states`.
+    fn quick_slot(o: &Options) -> Option<PathBuf> {
+        let name = o.disc.as_ref().and_then(|d| d.file_stem()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "no-disc".into());
+        let dir = directories::ProjectDirs::from("", "", "accucast")?.data_dir().join("states");
+        Some(dir.join(format!("{name}.state")))
+    }
+
+    /// Write the running console's state to `path` on the emulation thread; what happened
+    /// comes back on `notes`.
+    fn save_state(session: &Session<Machine<System>>, path: PathBuf, notes: &Sender<String>) {
+        let tx = notes.clone();
+        session.with(move |m| {
+            let r = path.parent().filter(|d| !d.as_os_str().is_empty()).map_or(Ok(()), std::fs::create_dir_all).map_err(anyhow::Error::from).and_then(|()| crate::write_state(m, &path));
+            let _ = tx.send(match r {
+                Ok(()) => format!("saved the state to {}", path.display()),
+                Err(e) => format!("saving the state failed: {e:#}"),
+            });
+        });
+    }
+
+    /// Put the running console in the state `path` holds, on the emulation thread.
+    fn load_state(session: &Session<Machine<System>>, path: PathBuf, notes: &Sender<String>) {
+        let tx = notes.clone();
+        session.with(move |m| {
+            let r = crate::read_state(m, &path);
+            let _ = tx.send(match r {
+                Ok(()) => format!("loaded the state from {}", path.display()),
+                // A state that does not fit the run is found before anything changes; one
+                // whose data is bad can fail after the console's parts were moved.
+                Err(e) if m.mem().dc.rom.is_empty() => format!("loading the state failed: {e:#}; the console is broken now: restart it"),
+                Err(e) => format!("loading the state failed (the console runs on as it was): {e:#}"),
+            });
+        });
+    }
+
+    /// The running console's quick slot.
+    fn menu_quick(session: &Session<Machine<System>>) -> Option<PathBuf> {
+        session.options().and_then(quick_slot)
+    }
+
+    /// Quick save (`save`) or load, if a console runs and there is a slot.
+    fn quick(session: &Session<Machine<System>>, slot: &Option<PathBuf>, save: bool, notes: &Sender<String>) {
+        let Some(p) = slot.clone().filter(|_| session.state().running()) else { return };
+        if save {
+            save_state(session, p, notes);
+        } else if p.exists() {
+            load_state(session, p, notes);
+        } else {
+            let _ = notes.send(format!("no quick save yet ({})", p.display()));
         }
     }
 
@@ -253,6 +309,7 @@ mod window {
         let _ = shared.atlas.set(atlas);
         let text = video.text_input();
         let (answers, dialogs) = channel();
+        let (notes_tx, notes) = channel::<String>();
 
         let mut events = sdl.event_pump().map_err(|e| anyhow!("SDL's events: {e}"))?;
         let mut keys = Keys::default();
@@ -329,6 +386,8 @@ mod window {
                                 session.pause(!paused);
                             }
                         }
+                        Key::QuickSave if !repeat => quick(&session, &menu_quick(&session), true, &notes_tx),
+                        Key::QuickLoad if !repeat => quick(&session, &menu_quick(&session), false, &notes_tx),
                         Key::Fullscreen if !repeat => {
                             let full = window.fullscreen_state() != sdl3::video::FullscreenType::Off;
                             let _ = window.set_fullscreen(!full);
@@ -348,9 +407,16 @@ mod window {
             }
             while let Ok(a) = dialogs.try_recv() {
                 match a {
+                    Ok((Target::SaveState, path)) => save_state(&session, path, &notes_tx),
+                    Ok((Target::LoadState, path)) => load_state(&session, path, &notes_tx),
                     Ok((target, path)) => menu.form.chosen(target, path),
                     Err(e) => menu.message = Some(e),
                 }
+                touched = true;
+            }
+            while let Ok(n) = notes.try_recv() {
+                eprintln!("window: {n}");
+                menu.note = Some(n);
                 touched = true;
             }
             if let Some(r) = session.poll(false) {
@@ -444,6 +510,8 @@ mod window {
                         Err(e) => menu.message = Some(format!("{e:#}")),
                     },
                     Action::Pause(p) => session.pause(p),
+                    Action::QuickSave => quick(&session, &menu_quick(&session), true, &notes_tx),
+                    Action::QuickLoad => quick(&session, &menu_quick(&session), false, &notes_tx),
                     Action::Fullscreen(f) => {
                         let _ = window.set_fullscreen(f);
                     }
@@ -460,12 +528,14 @@ mod window {
                         input(&keys, &pads);
                     }
                     Action::Browse(t) => {
+                        let slot = menu_quick(&session).map(|p| p.display().to_string()).unwrap_or_default();
                         let current = match t {
                             Target::Disc | Target::DiscFolder => &menu.form.disc,
                             Target::Bios => &menu.form.bios,
                             Target::Flash => &menu.form.flash,
                             Target::Vmu => &menu.form.vmu_path,
                             Target::Video => &menu.form.video,
+                            Target::SaveState | Target::LoadState => &slot,
                         };
                         browse(&window, t, current, &answers);
                     }

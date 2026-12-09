@@ -36,9 +36,10 @@ pub enum Command<M> {
     Resume,
     /// End the run: the machine stops where it is, as a run that reached its budget.
     Quit,
-    /// Do this with the machine (plug a device, take a snapshot for a debug view). It
-    /// changes what the console computes only as far as the closure changes the machine.
-    #[allow(dead_code, reason = "for plugging devices and debug views; only the tests send one yet")]
+    /// Do this with the machine (save or load a state, plug a device, take a snapshot for
+    /// a debug view). It changes what the console computes only as far as the closure
+    /// changes the machine. A closure that moves the console's clock (a state loaded)
+    /// puts the throttle in step from there.
     With(Box<dyn FnOnce(&mut M) + Send>),
 }
 
@@ -264,7 +265,16 @@ impl<M: Cycles, C: Clock> Live<M, C> {
                     }
                 }
                 Command::Quit => return false,
-                Command::With(f) => f(m),
+                Command::With(f) => {
+                    let before = m.cycles();
+                    f(m);
+                    if m.cycles() != before {
+                        self.status.cycles.store(m.cycles(), Ordering::Relaxed);
+                        if let Some(t) = &mut self.throttle {
+                            t.restart(self.clock.now(), m.cycles());
+                        }
+                    }
+                }
             }
         }
     }

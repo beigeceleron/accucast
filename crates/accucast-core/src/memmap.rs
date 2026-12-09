@@ -425,6 +425,22 @@ impl Dreamcast {
     /// `self` is a console read from a save state, `run` the one the run's flags built.
     pub fn adopt_host(&mut self, run: &mut Dreamcast, aica: &[u8], devices: &[(usize, usize, Vec<u8>)]) -> Result<(), crate::state::Error> {
         let err = |m: String| crate::state::Error(m);
+        // What can be found wrong without changing anything is checked first, so a state
+        // that does not fit leaves `run` as it was (the window loads into a running console).
+        match (&self.bba, &run.bba) {
+            (Some(_), Some(_)) | (None, None) => {}
+            (s, _) => return Err(err(format!("the state has {} Broadband Adapter; give the run {}", if s.is_some() { "a" } else { "no" }, if s.is_some() { "--net" } else { "--no-bba" }))),
+        }
+        for (port, slot, _) in devices {
+            let there = if *slot == 0 { run.maple.ports.get(*port).is_some_and(|d| d.is_some()) } else { run.maple.slots.get(*port).and_then(|s| s.get(*slot - 1)).is_some_and(|d| d.is_some()) };
+            if !there {
+                return Err(err(format!("the state has a device in port {}{} that this run does not (--pads, --vmu)", (b'A' + *port as u8) as char, slot)));
+            }
+        }
+        let plugged = run.maple.ports.iter().flatten().count() + run.maple.slots.iter().flatten().flatten().count();
+        if devices.len() != plugged {
+            return Err(err(format!("this run has {plugged} Maple devices, the state {} (--pads, --vmu)", devices.len())));
+        }
         self.rom = std::mem::take(&mut run.rom);
         self.gdrom.disc = run.gdrom.disc.take();
         self.gdrom.profile = run.gdrom.profile;

@@ -113,6 +113,14 @@ impl<M: Cycles + 'static> Session<M> {
         }
     }
 
+    /// Do `f` with the machine on the emulation thread, between slices (nothing if no
+    /// run is going).
+    pub fn with(&self, f: impl FnOnce(&mut M) + Send + 'static) {
+        if let Some(r) = &self.run {
+            let _ = r.commands.send(Command::With(Box::new(f)));
+        }
+    }
+
     pub fn state(&self) -> State {
         match &self.run {
             None => State::Idle,
