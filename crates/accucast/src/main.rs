@@ -28,8 +28,8 @@ struct Cli {
     /// The CPU core: `ref`, the interpreter, one instruction at a time; `block`, blocks
     /// decoded from the instruction cache and run from cycle schedules
     /// (`accucast_core::sh4::fast`); `fast`, the same with generated code. All three agree step
-    /// for step. The default is `fast` on an x86-64 host (the only one there is generated
-    /// code for) and `ref` on any other. `run --trace` and `run --record` watch every step
+    /// for step. The default is `fast` on an x86-64 or AArch64 host (the ones there is
+    /// generated code for) and `ref` on any other. `run --trace` and `run --record` watch every step
     /// and so run on `ref`; `run`'s list of exceptions taken is kept only on `ref`.
     #[arg(long, global = true, default_value = options::DEFAULT_CORE, value_parser = options::CORES)]
     core: String,

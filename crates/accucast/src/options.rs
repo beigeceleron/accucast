@@ -14,9 +14,9 @@ use std::path::PathBuf;
 pub const CORES: [&str; 3] = ["ref", "block", "fast"];
 
 /// The core when none is named: `fast` where there is generated code for the host's
-/// processor (x86-64), the interpreter anywhere else. The cores agree step for step, so
+/// processor (x86-64 and AArch64), the interpreter anywhere else. The cores agree step for step, so
 /// the fastest the host can run is the one to use.
-pub const DEFAULT_CORE: &str = if cfg!(target_arch = "x86_64") { "fast" } else { "ref" };
+pub const DEFAULT_CORE: &str = if cfg!(any(target_arch = "x86_64", target_arch = "aarch64")) { "fast" } else { "ref" };
 
 /// The drive profiles `--drive` takes.
 pub const DRIVES: [&str; 4] = accucast_core::gdrom::Profile::NAMES;

@@ -169,7 +169,7 @@ unmapped accesses at all.
 Next:
 0. Timing: `Machine` runs the measured pipeline and bus model (`docs/sh4-timing.md`),
    which costs speed: 5 to 13 MIPS for now on the reference core (`--core ref`; the
-   default on an x86-64 host is `--core fast`, the generated-code core, which runs the
+   default on an x86-64 or AArch64 host is `--core fast`, the generated-code core, which runs the
    same steps several times faster). The
    figures below are from before it. `accucast run --block-stats` says how much of a
    program's time its blocks decide. `pvr_suite` with `@time` in `scenes.txt` runs every
