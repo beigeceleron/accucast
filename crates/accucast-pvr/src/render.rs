@@ -56,11 +56,15 @@ fn words(v: &[u32]) -> &[u8] {
 pub fn fb_span(regs: RegDump<'_>) -> (usize, usize) {
     let t = crate::fbw::Target::from_regs(regs);
     let (y0, y1) = (t.y_clip.0 as usize, t.y_clip.1 as usize);
-    let (a, b) = (t.base as usize + y0 * t.stride as usize, t.base as usize + (y1 + 1) * t.stride as usize);
     let full = (0, VRAM_SIZE);
-    // A row wider than the stride runs into the next: past the span on the last row.
+    // A row wider than the stride runs into the next row's bytes, which are in the span
+    // already, and on the last row past them: the span ends where the last row does. (Soul
+    // Calibur's 24-bit frames clip X at 0..=640 with a stride of 640 pixels: three bytes
+    // over, and all of VRAM as the span had every TA write wait for the render.)
     let row_bytes = (t.x_clip.1 as usize + 1) * t.mode.bytes_per_pixel() as usize;
-    if y1 < y0 || b > VRAM_SIZE || row_bytes > t.stride as usize {
+    let a = t.base as usize + y0 * t.stride as usize;
+    let b = t.base as usize + y1 * t.stride as usize + row_bytes.max(t.stride as usize);
+    if y1 < y0 || b > VRAM_SIZE {
         return full;
     }
     if t.path64 {
@@ -313,5 +317,35 @@ impl Drop for Renderer {
         if let Soft::Building(h) = std::mem::replace(self.soft.get_mut(), Soft::Failed(String::new())) {
             let _ = h.join();
         }
+    }
+}
+
+#[cfg(test)]
+mod span_tests {
+    use super::*;
+    use accucast_core::pvr_regs as r;
+
+    /// The write registers for a frame at `sof1` (32-bit path unless bit 24), `stride`
+    /// bytes a row, pack mode `mode`, X clipped to `0..=x1` and Y to `0..=y1`.
+    fn regs(sof1: u32, stride: u32, mode: u32, x1: u32, y1: u32) -> Vec<u8> {
+        let mut d = vec![0u8; r::PVR_REG_DUMP_SIZE];
+        let mut put = |o: u32, v: u32| d[o as usize..o as usize + 4].copy_from_slice(&v.to_le_bytes());
+        put(r::FB_W_SOF1, sof1);
+        put(r::FB_W_LINESTRIDE, stride / 8);
+        put(r::FB_W_CTRL, mode);
+        put(r::FB_X_CLIP, x1 << 16);
+        put(r::FB_Y_CLIP, y1 << 16);
+        d
+    }
+
+    #[test]
+    fn a_row_one_pixel_over_the_stride_ends_the_span_there() {
+        // 24-bit, 640 pixels a row, X clipped at 0..=640 (Soul Calibur): the last row's
+        // extra pixel is three bytes past the rows, not a reason for all of VRAM.
+        let d = regs(0x0100_0000 | 0x60_0000, 1920, 4, 640, 479);
+        assert_eq!(fb_span(RegDump(&d)), (0x60_0000, 0x60_0000 + 479 * 1920 + 641 * 3));
+        // Within the stride, the rows as before.
+        let d = regs(0x0100_0000 | 0x20_0000, 1280, 1, 639, 479);
+        assert_eq!(fb_span(RegDump(&d)), (0x20_0000, 0x20_0000 + 480 * 1280));
     }
 }
