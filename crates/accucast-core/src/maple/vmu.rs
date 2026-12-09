@@ -56,11 +56,13 @@ pub const BLOCKS: usize = 256;
 pub const SIZE: usize = BLOCK * BLOCKS;
 
 /// The card's contents and the things a host may want to see.
-#[derive(Clone)]
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
 pub struct Card {
     /// 128 KB of flash, block 0 first.
+    #[serde(with = "crate::state::bytes")]
     pub flash: Vec<u8>,
     /// The LCD image as last written: 48x32, 1 bit per pixel, 6 bytes a row.
+    #[serde(with = "crate::state::arr")]
     pub lcd: [u8; 192],
     /// Set by every flash write; the host clears it after saving.
     pub dirty: bool,
@@ -316,6 +318,15 @@ impl Vmu {
 }
 
 impl MapleDevice for Vmu {
+    /// The card, flash, LCD and clock (the host keeps its handle on the card to save it).
+    fn save(&self) -> Vec<u8> {
+        crate::state::to_bytes(&*self.card.borrow()).unwrap()
+    }
+    fn load(&mut self, state: &[u8]) -> Result<(), crate::state::Error> {
+        *self.card.borrow_mut() = crate::state::from_bytes(state)?;
+        Ok(())
+    }
+
     fn frame(&mut self, f: &[u32]) -> Option<Vec<u32>> {
         let h = *f.first()?;
         let (command, to, from) = (h & 0xFF, (h >> 8) & 0xFF, (h >> 16) & 0xFF);

@@ -92,6 +92,7 @@ pub mod state {
 
 pub const SECTOR: usize = 2352;
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Track {
     pub number: u8,
     /// Control (bits 7-4) and ADR (bits 3-0), as in the TOC.
@@ -108,6 +109,7 @@ impl Track {
     }
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Disc {
     /// Disc type nibble ([`CD_DA`], [`CD_ROM`], [`CD_ROM_XA`], [`GDROM`]).
     pub kind: u8,
@@ -262,7 +264,7 @@ impl Disc {
 }
 
 /// How long the drive takes, by whose drive it is.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Profile {
     /// GDemu, as measured on the HIL console (`hil/tests/gd_probe`): no seek cost.
     #[default]
@@ -405,7 +407,7 @@ const HW_SETTLE_US: u64 = 15_000;
 const HW_SEEK_FULL_US: u64 = ((HW_ACCESS_US - HW_SETTLE_US) * (HW_ACCESS_US - HW_SETTLE_US) * 3).isqrt();
 
 /// The media rate a [`Gdm`] model reads at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Speed {
     /// The GD-M's "Real Katana Speed" CAV curve (`notes.md` §1.2, firmware `0x2CFB8`)
     /// `[EXACT]`: 300 sectors a second (4x) in the single-density area, then a step to 540
@@ -425,7 +427,7 @@ pub enum Speed {
 }
 
 /// How a [`Gdm`] model charges a seek.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Seek {
     /// The GD-M firmware's flat surcharge (`notes.md` §3.4) `[INFER]`: `penalty_ms` when a
     /// part starts at least `threshold` sectors from where the last part started
@@ -455,7 +457,7 @@ pub enum Seek {
 /// The GD-M model: a read is split at the density boundary, and each part costs its
 /// transfer at the media rate where it starts, plus readahead for a short hop forward, plus
 /// a seek (`notes.md` §3, after `gdrom_drive.py`'s `GDROMDrive.plan_read`/`read_time_ms`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gdm {
     pub speed: Speed,
     /// Charge readahead (`notes.md` §3.3; the script's `emulate_readahead`).
@@ -468,14 +470,14 @@ pub struct Gdm {
 /// its end (`ctx[0x1918]`, "previous LB (running read position)") (`notes.md` §3, and the
 /// reference script's `_last_lb`, `_prev_lb`). Not the same as the drive's REQ_STAT position,
 /// which starts at the first track.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Head {
     last_lb: Option<u32>,
     prev_lb: u32,
 }
 
 /// The GD-M model's account of one read, as its "Delay Report" gives it.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ReadTime {
     /// The read's time, ms: the parts' sum, clamped to 10,000.
     pub ms: u32,
@@ -603,6 +605,7 @@ impl Gdm {
     }
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 enum Phase {
     Idle,
     /// Collecting the 12 packet bytes.
@@ -616,6 +619,7 @@ enum Phase {
 }
 
 /// What the drive does when the busy time ends.
+#[derive(serde::Serialize, serde::Deserialize)]
 enum Answer {
     Data(Vec<u8>),
     /// Data by PIO in one transfer, whatever the features and the byte count limit say
@@ -628,7 +632,9 @@ enum Answer {
     Receive { start: usize, len: usize },
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Gdrom {
+    #[serde(skip)]
     pub disc: Option<Disc>,
     /// Whose timing the drive has (`accucast --drive`).
     pub profile: Profile,

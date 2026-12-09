@@ -22,14 +22,14 @@
 use super::timing::BusPerf;
 
 /// Which cache an access is for: the pipeline's hold is counted separately.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq)]
 pub enum Side {
     Instruction,
     Operand,
 }
 
 /// What missed the operand cache.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq)]
 pub enum Miss {
     Load,
     Store,
@@ -37,7 +37,7 @@ pub enum Miss {
     Pref,
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Bsc {
     /// The cycle the instruction now executing issued in.
     pub now: u64,
@@ -152,6 +152,7 @@ const PERIPHERAL_SAMPLE: u64 = 4;
 /// What a device other than RAM costs: cycles to a read's data, and for a write the
 /// pipeline's hold and how long the bus is busy. Holly's buses run on their own clocks,
 /// so the console's figures are averages (the comments give them).
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Device {
     read: u64,
     write_hold: u64,

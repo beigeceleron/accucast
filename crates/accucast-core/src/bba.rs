@@ -113,7 +113,7 @@ const BMSR_LAG: u64 = 7_000;
 const ISR_BIT13: u16 = 0x2000;
 
 /// Where auto-negotiation has got to.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Phy {
     /// No link (MSR `0C`).
     Down,
@@ -154,14 +154,19 @@ const CHIP_HIGH: [u8; 0x6C] = [
     0xff, 0xff, 0xdf, 0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, // D0
 ];
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Bba {
     /// The cable's other end; `None` is unplugged.
+    #[serde(skip)]
     pub wire: Option<Box<dyn Wire>>,
     /// The MAC address the chip loads from its EEPROM.
     pub mac: [u8; 6],
+    #[serde(with = "crate::state::arr")]
     gaps: [u8; 0x100],
+    #[serde(with = "crate::state::arr")]
     pci: [u8; 0x100],
     /// The chip's plain registers (the rest are fields below).
+    #[serde(with = "crate::state::arr")]
     regs: [u8; 0x100],
     sram: Vec<u8>,
     window: u32,

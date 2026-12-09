@@ -45,9 +45,12 @@ pub trait Late: Send + Sync {
     fn land(self: Box<Self>, data: &mut [u8]);
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Vram {
+    #[serde(with = "crate::state::bytes")]
     data: Box<[u8]>,
     /// A write on its way and its span `[start, end)` in `data`.
+    #[serde(skip)]
     late: Option<(usize, usize, Box<dyn Late>)>,
     /// The pages that may have changed since [`take_changed`](Self::take_changed) was
     /// last called (all of them, at first).

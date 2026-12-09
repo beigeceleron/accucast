@@ -56,21 +56,21 @@ pub const DMTE: [u32; 4] = [0x640, 0x660, 0x680, 0x6A0];
 pub const DMAE: u32 = 0x6C0;
 
 /// Holly's request for a CH2-DMA: `len` bytes to `dest` (`SB_C2DSTAT`, `SB_C2DLEN`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ch2Request {
     pub dest: u32,
     pub len: u32,
 }
 
 /// One unit of a transfer, as the channel decides it: move `size` bytes from `src` to `dst`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Unit {
     pub src: u32,
     pub dst: u32,
     pub size: u32,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
 pub struct Dmac {
     pub sar: [u32; 4],
     pub dar: [u32; 4],

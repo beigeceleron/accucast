@@ -111,7 +111,7 @@ pub fn pack(v: i32) -> u16 {
 }
 
 /// One step's MPRO fields.
-#[derive(Clone, Copy)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy)]
 struct Op {
     tra: u32,
     twt: bool,
@@ -182,7 +182,7 @@ fn nofl(regs: &[u16], step: usize) -> bool {
 
 /// The DSP's internal state between steps and samples. Its memories (COEF, MADRS, MPRO,
 /// TEMP, MEMS, MIXS, EFREG, EXTS) live in the chip's register space.
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Dsp {
     /// The ring's sample counter: added to TEMP and (non-TABLE) ring addresses, counting
     /// down once a sample from the ring's length in words to 1.
@@ -202,6 +202,7 @@ pub struct Dsp {
     pub read_latch: i32,
     /// Each slot's wave fetch this sample, set by the chip before [`Dsp::sample`]: slot n's
     /// lands in the latch at step (117 + 2n) mod 128.
+    #[serde(with = "crate::state::arr")]
     pub fetches: [Option<u16>; 64],
     /// A ring read on its way to the latch: it lands at the start of the next odd step,
     /// two steps after the read (reads are on odd steps only).

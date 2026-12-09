@@ -88,13 +88,14 @@ mod cmd {
 }
 
 /// What a syscall asks of the machine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Continue,
     /// `DCLOAD_EXIT`: the program is done.
     Exit,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Dcload {
     /// Host directory that `/` of the program's `/pc` maps to.
     pub root: Option<PathBuf>,
@@ -102,6 +103,7 @@ pub struct Dcload {
     pub console: Vec<u8>,
     /// Also copy console output to the host's stdout as it arrives.
     pub echo: bool,
+    #[serde(skip)]
     files: HashMap<u32, File>,
     next_handle: u32,
     /// Syscalls served: (command, return value), for tests and tracing.

@@ -52,7 +52,7 @@ pub const WRITE_COUNT_DELAY: u64 = 8;
 /// 4482-4530 there, the spread being where the count falls in the probe's polling).
 pub const IRQ_DELAY: u64 = 2;
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
 pub struct Wdt {
     cnt: u8,
     csr: u8,

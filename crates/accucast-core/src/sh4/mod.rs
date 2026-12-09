@@ -210,7 +210,7 @@ impl Exc {
 ///
 /// In this order (`repr(C)`): what a translator's generated code touches most comes
 /// first, so that it can reach it with short displacements.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[repr(C)]
 pub struct Cpu {
     /// Use [`Cpu::set_sr`] to write: it swaps the register banks.

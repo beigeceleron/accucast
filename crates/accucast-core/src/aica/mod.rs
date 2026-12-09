@@ -47,6 +47,16 @@ use std::thread::JoinHandle;
 /// issued, 136 of them the write's way to the chip; `aica_bus`: about 210 for MCIEB).
 pub const LINE_DELAY: u64 = 71;
 
+/// [`Aica::save_state`]'s contents.
+#[derive(serde::Serialize, serde::Deserialize)]
+struct AicaState {
+    sent: u64,
+    reached: u64,
+    bound: u64,
+    log: Vec<(u64, bool)>,
+    chip: Vec<u8>,
+}
+
 /// What the `aica` thread publishes for the CPU's side.
 #[derive(Default)]
 pub struct Shared {
@@ -322,6 +332,32 @@ impl Aica {
             c.run_until(t);
             c.audio.as_mut().map(std::mem::take).unwrap_or_default()
         })
+    }
+
+    /// The chip and what the CPU's side knows of it, for a save state ([`crate::state`]):
+    /// every message sent so far applied first.
+    pub fn save_state(&mut self) -> Vec<u8> {
+        let chip = self.inspect(|c| crate::state::to_bytes(&*c).expect("the chip's state"));
+        let log: Vec<(u64, bool)> = self.shared.log.lock().unwrap().iter().copied().collect();
+        let s = AicaState { sent: self.sent, reached: self.reached(), bound: self.line_bound(), log, chip };
+        crate::state::to_bytes(&s).expect("the AICA's state")
+    }
+
+    /// Take back what [`Aica::save_state`] gave. Samples being recorded stay where they
+    /// are (the recording is the run's, not the console's).
+    pub fn load_state(&mut self, b: &[u8]) -> Result<(), crate::state::Error> {
+        let s: AicaState = crate::state::from_bytes(b)?;
+        let chip: Chip = crate::state::from_bytes(&s.chip)?;
+        self.inspect(move |c| {
+            let audio = c.audio.take();
+            *c = chip;
+            c.audio = audio;
+        });
+        self.sent = s.sent;
+        self.shared.reached.store(s.reached, Ordering::Release);
+        self.shared.bound.store(s.bound, Ordering::Release);
+        *self.shared.log.lock().unwrap() = s.log.into();
+        Ok(())
     }
 
     /// Run `f` on the chip once every message sent so far has been applied, and return

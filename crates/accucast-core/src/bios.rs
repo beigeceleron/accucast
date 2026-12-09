@@ -42,7 +42,7 @@ pub const FONT: u32 = 0xA010_0020;
 const FLASH: u32 = 0xA020_0000;
 const FLASH_SIZE: u32 = 0x2_0000;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Vector {
     Sysinfo,
     Font,
@@ -55,14 +55,14 @@ pub enum Vector {
 const ALL: [Vector; 6] = [Vector::Sysinfo, Vector::Font, Vector::Flash, Vector::GdromMisc, Vector::Gdrom2, Vector::System];
 
 /// What a call asks of the machine.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
     Continue,
     /// The program asked for a reset or one of the ROM's menus (R4 the request).
     System(u32),
 }
 
-#[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize, Default)]
 pub struct Bios {
     /// Calls served: (vector, function, return value), for tests and tracing.
     pub calls: Vec<(Vector, u32, u32)>,

@@ -82,6 +82,7 @@ pub enum Stop {
 /// (`0x8C00_00BC`, with "misc" behind it) and the second, which the ROM itself calls.
 pub const GDROM_VECTORS: [u32; 2] = [bios::VECTORS[3], bios::VECTORS[4]];
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Machine<M: PhysMem> {
     pub cpu: Cpu,
     /// When each instruction issues: the machine's clock.
@@ -111,10 +112,13 @@ pub struct Machine<M: PhysMem> {
     pub stop_at_gdrom: bool,
     /// The fast core ([`crate::sh4::fast`]), if [`Machine::run`] is to use it for the runs
     /// between interrupt checks; the interpreter otherwise.
+    #[serde(skip)]
     pub fast: Option<Box<crate::sh4::fast::FastCore>>,
     /// With the fast core, for measuring the emulator: quiet runs made and the steps
     /// [`Machine::step`] made between them.
+    #[serde(skip)]
     pub quiet_runs: u64,
+    #[serde(skip)]
     pub single_steps: u64,
 }
 

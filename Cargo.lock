@@ -16,6 +16,7 @@ dependencies = [
  "sdl3",
  "serde",
  "toml",
+ "zstd",
 ]
 
 [[package]]

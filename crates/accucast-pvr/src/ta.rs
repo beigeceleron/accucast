@@ -60,7 +60,7 @@ pub const LIST_TR_MOD: usize = 3;
 pub const LIST_PT: usize = 4;
 
 /// Register state the TA reads when a list is initialised.
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct TaConfig {
     /// Where ISP/TSP parameters go (32-bit path byte address).
     pub isp_base: u32,
@@ -113,7 +113,7 @@ impl TaConfig {
 }
 
 /// How a user tile clip rectangle applies.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq, Default)]
 enum UserClip {
     #[default]
     Off,
@@ -121,7 +121,7 @@ enum UserClip {
     Outside,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default)]
 struct Rect {
     x0: u32,
     y0: u32,
@@ -142,7 +142,7 @@ impl Rect {
 }
 
 /// Global parameter state kept between vertex parameters.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Kind {
     #[default]
     Poly,
@@ -150,7 +150,7 @@ enum Kind {
     Modvol,
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default)]
 struct Header {
     kind: Kind,
     /// Sprite base and offset colour (packed), stored in the third vertex.
@@ -178,7 +178,7 @@ struct Header {
 }
 
 /// What an object is registered as in each tile of its box ([`Job`]).
-#[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug)]
 enum JobKind {
     /// A triangle-array entry (also sprites and modifier volume triangles), merged into
     /// the tile's previous one where it continues it.
@@ -192,7 +192,7 @@ enum JobKind {
 /// order. The TA's front end goes on with the parameters after it meanwhile
 /// (`hil/tests/ta_clip_time`): the user clip a tile is registered under is the one in
 /// force when its turn comes.
-#[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug)]
 struct Job {
     list: usize,
     r: Rect,
@@ -239,7 +239,7 @@ const STRIP_END: u64 = 80;
 /// Words a stored polygon vertex has at most: x, y, z and four per volume.
 const VERTEX_WORDS: usize = 11;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug)]
 struct Cursor {
     /// Address of the next free slot of the current block.
     slot: u32,
@@ -249,6 +249,7 @@ struct Cursor {
     out: bool,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Ta {
     pub cfg: TaConfig,
     /// Next free address for ISP/TSP parameters (`TA_ISP_CURRENT`).

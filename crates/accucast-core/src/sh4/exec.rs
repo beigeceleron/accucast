@@ -9,7 +9,7 @@ use super::{Bus, CacheOp, Cpu, Exc, expevt, sr};
 /// then jump (RTE also restores SR from SSR before the slot). One word, the target in the
 /// high half, so that it stays in a register: as an enum the compiler kept it in memory,
 /// written a byte at a time and read back whole.
-#[derive(Clone, Copy)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy)]
 pub(super) struct Flow(u64);
 
 impl Flow {

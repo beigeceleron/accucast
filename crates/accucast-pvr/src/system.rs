@@ -57,7 +57,7 @@ const LIST_DONE_BIT: [u32; 5] = [
 /// (`crate::ta`, `hil/tests/ta_clip_time`); an End Of List waits for the binner and costs
 /// `END` and `END_TILE` for each tile of the
 /// tile area. The FIFO holds `FIFO` lines the TA has not yet taken.
-#[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize, Default)]
 pub struct TaClock {
     /// The cycle the TA takes each line still in the FIFO (or taken lately), oldest first.
     taken: std::collections::VecDeque<u64>,
@@ -108,6 +108,7 @@ impl TaClock {
     }
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct System {
     pub dc: Dreamcast,
     pub ta: Option<Ta>,
@@ -121,6 +122,7 @@ pub struct System {
     pub renders: u32,
     /// Whether the display read the framebuffer at the last STARTRENDER (`dump_frame`).
     last_display: bool,
+    #[serde(skip, default = "Worker::none")]
     renderer: Worker,
     /// The render in progress whose done time is not known yet: counted on the render
     /// thread, taken when the console reaches `check` (the earliest the render could
@@ -129,10 +131,33 @@ pub struct System {
     counting: Option<Counting>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize, Clone)]
+#[serde(from = "CountingState", into = "CountingState")]
 struct Counting {
     start: u64,
     display: bool,
     counted: std::sync::Arc<crate::worker::Counted>,
+}
+
+/// A [`Counting`] in a save state: the count itself, which the render thread has made
+/// by then ([`System::save_state`] waits for it).
+#[derive(serde::Serialize, serde::Deserialize)]
+struct CountingState {
+    start: u64,
+    display: bool,
+    work: crate::timing::Work,
+}
+
+impl From<CountingState> for Counting {
+    fn from(c: CountingState) -> Self {
+        Counting { start: c.start, display: c.display, counted: std::sync::Arc::new(crate::worker::Counted::ready(c.work)) }
+    }
+}
+
+impl From<Counting> for CountingState {
+    fn from(c: Counting) -> Self {
+        CountingState { start: c.start, display: c.display, work: c.counted.peek() }
+    }
 }
 
 impl System {
@@ -488,4 +513,145 @@ impl PhysMem for System {
             self.pvr_write(p - PVR_BASE, v);
         }
     }
+}
+
+/// What a save state file holds after its header ([`save_state`]).
+#[derive(serde::Serialize, serde::Deserialize)]
+struct Saved {
+    /// The machine, all but what is below and what the host makes ([`accucast_core::state`]).
+    machine: Vec<u8>,
+    /// The sound chip ([`accucast_core::aica::Aica::save_state`]).
+    aica: Vec<u8>,
+    /// The Maple devices' own states ([`Dreamcast::device_states`]).
+    devices: Vec<(usize, usize, Vec<u8>)>,
+}
+
+/// What a save state starts with, and its format's version.
+pub const STATE_MAGIC: &[u8; 16] = b"accucast state\0\0";
+
+/// The console's state now, for [`load_state`]: a render on its way lands first, and the
+/// sound chip is brought to where the CPU has sent it.
+pub fn save_state(m: &mut accucast_core::machine::Machine<System>) -> Vec<u8> {
+    use accucast_core::state;
+    m.mem().dc.settle_vram();
+    m.pipe.fold_events();
+    let aica = m.mem().dc.aica.save_state();
+    let devices = m.mem().dc.device_states();
+    // While no performance counter runs the event totals are never read (a counter that
+    // starts counts from the totals then), and the fast core does not keep them: they
+    // go in as 0, so that a state does not depend on which core counted what.
+    let kept = (!m.pipe.counting()).then(|| std::mem::replace(&mut m.pipe.events, [0; 64]));
+    let machine = state::to_bytes(&*m).expect("the machine's state");
+    if let Some(e) = kept {
+        m.pipe.events = e;
+    }
+    let mut out = STATE_MAGIC.to_vec();
+    out.extend(state::VERSION.to_le_bytes());
+    out.extend(state::to_bytes(&Saved { machine, aica, devices }).expect("the state"));
+    out
+}
+
+/// Put the console in `m` (built from the run's flags, before it has run) in the state
+/// `b` holds ([`save_state`]); what the host made for the run (the display, disc, devices,
+/// threads) stays the run's. Running on is as if the state's run had not stopped.
+pub fn load_state(m: &mut accucast_core::machine::Machine<System>, b: &[u8]) -> Result<(), accucast_core::state::Error> {
+    use accucast_core::state::{self, Error};
+    let Some(rest) = b.strip_prefix(STATE_MAGIC.as_slice()) else {
+        return Err(Error("not an accucast save state".into()));
+    };
+    let (v, rest) = rest.split_at_checked(4).ok_or_else(|| Error("the state ends early".into()))?;
+    let v = u32::from_le_bytes(v.try_into().unwrap());
+    if v != state::VERSION {
+        return Err(Error(format!("a version {v} state; this build reads version {}", state::VERSION)));
+    }
+    let saved: Saved = state::from_bytes(rest)?;
+    let mut new: accucast_core::machine::Machine<System> = state::from_bytes(&saved.machine)?;
+    {
+        let (ns, os) = (new.mem(), m.mem());
+        std::mem::swap(&mut ns.renderer, &mut os.renderer);
+        ns.dc.adopt_host(&mut os.dc, &saved.aica, &saved.devices)?;
+    }
+    // A fast core like the run's, with nothing generated yet.
+    new.fast = m.fast.take().map(|f| {
+        let mut n = accucast_core::sh4::fast::FastCore::new();
+        (n.jit, n.no_chain, n.trace) = (f.jit, f.no_chain, f.trace);
+        Box::new(n)
+    });
+    *m = new;
+    Ok(())
+}
+
+/// Where two save states differ: each field whose bytes differ, how many of them, and
+/// the first such byte's offset in it and values. For finding what a load did not
+/// bring back (two states of the same run at the same step must be the same).
+pub fn diff_states(a: &[u8], b: &[u8]) -> Result<Vec<String>, accucast_core::state::Error> {
+    use accucast_core::state::{self, Error};
+    let parse = |x: &[u8]| -> Result<Saved, Error> {
+        let x = x.strip_prefix(STATE_MAGIC.as_slice()).ok_or_else(|| Error("not an accucast save state".into()))?;
+        state::from_bytes(x.get(4..).ok_or_else(|| Error("the state ends early".into()))?)
+    };
+    let (sa, sb) = (parse(a)?, parse(b)?);
+    let mut out = Vec::new();
+    let part = |out: &mut Vec<String>, name: &str, (xa, pa): (Vec<u8>, Vec<(usize, String)>), xb: Vec<u8>| {
+        if xa.len() != xb.len() {
+            out.push(format!("{name}: {} bytes against {} (the rest is not compared)", xa.len(), xb.len()));
+        }
+        // field -> (differing bytes, first offset, values there)
+        let mut fields: Vec<(String, usize, usize, u8, u8)> = Vec::new();
+        let mut k = 0;
+        for o in 0..xa.len().min(xb.len()) {
+            if xa[o] == xb[o] {
+                continue;
+            }
+            while k + 1 < pa.len() && pa[k + 1].0 <= o {
+                k += 1;
+            }
+            let path = pa.get(k).map_or("", |p| p.1.as_str());
+            // An element index past the field's own name is dropped, so that a run of
+            // differing elements counts as one field.
+            let field = path.split(".[").next().unwrap_or(path).to_string();
+            match fields.last_mut() {
+                Some(f) if f.0 == field => f.1 += 1,
+                _ => fields.push((field, 1, o - pa.get(k).map_or(0, |p| p.0), xa[o], xb[o])),
+            }
+        }
+        let mut merged: Vec<(String, usize, usize, u8, u8)> = Vec::new();
+        for f in fields {
+            match merged.iter_mut().find(|m| m.0 == f.0) {
+                Some(m) => m.1 += f.1,
+                None => merged.push(f),
+            }
+        }
+        for (f, n, at, x, y) in merged {
+            out.push(format!("{name}.{f}: {n} bytes differ (first at +{at}: {x:02x} / {y:02x})"));
+        }
+    };
+    let ma: accucast_core::machine::Machine<System> = state::from_bytes(&sa.machine)?;
+    let mb: accucast_core::machine::Machine<System> = state::from_bytes(&sb.machine)?;
+    part(&mut out, "machine", state::to_bytes_with_paths(&ma)?, state::to_bytes(&mb)?);
+    let (ea, eb) = (ma.pipe.event_totals(), mb.pipe.event_totals());
+    for m in 0..64 {
+        if ea[m] != eb[m] {
+            out.push(format!("  PMU event mode {m:#04x}: {} / {}", ea[m], eb[m]));
+        }
+    }
+    #[derive(serde::Deserialize)]
+    struct AicaState {
+        sent: u64,
+        reached: u64,
+        bound: u64,
+        log: Vec<(u64, bool)>,
+        chip: Vec<u8>,
+    }
+    let (aa, ab): (AicaState, AicaState) = (state::from_bytes(&sa.aica)?, state::from_bytes(&sb.aica)?);
+    if (aa.sent, aa.reached, aa.bound, &aa.log) != (ab.sent, ab.reached, ab.bound, &ab.log) {
+        out.push(format!("aica: sent {} / {}, reached {} / {}, bound {} / {}, line log {:?} / {:?}", aa.sent, ab.sent, aa.reached, ab.reached, aa.bound, ab.bound, aa.log, ab.log));
+    }
+    let ca: accucast_core::aica::Chip = state::from_bytes(&aa.chip)?;
+    let cb: accucast_core::aica::Chip = state::from_bytes(&ab.chip)?;
+    part(&mut out, "aica.chip", state::to_bytes_with_paths(&ca)?, state::to_bytes(&cb)?);
+    if sa.devices != sb.devices {
+        out.push("maple devices differ".into());
+    }
+    Ok(out)
 }

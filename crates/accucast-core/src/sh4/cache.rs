@@ -157,7 +157,7 @@ pub trait PhysMem {
 
 /// A cache line, one of the host's too (the fast core's generated code finds a line by
 /// its address bits times two).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(C, align(64))]
 pub struct Line {
     /// What an address in P1 that the line holds is from bit 10 up ([`P1_KEY`] and the
@@ -170,6 +170,7 @@ pub struct Line {
     pub valid: bool,
     /// "U bit": the line is newer than memory (operand cache only).
     pub dirty: bool,
+    #[serde(with = "crate::state::arr")]
     pub data: [u8; LINE],
 }
 
@@ -194,7 +195,7 @@ impl Default for Line {
 }
 
 /// Event counters, for tests and for later timing work.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Stats {
     pub ic_hits: u64,
     pub ic_fills: u64,
@@ -215,7 +216,7 @@ pub struct Stats {
     pub write_through: u64,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq)]
 enum Area {
     /// P0/U0, P1 or P3 with the write policy `CCR` gives it.
     Cached {
@@ -226,6 +227,7 @@ enum Area {
     P4,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct CacheBus<M: PhysMem> {
     pub mem: M,
     ccr: u32,
@@ -245,7 +247,9 @@ pub struct CacheBus<M: PhysMem> {
     x_md: bool,
     /// The memory management unit's registers and TLBs.
     pub mmu: Mmu,
+    #[serde(with = "crate::state::boxed_arr")]
     pub ic: Box<[Line; IC_LINES]>,
+    #[serde(with = "crate::state::boxed_arr")]
     pub oc: Box<[Line; OC_LINES]>,
     pub stats: Stats,
     /// Store Queues SQ0 and SQ1 (32 bytes each, `0xE000_0000-0xE3FF_FFFF`).
@@ -270,6 +274,7 @@ pub struct CacheBus<M: PhysMem> {
     /// with ones it kept: its contents' number (the same for the same tag and data
     /// whenever they come back, while `ic_epoch` stands; 0: not valid), and its key
     /// ([`Line::key`]: valid, and whose line it is).
+    #[serde(with = "crate::state::boxed_arr")]
     pub ic_ident: Box<[[u32; 2]; IC_LINES]>,
     ic_ids: IcIds,
 }
@@ -288,15 +293,18 @@ pub fn prefetch<T>(p: *const T) {
 }
 
 /// The numbers of the contents instruction-cache lines have held ([`CacheBus::ic_ident`]).
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 struct IcIds {
     /// What each line of system RAM last held in the instruction cache, looked at first
     /// for a line from there.
     ram: Held,
     /// Each line's last few contents, looked through first for a line from anywhere
     /// else, and the place each line's next one takes.
+    #[serde(with = "crate::state::boxed_arr")]
     recent: Box<[Recent; IC_LINES]>,
+    #[serde(with = "crate::state::arr")]
     at: [u8; IC_LINES],
+    #[serde(with = "crate::state::sorted_map")]
     all: std::collections::HashMap<(u32, [u8; LINE]), u32, std::hash::BuildHasherDefault<Fold>>,
     next: u32,
 }
@@ -304,11 +312,14 @@ struct IcIds {
 /// The last contents of one instruction-cache line: their tags and numbers (0: none yet)
 /// side by side in one line of the host's cache, so that a look reads the data only of a
 /// tag that matches, which is within one line of it too.
-#[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug)]
 #[repr(C, align(64))]
 struct Recent {
+    #[serde(with = "crate::state::arr")]
     tag: [u32; RECENT],
+    #[serde(with = "crate::state::arr")]
     id: [u32; RECENT],
+    #[serde(with = "crate::state::arr")]
     data: [[u8; LINE]; RECENT],
 }
 
@@ -320,17 +331,19 @@ const _: () = assert!(RECENT == 8 && LINE == 32 && std::mem::size_of::<Recent>()
 /// asked for it before the fill has read anything ([`CacheBus::ic_prefetch`]); the table
 /// of all contents is found only by the contents, two more of the host's misses after
 /// the line's own, each waiting for the one before.
-#[derive(Clone, Copy)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy)]
 #[repr(C, align(64))]
 struct HeldLine {
     tag: u32,
     id: u32,
+    #[serde(with = "crate::state::arr")]
     data: [u8; LINE],
 }
 
 /// [`HeldLine`]s by the line's place in system RAM, made when the first is asked for
 /// (memory the host hands out only as it is written). A copy starts with none: they only
 /// say again what [`IcIds::all`] says.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Held(Option<Box<[HeldLine]>>);
 
 /// System RAM's lines (16 MB of them).
@@ -377,7 +390,7 @@ const RECENT: usize = 8;
 
 /// The hash of [`IcIds::all`]'s keys: a multiply and a fold a word (the standard one costs
 /// more than the rest of a fill's note).
-#[derive(Clone, Copy, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Default)]
 struct Fold(u64);
 
 impl Fold {
@@ -1282,6 +1295,7 @@ fn cacheable(a: u32) -> bool {
     matches!(a >> 29, 0..=4 | 6)
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 enum OcSlot {
     Cache(usize),
     Ram(usize),

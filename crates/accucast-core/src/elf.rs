@@ -43,7 +43,7 @@ impl fmt::Display for ElfError {
 impl std::error::Error for ElfError {}
 
 /// One `PT_LOAD` segment.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Segment {
     /// Virtual address it is linked at.
     pub vaddr: u32,
@@ -54,7 +54,7 @@ pub struct Segment {
 }
 
 /// A function or data symbol from `.symtab`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, PartialEq, Eq)]
 pub struct Symbol {
     pub name: String,
     pub addr: u32,
@@ -62,7 +62,7 @@ pub struct Symbol {
     pub func: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone)]
 pub struct Elf {
     pub entry: u32,
     pub segments: Vec<Segment>,
@@ -70,6 +70,7 @@ pub struct Elf {
     pub symbols: Vec<Symbol>,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Reader<'a>(&'a [u8]);
 
 impl Reader<'_> {

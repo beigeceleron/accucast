@@ -84,7 +84,7 @@ const SUMMARY_MASK: u32 = 0xC000_0000;
 /// SH-4 priority level and `INTEVT` code for the three Holly levels, high to low.
 pub const LEVELS: [(u32, u32); 3] = [(6, 0x320), (4, 0x360), (2, 0x3A0)];
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
 pub struct Intc {
     /// Latched normal interrupts (bits 30 and 31 are derived, never stored).
     nrm: u32,

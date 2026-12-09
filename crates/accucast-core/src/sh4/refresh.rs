@@ -18,7 +18,7 @@ pub const RTCNT: u32 = 0xFF80_0020;
 pub const RTCOR: u32 = 0xFF80_0024;
 pub const RFCR: u32 = 0xFF80_0028;
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
 pub struct Refresh {
     /// `RTCSR`'s control bits: CMIE (6), CKS (5-3), OVIE (1), LMTS (0).
     control: u8,

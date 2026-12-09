@@ -43,6 +43,20 @@ pub struct Counted {
 }
 
 impl Counted {
+    /// A count already made (from a save state).
+    pub fn ready(w: crate::timing::Work) -> Self {
+        Counted { work: Mutex::new(Some(w)), ..Default::default() }
+    }
+
+    /// The count, waiting for it, and left in place for [`Counted::take`].
+    pub fn peek(&self) -> crate::timing::Work {
+        let mut w = self.work.lock().unwrap();
+        while w.is_none() {
+            w = self.ready.wait(w).unwrap();
+        }
+        w.clone().unwrap()
+    }
+
     /// The count, waiting for the render thread if it has not made it yet.
     pub fn take(&self) -> crate::timing::Work {
         let mut w = self.work.lock().unwrap();
@@ -144,6 +158,12 @@ impl Worker {
             Ok(Err(e)) => anyhow::bail!("{e}"),
             Err(_) => anyhow::bail!("the render thread ended as it started"),
         }
+    }
+
+    /// A stand-in with no thread, for the moment a save state is read: the run's own
+    /// worker takes its place ([`crate::system::System::load_state`]).
+    pub fn none() -> Self {
+        Self { tx: None, thread: None, shared: Arc::new(Shared { spare: Mutex::new(None), time: Mutex::new(Time::default()) }), inline: false }
     }
 
     /// `STARTRENDER` with VRAM as it is now and the PVR registers `regs`: the

@@ -45,7 +45,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
 
 /// The image versions, as the last 8 bytes give them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Version {
     V2,
     V3,
@@ -64,7 +64,7 @@ impl Version {
 }
 
 /// A track's mode, as its block gives it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Mode {
     Audio,
     Mode1,
@@ -73,7 +73,7 @@ pub enum Mode {
 }
 
 /// One track as the descriptor gives it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct CdiTrack {
     pub mode: Mode,
     /// Bytes per sector in the file: 2048, 2336, 2352, 2368 or 2448.
@@ -89,7 +89,7 @@ pub struct CdiTrack {
 }
 
 /// What an image's descriptor says: the sessions, each its tracks.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Image {
     pub version: Version,
     pub sessions: Vec<Vec<CdiTrack>>,
@@ -102,6 +102,7 @@ fn bad(m: String) -> std::io::Error {
 }
 
 /// The descriptor, read from the front.
+#[derive(serde::Serialize, serde::Deserialize)]
 struct Cursor<'a> {
     d: &'a [u8],
     at: usize,

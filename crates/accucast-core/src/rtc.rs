@@ -23,7 +23,7 @@ pub const END: u32 = 0x0071_000B;
 /// Seconds from 1950-01-01 to 1970-01-01.
 pub const UNIX_DELTA: u64 = 631_152_000;
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Rtc {
     /// The count at CPU cycle `since`.
     at: u32,

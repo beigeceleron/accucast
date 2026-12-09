@@ -7,7 +7,7 @@
 //! stored already scaled to bytes.
 
 /// Operand size of a memory access.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sz {
     B,
     W,
@@ -15,7 +15,7 @@ pub enum Sz {
 }
 
 /// Two-register ALU operations: `Rn = Rn <op> Rm` (compares and `Tst` set T).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Alu {
     Add,
     Addc,
@@ -59,7 +59,7 @@ pub enum Alu {
 }
 
 /// Single-register operations.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Un {
     Dt,
     Shll,
@@ -86,7 +86,7 @@ pub enum Un {
 }
 
 /// Immediate logic operations (on R0, or on `@(R0,GBR)` for the `.B` forms).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ImmOp {
     And,
     Or,
@@ -95,7 +95,7 @@ pub enum ImmOp {
 }
 
 /// Control and system registers reachable with `LDC`/`LDS`/`STC`/`STS`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sys {
     Sr,
     Gbr,
@@ -124,7 +124,7 @@ impl Sys {
 /// [`Op::Fpu`]; for `Flds`, `Ftrc` and `Fcnvds` the source register is in `m`.
 /// For `Fipr`, `n` and `m` are vector numbers (FV0..FV12 as 0..3); `Ftrv`
 /// and `Fsca` use `n` only (vector number and even register respectively).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FOp {
     Fadd,
     Fsub,
@@ -162,7 +162,7 @@ pub enum FOp {
     Fimac,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Op {
     Illegal,
     Nop,

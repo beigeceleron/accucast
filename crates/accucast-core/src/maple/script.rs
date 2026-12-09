@@ -26,7 +26,7 @@ use super::controller::{Pad, PadState, button};
 use crate::spg::CPU_HZ;
 
 /// What one line does to the pad's state.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {
     Press(u16),
     Release(u16),
@@ -52,7 +52,7 @@ impl Change {
 }
 
 /// A change at a CPU cycle to the pad in a port (0-3).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Event {
     pub at: u64,
     pub port: usize,
@@ -78,6 +78,14 @@ impl Script {
     }
 
     /// Apply every change due by CPU cycle `now`.
+    /// Pass over the changes due by `now` without making them: a run that loads a save
+    /// state has its pads as they were then.
+    pub fn skip_to(&mut self, now: u64) {
+        while self.events.get(self.next).is_some_and(|e| e.at <= now) {
+            self.next += 1;
+        }
+    }
+
     pub fn apply(&mut self, now: u64) {
         while let Some(e) = self.events.get(self.next).filter(|e| e.at <= now) {
             if let Some(p) = &self.pads[e.port] {

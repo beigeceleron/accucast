@@ -100,7 +100,7 @@ pub fn eg_increment(r: u32, n: u64) -> u32 {
 
 /// The slot filter, APPROXIMATE (see the module's notes): a state-variable low pass whose
 /// output is the negated low-pass state.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default)]
 pub struct Filter {
     band: f64,
     low: f64,
@@ -146,7 +146,7 @@ const EG_END: u16 = 0x3C0;
 pub const TURN: u64 = 8;
 
 /// The envelope's states, as the monitor's SGC shows them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sgc {
     Attack = 0,
     Decay1 = 1,
@@ -154,7 +154,7 @@ pub enum Sgc {
     Release = 3,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug)]
 pub struct Slot {
     /// The sound RAM word this sample's step fetched, if it fetched one: the DSP's ring-read
     /// latch takes it (hil/tests/dsp_slotfetch; see `aica::dsp::Dsp::fetches`).
@@ -386,7 +386,7 @@ const LFO_STEP: [u16; 32] =
 ///
 /// Which 7 bits of the noise generator the LFO's noise takes, against the slot noise's
 /// byte, is not measured (any choice is the same up to the generator's phase).
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default)]
 pub struct Lfo {
     pub phase: u8,
     pub count: u16,
@@ -480,7 +480,9 @@ pub fn pan(v: i32, p: u16) -> (i32, i32) {
 }
 
 /// The 64 slots and what links them to the chip's sample clock.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Slots {
+    #[serde(with = "crate::state::arr")]
     pub slot: [Slot; 64],
     /// Key events written during this sample, and those latched at the last edge (act in
     /// the next step): KYONB per slot when KYONEX was written.

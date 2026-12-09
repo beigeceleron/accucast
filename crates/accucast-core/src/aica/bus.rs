@@ -64,7 +64,7 @@ pub const TIMEOUT_TO_DATA: u64 = 130;
 /// `SB_FFST` bits 1-3.
 pub const FFST_OTHERS: u32 = 0x0E;
 
-#[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug)]
 struct Word {
     /// Issued; into the G2 FIFO; across the bus; taken by the AICA.
     issue: u64,
@@ -73,7 +73,7 @@ struct Word {
     taken: u64,
 }
 
-#[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize, Default)]
 pub struct WritePath {
     /// Words not yet taken by the AICA, and enough history behind them for the limits.
     words: VecDeque<Word>,

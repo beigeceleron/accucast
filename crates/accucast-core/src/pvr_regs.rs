@@ -85,7 +85,7 @@ pub const PALETTE_RAM: u32 = 0x1000; // 1024 x u32
 pub const HOLLY_PVR_ID: u32 = 0x17FD_11DB;
 
 /// Little-endian view over a raw register dump.
-#[derive(Clone, Copy)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy)]
 pub struct RegDump<'a>(pub &'a [u8]);
 
 impl RegDump<'_> {
@@ -96,7 +96,7 @@ impl RegDump<'_> {
 }
 
 /// Framebuffer write pixel formats (`FB_W_CTRL.fb_packmode`, bits 2:0).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FbPackMode {
     Krgb0555,
     Rgb565,

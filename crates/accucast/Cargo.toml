@@ -22,3 +22,4 @@ imgui = { version = "0.12", optional = true }
 toml = "1.2.3"
 directories = "6.0.0"
 serde = { workspace = true, features = ["derive"] }
+zstd = "0.13"

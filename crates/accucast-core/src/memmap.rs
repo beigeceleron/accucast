@@ -61,22 +61,32 @@ const AICA_REG_BASE: u32 = 0x0070_0000;
 /// where it falls changes nothing (tests/quiet_boundaries.rs).
 const AICA_HINT: u64 = 1 << 15;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
     Read,
     Write,
 }
 
+/// Why the console locked up. (An alias so that serde's derive, which reads the type as
+/// written, does not take `'static` for a borrow of the state; `state::static_str_opt`
+/// reads it.)
+type LockReason = &'static str;
+
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Dreamcast {
     /// A deadline every this many cycles besides the devices' own: for checking that
     /// nothing depends on how often the devices are told the time (tests).
     pub extra_deadline: Option<u64>,
+    #[serde(skip)]
     pub rom: Vec<u8>,
+    #[serde(with = "crate::state::bytes")]
     pub flash: Vec<u8>,
     /// The flash chip's command state, and whether its contents changed ([`crate::flash`]).
     pub flash_chip: crate::flash::Flash,
+    #[serde(with = "crate::state::bytes")]
     pub ram: Vec<u8>,
     /// The AICA sound chip: its registers and sound RAM, on a host thread of its own.
+    #[serde(skip)]
     pub aica: crate::aica::Aica,
     /// The SH-4's writes on their way to the AICA ([`crate::aica::bus`]).
     g2w: crate::aica::bus::WritePath,
@@ -88,7 +98,9 @@ pub struct Dreamcast {
     /// Cycles the AICA held the read just made ([`PhysMem::read_held`]).
     read_hold: u64,
     /// A bus access that never ends, if one was made: the console has locked up.
-    locked_up: Option<&'static str>,
+    #[serde(with = "crate::state::static_str_opt")]
+    locked_up: Option<LockReason>,
+    #[serde(with = "crate::state::bytes")]
     pub holly: Vec<u8>,
     pub vram: Vram,
     /// Holly interrupt registers (`0x005F_6900-0x005F_6957`); devices raise interrupts here.
@@ -108,6 +120,7 @@ pub struct Dreamcast {
     /// A Broadband Adapter in the expansion port.
     pub bba: Option<crate::bba::Bba>,
     /// Where the picture goes, if anywhere ([`Dreamcast::show`]), and the last one.
+    #[serde(skip)]
     display: Option<(Box<dyn crate::display::Display>, crate::display::Area)>,
     frame: crate::display::Frame,
     /// The first G1 DMA starts: (cycle, destination, length, bytes moved then), for diagnostics.
@@ -197,6 +210,7 @@ impl Default for Dreamcast {
 }
 
 /// A write on its way to the AICA: the cycle it takes it, and what.
+#[derive(serde::Serialize, serde::Deserialize)]
 enum AicaWrite {
     Word { at: u64, space: crate::aica::Space, off: u32, size: u8, v: u32 },
     Line { at: u64, off: u32, data: [u8; crate::sh4::cache::LINE] },
@@ -214,6 +228,7 @@ impl AicaWrite {
 pub const SB_FFST: u32 = 0x005F_688C;
 
 /// Where a physical byte lives.
+#[derive(serde::Serialize, serde::Deserialize)]
 enum Loc {
     Rom(usize),
     Flash(usize),
@@ -404,6 +419,71 @@ impl Dreamcast {
     }
 
     /// Send each field from now on to `display` (the SPG then marks where fields end).
+    /// Take from `run` what its host made for it: the display, the boot ROM image, the
+    /// disc, the network cable, the Maple devices and input script, the sound chip's
+    /// thread (with this console's chip state in it, from `aica`, [`crate::aica::Aica::save_state`]).
+    /// `self` is a console read from a save state, `run` the one the run's flags built.
+    pub fn adopt_host(&mut self, run: &mut Dreamcast, aica: &[u8], devices: &[(usize, usize, Vec<u8>)]) -> Result<(), crate::state::Error> {
+        let err = |m: String| crate::state::Error(m);
+        self.rom = std::mem::take(&mut run.rom);
+        self.gdrom.disc = run.gdrom.disc.take();
+        self.gdrom.profile = run.gdrom.profile;
+        self.extra_deadline = run.extra_deadline;
+        match (&mut self.bba, &mut run.bba) {
+            (Some(b), Some(r)) => b.wire = r.wire.take(),
+            (None, None) => {}
+            (s, _) => return Err(err(format!("the state has {} Broadband Adapter; give the run {}", if s.is_some() { "a" } else { "no" }, if s.is_some() { "--net" } else { "--no-bba" }))),
+        }
+        std::mem::swap(&mut self.aica, &mut run.aica);
+        self.aica.load_state(aica)?;
+        // The devices plugged in are the run's; each takes back the state it had.
+        self.maple.ports = std::mem::take(&mut run.maple.ports);
+        self.maple.slots = std::mem::take(&mut run.maple.slots);
+        self.maple.script = run.maple.script.take();
+        if let Some(s) = &mut self.maple.script {
+            s.skip_to(self.now);
+        }
+        let mut found = 0;
+        for (port, slot, state) in devices {
+            let dev = if *slot == 0 { self.maple.ports[*port].as_mut() } else { self.maple.slots[*port][*slot - 1].as_mut() };
+            let Some(dev) = dev else {
+                return Err(err(format!("the state has a device in port {}{} that this run does not (--pads, --vmu)", (b'A' + *port as u8) as char, slot)));
+            };
+            dev.load(state)?;
+            found += 1;
+        }
+        let plugged = self.maple.ports.iter().flatten().count() + self.maple.slots.iter().flatten().flatten().count();
+        if found != plugged {
+            return Err(err(format!("this run has {plugged} Maple devices, the state {found} (--pads, --vmu)")));
+        }
+        self.display = run.display.take();
+        self.spg.watch_fields(self.display.is_some(), self.now);
+        self.reschedule();
+        Ok(())
+    }
+
+    /// Each Maple device's state, for [`Dreamcast::adopt_host`]: (port, 0 for the port's
+    /// own device or 1-5 for a slot, state).
+    pub fn device_states(&self) -> Vec<(usize, usize, Vec<u8>)> {
+        let mut v = Vec::new();
+        for p in 0..4 {
+            if let Some(d) = &self.maple.ports[p] {
+                v.push((p, 0, d.save()));
+            }
+            for (s, d) in self.maple.slots[p].iter().enumerate() {
+                if let Some(d) = d {
+                    v.push((p, s + 1, d.save()));
+                }
+            }
+        }
+        v
+    }
+
+    /// Whether a write is on its way to VRAM from the renderer (a save state waits for it).
+    pub fn settle_vram(&mut self) {
+        self.vram.settle();
+    }
+
     pub fn show(&mut self, display: Box<dyn crate::display::Display>, area: crate::display::Area) {
         self.display = Some((display, area));
         self.spg.watch_fields(true, self.now);

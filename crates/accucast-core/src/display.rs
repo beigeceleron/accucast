@@ -26,7 +26,7 @@ use crate::pvr_regs as r;
 use crate::vram::Vram;
 
 /// One picture: `width` by `height` pixels, RGB, 3 bytes each.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Frame {
     pub width: usize,
     pub height: usize,
@@ -34,7 +34,7 @@ pub struct Frame {
 }
 
 /// What [`scan`] lays out.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Area {
     /// The framebuffer's image as placed on the screen (doubling applied).
     #[default]

@@ -198,7 +198,7 @@ impl<B: Bus, T: Timer> Bus for Timed<'_, B, T> {
 }
 
 /// What the bus tells the performance counters ([`Bus::perf`]): running totals.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct BusPerf {
     /// Cycles the pipeline was held for the instruction cache and for the operand side.
     pub hold_ic: u64,
@@ -218,7 +218,7 @@ pub struct BusPerf {
 // ----- instruction shapes -------------------------------------------------------------
 
 /// The manual's instruction groups: what can issue in the same cycle as what.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Group {
     MT,
     EX,
@@ -271,7 +271,7 @@ const fn bit(r: u8) -> u64 {
 
 /// A result: the registers, and how many cycles after issue an instruction that reads
 /// them can issue.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Def {
     pub regs: u64,
     /// For a reader that takes the value forwarded.
@@ -283,7 +283,7 @@ pub struct Def {
 }
 
 /// What a taken branch costs: the cycles from its issue to its target's.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     Plain,
     /// BT, BF with their /S forms; BRA, BRAF, JMP: counted as branches.
@@ -297,7 +297,7 @@ pub enum Kind {
     Trapa,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Shape {
     pub group: Group,
     /// Issue cycles it takes; nothing else issues in them.
@@ -724,7 +724,7 @@ pub mod mode {
 
 /// The two performance counters. Each counts one event mode while PMCR's two enable
 /// bits are set; mode 0x23 counts CPU cycles (12 a cycle with `PMCLK` set).
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Pmu {
     pub pmcr: [u16; 2],
     /// The count when the counter last started, stopped or changed mode, and the event
@@ -752,7 +752,7 @@ impl Pmu {
 // ----- the pipeline ---------------------------------------------------------------------
 
 /// Why an instruction issued later than the pipeline alone would have let it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 enum Wait {
     Reg,
     Fpu,
@@ -763,7 +763,7 @@ enum Wait {
 /// delay slot. Each is also put through a pipeline that starts empty, which is what a
 /// translator could work out once for the block; the rest is the bus, exceptions, and
 /// what one block leaves in the pipeline for the next.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default)]
 pub struct BlockStats {
     pub blocks: u64,
     pub instructions: u64,
@@ -790,7 +790,7 @@ pub struct BlockStats {
     pub total: u64,
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 struct Shadow {
     pipe: Pipeline,
     stats: BlockStats,
@@ -852,13 +852,14 @@ impl Shadow {
 /// counts, for a way out of a block that counts several events, how often the way's set
 /// of events was taken (one count for all of them), and whoever reads a total adds the
 /// sets' shares ([`Pipeline::event_totals`]).
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
 pub struct EventSets {
     /// Which table this is (0: none yet): code generated with one table's numbers runs
     /// only with that table, as long as it has those numbers.
     token: u64,
     sets: Vec<Vec<(u8, u64)>>,
     counts: Vec<u64>,
+    #[serde(with = "crate::state::sorted_map")]
     index: std::collections::HashMap<Vec<(u8, u64)>, u32>,
 }
 
@@ -915,7 +916,7 @@ impl EventSets {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Pipeline {
     /// Block statistics, if they are being kept.
     shadow: Option<Box<Shadow>>,
@@ -934,10 +935,14 @@ pub struct Pipeline {
     slot: bool,
     /// The first cycle an instruction reading each register can issue: forwarded, from
     /// the register file, and as a store's data.
+    #[serde(with = "crate::state::arr")]
     ready: [u64; res::COUNT],
+    #[serde(with = "crate::state::arr")]
     filed: [u64; res::COUNT],
+    #[serde(with = "crate::state::arr")]
     store: [u64; res::COUNT],
     /// The first cycle an instruction writing each register can issue.
+    #[serde(with = "crate::state::arr")]
     write: [u64; res::COUNT],
     /// The registers whose entry in each of the four tables above has been set since the
     /// pipeline was last empty: every entry outside them is 0. So emptying the pipeline and
@@ -971,7 +976,10 @@ pub struct Pipeline {
     dozing: bool,
     /// Event totals by PMCR mode (the bus's own are in [`BusPerf`]), but for what `ev`
     /// still holds: [`Pipeline::event_totals`] has them whole.
+    #[serde(with = "crate::state::arr")]
     pub events: [u64; 64],
+    // (Folded into `events` before a save: [`Pipeline::fold_events`].)
+    #[serde(skip)]
     pub ev: EventSets,
     pub pmu: Pmu,
     /// The shape of the instruction last issued.
@@ -1283,6 +1291,14 @@ impl Pipeline {
         self.pmu.running(0) || self.pmu.running(1)
     }
 
+    /// Move what the event sets have counted into [`Pipeline::events`], their counts
+    /// back to 0: no total changes, and code counting into the sets goes on doing so. A
+    /// save state then holds the totals alone, however they were counted.
+    pub fn fold_events(&mut self) {
+        self.ev.add_to(&mut self.events);
+        self.ev.counts.iter_mut().for_each(|c| *c = 0);
+    }
+
     /// Every mode's event total: `events` and what the sets counted ([`EventSets`]).
     pub fn event_totals(&self) -> [u64; 64] {
         let mut t = self.events;
@@ -1378,7 +1394,7 @@ impl Pipeline {
 /// the cycle of the last issue: what one block leaves for the next. Times already past
 /// are dropped (they hold nothing up), so two states that would time every later
 /// instruction alike are equal. Bus state is not in it: the bus model keeps its own.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq, Hash, Default)]
 pub struct Carry {
     /// `next` past the last issue cycle.
     next: u8,
@@ -1444,7 +1460,7 @@ pub const CARRY_BASE: u64 = 1 << 20;
 /// What the instruction fetch keeps from one instruction to the next, beside a
 /// [`Carry`]: it matters only when the instruction cache misses, or just after it has.
 /// Times are the pipeline's (bus holds included).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct FetchState {
     /// The cycles the last eight instructions issued in, oldest first.
     pub recent: [u64; 8],

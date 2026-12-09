@@ -13,7 +13,7 @@
 
 const SECTORS: [(usize, usize); 5] = [(0x00000, 0x10000), (0x10000, 0x8000), (0x18000, 0x2000), (0x1A000, 0x2000), (0x1C000, 0x4000)];
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum State {
     #[default]
     Read,
@@ -25,7 +25,7 @@ enum State {
     EraseUnlock2,
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
 pub struct Flash {
     state: State,
     /// Set when the contents change; cleared by whoever saves them.

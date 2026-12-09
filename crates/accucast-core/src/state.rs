@@ -48,9 +48,42 @@ type Result<T> = std::result::Result<T, Error>;
 
 /// `v` as bytes.
 pub fn to_bytes<T: Serialize + ?Sized>(v: &T) -> Result<Vec<u8>> {
-    let mut s = Ser { out: Vec::with_capacity(1 << 20) };
+    let mut s = Ser { out: Vec::with_capacity(1 << 20), paths: None };
     v.serialize(&mut s)?;
     Ok(s.out)
+}
+
+/// [`to_bytes`], and where each field starts in them: (offset, path such as
+/// `bus.mem.mem.dc.spg.line`, with `[i]` for an element of a sequence of structures).
+/// For finding what differs between two states.
+pub fn to_bytes_with_paths<T: Serialize + ?Sized>(v: &T) -> Result<(Vec<u8>, Vec<(usize, String)>)> {
+    let mut s = Ser { out: Vec::new(), paths: Some(Paths::default()) };
+    v.serialize(&mut s)?;
+    Ok((s.out, s.paths.unwrap().found))
+}
+
+#[derive(Default)]
+struct Paths {
+    stack: Vec<String>,
+    /// The next element's index in each sequence being written.
+    index: Vec<usize>,
+    found: Vec<(usize, String)>,
+}
+
+impl Ser {
+    fn enter(&mut self, name: String) {
+        if let Some(p) = &mut self.paths {
+            p.stack.push(name);
+            p.found.push((self.out.len(), p.stack.join(".")));
+        }
+    }
+    fn leave(&mut self) {
+        if let Some(p) = &mut self.paths {
+            p.stack.pop();
+            let at = self.out.len();
+            p.found.push((at, p.stack.join(".")));
+        }
+    }
 }
 
 /// A `T` from bytes [`to_bytes`] made; all of them must be used.
@@ -65,6 +98,7 @@ pub fn from_bytes<'a, T: serde::Deserialize<'a>>(b: &'a [u8]) -> Result<T> {
 
 struct Ser {
     out: Vec<u8>,
+    paths: Option<Paths>,
 }
 
 impl Ser {
@@ -140,6 +174,9 @@ impl<'a> ser::Serializer for &'a mut Ser {
     }
     fn serialize_seq(self, n: Option<usize>) -> Result<Self> {
         self.len(n)?;
+        if let Some(p) = &mut self.paths {
+            p.index.push(0);
+        }
         Ok(self)
     }
     fn serialize_tuple(self, _: usize) -> Result<Self> {
@@ -183,12 +220,53 @@ macro_rules! ser_compound {
         }
     };
 }
-ser_compound!(SerializeSeq, serialize_element);
 ser_compound!(SerializeTuple, serialize_element);
 ser_compound!(SerializeTupleStruct, serialize_field);
 ser_compound!(SerializeTupleVariant, serialize_field);
-ser_compound!(SerializeStruct, serialize_field, key);
-ser_compound!(SerializeStructVariant, serialize_field, key);
+
+impl<'a> ser::SerializeSeq for &'a mut Ser {
+    type Ok = ();
+    type Error = Error;
+    fn serialize_element<T: Serialize + ?Sized>(&mut self, v: &T) -> Result<()> {
+        // Elements are numbered where paths are kept (each of a long run of plain
+        // numbers too: the offset says which).
+        let Some(i) = self.paths.as_mut().and_then(|p| p.index.last_mut()) else {
+            return v.serialize(&mut **self);
+        };
+        *i += 1;
+        let name = format!("[{}]", *i - 1);
+        self.enter(name);
+        v.serialize(&mut **self)?;
+        self.leave();
+        Ok(())
+    }
+    fn end(self) -> Result<()> {
+        if let Some(p) = &mut self.paths {
+            p.index.pop();
+        }
+        Ok(())
+    }
+}
+
+macro_rules! ser_named {
+    ($tr:ident) => {
+        impl<'a> ser::$tr for &'a mut Ser {
+            type Ok = ();
+            type Error = Error;
+            fn serialize_field<T: Serialize + ?Sized>(&mut self, key: &'static str, v: &T) -> Result<()> {
+                self.enter(key.to_string());
+                v.serialize(&mut **self)?;
+                self.leave();
+                Ok(())
+            }
+            fn end(self) -> Result<()> {
+                Ok(())
+            }
+        }
+    };
+}
+ser_named!(SerializeStruct);
+ser_named!(SerializeStructVariant);
 
 impl<'a> ser::SerializeMap for &'a mut Ser {
     type Ok = ();
@@ -412,6 +490,81 @@ pub mod arr {
             }
         }
         d.deserialize_tuple(N, V::<T, N>(PhantomData))
+    }
+}
+
+/// `#[serde(with = "crate::state::boxed_arr")]` for a `Box<[T; N]>` of any length.
+pub mod boxed_arr {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<S: Serializer, T: Serialize, const N: usize>(a: &[T; N], s: S) -> Result<S::Ok, S::Error> {
+        super::arr::serialize(a, s)
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>, T: Deserialize<'de>, const N: usize>(d: D) -> Result<Box<[T; N]>, D::Error> {
+        // (Through a Vec: a large array built on the stack first would overflow it.)
+        struct V<T, const N: usize>(std::marker::PhantomData<T>);
+        impl<'de, T: Deserialize<'de>, const N: usize> serde::de::Visitor<'de> for V<T, N> {
+            type Value = Box<[T; N]>;
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                write!(f, "an array of {N}")
+            }
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Box<[T; N]>, A::Error> {
+                use serde::de::Error;
+                let mut v = Vec::with_capacity(N);
+                for i in 0..N {
+                    v.push(seq.next_element()?.ok_or_else(|| A::Error::invalid_length(i, &self))?);
+                }
+                v.into_boxed_slice().try_into().map_err(|_| A::Error::custom("array length"))
+            }
+        }
+        d.deserialize_tuple(N, V::<T, N>(std::marker::PhantomData))
+    }
+}
+
+/// `#[serde(with = "crate::state::static_str_opt")]`: an `Option<&'static str>`
+/// diagnostic, leaked on load.
+pub mod static_str_opt {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    pub fn serialize<S: Serializer>(v: &Option<&'static str>, s: S) -> Result<S::Ok, S::Error> {
+        v.serialize(s)
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Option<&'static str>, D::Error> {
+        Ok(Option::<String>::deserialize(d)?.map(|s| &*Box::leak(s.into_boxed_str())))
+    }
+}
+
+/// `#[serde(with = "crate::state::static_keys")]`: a map keyed by `&'static str`
+/// diagnostics, the keys leaked on load.
+pub mod static_keys {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::collections::BTreeMap;
+
+    pub fn serialize<S: Serializer, V: Serialize>(m: &BTreeMap<&'static str, V>, s: S) -> Result<S::Ok, S::Error> {
+        m.serialize(s)
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>, V: Deserialize<'de>>(d: D) -> Result<BTreeMap<&'static str, V>, D::Error> {
+        let m = BTreeMap::<String, V>::deserialize(d)?;
+        Ok(m.into_iter().map(|(k, v)| (&*Box::leak(k.into_boxed_str()), v)).collect())
+    }
+}
+
+/// `#[serde(with = "crate::state::sorted_map")]` for a `HashMap`: written in key order,
+/// so that the same contents make the same bytes whatever order they were put in (or
+/// the hasher's seed).
+pub mod sorted_map {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+    use std::collections::HashMap;
+    use std::hash::{BuildHasher, Hash};
+
+    pub fn serialize<S: Serializer, K: Serialize + Ord, V: Serialize, H>(m: &HashMap<K, V, H>, s: S) -> Result<S::Ok, S::Error> {
+        let mut v: Vec<(&K, &V)> = m.iter().collect();
+        v.sort_by(|a, b| a.0.cmp(b.0));
+        v.serialize(s)
+    }
+    pub fn deserialize<'de, D: Deserializer<'de>, K: Deserialize<'de> + Eq + Hash, V: Deserialize<'de>, H: BuildHasher + Default>(d: D) -> Result<HashMap<K, V, H>, D::Error> {
+        Ok(Vec::<(K, V)>::deserialize(d)?.into_iter().collect())
     }
 }
 

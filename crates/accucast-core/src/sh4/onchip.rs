@@ -61,7 +61,7 @@ pub const PCTRA: u32 = 0xFF80_002C;
 pub const PDTRA: u32 = 0xFF80_0030;
 
 /// The video cable, as the console reads it on port A pins 8 and 9.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Cable {
     /// The cable on the console the captures ran on (`hil/tests/port_read`).
     #[default]
@@ -132,7 +132,7 @@ const REFRESH_EVERY: u64 = 0x5E * 16 * 2;
 const REFRESH_TAKES: u64 = 16;
 
 /// The two performance counters.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default)]
 pub struct Pmu {
     pub pmcr: [u16; 2],
     /// The count at cycle `since[i]`.
@@ -173,7 +173,7 @@ impl Pmu {
 }
 
 /// The CPU's exception registers as the bus sees them.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct CpuRegs {
     pub tea: u32,
     pub tra: u32,
@@ -182,13 +182,14 @@ pub struct CpuRegs {
 }
 
 /// Reads and writes of one register.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Touch {
     pub reads: u64,
     pub writes: u64,
     pub last_write: u32,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct OnChip<M: PhysMem> {
     pub mem: M,
     pub intc: Intc,
@@ -218,6 +219,7 @@ pub struct OnChip<M: PhysMem> {
     /// The cycle at which a timer will next raise an interrupt.
     deadline: u64,
     /// Every other register, by word address.
+    #[serde(with = "crate::state::sorted_map")]
     regs: HashMap<u32, u32>,
     /// Accesses to registers without behaviour, by word address.
     pub touched: BTreeMap<u32, Touch>,

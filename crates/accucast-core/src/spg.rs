@@ -42,7 +42,7 @@ pub const CPU_HZ: u64 = 199_500_000;
 pub const VIDEO_HZ: u64 = 27_000_000;
 
 /// The registers the SPG reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SpgRegs {
     pub hblank_int: u32,
     pub vblank_int: u32,
@@ -77,7 +77,7 @@ pub const HBLANK: u32 = 1 << 5;
 pub const FIELD_END: u32 = 1 << 31;
 
 /// The timing the registers give, in half clocks (`h`): whole lines are `2 H` of them.
-#[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug)]
 struct Geometry {
     /// Clocks a line.
     hclocks: u64,
@@ -141,7 +141,7 @@ impl Geometry {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Spg {
     regs: SpgRegs,
     g: Geometry,

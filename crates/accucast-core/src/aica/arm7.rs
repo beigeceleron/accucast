@@ -76,7 +76,7 @@ pub fn bank(m: u32) -> usize {
 /// ARMv4) and bits 27-8 read 0.
 const CPSR_BITS: u32 = 0xF000_00DF;
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Arm7 {
     /// The registers as the current mode sees them; r15 is the address of the next
     /// instruction to fetch.

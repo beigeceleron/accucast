@@ -53,7 +53,7 @@ pub mod mmucr {
 }
 
 /// One entry of either TLB. `vpn` and `ppn` are addresses (bits 31:10 and 28:10 in place).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Entry {
     pub vpn: u32,
     pub asid: u8,
@@ -105,7 +105,7 @@ impl Entry {
 }
 
 /// What an access finds: the physical address is `base | (address & mask)`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Page {
     pub base: u32,
     pub mask: u32,
@@ -120,7 +120,7 @@ impl Page {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fault {
     Miss,
     Protection,
@@ -128,7 +128,7 @@ pub enum Fault {
     Multiple,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
     Fetch,
     Read,
@@ -138,13 +138,14 @@ pub enum Access {
     Probe,
 }
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Mmu {
     pub pteh: u32,
     pub ptel: u32,
     pub ptea: u32,
     pub ttb: u32,
     pub mmucr: u32,
+    #[serde(with = "crate::state::arr")]
     pub utlb: [Entry; 64],
     pub itlb: [Entry; 4],
     /// The page of the last data access that found one, and the entry: looked at first

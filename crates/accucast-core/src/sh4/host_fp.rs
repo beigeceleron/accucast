@@ -31,7 +31,7 @@ pub fn mxcsr(rz: bool, dn: bool) -> u32 {
     0x1F80 | if rz { 0x6000 } else { 0 } | if dn { 0x8040 } else { 0 }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, PartialEq, Eq)]
 pub enum Op {
     Add,
     Sub,

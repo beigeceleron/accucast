@@ -44,7 +44,7 @@ const TEND: u16 = 0x40;
 const TDFE: u16 = 0x20;
 const FIFO: usize = 16;
 
-#[derive(Clone, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 pub struct Scif {
     smr: u16,
     brr: u8,

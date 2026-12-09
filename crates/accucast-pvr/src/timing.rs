@@ -86,7 +86,7 @@ const DISPLAY_SLOW: f64 = 0.371;
 const ISP_BEFORE_BOUND: u64 = 4480;
 
 /// A pass's work: the cycles each unit takes on its own.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Tile {
     pub isp: f64,
     pub tsp: f64,
@@ -98,7 +98,7 @@ pub struct Tile {
 }
 
 /// The work of a render, a tile at a time in the order the region array gives.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Work {
     pub tiles: Vec<Tile>,
     /// The display's line in bytes (`FB_R_SIZE`): how much its reads slow the memory.

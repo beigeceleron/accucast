@@ -172,7 +172,7 @@ fn arm_clock_at(t: u64) -> u64 {
 }
 
 /// Which of the chip's address spaces an offset is in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Space {
     /// The register block (offset `& 0x7FFF`).
     Reg,
@@ -190,6 +190,7 @@ pub mod pending {
 }
 
 /// What storage a register word has.
+#[derive(serde::Serialize, serde::Deserialize)]
 enum Kind {
     /// Storage keeping these bits.
     Store(u16),
@@ -229,7 +230,7 @@ fn kind(off: u32) -> Kind {
 }
 
 /// When a read the DMA holds is served ([`Chip::read_wait`]).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReadWait {
     /// SH-4 cycles its first and last 16-bit halves are served at.
     pub first: u64,
@@ -239,7 +240,7 @@ pub struct ReadWait {
 }
 
 /// A DMA in progress.
-#[derive(Clone, Copy, Debug)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug)]
 struct Dma {
     /// The audio clock of its next step: a word, or with none left, the end.
     clock: u64,
@@ -279,14 +280,16 @@ impl Dma {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default)]
 struct Timer {
     /// TxCTL: counts every 2^ctl samples.
     ctl: u8,
     count: u8,
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 pub struct Chip {
+    #[serde(with = "crate::state::bytes")]
     pub ram: Vec<u8>,
     /// Register words as stored, one per 32-bit address (offset / 4).
     regs: Vec<u16>,
@@ -310,6 +313,7 @@ pub struct Chip {
     pub arm: Option<Box<Arm7>>,
     /// Things the program asked for that are not modelled: what, the cycle it first came
     /// and how many times. Diagnostics.
+    #[serde(with = "crate::state::static_keys")]
     pub refused: std::collections::BTreeMap<&'static str, (u64, u64)>,
     /// The 64 slots ([`super::slot`]).
     pub dsp: Box<super::dsp::Dsp>,
@@ -336,6 +340,7 @@ pub struct Chip {
     /// The previous sample's.
     booked_before: u128,
     /// The DAC's samples (left, right), kept while something records them ([`Chip::mix`]).
+    #[serde(skip)]
     pub audio: Option<Vec<[i16; 2]>>,
 }
 
@@ -861,6 +866,7 @@ impl Chip {
     }
 }
 
+#[derive(serde::Serialize, serde::Deserialize)]
 enum ArmPlace {
     Ram(u32),
     Reg(u32),

@@ -55,7 +55,7 @@ pub mod button {
 }
 
 /// What the player is doing with the pad.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PadState {
     /// Pressed buttons ([`button`]).
     pub buttons: u16,
@@ -124,7 +124,7 @@ impl Default for Pad {
 }
 
 /// Which firmware the pad runs: what `ALLINFO` says and how fast it sends.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Firmware {
     /// Version 1.100 (1999): the HIL console's pad in port A.
     #[default]
@@ -227,6 +227,15 @@ impl Controller {
 }
 
 impl MapleDevice for Controller {
+    /// What is pressed (the window or script that writes the pad keeps its handle).
+    fn save(&self) -> Vec<u8> {
+        crate::state::to_bytes(&self.pad.get()).unwrap()
+    }
+    fn load(&mut self, state: &[u8]) -> Result<(), crate::state::Error> {
+        self.pad.set(crate::state::from_bytes(state)?);
+        Ok(())
+    }
+
     fn frame(&mut self, f: &[u32]) -> Option<Vec<u32>> {
         let h = *f.first()?;
         let (command, to, from) = (h & 0xFF, (h >> 8) & 0xFF, (h >> 16) & 0xFF);

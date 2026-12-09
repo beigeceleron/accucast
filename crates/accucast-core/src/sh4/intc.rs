@@ -51,7 +51,7 @@ pub const SOURCES: [Source; 22] = [
     s("SCIF", 0x700, 2, 4),
 ];
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
 pub struct Intc {
     /// `IPRA` (0xFFD00004), `IPRB` (0xFFD00008), `IPRC` (0xFFD0000C): four 4-bit priorities each.
     pub ipr: [u16; 3],

@@ -91,6 +91,9 @@ enum Cmd {
     /// (each tried with a short encode), keep the answer for `--video-mode direct`, and list
     /// them.
     VideoProbe,
+    /// Say which parts of two save states differ (two states of one run at the same step
+    /// must not: for finding what a load does not bring back).
+    StateDiff { a: PathBuf, b: PathBuf },
     /// Run a program built for `dc-tool -x` (a KOS ELF) as dcload-ip would start it.
     Run {
         elf: PathBuf,
@@ -215,9 +218,21 @@ enum Cmd {
         audio: Option<PathBuf>,
         /// Controller input played at set console times from this script: a line per
         /// change, such as `20 press X`, `25.5 release X`, `30 tap A`, `32 B hold START`
-        /// (`accucast_core::maple::script` has every form). Times count from power-on.
+        /// (`accucast_core::maple::script` has every form). Times count from power-on. A
+        /// line `20.5 save boot.state` writes the console's state to a file at that time
+        /// (for `--load-state`; a relative path is from the script's folder).
         #[arg(long)]
         input: Option<PathBuf>,
+        /// Start from this save state (`--save-state`, or a `save` line in `--input`)
+        /// instead of power-on: the console as it was then, with this run's devices
+        /// (give the flags the state's run had: the same disc, `--pads`, `--vmu`, BBA or
+        /// not). `--seconds` still counts from power-on.
+        #[arg(long)]
+        load_state: Option<PathBuf>,
+        /// Write the console's state to this file when the run ends (zstd-compressed;
+        /// `--load-state` starts from it).
+        #[arg(long)]
+        save_state: Option<PathBuf>,
         /// Serve GDB on this TCP port (127.0.0.1) before running: the interpreter runs one
         /// step at a time under it (`gdb.rs`). When GDB detaches the machine runs on.
         #[arg(long)]
@@ -336,6 +351,10 @@ struct Dev {
     /// Where the refresh timer and the AICA's sample count start (`--refresh-phase`,
     /// `--aica-phase`).
     phases: (u64, u64),
+    /// A save state to start from, and one to write at the end (`--load-state`,
+    /// `--save-state`).
+    load_state: Option<PathBuf>,
+    save_state: Option<PathBuf>,
 }
 
 fn parse_hex(s: &str) -> Result<u32, std::num::ParseIntError> {
@@ -358,17 +377,27 @@ fn main() -> Result<()> {
             Cli::command().error(clap::error::ErrorKind::MissingSubcommand, "a subcommand is needed (this accucast was built without the window)").exit();
         }
         // The window with nothing running: `boot`'s developer defaults for what it boots.
-        let dev = Dev { max_steps: 50_000_000, seconds: None, trace: 64, dump_ram: None, audio: None, gdb: None, stop_at: None, input: None, phases: (0, 0) };
+        let dev = Dev { max_steps: 50_000_000, seconds: None, trace: 64, dump_ram: None, audio: None, gdb: None, stop_at: None, input: None, phases: (0, 0), load_state: None, save_state: None };
         let defaults = cli.window_defaults(settings_path.as_deref());
         return gui::run(None, defaults, keep, move |o: &Options, live| boot(o, &dev, Some(live)));
     };
     match cmd {
         Cmd::VkProbe => vk_probe()?,
         Cmd::VideoProbe => print!("{}", encoders::report(&encoders::probe_and_keep()?)),
+        Cmd::StateDiff { a, b } => {
+            let read = |p: &PathBuf| -> Result<Vec<u8>> { Ok(zstd::decode_all(std::fs::read(p).with_context(|| format!("reading {}", p.display()))?.as_slice())?) };
+            let d = accucast_pvr::system::diff_states(&read(&a)?, &read(&b)?).map_err(|e| anyhow::anyhow!("{e}"))?;
+            if d.is_empty() {
+                println!("the same");
+            }
+            for l in d {
+                println!("{l}");
+            }
+        }
         Cmd::Run { elf, bios, rom_boot, disc, drive, flash, pc_root, max_steps, trace, pads, vmu, vmu_blank, block_stats, record, record_from, snapshot, gdb, gdb_from, audio, input } => {
             run(&core, &elf, &bios, rom_boot, (&disc, drive_profile(&drive)), &flash, pc_root, max_steps, trace, pads, Vmu::from_flags(vmu, vmu_blank), block_stats, record.map(|p| (p, record_from)), snapshot, gdb.map(|p| (p, gdb_from)), audio, input)?
         }
-        Cmd::Boot { bios, disc, drive, flash, max_steps, seconds, trace, dump_ram, audio, input, gdb, gdb_from, stop_at_exception, net, no_bba, clock, refresh_phase, aica_phase, save_flash, pads, vmu, vmu_blank, video, video_border, video_size, video_mode, video_encoder, video_codec, video_quality, video_scale, video_audio, video_flac, realtime, window } => {
+        Cmd::Boot { bios, disc, drive, flash, max_steps, seconds, trace, dump_ram, audio, input, load_state, save_state, gdb, gdb_from, stop_at_exception, net, no_bba, clock, refresh_phase, aica_phase, save_flash, pads, vmu, vmu_blank, video, video_border, video_size, video_mode, video_encoder, video_codec, video_quality, video_scale, video_audio, video_flac, realtime, window } => {
             let mode = match video_mode.as_str() {
                 "direct" => options::VideoMode::Direct(options::Direct {
                     encoder: video_encoder,
@@ -390,7 +419,7 @@ fn main() -> Result<()> {
                 None => None,
             };
             let o = Options { bios, flash, disc: Some(disc), drive, core, clock, save_flash, pads, vmu: Vmu::from_flags(vmu, vmu_blank), net: (!no_bba).then_some(net), video };
-            let dev = Dev { max_steps, seconds, trace, dump_ram, audio, gdb: gdb.map(|p| (p, gdb_from)), stop_at: stop_at_exception, input, phases: (refresh_phase, aica_phase) };
+            let dev = Dev { max_steps, seconds, trace, dump_ram, audio, gdb: gdb.map(|p| (p, gdb_from)), stop_at: stop_at_exception, input, phases: (refresh_phase, aica_phase), load_state, save_state };
             if window {
                 let defaults = cli.window_defaults(settings_path.as_deref());
                 gui::run(Some(o), defaults, keep, move |o: &Options, live| boot(o, &dev, Some(live)))?
@@ -478,7 +507,7 @@ const BBA_MAC: [u8; 6] = [0x00, 0xD0, 0xF1, 0x00, 0x00, 0x01];
 /// Power the console on with `o` and run it: as fast as it goes, or in real time with
 /// `live` (whose commands then end it).
 fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -> Result<()> {
-    let Dev { max_steps, seconds, trace, ref dump_ram, ref audio, gdb, stop_at, ref input, phases } = *dev;
+    let Dev { max_steps, seconds, trace, ref dump_ram, ref audio, gdb, stop_at, ref input, phases, ref load_state, ref save_state } = *dev;
     let pads = o.pads;
     let image = read_bios(&o.bios)?;
     let mut m = new_machine(&o.core)?;
@@ -499,9 +528,10 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
         m.mem().dc.maple.ports[0] = Some(Box::new(accucast_core::maple::controller::Controller::with_pad(pad.clone())));
         pad_of[0] = Some(pad);
     }
-    if let Some(p) = input {
-        play_input(&mut m, p, pad_of)?;
-    }
+    let mut saves = match input {
+        Some(p) => play_input(&mut m, p, pad_of)?,
+        None => Vec::new(),
+    };
     m.mem().dc.load_rom(&image);
     let mut sound = None;
     let mut shown: Vec<Box<dyn accucast_core::display::Display>> = Vec::new();
@@ -549,6 +579,13 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
         let cable = net::start(host)?;
         m.mem().dc.bba = Some(accucast_core::bba::Bba::new(BBA_MAC, Some(Box::new(cable))));
         eprintln!("Broadband Adapter: the console is at {host} (dc-tool-ip -t {host}); 10.0.2.15 on its LAN");
+    }
+    if let Some(p) = load_state {
+        read_state(&mut m, p)?;
+    }
+    saves.retain(|s| s.0 > m.cycles);
+    if !saves.is_empty() && seconds.is_none() && live.is_none() {
+        anyhow::bail!("the input's save lines need --seconds");
     }
     let mut ring = vec![(0u64, 0u32, 0u32, 0u64); trace.max(1)];
     let (mut at, mut prev) = (0usize, 0u32);
@@ -605,8 +642,16 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
                         Some(stop) => stop,
                         None => break Stop::Limit,
                     },
-                    None => run_under_gdb(&mut m, None, 5_000_000, &mut observe)?,
+                    // Near a save, short slices, so that it lands close to its time.
+                    None => {
+                        let n = saves.first().map_or(5_000_000, |s| (s.0.saturating_sub(m.cycles) / 4).clamp(1_000, 5_000_000));
+                        run_under_gdb(&mut m, None, n, &mut observe)?
+                    }
                 };
+                while saves.first().is_some_and(|s| m.cycles >= s.0) {
+                    let (_, p) = saves.remove(0);
+                    write_state(&mut m, &p)?;
+                }
                 if let Some(q) = &speaker {
                     let cycles = m.cycles;
                     let samples = m.mem().dc.aica.take_audio(cycles);
@@ -635,6 +680,9 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
         }
     };
     let secs = t0.elapsed().as_secs_f64();
+    if let Some(p) = save_state {
+        write_state(&mut m, p)?;
+    }
     eprintln!("host time, the whole run:");
     HostUse::now(&mut m, t0).report(&HostUse::default());
     if let Some(f) = &m.fast {
@@ -771,15 +819,65 @@ fn plug_maple(m: &mut Machine<System>, pads: usize, vmu: &Vmu) -> Result<(Option
 }
 
 /// Play the controller input script at `path` on the ports' pads.
-fn play_input(m: &mut Machine<System>, path: &std::path::Path, pads: Pads) -> Result<()> {
+fn play_input(m: &mut Machine<System>, path: &std::path::Path, pads: Pads) -> Result<Vec<(u64, PathBuf)>> {
     use accucast_core::maple::script;
     let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let (text, saves) = state_saves(&text, path)?;
     let events = script::parse(&text).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
     if let Some(e) = events.iter().find(|e| pads[e.port].is_none()) {
         anyhow::bail!("{}: port {} has no controller (--pads)", path.display(), (b'A' + e.port as u8) as char);
     }
     eprintln!("controller input: {} changes from {}", events.len(), path.display());
     m.mem().dc.maple.script = Some(script::Script::new(events, pads));
+    Ok(saves)
+}
+
+/// The `save` lines of an input script (`20.5 save boot.state`: the console's state to a
+/// file at that console time, [`write_state`]), taken out: the rest is the controller's.
+/// A relative path is from the script's folder.
+fn state_saves(text: &str, script: &std::path::Path) -> Result<(String, Vec<(u64, PathBuf)>)> {
+    let (mut rest, mut saves) = (String::new(), Vec::new());
+    for (i, line) in text.lines().enumerate() {
+        let words: Vec<&str> = line.split('#').next().unwrap_or("").split_whitespace().collect();
+        if let [t, "save", file] = words[..] {
+            let t: f64 = t.parse().with_context(|| format!("{}:{}: the time {t}", script.display(), i + 1))?;
+            let file = PathBuf::from(file);
+            let file = if file.is_relative() { script.parent().unwrap_or(std::path::Path::new(".")).join(file) } else { file };
+            saves.push(((t * accucast_core::spg::CPU_HZ as f64) as u64, file));
+            rest.push('\n');
+        } else {
+            rest.push_str(line);
+            rest.push('\n');
+        }
+    }
+    saves.sort_by_key(|s| s.0);
+    Ok((rest, saves))
+}
+
+/// Write the console's state to `path`, zstd-compressed.
+fn write_state(m: &mut Machine<System>, path: &std::path::Path) -> Result<()> {
+    let t0 = std::time::Instant::now();
+    let raw = accucast_pvr::system::save_state(m);
+    let packed = zstd::encode_all(raw.as_slice(), 3).context("compressing the state")?;
+    std::fs::write(path, &packed).with_context(|| format!("writing {}", path.display()))?;
+    eprintln!(
+        "save state at {:.4} s ({} cycles, {} steps) to {} ({:.1} MB, {:.2} s)",
+        m.cycles as f64 / accucast_core::spg::CPU_HZ as f64,
+        m.cycles,
+        m.steps,
+        path.display(),
+        packed.len() as f64 / 1e6,
+        t0.elapsed().as_secs_f64()
+    );
+    Ok(())
+}
+
+/// Put the console in the state `path` holds ([`write_state`]).
+fn read_state(m: &mut Machine<System>, path: &std::path::Path) -> Result<()> {
+    let packed = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
+    let raw = zstd::decode_all(packed.as_slice()).with_context(|| format!("{}: not a compressed save state", path.display()))?;
+    accucast_pvr::system::load_state(m, &raw).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+    eprintln!("loaded the state in {}: {:.4} s console ({} cycles, {} steps)", path.display(), m.cycles as f64 / accucast_core::spg::CPU_HZ as f64, m.cycles, m.steps);
     Ok(())
 }
 
@@ -834,7 +932,9 @@ fn run(
     m.mem().dc.load_rom(&image);
     let (card, pad_of) = plug_maple(&mut m, pads, &vmu)?;
     if let Some(p) = &input {
-        play_input(&mut m, p, pad_of)?;
+        if !play_input(&mut m, p, pad_of)?.is_empty() {
+            anyhow::bail!("{}: save lines are for `boot`", p.display());
+        }
     }
     m.dcload.root = pc_root;
     m.dcload.echo = true;

@@ -73,7 +73,7 @@ pub const NO_RESPONSE: u32 = 0xFFFF_FFFF;
 /// (from 1) arrives at `first + per_word * i`, and the transfer goes on `tail` past the
 /// last word (negative: the last, short group comes sooner than the pace says). A
 /// timeout shorter than `starts` loses the reply.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReplyTime {
     pub first: u64,
     pub per_word: u64,
@@ -95,6 +95,19 @@ pub trait MapleDevice {
     fn reply_time(&self, frame: &[u32], reply: &[u32]) -> ReplyTime {
         let _ = (frame, reply);
         ReplyTime::PAD_GETCOND
+    }
+
+    /// The device's state for a save state ([`crate::state`]): what it holds that a
+    /// program can see. The device itself (and any handle the host keeps on it, a pad a
+    /// window writes, a card it saves) comes from the run's flags.
+    fn save(&self) -> Vec<u8> {
+        Vec::new()
+    }
+
+    /// Take back what [`MapleDevice::save`] gave.
+    fn load(&mut self, state: &[u8]) -> Result<(), crate::state::Error> {
+        let _ = state;
+        Ok(())
     }
 }
 
@@ -118,11 +131,13 @@ pub trait Ram {
     fn write32(&mut self, a: u32, v: u32);
 }
 
-#[derive(Default)]
+#[derive(serde::Serialize, serde::Deserialize, Default)]
 pub struct Maple {
     /// The device plugged into each port (unit 0: a controller, a keyboard...).
+    #[serde(skip)]
     pub ports: [Option<Box<dyn MapleDevice>>; 4],
     /// The expansion slots of each port's device (units 1-5): VMUs, jump packs.
+    #[serde(skip)]
     pub slots: [[Option<Box<dyn MapleDevice>>; 5]; 4],
     /// The reply words still to land: (CPU cycle, address, words), in time order.
     pending: std::collections::VecDeque<(u64, u32, Vec<u32>)>,
@@ -133,6 +148,7 @@ pub struct Maple {
     /// Transfers started, for tests and tracing.
     pub transfers: u64,
     /// Controller input played at set times ([`script`]), applied as each transfer starts.
+    #[serde(skip)]
     pub script: Option<script::Script>,
 }
 

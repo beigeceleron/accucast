@@ -50,7 +50,7 @@ pub mod tcr {
     pub const MASK: u16 = 0x3FF;
 }
 
-#[derive(Clone, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default)]
 pub struct Tmu {
     pub tocr: u8,
     pub tstr: u8,
