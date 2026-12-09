@@ -108,6 +108,29 @@ pub fn port_a_pins(pctra: u32, pdtra: u16, cable: Cable) -> u16 {
 /// "Interrupts").
 pub const TMU_IRQ_DELAY: u64 = 2;
 
+// How long DMA transfers take, in CPU cycles (`hil/tests/ta_dma_time`).
+/// CH2-DMA: from the `SB_C2DST` write to the first line, a line, the lines in a group
+/// and the bus's time between groups, and from the last line to the end.
+const CH2_START: u64 = 19;
+const CH2_LINE: u64 = 8;
+const CH2_GROUP: usize = 8;
+const CH2_GAP: u64 = 28;
+const CH2_END: u64 = 13;
+/// After a CPU access between two groups, the cycles until the next group may start: an
+/// uncached RAM read puts CH2 back about 9 cycles, a Holly register read (17) not at all.
+const CH2_TURN: u64 = 11;
+/// An auto-request transfer: from the `CHCR` write to the first unit, a 32-byte unit
+/// from RAM to RAM, a smaller unit (not measured), and from the last unit to `TE`.
+const DMAC_START: u64 = 4;
+const DMAC_UNIT_LINE: u64 = 46;
+const DMAC_UNIT: u64 = 24;
+const DMAC_END: u64 = 4;
+const DMAC_TURN: u64 = 0;
+/// The RAM refresh takes the bus from a transfer this often, for this long (as
+/// [`super::bsc`]'s; counted from the transfer's start, the phase not known here).
+const REFRESH_EVERY: u64 = 0x5E * 16 * 2;
+const REFRESH_TAKES: u64 = 16;
+
 /// The two performance counters.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Pmu {
@@ -181,6 +204,13 @@ pub struct OnChip<M: PhysMem> {
     pub scif: super::scif::Scif,
     /// A CH2-DMA request waiting for channel 2 to be enabled.
     ch2_pending: Option<Ch2Request>,
+    /// The CH2-DMA under way: the cycle it ends, the request and the bytes it moved.
+    ch2_run: Option<(u64, Ch2Request, u32)>,
+    /// The auto-request transfer under way on each channel: the cycle it ends.
+    auto_run: [Option<u64>; 4],
+    /// The bus windows of a transfer just begun and the bus's turn time, for the bus
+    /// model to take ([`PhysMem::take_dma`]).
+    dma_new: Option<(Vec<(u64, u64)>, Option<u64>)>,
     /// The current CPU cycle.
     now: u64,
     /// Writes to the P4 registers ([`PhysMem::io_writes`]).
@@ -209,6 +239,9 @@ impl<M: PhysMem> OnChip<M> {
             dmac: Dmac::new(),
             scif: super::scif::Scif::new(),
             ch2_pending: None,
+            ch2_run: None,
+            auto_run: [None; 4],
+            dma_new: None,
             now: 0,
             p4_writes: 0,
             deadline: u64::MAX,
@@ -256,6 +289,7 @@ impl<M: PhysMem> OnChip<M> {
         if let Some(t) = self.wdt.next_event(self.now) {
             self.deadline = self.deadline.min(t);
         }
+        self.dmac_end();
         for (i, &code) in tmu::TUNI.iter().enumerate() {
             // The request reaches the CPU some cycles after the underflow.
             match self.tmu.irq_since(i) {
@@ -270,14 +304,35 @@ impl<M: PhysMem> OnChip<M> {
     }
 
     /// Run whatever the DMAC can run now: auto-request channels, and a CH2-DMA request
-    /// from Holly once channel 2 is ready for it. Transfers are instantaneous.
+    /// from Holly once channel 2 is ready for it. The data moves now; the transfer has
+    /// the bus in windows the bus model is given ([`PhysMem::take_dma`]) and ends, with
+    /// `TE` and Holly's end, when its time is up ([`OnChip::dmac_end`]).
     fn dmac_run(&mut self) {
         for ch in 0..4 {
             if self.dmac.auto_ready(ch) {
+                let burst = self.dmac.chcr[ch] & 1 << 7 != 0;
                 if let Some(units) = self.dmac.run_auto(ch) {
-                    for u in units {
+                    let mut t = self.now + DMAC_START;
+                    let mut refresh = t + REFRESH_EVERY;
+                    let mut windows = Vec::with_capacity(if burst { 1 } else { units.len() });
+                    for u in &units {
                         self.move_unit(u.src, u.dst, u.size);
+                        if t >= refresh {
+                            t += REFRESH_TAKES;
+                            refresh += REFRESH_EVERY;
+                        }
+                        let e = t + if u.size == 32 { DMAC_UNIT_LINE } else { DMAC_UNIT };
+                        if burst && !windows.is_empty() {
+                            windows.last_mut().map(|w: &mut (u64, u64)| w.1 = e);
+                        } else {
+                            windows.push((t, e));
+                        }
+                        t = e;
                     }
+                    self.auto_run[ch] = Some(t + DMAC_END);
+                    self.give_bus(windows, Some(DMAC_TURN));
+                } else {
+                    self.dmac.end(ch);
                 }
             }
         }
@@ -286,23 +341,54 @@ impl<M: PhysMem> OnChip<M> {
                 self.ch2_pending = None;
                 let (src, n) = self.dmac.run_ch2(req.len);
                 let dst = req.dest & 0x1FFF_FFFF;
-                // From RAM to the TA's polygon FIFO, the usual case, a line at a time: the
-                // TA takes the words a line completes as it does a store queue's burst.
+                // From RAM a line at a time (to the TA's polygon FIFO, the usual case, the
+                // TA takes the words a line completes as it does a store queue's burst):
+                // lines in groups, each line when the destination can take it.
                 let ram = |a: u32, n: u32| a >= 0x0C00_0000 && a.checked_add(n).is_some_and(|e| e <= 0x1000_0000);
-                let fifo = |a: u32, n: u32| matches!(a, 0x1000_0000..=0x107F_FFFF | 0x1200_0000..=0x127F_FFFF) && (a + n - 1) >> 23 == a >> 23;
                 const LINE: u32 = super::cache::LINE as u32;
-                let lines = if (src | dst) % LINE == 0 && n > 0 && ram(src, n) && fifo(dst, n) { n / LINE * LINE } else { 0 };
-                for off in (0..lines).step_by(LINE as usize) {
+                let lines = if (src | dst) % LINE == 0 && n > 0 && ram(src, n) { n / LINE * LINE } else { 0 };
+                let mut t = self.now + CH2_START;
+                let mut windows = Vec::new();
+                let mut w0 = t;
+                let mut stalled = false;
+                for (i, off) in (0..lines).step_by(LINE as usize).enumerate() {
+                    if i > 0 && i % CH2_GROUP == 0 {
+                        windows.push((w0, t));
+                        t += CH2_GAP;
+                        w0 = t;
+                    }
+                    let s = self.mem.bus_ready(dst + off, LINE as usize, true, t);
+                    if s > t {
+                        stalled = true;
+                        // The destination holds the line: the bus is the CPU's meanwhile.
+                        if t > w0 {
+                            windows.push((w0, t));
+                        }
+                        w0 = s;
+                    }
+                    self.mem.bus_start(s);
                     let d = self.mem.read_line(src + off);
                     self.mem.write_line(dst + off, &d);
+                    t = s + CH2_LINE;
                 }
+                if t > w0 {
+                    windows.push((w0, t));
+                }
+                let held = stalled;
                 for off in (lines..n).step_by(4) {
                     let v = self.mem.read32(src + off);
                     self.mem.write32(dst + off, v);
                 }
-                self.mem.dreq_done(req, n);
+                self.ch2_run = Some((t + CH2_END, req, n));
+                // Into a destination that held it (the TA's FIFO), the transfer goes at the
+                // destination's pace, which the CPU's accesses do not change.
+                self.give_bus(windows, (!held).then_some(CH2_TURN));
             }
         }
+        self.dmac_irqs();
+    }
+
+    fn dmac_irqs(&mut self) {
         for (code, on) in self.dmac.irqs() {
             if on {
                 self.intc.raise(code);
@@ -310,6 +396,47 @@ impl<M: PhysMem> OnChip<M> {
                 self.intc.clear(code);
             }
         }
+    }
+
+    fn give_bus(&mut self, windows: Vec<(u64, u64)>, turn: Option<u64>) {
+        match &mut self.dma_new {
+            Some((w, _)) => w.extend(windows),
+            None => self.dma_new = Some((windows, turn)),
+        }
+        self.dma_deadline();
+    }
+
+    fn dma_deadline(&mut self) {
+        let ends = self.ch2_run.map(|r| r.0).into_iter().chain(self.auto_run.iter().flatten().copied());
+        if let Some(t) = ends.min() {
+            self.deadline = self.deadline.min(t);
+        }
+    }
+
+    /// End the transfers whose time is up.
+    fn dmac_end(&mut self) {
+        let mut ended = false;
+        for ch in 0..4 {
+            if self.auto_run[ch].is_some_and(|t| t <= self.now) {
+                self.auto_run[ch] = None;
+                self.dmac.end(ch);
+                ended = true;
+            }
+        }
+        if let Some((t, req, n)) = self.ch2_run {
+            if t <= self.now {
+                self.ch2_run = None;
+                self.dmac.end(2);
+                self.mem.dreq_done(req, n);
+                ended = true;
+            }
+        }
+        if ended {
+            self.dmac_irqs();
+            // A request may have waited for the channel.
+            self.dmac_run();
+        }
+        self.dma_deadline();
     }
 
     fn move_unit(&mut self, src: u32, dst: u32, size: u32) {
@@ -455,6 +582,17 @@ fn is_p4(a: u32) -> bool {
 }
 
 impl<M: PhysMem> PhysMem for OnChip<M> {
+    fn take_dma(&mut self) -> Option<(Vec<(u64, u64)>, Option<u64>)> {
+        self.dma_new.take()
+    }
+    fn dma_delay(&mut self, d: u64) {
+        if let Some(r) = &mut self.ch2_run {
+            r.0 += d;
+        }
+        for t in self.auto_run.iter_mut().flatten() {
+            *t += d;
+        }
+    }
     fn read8(&mut self, a: u32) -> u8 {
         if is_p4(a) { self.p4_read(a, 1) as u8 } else { self.mem.read8(a) }
     }

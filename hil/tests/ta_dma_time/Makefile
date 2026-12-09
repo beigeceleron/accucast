@@ -1,17 +1,24 @@
 TARGET = ta_dma_time.elf
 OBJS = main.o
 
-all: rm-elf $(TARGET)
+all: rm-elf $(TARGET) emu
 
 include $(KOS_BASE)/Makefile.rules
 
 clean: rm-elf
-	-rm -f $(OBJS)
+	-rm -f $(OBJS) main_emu.o
 
 rm-elf:
-	-rm -f $(TARGET)
+	-rm -f $(TARGET) ta_dma_time_emu.elf
 
 $(TARGET): $(OBJS)
 	kos-cc -o $(TARGET) $(OBJS)
 
-.PHONY: all clean rm-elf
+# The same probe printing its lines (for the emulator; the console's dcload stalls on them).
+main_emu.o: main.c
+	kos-cc $(KOS_CFLAGS) -DPRINT_LINES -c main.c -o main_emu.o
+
+emu: main_emu.o
+	kos-cc -o ta_dma_time_emu.elf main_emu.o
+
+.PHONY: all clean rm-elf emu

@@ -134,6 +134,9 @@ fn finish(name: &str, rb: &accucast_hil::tareplay::Rebuilt, bus: &mut CacheBus<S
         bad, 0,
         "{name}: {bad} words of TA output differ from the hardware's"
     );
+    // The TA takes its time: its end-of-list interrupts are up when it is done.
+    let done = bus.mem.ta_clock.done_at();
+    bus.mem.advance(done);
     let istnrm = bus.mem.dc.intc.read(holly::ISTNRM);
     assert!(
         istnrm & (1 << nrm::TA_OPAQUE_LIST_DONE) != 0 || name == "tr_layers",

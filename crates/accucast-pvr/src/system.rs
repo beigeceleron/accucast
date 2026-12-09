@@ -17,9 +17,12 @@
 //!   into VRAM and raises the three render-done bits. A machine needs a Vulkan device
 //!   that meets the renderer's baseline: [`System::new`] fails without one.
 //!
-//! No timing: all of it happens at the instant of the write. (The host takes its time:
-//! the render runs on a thread and its framebuffer lands when the console next looks,
-//! [`Worker`].)
+//! The TA takes time as the console's does ([`TaClock`], `hil/tests/ta_dma_time`): it
+//! works through its FIFO a parameter at a time, a store queue's burst or a DMA's line
+//! waits for room in the FIFO, and an End Of List's interrupt comes when the TA is done
+//! with it. What the TA writes is written at once. Renders take the time
+//! `crate::timing` gives (the host takes its own: the render runs on a thread and its
+//! framebuffer lands when the console next looks, [`Worker`]).
 
 use crate::worker::Worker;
 use crate::ta::{Ta, TaConfig};
@@ -46,9 +49,66 @@ const LIST_DONE_BIT: [u32; 5] = [
     nrm::TA_PUNCH_THROUGH_DONE,
 ];
 
+/// The TA's time, in CPU cycles, as `hil/tests/ta_dma_time` measured it: a parameter
+/// costs `VERTEX` (or `PARAM` for a header or other control parameter) and `TILE` for each
+/// tile it is registered in; an End Of List `END` and `END_TILE` for each tile of the
+/// tile area. The FIFO holds `FIFO` lines the TA has not yet taken.
+#[derive(Default)]
+pub struct TaClock {
+    /// The cycle the TA takes each line still in the FIFO (or taken lately), oldest first.
+    taken: std::collections::VecDeque<u64>,
+    /// The cycle the TA is done with all it has been given.
+    free: u64,
+    /// End-of-list bits due, by cycle.
+    due: std::collections::VecDeque<(u64, u32)>,
+}
+
+impl TaClock {
+    const FIFO: usize = 12;
+    const VERTEX: u64 = 16;
+    const PARAM: u64 = 16;
+    const TILE: u64 = 4;
+    const END: u64 = 100;
+    /// 3.7 a tile, in 1/20s.
+    const END_TILE_20: u64 = 74;
+
+    /// The first cycle from `at` a line can go into the FIFO.
+    fn ready(&mut self, at: u64) -> u64 {
+        while self.taken.front().is_some_and(|&t| t <= at) {
+            self.taken.pop_front();
+        }
+        if self.taken.len() < Self::FIFO {
+            at
+        } else {
+            self.taken[self.taken.len() - Self::FIFO]
+        }
+    }
+
+    /// A line arrives at `t`: when the TA takes it.
+    fn arrive(&mut self, t: u64) -> u64 {
+        let take = t.max(self.free);
+        self.taken.push_back(take);
+        self.free = take;
+        take
+    }
+
+    /// The cycle the TA is done with all it has been given, and its interrupts are up.
+    pub fn done_at(&self) -> u64 {
+        self.free
+    }
+
+    /// The TA spends `c` cycles on what the last line completed.
+    fn spend(&mut self, c: u64) {
+        self.free += c;
+    }
+}
+
 pub struct System {
     pub dc: Dreamcast,
     pub ta: Option<Ta>,
+    pub ta_clock: TaClock,
+    /// The cycle the access just asked about starts ([`PhysMem::bus_start`]).
+    bus_s: Option<u64>,
     /// Words the FIFO has received (those that do not yet make a whole parameter wait in
     /// `dc.ta_poly`).
     pub ta_words: u64,
@@ -75,7 +135,7 @@ impl System {
     /// Vulkan device the renderer can use (`accucast vk-probe` lists them).
     pub fn new() -> anyhow::Result<Self> {
         let renderer = Worker::new().map_err(|e| anyhow::anyhow!("the PVR renders through Vulkan, and no usable device was found: {e:#}"))?;
-        let mut s = Self { dc: Dreamcast::new(), ta: None, ta_words: 0, renders: 0, renderer, check: u64::MAX, counting: None, last_display: true };
+        let mut s = Self { dc: Dreamcast::new(), ta: None, ta_clock: TaClock::default(), bus_s: None, ta_words: 0, renders: 0, renderer, check: u64::MAX, counting: None, last_display: true };
         s.set_reg(r::ID, r::HOLLY_PVR_ID);
         s.set_reg(r::REVISION, 0x11);
         Ok(s)
@@ -129,7 +189,8 @@ impl System {
     }
 
     /// Feed every complete parameter the FIFO holds (`dc.ta_poly`, where its words
-    /// arrive) to the TA and raise end-of-list interrupts.
+    /// arrive) to the TA, and count the time it takes ([`TaClock`]): end-of-list
+    /// interrupts come when the TA is done with the End Of List.
     fn drain_fifo(&mut self) {
         let Some(ta) = self.ta.as_mut() else {
             self.dc.ta_poly.clear();
@@ -138,21 +199,39 @@ impl System {
         let words = &self.dc.ta_poly;
         let mut at = 0;
         while at < words.len() {
-            let n = ta.param_words(words[at]);
+            let w0 = words[at];
+            let n = ta.param_words(w0);
             if words.len() - at < n {
                 break;
             }
+            let visits = ta.visits;
             ta.feed(&mut self.dc.vram, &words[at..at + n]);
+            let tiles = ta.visits - visits;
+            let c = &mut self.ta_clock;
+            match w0 >> 29 {
+                0 => c.spend(TaClock::END + tiles * TaClock::END_TILE_20 / 20),
+                7 => c.spend(TaClock::VERTEX * (n as u64 / 8).max(1) + tiles * TaClock::TILE),
+                _ => c.spend(TaClock::PARAM + tiles * TaClock::TILE),
+            }
+            for l in std::mem::take(&mut ta.list_done) {
+                c.due.push_back((c.free, LIST_DONE_BIT[l]));
+            }
             at += n;
         }
         self.dc.ta_poly.drain(..at);
-        if !ta.list_done.is_empty() {
-            for l in std::mem::take(&mut ta.list_done) {
-                self.dc.intc.raise_normal(LIST_DONE_BIT[l]);
-            }
-        }
         self.raise_ta_errors();
         self.sync_ta_regs();
+    }
+
+    /// Raise the end-of-list bits due by `now`.
+    fn ta_due(&mut self, now: u64) {
+        while let Some(&(t, b)) = self.ta_clock.due.front() {
+            if t > now {
+                break;
+            }
+            self.ta_clock.due.pop_front();
+            self.dc.intc.raise_normal(b);
+        }
     }
 
     fn raise_ta_errors(&mut self) {
@@ -301,12 +380,16 @@ impl PhysMem for System {
         if now >= self.check {
             self.resolve();
         }
+        if !self.ta_clock.due.is_empty() {
+            self.ta_due(now);
+        }
         self.dc.advance(now)
     }
     fn next_event(&self) -> Option<u64> {
+        let own = self.ta_clock.due.front().map_or(self.check, |d| d.0.min(self.check));
         match self.dc.next_event() {
-            Some(t) => Some(t.min(self.check)),
-            None => (self.check != u64::MAX).then_some(self.check),
+            Some(t) => Some(t.min(own)),
+            None => (own != u64::MAX).then_some(own),
         }
     }
     fn io_writes(&self) -> u64 {
@@ -331,9 +414,13 @@ impl PhysMem for System {
         self.dc.read32(a)
     }
     fn bus_ready(&mut self, p: u32, n: usize, write: bool, at: u64) -> u64 {
+        if write && in_ta_fifo(p & 0x1FFF_FFFF) {
+            return self.ta_clock.ready(at);
+        }
         self.dc.bus_ready(p, n, write, at)
     }
     fn bus_start(&mut self, s: u64) {
+        self.bus_s = Some(s);
         self.dc.bus_start(s)
     }
     fn read_line(&mut self, a: u32) -> [u8; accucast_core::sh4::cache::LINE] {
@@ -352,6 +439,8 @@ impl PhysMem for System {
             // one bus operation, and the TA takes what they complete.
             self.dc.write_line(a, d);
             self.ta_words += (accucast_core::sh4::cache::LINE / 4) as u64;
+            let t = self.bus_s.take().unwrap_or_else(|| self.dc.now());
+            self.ta_clock.arrive(t);
             self.drain_fifo();
         } else if (PVR_BASE..PVR_END).contains(&p) {
             for i in 0..accucast_core::sh4::cache::LINE / 4 {
@@ -373,6 +462,11 @@ impl PhysMem for System {
         self.dc.write32(a, v);
         if in_ta_fifo(p) {
             self.ta_words += 1;
+            // Single words: the FIFO counts a line when its eighth word is in.
+            let t = self.bus_s.take().unwrap_or_else(|| self.dc.now());
+            if self.ta_words % 8 == 0 {
+                self.ta_clock.arrive(t);
+            }
             self.drain_fifo();
         } else if (PVR_BASE..PVR_END).contains(&p) {
             self.pvr_write(p - PVR_BASE, v);

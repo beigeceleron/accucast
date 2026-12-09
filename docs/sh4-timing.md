@@ -403,6 +403,30 @@ the queue being flushed waits for the flush to end; a store to the other does no
 to take it a flush took 1,592 cycles, which says nothing about a frame being drawn;
 `pvr_suite`'s draws are the measure of that (below).
 
+## DMA (`hil/tests/ta_dma_time`, 2026-12-09)
+
+Three console runs, `hil/hw/ta_dma_time*.txt`; the model is `sh4::onchip` (the
+transfers' times) and `Bsc::dma_begin` (the bus beside them), held to the probe by
+`crates/accucast-hil/tests/ta_dma_time.rs`.
+
+- **CH2-DMA** (RAM to Holly, KOS's and the games' way to the TA and texture memory)
+  moves 32-byte lines at 8 cycles each in groups of 8 (256 bytes) with 28 cycles between
+  groups: 23,600 cycles for 64 KB, about 555 MB/s. `ISTNRM` bit 19 comes up some 30
+  cycles after the last line. Into the TA it goes at the TA's pace
+  ([ta-model.md](ta-model.md)).
+- **The DMAC's own transfers**, RAM to RAM in 32-byte units: 46 cycles a unit, and the
+  RAM refresh's 16 every 3,008 (94,740 cycles for 64 KB in burst mode). Smaller units
+  are not measured (the model takes 24).
+- **The CPU beside them.** Code that does not leave the caches runs as fast as alone.
+  An access to the bus waits for the DMA's window in progress (a CH2 group, a
+  cycle-steal unit, a whole burst-mode transfer), then goes in alone, and the DMA waits
+  for it: under CH2 an uncached RAM read takes 85 cycles where it took 20 and puts the
+  DMA back 9; under cycle-steal DMA 67, putting it back 14; under burst DMA it waits for
+  the whole transfer. A Holly register read (the probe's polls of `ISTNRM`) does not put
+  CH2 back. Into the TA, where the FIFO sets the pace, nothing the CPU does moves CH2.
+  The model holds these to within 10% (uncached and missing loads), 12% for texture
+  memory reads under CH2 (which also wait for Holly's own writes there, not modelled).
+
 ## Whole programs
 
 What the model gets for programs it was not fitted to (2026-11-30):
@@ -439,7 +463,8 @@ static per block, and a block-at-a-time core that ignored the rest would be 0.5%
   in a delay slot (`e_adv_slot` ran, 41 cycles, but its handler is not right for a slot).
 - The bus controller's SDRAM sequences in full: write-back then read, and a dirty
   victim's eviction, are not yet sums of the row costs above.
-- The TA and its FIFO, G2 writes, DMA taking the bus, register writes to Holly.
+- G2 writes, register writes to Holly; DMA units under 32 bytes, CH2-DMA from
+  anywhere but RAM, the other DMA request sources.
 - A store sled under the interrupt probe lands 22 or 24 cycles on by phase (the model
   says 22); the probe's operand-wait and register-wait counts (45 and 14 against 35
   and 12); one pair more than the model counts after a TRAPA followed by a load.

@@ -85,6 +85,13 @@ pub trait PhysMem {
     /// The access just asked about with [`PhysMem::bus_ready`] starts at cycle `s`; the
     /// read or write itself follows.
     fn bus_start(&mut self, _s: u64) {}
+    /// A DMA transfer began: the windows it has the bus in and how long the bus takes to
+    /// go back to it after an access between two ([`super::bsc::Bsc::dma_begin`]); taken.
+    fn take_dma(&mut self) -> Option<(Vec<(u64, u64)>, Option<u64>)> {
+        None
+    }
+    /// The DMA under way was put back `d` cycles by the CPU's accesses: its end too.
+    fn dma_delay(&mut self, _d: u64) {}
     /// Cycles the device held the uncached read just made beyond the bus's usual cost
     /// (the AICA while its own DMA runs); taken, so the next read starts from 0.
     fn read_held(&mut self) -> u64 {
@@ -833,7 +840,20 @@ impl<M: PhysMem> CacheBus<M> {
         let ready = self.mem.bus_ready(p, n, true, self.bsc.access_at());
         let s = self.bsc.write_from(p, n, ready);
         self.mem.bus_start(s);
-        self.mem_write(p, n, v)
+        self.mem_write(p, n, v);
+        self.dma_sync();
+    }
+
+    /// Give the bus a DMA transfer the last write began, and the DMA what the CPU's
+    /// accesses put it back by.
+    #[inline(always)]
+    fn dma_sync(&mut self) {
+        if let Some((w, turn)) = self.mem.take_dma() {
+            self.bsc.dma_begin(w, turn);
+        }
+        if self.bsc.dma_shift != 0 {
+            self.mem.dma_delay(std::mem::take(&mut self.bsc.dma_shift));
+        }
     }
 
     fn mem_write(&mut self, a: u32, n: usize, v: u32) {
@@ -1249,7 +1269,8 @@ impl<M: PhysMem> CacheBus<M> {
             _ => {
                 let at = self.bsc.onchip(a, n, true);
                 self.mem.advance(at);
-                self.mem_write(a, n, v)
+                self.mem_write(a, n, v);
+                self.dma_sync();
             }
         }
     }
@@ -1387,6 +1408,9 @@ impl<M: PhysMem> Bus for CacheBus<M> {
 
     fn set_time(&mut self, now: u64) {
         self.bsc.set_now(now);
+        if self.bsc.dma_shift != 0 {
+            self.mem.dma_delay(std::mem::take(&mut self.bsc.dma_shift));
+        }
         self.mem.advance(now);
     }
 

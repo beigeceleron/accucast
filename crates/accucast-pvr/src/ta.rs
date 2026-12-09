@@ -219,6 +219,11 @@ pub struct Ta {
     ol_warned: bool,
     /// The record being stored ran past `TA_ISP_LIMIT` ([`Ta::store`]).
     clamped: bool,
+    /// Tiles visited registering objects (each tile of an object's box) and closing lists
+    /// (each tile of the tile area): what the TA's time goes by (`crate::system`).
+    pub visits: u64,
+    /// A list was opened since the list init.
+    opened: bool,
 }
 
 /// `ISTERR` bit 2: the parameters reached `TA_ISP_LIMIT`.
@@ -312,6 +317,8 @@ impl Ta {
         Self {
             isp_cur: cfg.isp_base,
             clamped: false,
+            visits: 0,
+            opened: false,
             next_opb: cfg.next_opb_init,
             cfg,
             cur: Default::default(),
@@ -360,6 +367,7 @@ impl Ta {
         self.next_opb = self.cfg.next_opb_init;
         self.ol_warned = false;
         self.list = None;
+        self.opened = false;
         self.strip_len = 6;
         self.user = UserClip::Off;
         self.hdr = Header::default();
@@ -503,11 +511,18 @@ impl Ta {
     }
 
     fn end_of_list(&mut self, vram: &mut Vram) {
+        self.visits += self.cfg.tiles() as u64;
         if let Some(l) = self.list.take() {
             self.list_done.push(l);
             for c in &self.cur[l] {
                 vram.write32_32(c.slot, 0xF000_0000);
             }
+        } else if !self.opened {
+            // An End Of List before any list since the list init ends the opaque list
+            // (`hil/tests/ta_dma_time`, `eol`: ISTNRM bit 7). Its blocks already start
+            // with their end word.
+            self.opened = true;
+            self.list_done.push(0);
         }
     }
 
@@ -525,6 +540,7 @@ impl Ta {
                 return;
             }
             self.list = Some(list);
+            self.opened = true;
         }
         if w0 & (1 << 23) != 0 {
             self.strip_len = [1, 2, 4, 6][((w0 >> 18) & 3) as usize];
@@ -783,6 +799,7 @@ impl Ta {
         let clip = self.user != UserClip::Off;
         let block = self.cfg.opb_words[list] * 4;
         let base = self.cfg.param_base;
+        self.visits += ((r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1)) as u64;
         for y in r.y0..=r.y1 {
             for x in r.x0..=r.x1 {
                 if clip && !self.tile_valid(x, y) {
@@ -889,6 +906,9 @@ impl Ta {
                 }
             }
             if on != 0 && !self.isp_full() {
+                if cnt != 1 {
+                    self.visits += ((all.x1 - all.x0 + 1) * (all.y1 - all.y0 + 1)) as u64;
+                }
                 let addr = self.isp_cur;
                 let a = self.store(vram, addr, &h.words[..hw as usize]);
                 // Vertices of this partition; one-triangle partitions at odd

@@ -29,6 +29,8 @@
  *   make -C hil/tests/ta_dma_time
  *   hil/tools/spg_fetch.sh hil/tests/ta_dma_time/ta_dma_time.elf log.txt out.txt
  *   grep -a '^DT ' out.txt > hil/hw/ta_dma_time.txt
+ *
+ * ta_dma_time_emu.elf (make emu) prints the lines instead, for the emulator.
  */
 #include <kos.h>
 #include <dc/pvr.h>
@@ -402,8 +404,16 @@ int main(void) {
 
     /* Large outputs stall dcload's console (hil/tools/spg_fetch.sh): the lines stay in
      * RAM for dc-tool-ip -d to fetch. */
+#ifdef PRINT_LINES
+    /* ta_dma_time_emu.elf, for the emulator: the lines on the console output. */
+    for(char *p = logbuf, *e; (e = strchr(p, '\n')); p = e + 1) {
+        *e = 0;
+        printf("%s\n", p);
+    }
+#else
     dcache_wback_range((uintptr_t)logbuf, sizeof logbuf);
     printf("D %08lx %d\n", (unsigned long)(((uintptr_t)logbuf & 0x1FFFFFFF) | 0x80000000), logn);
+#endif
     printf("T done\n");
     return 0;
 }

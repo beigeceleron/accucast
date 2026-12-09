@@ -13,7 +13,9 @@
 //! - the refresh timer, which takes the bus every `RTCOR` x 16 bus cycles and closes the
 //!   rows;
 //! - the operand-cache line being filled: its words arrive a pair every two cycles from
-//!   the one that missed, and an access to one not yet there waits.
+//!   the one that missed, and an access to one not yet there waits;
+//! - the windows a DMA transfer has the bus in ([`Bsc::dma_begin`]): an access waits for
+//!   the one under way, one access goes in between two, and the DMA waits for it.
 //!
 //! All times are CPU cycles.
 
@@ -74,6 +76,15 @@ pub struct Bsc {
     sq_done: [u64; 2],
     /// The cycle the last write to a peripheral's register left the write buffer.
     posted: u64,
+    /// The windows a DMA transfer has the bus in, in order ([`Bsc::dma_begin`]).
+    dma: std::collections::VecDeque<(u64, u64)>,
+    /// After that access, how long the bus takes to go back to the DMA; `None`: the
+    /// windows are the destination's, and stay where they are.
+    dma_turn: Option<u64>,
+    /// An access went in before the first window: the next waits for it to be over.
+    dma_used: bool,
+    /// Cycles the DMA has been put back by accesses, not yet told to the DMA's owner.
+    pub dma_shift: u64,
     /// A TAS.B is under way: its read and write are one bus operation, already paid.
     pub locked: bool,
     /// When the fetch now being made began, and when its instruction is due to issue.
@@ -208,6 +219,10 @@ impl Bsc {
             op_busy: 0,
             sq_done: [0; 2],
             posted: 0,
+            dma: std::collections::VecDeque::new(),
+            dma_turn: None,
+            dma_used: false,
+            dma_shift: 0,
             locked: false,
             fetch: (0, 0),
             fetched: None,
@@ -334,7 +349,53 @@ impl Bsc {
             self.rows = [None; 4];
             self.refresh += REFRESH_EVERY;
         }
-        t.max(self.busy)
+        let t = t.max(self.busy);
+        if self.dma.is_empty() {
+            t
+        } else {
+            self.dma_wait(t)
+        }
+    }
+
+    /// A DMA transfer has the bus in these windows (CPU cycles, in order), and after an
+    /// access the CPU makes between two of them it is back `turn` cycles after that
+    /// access is over (`hil/tests/ta_dma_time`, the `cont` cases), or (`None`) when its
+    /// next window is due.
+    pub fn dma_begin(&mut self, windows: impl IntoIterator<Item = (u64, u64)>, turn: Option<u64>) {
+        self.dma.extend(windows);
+        self.dma_turn = turn;
+    }
+
+    /// The first cycle from `t` an access may have the bus beside the DMA: not inside a
+    /// window, and only one access between two windows. An access that goes in puts the
+    /// windows after it back by what it overruns ([`Bsc::dma_shift`] counts it).
+    #[cold]
+    fn dma_wait(&mut self, mut t: u64) -> u64 {
+        if std::mem::take(&mut self.dma_used) {
+            if let Some(&(s, _)) = self.dma.front() {
+                let d = self.dma_turn.map_or(0, |turn| (self.busy + turn).saturating_sub(s));
+                if d > 0 {
+                    for w in &mut self.dma {
+                        w.0 += d;
+                        w.1 += d;
+                    }
+                    self.dma_shift += d;
+                }
+                // The DMA has the bus back: wait for its next window to be over.
+                t = t.max(self.dma[0].1);
+            }
+        }
+        while let Some(&(s, e)) = self.dma.front() {
+            if e <= t {
+                self.dma.pop_front();
+            } else if s < t {
+                t = e;
+            } else {
+                self.dma_used = true;
+                break;
+            }
+        }
+        t
     }
 
     /// The same, on the bus clock: where an access to RAM starts.

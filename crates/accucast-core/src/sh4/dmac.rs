@@ -26,8 +26,11 @@
 //!   count is 0 and `TE` is set (Holly's side is in [`crate::memmap`]).
 //!
 //! The transfer-end interrupt (DMTE0-3) is asserted while `TE` and `CHCR.IE` are both set,
-//! the address error interrupt (DMAE) while `AE` is. No timing: a transfer completes at the
-//! write that starts it. Not modelled: the other request sources (SCI, SCIF, TMU2, the
+//! the address error interrupt (DMAE) while `AE` is.
+//!
+//! How long a transfer takes is [`super::onchip::OnChip`]'s (`hil/tests/ta_dma_time`): the
+//! data moves when the transfer starts, and [`Dmac::end`] sets `TE` when its time is up;
+//! the channel does not start again in between. Not modelled: the other request sources (SCI, SCIF, TMU2, the
 //! external pins of channels 0 and 1), cycle-steal versus burst, the priority order
 //! (transfers do not overlap), `DMATCR = 0` meaning 2^24 units, and `NMIF` (no NMI).
 
@@ -78,6 +81,8 @@ pub struct Dmac {
     te_seen: [bool; 4],
     /// The same for DMAOR's AE and NMIF.
     flags_seen: u32,
+    /// A transfer is under way on the channel ([`Dmac::end`] ends it).
+    running: [bool; 4],
 }
 
 impl Dmac {
@@ -122,12 +127,12 @@ impl Dmac {
 
     /// An auto-request channel that is ready to run.
     pub fn auto_ready(&self, ch: usize) -> bool {
-        self.enabled(ch) && matches!(self.request(ch), 4..=6)
+        !self.running[ch] && self.enabled(ch) && matches!(self.request(ch), 4..=6)
     }
 
     /// Channel 2 ready for Holly's external request.
     pub fn ch2_ready(&self) -> bool {
-        self.enabled(2) && matches!(self.request(2), 0 | 2 | 3)
+        !self.running[2] && self.enabled(2) && matches!(self.request(2), 0 | 2 | 3)
     }
 
     fn step(addr: u32, mode: u32, size: u32) -> u32 {
@@ -139,7 +144,7 @@ impl Dmac {
     }
 
     /// The units an auto-request transfer on `ch` moves, or `None` (and AE set) if its
-    /// addresses are not aligned to the unit. Leaves the channel ended.
+    /// addresses are not aligned to the unit. The channel is running until [`Dmac::end`].
     pub fn run_auto(&mut self, ch: usize) -> Option<Vec<Unit>> {
         let c = self.chcr[ch];
         let size = Self::unit_size(c);
@@ -155,8 +160,16 @@ impl Dmac {
             self.dar[ch] = Self::step(self.dar[ch], dm, size);
         }
         self.tcr[ch] = 0;
-        self.chcr[ch] |= chcr::TE;
+        self.running[ch] = true;
         Some(units)
+    }
+
+    /// The transfer on `ch` is over: `TE` if the count is done.
+    pub fn end(&mut self, ch: usize) {
+        self.running[ch] = false;
+        if self.tcr[ch] == 0 {
+            self.chcr[ch] |= chcr::TE;
+        }
     }
 
     /// Holly's CH2-DMA: `len` bytes from SAR2 (the destination is Holly's). Returns the
@@ -168,9 +181,7 @@ impl Dmac {
         let src = self.sar[2] & 0x1FFF_FFFF;
         self.sar[2] = self.sar[2].wrapping_add(n);
         self.tcr[2] -= n / size;
-        if self.tcr[2] == 0 {
-            self.chcr[2] |= chcr::TE;
-        }
+        self.running[2] = true;
         (src, n)
     }
 
@@ -250,6 +261,8 @@ mod tests {
         let mut d = channel(0x9441, 0x0CC1_0080, 0x0CC2_00A0, 2);
         assert!(d.auto_ready(1));
         let u = d.run_auto(1).unwrap();
+        assert!(!d.auto_ready(1), "running");
+        d.end(1);
         assert_eq!(u, vec![
             Unit { src: 0x0CC1_0080, dst: 0x0CC2_00A0, size: 32 },
             Unit { src: 0x0CC1_00A0, dst: 0x0CC2_0080, size: 32 },
@@ -262,6 +275,7 @@ mod tests {
     fn te_clears_only_after_being_read() {
         let mut d = channel(0x5441, 0x0CC1_0080, 0x0CC2_0080, 2);
         d.run_auto(1);
+        d.end(1);
         d.write(0x1C, 0, !0);
         assert_eq!(d.read(0x1C), chcr::TE, "blind write: TE stays (dma_suite te_clear)");
         d.write(0x1C, 0, !0);
@@ -284,6 +298,8 @@ mod tests {
     fn transfer_end_interrupt_follows_te_and_ie() {
         let mut d = channel(0x5445, 0x0CC1_0080, 0x0CC2_0080, 1);
         d.run_auto(1);
+        assert!(!d.irqs()[1].1, "not before the end");
+        d.end(1);
         assert!(d.irqs()[1].1);
         d.write(0x1C, 0, !0); // KOS's handler: CHCR = 0, unread
         assert!(!d.irqs()[1].1, "IE cleared: deasserted although TE stays");
@@ -299,6 +315,7 @@ mod tests {
         d.write(0x2C, 0x12C1, !0);
         assert!(d.ch2_ready());
         assert_eq!(d.run_ch2(256), (0x0CC1_0080, 256));
+        d.end(2);
         assert_eq!((d.sar[2], d.tcr[2], d.chcr[2]), (0x0CC1_0180, 0, 0x12C3));
     }
 }

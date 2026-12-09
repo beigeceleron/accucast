@@ -158,9 +158,36 @@ FIFO behaviour, so `CacheBus<System>` is a CPU bus that renders:
   (`render::Renderer`) and raises render-done bits 0-2 when the console would
   (`accucast_pvr::timing`: a per-tile model of the ISP, TSP and memory fitted to
   `hil/tests/pvr_timing` on the console, held to it by `tests/render_time.rs`).
-- The TA has no timing: it takes its input at the instant of the write. `TA_LIST_CONT`,
-  Object List Set, YUV, floating/intensity colour and the limit registers are
-  not handled.
+- The TA takes time (`system::TaClock`, measured with `hil/tests/ta_dma_time`, below).
+  What it writes is written at the instant of the input. `TA_LIST_CONT`, Object List
+  Set, YUV, floating/intensity colour and the limit registers are not handled.
+
+## How long the TA takes (`hil/tests/ta_dma_time`, 2026-12-09)
+
+Opaque lists of one header and k strips (quads) of one of three sizes, sent by CH2-DMA
+and by store queues, three console runs (`hil/hw/ta_dma_time*.txt`); the TA's time is
+read from when `ISTNRM` bit 7 comes up and from how long the DMA or the stores are held.
+
+- A vertex costs about 16 cycles, and each tile its strip is registered in about 4: a
+  strip inside one tile 66 a quad, one tile high and the screen wide (20 tiles) 143, the
+  whole screen (300 tiles) 1,250. A store queue flush or a DMA line waits for room in
+  the FIFO, about 12 lines the TA has not taken: a list of full-screen quads holds the
+  CPU (or CH2-DMA) to the TA's pace.
+- An End Of List costs about 3.7 cycles a tile of the tile area (`TA_GLOB_TILE_CLIP`):
+  150 cycles for 1x1 tiles, 1,140-1,500 for 20x15, 1,690-2,170 for 32x15; it varies by
+  steps of 160-190 from run to run (other users of texture memory, probably the
+  display's reads). The TA writes the end word into every tile's list.
+- An End Of List with no list opened since the list init still raises the opaque
+  list's bit 7.
+
+The model (`TaClock`) holds the probe's times inside the console's range or within 5% of
+its median except where listed in `crates/accucast-hil/tests/ta_dma_time.rs`: full-screen
+lists of 4-16 quads 6-7% slow (one FIFO of 12 lines; how storing a strip overlaps
+binning the one before is not known). Not measured: header and other control
+parameters (costed as a vertex), 64-byte vertices (two), sprites and modifier volumes
+(as a strip, by their box), other lists than opaque, `TA_LIST_INIT` while the TA is busy.
+The `user_clip` fixture's timing (the clip taking effect part-way through a strip's
+tiles, above) is not reproduced: the TA's output is still written at once.
 
 `crates/accucast-hil/tests/system_e2e.rs` checks it on 16 fixtures the renderer
 reproduces exactly: the registers are written one by one, the stream goes out
