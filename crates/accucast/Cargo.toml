@@ -19,3 +19,6 @@ clap.workspace = true
 ash = { workspace = true, features = ["loaded"], optional = true }
 sdl3 = { version = "0.23", features = ["ash", "build-from-source-static"], optional = true }
 imgui = { version = "0.12", optional = true }
+toml = "1.2.3"
+directories = "6.0.0"
+serde = { workspace = true, features = ["derive"] }

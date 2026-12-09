@@ -54,7 +54,7 @@ pub trait Start: Fn(&Options, Live<Machine<System>>) -> Result<()> + Send + Sync
 impl<F: Fn(&Options, Live<Machine<System>>) -> Result<()> + Send + Sync + 'static> Start for F {}
 
 #[cfg(not(feature = "gui"))]
-pub fn run(_first: Option<Options>, _defaults: Options, _start: impl Start) -> Result<()> {
+pub fn run(_first: Option<Options>, _defaults: Options, _keep: impl Fn(&Options), _start: impl Start) -> Result<()> {
     anyhow::bail!("this accucast was built without the window: build it with `cargo build --release --features gui`")
 }
 
@@ -191,8 +191,9 @@ mod window {
     /// the emulation thread in real time with `start`. Shown until the window is closed or
     /// the menu quits; a run that ends leaves its last picture up. A boot from the command
     /// line that fails closes the window with its error, as before the menu; one from the
-    /// menu says why in the menu.
-    pub fn run(first: Option<Options>, defaults: Options, start: impl Start) -> Result<()> {
+    /// menu says why in the menu. A boot from the menu that starts is given to `keep`
+    /// (the settings file, for the next run).
+    pub fn run(first: Option<Options>, defaults: Options, keep: impl Fn(&Options), start: impl Start) -> Result<()> {
         let sdl = sdl3::init().map_err(|e| anyhow!("starting SDL: {e}"))?;
         let video = sdl.video().map_err(|e| anyhow!("starting SDL's video: {e}"))?;
         let mut window = video
@@ -422,8 +423,9 @@ mod window {
             }
             for a in actions {
                 match a {
-                    Action::Boot(o) => match session.boot(o) {
+                    Action::Boot(o) => match session.boot(o.clone()) {
                         Ok(()) => {
+                            keep(&o);
                             from_cli = false;
                             menu.message = None;
                             menu.settings = false;

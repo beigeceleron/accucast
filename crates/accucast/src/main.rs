@@ -11,6 +11,7 @@ mod live;
 mod net;
 mod options;
 mod present;
+mod settings;
 mod video;
 
 use options::{Options, Vmu, default_bios, default_disc, default_flash};
@@ -31,8 +32,42 @@ struct Cli {
     /// for step. The default is `fast` on an x86-64 or AArch64 host (the ones there is
     /// generated code for) and `ref` on any other. `run --trace` and `run --record` watch every step
     /// and so run on `ref`; `run`'s list of exceptions taken is kept only on `ref`.
-    #[arg(long, global = true, default_value = options::DEFAULT_CORE, value_parser = options::CORES)]
-    core: String,
+    ///
+    /// The window's menu starts from the core its settings file names; `--core` given
+    /// overrides it.
+    #[arg(long, global = true, value_parser = options::CORES)]
+    core: Option<String>,
+    /// The window's settings file (what its menu starts from, and where a boot from the menu
+    /// is kept). The default is `settings.toml` in the user's config folder
+    /// (`~/.config/accucast` on Linux). Only the window reads it: a run without the window is
+    /// made of its flags alone.
+    #[arg(long, global = true, conflicts_with = "no_settings")]
+    settings: Option<PathBuf>,
+    /// The window neither reads nor writes a settings file.
+    #[arg(long, global = true)]
+    no_settings: bool,
+}
+
+impl Cli {
+    /// The core named, or [`options::DEFAULT_CORE`].
+    fn core(&self) -> String {
+        self.core.clone().unwrap_or_else(|| options::DEFAULT_CORE.into())
+    }
+
+    /// The window's settings file, if it has one ([`settings`]).
+    fn settings_path(&self) -> Option<PathBuf> {
+        if self.no_settings { None } else { self.settings.clone().or_else(settings::default_path) }
+    }
+
+    /// What the window's menu starts from: `boot`'s defaults with no disc, the settings file
+    /// over them, and `--core` over that.
+    fn window_defaults(&self, path: Option<&std::path::Path>) -> Options {
+        let mut o = settings::load(path, Options::no_disc(&self.core()));
+        if let Some(c) = &self.core {
+            o.core = c.clone();
+        }
+        o
+    }
 }
 
 /// A machine with the CPU core `core` (one of [`options::CORES`]).
@@ -268,31 +303,38 @@ fn parse_hex(s: &str) -> Result<u32, std::num::ParseIntError> {
 fn main() -> Result<()> {
     #[cfg(target_os = "macos")]
     macos_vulkan_env();
-    let cli = Cli::parse();
-    let Some(cmd) = cli.cmd else {
+    let mut cli = Cli::parse();
+    let core = cli.core();
+    let settings_path = cli.settings_path();
+    let keep = {
+        let path = settings_path.clone();
+        move |o: &Options| settings::save(path.as_deref(), o)
+    };
+    let Some(cmd) = cli.cmd.take() else {
         if !cfg!(feature = "gui") {
             use clap::CommandFactory;
             Cli::command().error(clap::error::ErrorKind::MissingSubcommand, "a subcommand is needed (this accucast was built without the window)").exit();
         }
         // The window with nothing running: `boot`'s developer defaults for what it boots.
         let dev = Dev { max_steps: 50_000_000, seconds: None, trace: 64, dump_ram: None, audio: None, gdb: None, stop_at: None, input: None };
-        return gui::run(None, Options::no_disc(&cli.core), move |o: &Options, live| boot(o, &dev, Some(live)));
+        let defaults = cli.window_defaults(settings_path.as_deref());
+        return gui::run(None, defaults, keep, move |o: &Options, live| boot(o, &dev, Some(live)));
     };
     match cmd {
         Cmd::VkProbe => vk_probe()?,
         Cmd::Run { elf, bios, rom_boot, disc, drive, flash, pc_root, max_steps, trace, pads, vmu, vmu_blank, block_stats, record, record_from, snapshot, gdb, gdb_from, audio, input } => {
-            run(&cli.core, &elf, &bios, rom_boot, (&disc, drive_profile(&drive)), &flash, pc_root, max_steps, trace, pads, Vmu::from_flags(vmu, vmu_blank), block_stats, record.map(|p| (p, record_from)), snapshot, gdb.map(|p| (p, gdb_from)), audio, input)?
+            run(&core, &elf, &bios, rom_boot, (&disc, drive_profile(&drive)), &flash, pc_root, max_steps, trace, pads, Vmu::from_flags(vmu, vmu_blank), block_stats, record.map(|p| (p, record_from)), snapshot, gdb.map(|p| (p, gdb_from)), audio, input)?
         }
         Cmd::Boot { bios, disc, drive, flash, max_steps, seconds, trace, dump_ram, audio, input, gdb, gdb_from, stop_at_exception, net, no_bba, clock, save_flash, pads, vmu, vmu_blank, video, video_border, video_size, video_flac, realtime, window } => {
             let video = match video {
                 Some(path) => Some(options::Video { path, border: video_border, size: options::parse_size(video_size.as_deref(), video_border)?, flac: video_flac }),
                 None => None,
             };
-            let o = Options { bios, flash, disc: Some(disc), drive, core: cli.core, clock, save_flash, pads, vmu: Vmu::from_flags(vmu, vmu_blank), net: (!no_bba).then_some(net), video };
+            let o = Options { bios, flash, disc: Some(disc), drive, core, clock, save_flash, pads, vmu: Vmu::from_flags(vmu, vmu_blank), net: (!no_bba).then_some(net), video };
             let dev = Dev { max_steps, seconds, trace, dump_ram, audio, gdb: gdb.map(|p| (p, gdb_from)), stop_at: stop_at_exception, input };
             if window {
-                let defaults = Options::no_disc(&o.core);
-                gui::run(Some(o), defaults, move |o: &Options, live| boot(o, &dev, Some(live)))?
+                let defaults = cli.window_defaults(settings_path.as_deref());
+                gui::run(Some(o), defaults, keep, move |o: &Options, live| boot(o, &dev, Some(live)))?
             } else if realtime {
                 let (mut live, _commands) = live::Live::new();
                 live.report = true;

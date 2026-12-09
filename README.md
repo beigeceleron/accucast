@@ -55,6 +55,10 @@ target/release/accucast boot --disc game.gdi --window     # boot a disc in a win
 target/release/accucast boot --disc game.gdi --seconds 60 --video out.mp4
 ```
 
+The window keeps what its menu last booted (disc, boot ROM, flash, core, controllers, VMU,
+network) in `~/.config/accucast/settings.toml` and starts from it next time. `--settings PATH`
+uses another file; `--no-settings` uses none. A run without the window reads only its flags.
+
 ### Loading programs with dcload-ip
 
 With a dcload-ip disc image in the drive, `accucast boot` starts dcload-ip on an
