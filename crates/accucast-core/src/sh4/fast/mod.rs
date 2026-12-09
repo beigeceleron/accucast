@@ -1273,6 +1273,17 @@ impl FastCore {
         if cpu.sr & sr::MD == 0 || pc & 1 != 0 || !cpu.faults || (bus.mmu_on() && super::mmu::Mmu::area(pc)) {
             return Ran::Ref(0);
         }
+        // (A first line that is not in the cache is seen at once: no block holds then,
+        // and none need be looked at before the fill.)
+        let at = if pre.is_some() || bus.ic_missing(pc) { Err(1) } else { self.block_at(bus, pc, cpu.fpscr, hint) };
+        // No block, no line that holds the PC and none to fill (the instruction cache off,
+        // or code where it caches nothing, such as P2): the interpreter's step, as below
+        // (`slot_fill` finds no line), without first taking the pipeline's state from the
+        // machine's, which the step makes stale again. (A game that loads with the cache off
+        // runs millions of these.)
+        if matches!(at, Err(1)) && pre.is_none() && !bus.ic_missing(pc) && bus.ic_line(pc).is_none() {
+            return Ran::Ref(1);
+        }
         if !self.fast_valid {
             self.sync_from(pipe);
         }
@@ -1280,9 +1291,6 @@ impl FastCore {
         let left = self.carry;
         // When a fill for the block's first line, made here, had its data in.
         let mut filled = None;
-        // (A first line that is not in the cache is seen at once: no block holds then,
-        // and none need be looked at before the fill.)
-        let at = if pre.is_some() || bus.ic_missing(pc) { Err(1) } else { self.block_at(bus, pc, cpu.fpscr, hint) };
         // The slot of a delayed branch that has the line's last word, in a line not in the
         // cache.
         let mut slot = None;
