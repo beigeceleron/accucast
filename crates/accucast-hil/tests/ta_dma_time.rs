@@ -25,12 +25,9 @@ const UNMODELLED: &[(&str, &str)] = &[
     ("ch2_tex n=128 d", "polls of ISTNRM held by the transfer's window"),
     ("ch2_tex n=256 d", "polls of ISTNRM held by the transfer's window"),
     ("ch2_ta tiny k=4 n=576 d", "polls of ISTNRM held by the transfer's window"),
-    // Full-screen polygons: the FIFO is one queue of 12 lines; how the TA overlaps
-    // storing a strip with binning the one before is not known (+6-7%).
-    ("ch2_ta full k=4 n=576 l", "the TA's FIFO and binning overlap"),
-    ("ch2_ta full k=16 n=2112 d", "the TA's FIFO and binning overlap"),
-    ("sq_ta full k=4 n=576 l", "the TA's FIFO and binning overlap"),
-    ("sq_ta full k=16 n=2112 s", "the TA's FIFO and binning overlap"),
+    // The DMA's end with 64 one-tile quads: 7% early (the lines the FIFO holds with the
+    // front end the bottleneck).
+    ("ch2_ta tiny k=64 n=8256 d", "the FIFO's lines with the front end the bottleneck"),
     // An End Of List long after the list init takes 34 cycles more (1x1 tiles only).
     ("eol tiles=1x1 wait=20000 l", "an End Of List long after the list init"),
     // The CPU's accesses between a DMA's windows: one access a gap, the DMA put back by

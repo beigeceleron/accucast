@@ -42,6 +42,11 @@
 //!   record is dropped whole (no parameters, no object pointers). `ISTERR` bit 2
 //!   once, at the record cut short; the render after it goes as usual.
 //!
+//! - the binner's time ([`Job`]): with times ([`Ta::feed_at`]) an object is registered
+//!   in its tiles one after another while the front end goes on, and a user clip change
+//!   reaches the tiles not yet registered (`hil/tests/ta_clip_time`). Without
+//!   ([`Ta::feed`]) every object is registered at once.
+//!
 //! Not yet: sprites, modifier volumes, object list set, floating-point
 //! colour conversion, the HOLLY1 OPB mode,
 //! YUV, Sort-DMA words.
@@ -172,6 +177,65 @@ struct Header {
     skip: u32,
 }
 
+/// What an object is registered as in each tile of its box ([`Job`]).
+#[derive(Clone, Copy, Debug)]
+enum JobKind {
+    /// A triangle-array entry (also sprites and modifier volume triangles), merged into
+    /// the tile's previous one where it continues it.
+    Array { entry: u32, rec_words: u32 },
+    /// A strip partition: each triangle's box (those whose bit is in `on`, the first
+    /// 0x20), and the entry's other bits.
+    Strip { rects: [Rect; 6], on: u32, bits: u32 },
+}
+
+/// An object to register in the tiles of `r`, one tile after another in row-major
+/// order. The TA's front end goes on with the parameters after it meanwhile
+/// (`hil/tests/ta_clip_time`): the user clip a tile is registered under is the one in
+/// force when its turn comes.
+#[derive(Clone, Copy, Debug)]
+struct Job {
+    list: usize,
+    r: Rect,
+    kind: JobKind,
+    /// The next tile.
+    x: u32,
+    y: u32,
+    /// Tiles registered so far (each of the box counts, clipped or not).
+    done: u32,
+    /// The earliest the binner may start it (1/20 cycles), and when the next tile's turn
+    /// comes once started.
+    ready: u64,
+    time: Option<u64>,
+}
+
+/// The binner's time in 1/20 CPU cycles, as `hil/tests/ta_clip_time` measured it with
+/// the display off: an array entry 2 cycles a tile (4 where it merges into the tile's
+/// last entry); a strip partition 2 cycles for its first `STRIP_FAST` tiles, then 3.15
+/// (it pauses every 32 tiles: video memory pages?). A clipped tile costs as much.
+const BIN_ARRAY: u64 = 40;
+const BIN_MERGE: u64 = 80;
+const BIN_STRIP_FAST: u64 = 40;
+const BIN_STRIP: u64 = 63;
+const STRIP_FAST: u32 = 44;
+/// From the binner being free and the front end done with an object's last vertex to
+/// its first tile (cycles); and from the front end done with a user clip or header to
+/// the binner seeing the change. The front end goes on while the binner works, until
+/// it has the next object whole: then it waits for the binner to start that one
+/// (`ta_clip_time`'s `two`: a header after a second triangle reaches neither
+/// triangle's tiles until the binner has started the second).
+pub const BIN_START: u64 = 22;
+pub const CLIP_TAKES: u64 = 0;
+/// A strip partition's tile past the first `STRIP_FAST` while the display reads the
+/// framebuffer (`FB_R_CTRL` bit 0): it waits for the display's reads of video memory
+/// now and then (`ta_clip_time` with the display on: tiles 0-150 later than with it
+/// off, from one run to the next); this is the average, which `ta_dma_time`'s runs of
+/// quads fit (1/20 cycles).
+const BIN_STRIP_DISPLAY: u64 = 80;
+/// What a strip partition of more than one tile costs the binner after its last tile
+/// (cycles): unseen in `ta_clip_time`, which bins one object, but `ta_dma_time`'s runs of
+/// one-tile-high quads take it.
+const STRIP_END: u64 = 80;
+
 /// Words a stored polygon vertex has at most: x, y, z and four per volume.
 const VERTEX_WORDS: usize = 11;
 
@@ -205,8 +269,6 @@ pub struct Ta {
     /// The tile box around the triangles of the modifier volume being sent (those on
     /// the screen), until the volume's last one.
     vol: Option<Rect>,
-    /// Per tile column of a strip partition, the triangles reaching it (scratch).
-    cols: Vec<u8>,
     /// Parameter words received since the last parameter boundary.
     pending: Vec<u32>,
     /// Count of parameters the model ignored (unsupported or malformed).
@@ -224,6 +286,16 @@ pub struct Ta {
     pub visits: u64,
     /// A list was opened since the list init.
     opened: bool,
+    /// Objects being or to be registered, in order ([`Job`]).
+    jobs: std::collections::VecDeque<Job>,
+    /// When the binner is done with the jobs it has finished (1/20 cycles).
+    bin_free: u64,
+    /// The time of the parameter being taken (cycles; `None`: no time, all at once).
+    now: Option<u64>,
+    /// The front end had to wait for the binner until then (cycles), to hand it an object.
+    pub fe_stall: u64,
+    /// The display reads the framebuffer (`FB_R_CTRL` bit 0), which slows strips.
+    pub display: bool,
 }
 
 /// `ISTERR` bit 2: the parameters reached `TA_ISP_LIMIT`.
@@ -330,7 +402,11 @@ impl Ta {
             verts: Vec::new(),
             vert_tiles: Vec::new(),
             vol: None,
-            cols: Vec::new(),
+            jobs: Default::default(),
+            bin_free: 0,
+            now: None,
+            fe_stall: 0,
+            display: false,
             pending: Vec::new(),
             ignored: 0,
             list_done: Vec::new(),
@@ -373,6 +449,7 @@ impl Ta {
         self.hdr = Header::default();
         self.drop_strip();
         self.vol = None;
+        self.jobs.clear();
         self.pending.clear();
         self.check_ol();
     }
@@ -481,6 +558,23 @@ impl Ta {
 
     /// Feed raw parameter words (any number of complete parameters).
     pub fn feed(&mut self, vram: &mut Vram, words: &[u32]) {
+        self.now = None;
+        let mut i = 0;
+        while i < words.len() {
+            let n = self.param_words(words[i]);
+            if i + n > words.len() {
+                break;
+            }
+            self.param(vram, &words[i..i + n]);
+            self.finish(vram);
+            i += n;
+        }
+    }
+
+    /// The front end starts on these parameters at cycle `t`: what they register is
+    /// registered as the binner gets to it ([`Job`]), the rest at once.
+    pub fn feed_at(&mut self, vram: &mut Vram, words: &[u32], t: u64) {
+        self.now = Some(t);
         let mut i = 0;
         while i < words.len() {
             let n = self.param_words(words[i]);
@@ -492,11 +586,131 @@ impl Ta {
         }
     }
 
+    /// Register all that is waiting.
+    pub fn finish(&mut self, vram: &mut Vram) {
+        self.bin_until(vram, u64::MAX);
+    }
+
+    /// When the binner is done with all it has been given, in cycles (rounded up).
+    pub fn bin_done_at(&mut self, vram: &mut Vram) -> u64 {
+        self.finish(vram);
+        self.bin_free.div_ceil(20)
+    }
+
+    /// Register the tiles whose turn comes before `until` (1/20 cycles).
+    fn bin_until(&mut self, vram: &mut Vram, until: u64) {
+        while let Some(mut job) = self.jobs.pop_front() {
+            let mut time = job.time.unwrap_or(job.ready.max(self.bin_free) + BIN_START * 20);
+            let across = self.cfg.tile_x_max + 1;
+            while job.y <= job.r.y1 {
+                if time >= until {
+                    job.time = Some(time);
+                    self.jobs.push_front(job);
+                    return;
+                }
+                let (x, y) = (job.x, job.y);
+                let merged = self.bin_tile(vram, &job, x, y, y * across + x);
+                time += match job.kind {
+                    JobKind::Array { .. } if merged => BIN_MERGE,
+                    JobKind::Array { .. } => BIN_ARRAY,
+                    JobKind::Strip { .. } if job.done < STRIP_FAST => BIN_STRIP_FAST,
+                    JobKind::Strip { .. } if self.display => BIN_STRIP_DISPLAY,
+                    JobKind::Strip { .. } => BIN_STRIP,
+                };
+                job.done += 1;
+                if x == job.r.x1 {
+                    job.x = job.r.x0;
+                    job.y += 1;
+                } else {
+                    job.x += 1;
+                }
+            }
+            if matches!(job.kind, JobKind::Strip { .. }) && job.done > 1 {
+                time += STRIP_END * 20;
+            }
+            self.bin_free = time;
+        }
+    }
+
+    /// The front end has an object to register in `r`: queue it, waiting first for room
+    /// in the queue.
+    fn bin(&mut self, vram: &mut Vram, list: usize, r: Rect, kind: JobKind) {
+        let ready = self.now.map_or(0, |t| t * 20);
+        // The front end waits for the binner to start this one.
+        if let Some(t) = self.now {
+            self.bin_until(vram, t * 20);
+            if !self.jobs.is_empty() {
+                self.finish(vram);
+                let start = self.bin_free.div_ceil(20);
+                self.fe_stall = self.fe_stall.max(start);
+            }
+        }
+        self.jobs.push_back(Job { list, r, kind, x: r.x0, y: r.y0, done: 0, ready, time: None });
+    }
+
+    /// A parameter that changes the user clip: the binner sees it `CLIP_TAKES` after
+    /// the front end has it; the tiles whose turn comes before keep the old one.
+    fn clip_changes(&mut self, vram: &mut Vram) {
+        match self.now {
+            Some(t) => self.bin_until(vram, (t + CLIP_TAKES) * 20),
+            None => self.finish(vram),
+        }
+    }
+
+    /// Register a job's object in one tile, if the user clip lets it; whether it merged
+    /// into the tile's last array entry.
+    fn bin_tile(&mut self, vram: &mut Vram, job: &Job, x: u32, y: u32, ti: u32) -> bool {
+        if !self.tile_valid(x, y) {
+            return false;
+        }
+        let list = job.list;
+        match job.kind {
+            JobKind::Array { entry, rec_words } => {
+                let c = self.cur[list][ti as usize];
+                let block = self.cfg.opb_words[list] * 4;
+                // Previous entry in this block, if any: read and, to merge, written
+                // back in its place (as `Vram::load32_32` and `write32_32` reach it).
+                let first = c.last + 4 - block;
+                if c.slot > first {
+                    let prev_addr = c.slot - 4;
+                    let word: &mut [u8; 4] = vram.at(map32(prev_addr & !3) as usize, 4).try_into().unwrap();
+                    let prev = u32::from_le_bytes(*word);
+                    if prev >> 29 == entry >> 29 && (prev ^ entry) & 0x01E0_0000 == 0 {
+                        let count = ((prev >> 25) & 0xF) + 1;
+                        let pstart = (prev & 0x1F_FFFF) * 4 + self.cfg.param_base;
+                        let nstart = (entry & 0x1F_FFFF) * 4 + self.cfg.param_base;
+                        if count < 16 && pstart + count * rec_words * 4 == nstart {
+                            *word = (prev + (1 << 25)).to_le_bytes();
+                            return true;
+                        }
+                    }
+                }
+                if !c.out {
+                    self.push_entry(vram, list, ti, entry);
+                }
+            }
+            JobKind::Strip { rects, on, bits } => {
+                // The triangles whose boxes hold the tile.
+                let mut mask = 0;
+                for (t, r) in rects.iter().enumerate() {
+                    if on & (0x20 >> t) != 0 && x >= r.x0 && x <= r.x1 && y >= r.y0 && y <= r.y1 {
+                        mask |= 0x20 >> t;
+                    }
+                }
+                if mask != 0 {
+                    self.push_entry(vram, list, ti, mask << 25 | bits);
+                }
+            }
+        }
+        false
+    }
+
     fn param(&mut self, vram: &mut Vram, p: &[u32]) {
         let w0 = p[0];
         match w0 >> 29 {
             0 => self.end_of_list(vram),
             1 => {
+                self.clip_changes(vram);
                 self.user_rect = Rect {
                     x0: p[4] & 0x3F,
                     y0: p[5] & 0xF,
@@ -504,13 +718,19 @@ impl Ta {
                     y1: p[7] & 0xF,
                 };
             }
-            4 | 5 => self.global(w0, p),
+            4 | 5 => {
+                if w0 & (1 << 23) != 0 {
+                    self.clip_changes(vram);
+                }
+                self.global(w0, p)
+            }
             7 => self.vertex(vram, p),
             _ => self.ignored += 1,
         }
     }
 
     fn end_of_list(&mut self, vram: &mut Vram) {
+        self.finish(vram);
         self.visits += self.cfg.tiles() as u64;
         if let Some(l) = self.list.take() {
             self.list_done.push(l);
@@ -795,41 +1015,8 @@ impl Ta {
     /// in row-major order: merged into the tile's previous array entry when its
     /// triangles end where this record starts, appended otherwise.
     fn add_arrays(&mut self, vram: &mut Vram, list: usize, r: Rect, entry: u32, rec_words: u32) {
-        let across = self.cfg.tile_x_max + 1;
-        let clip = self.user != UserClip::Off;
-        let block = self.cfg.opb_words[list] * 4;
-        let base = self.cfg.param_base;
         self.visits += ((r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1)) as u64;
-        for y in r.y0..=r.y1 {
-            for x in r.x0..=r.x1 {
-                if clip && !self.tile_valid(x, y) {
-                    continue;
-                }
-                let ti = y * across + x;
-                let c = self.cur[list][ti as usize];
-                // Previous entry in this block, if any: read and, to merge, written
-                // back in its place (as `Vram::load32_32` and `write32_32` reach it).
-                let first = c.last + 4 - block;
-                if c.slot > first {
-                    let prev_addr = c.slot - 4;
-                    let word: &mut [u8; 4] = vram.at(map32(prev_addr & !3) as usize, 4).try_into().unwrap();
-                    let prev = u32::from_le_bytes(*word);
-                    if prev >> 29 == entry >> 29 && (prev ^ entry) & 0x01E0_0000 == 0 {
-                        let count = ((prev >> 25) & 0xF) + 1;
-                        let size = rec_words;
-                        let pstart = (prev & 0x1F_FFFF) * 4 + base;
-                        let nstart = (entry & 0x1F_FFFF) * 4 + base;
-                        if count < 16 && pstart + count * size * 4 == nstart {
-                            *word = (prev + (1 << 25)).to_le_bytes();
-                            continue;
-                        }
-                    }
-                }
-                if !c.out {
-                    self.push_entry(vram, list, ti, entry);
-                }
-            }
-        }
+        self.bin(vram, list, r, JobKind::Array { entry, rec_words });
     }
 
     /// The tiles around vertices in these tile columns and rows (`tile_of`), within
@@ -889,7 +1076,6 @@ impl Ta {
         let hw = h.nwords;
         let vw = 3 + h.skip * if h.volume { 2 } else { 1 };
         let ctl = (h.shadow as u32) << 24 | h.skip << 21;
-        let across = self.cfg.tile_x_max + 1;
         let mut start = 0;
         while start < tris {
             let cnt = l.min(tris - start);
@@ -939,38 +1125,11 @@ impl Ta {
                     // the strip ended before Strip_Len: tri_textured's single triangle
                     // under KOS's Strip_Len 2 is one on the console.
                     self.add_arrays(vram, list, all, 0x8000_0000 | ctl | word, rec_words);
-                } else if one {
-                    // All the triangles on the screen are in the one tile.
-                    if self.tile_valid(all.x0, all.y0) {
-                        self.push_entry(vram, list, all.y0 * across + all.x0, on << 25 | ctl | word);
-                    }
                 } else {
                     // The tiles any triangle touches, in row-major order, each with the
                     // triangles whose boxes hold it: those that reach both its column
-                    // and its row.
-                    self.cols.clear();
-                    self.cols.resize((all.x1 - all.x0 + 1) as usize, 0);
-                    for (t, r) in rects[..cnt].iter().enumerate() {
-                        if on & (0x20 >> t) != 0 {
-                            for c in &mut self.cols[(r.x0 - all.x0) as usize..=(r.x1 - all.x0) as usize] {
-                                *c |= 0x20 >> t;
-                            }
-                        }
-                    }
-                    for y in all.y0..=all.y1 {
-                        let mut row = 0u32;
-                        for (t, r) in rects[..cnt].iter().enumerate() {
-                            if on & (0x20 >> t) != 0 && y >= r.y0 && y <= r.y1 {
-                                row |= 0x20 >> t;
-                            }
-                        }
-                        for x in all.x0..=all.x1 {
-                            let mask = row & self.cols[(x - all.x0) as usize] as u32;
-                            if mask != 0 && self.tile_valid(x, y) {
-                                self.push_entry(vram, list, y * across + x, mask << 25 | ctl | word);
-                            }
-                        }
-                    }
+                    // and its row (all of them, when there is one tile).
+                    self.bin(vram, list, all, JobKind::Strip { rects, on, bits: ctl | word });
                 }
             }
             start += cnt;

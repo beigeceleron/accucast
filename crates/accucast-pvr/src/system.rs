@@ -20,7 +20,9 @@
 //! The TA takes time as the console's does ([`TaClock`], `hil/tests/ta_dma_time`): it
 //! works through its FIFO a parameter at a time, a store queue's burst or a DMA's line
 //! waits for room in the FIFO, and an End Of List's interrupt comes when the TA is done
-//! with it. What the TA writes is written at once. Renders take the time
+//! with it. Parameters are stored when the front end takes them; an object's tile
+//! entries as the binner reaches each tile (`crate::ta::Job`, `hil/tests/ta_clip_time`),
+//! so a user clip sent while it bins reaches the tiles it has not. Renders take the time
 //! `crate::timing` gives (the host takes its own: the render runs on a thread and its
 //! framebuffer lands when the console next looks, [`Worker`]).
 
@@ -50,8 +52,10 @@ const LIST_DONE_BIT: [u32; 5] = [
 ];
 
 /// The TA's time, in CPU cycles, as `hil/tests/ta_dma_time` measured it: a parameter
-/// costs `VERTEX` (or `PARAM` for a header or other control parameter) and `TILE` for each
-/// tile it is registered in; an End Of List `END` and `END_TILE` for each tile of the
+/// costs the front end `VERTEX` (or `PARAM` for a header or other control parameter); the
+/// tiles an object is registered in are the binner's, which works beside the front end
+/// (`crate::ta`, `hil/tests/ta_clip_time`); an End Of List waits for the binner and costs
+/// `END` and `END_TILE` for each tile of the
 /// tile area. The FIFO holds `FIFO` lines the TA has not yet taken.
 #[derive(Default)]
 pub struct TaClock {
@@ -64,10 +68,11 @@ pub struct TaClock {
 }
 
 impl TaClock {
-    const FIFO: usize = 12;
+    /// Lines; with the three a polygon's front end takes while the binner is busy, the 12
+    /// that `ta_dma_time` first fitted with the two working one after the other.
+    const FIFO: usize = 8;
     const VERTEX: u64 = 16;
     const PARAM: u64 = 16;
-    const TILE: u64 = 4;
     const END: u64 = 100;
     /// 3.7 a tile, in 1/20s.
     const END_TILE_20: u64 = 74;
@@ -157,6 +162,9 @@ impl System {
     }
 
     fn list_init(&mut self) {
+        if let Some(ta) = self.ta.as_mut() {
+            ta.finish(&mut self.dc.vram);
+        }
         let cfg = TaConfig {
             isp_base: self.reg(r::TA_ISP_BASE) & 0x00FF_FFFC,
             isp_limit: self.reg(r::TA_ISP_LIMIT) & 0x00FF_FFFC,
@@ -197,6 +205,8 @@ impl System {
             return;
         };
         let words = &self.dc.ta_poly;
+        let o = HOLLY_PVR + r::FB_R_CTRL as usize;
+        ta.display = self.dc.holly[o] & 1 != 0;
         let mut at = 0;
         while at < words.len() {
             let w0 = words[at];
@@ -204,14 +214,17 @@ impl System {
             if words.len() - at < n {
                 break;
             }
-            let visits = ta.visits;
-            ta.feed(&mut self.dc.vram, &words[at..at + n]);
-            let tiles = ta.visits - visits;
             let c = &mut self.ta_clock;
-            match w0 >> 29 {
-                0 => c.spend(TaClock::END + tiles * TaClock::END_TILE_20 / 20),
-                7 => c.spend(TaClock::VERTEX * (n as u64 / 8).max(1) + tiles * TaClock::TILE),
-                _ => c.spend(TaClock::PARAM + tiles * TaClock::TILE),
+            if w0 >> 29 == 0 {
+                // End Of List: once the binner is done, the tile area's ends are written.
+                c.free = c.free.max(ta.bin_done_at(&mut self.dc.vram));
+                c.spend(TaClock::END + ta.cfg.tiles() as u64 * TaClock::END_TILE_20 / 20);
+                ta.feed_at(&mut self.dc.vram, &words[at..at + n], c.free);
+            } else {
+                // The front end may first wait for the binner (`fe_stall`).
+                ta.feed_at(&mut self.dc.vram, &words[at..at + n], c.free);
+                c.free = c.free.max(ta.fe_stall);
+                c.spend(if w0 >> 29 == 7 { TaClock::VERTEX * (n as u64 / 8).max(1) } else { TaClock::PARAM });
             }
             for l in std::mem::take(&mut ta.list_done) {
                 c.due.push_back((c.free, LIST_DONE_BIT[l]));
@@ -250,6 +263,9 @@ impl System {
     fn start_render(&mut self) {
         // A render still being counted: its time first.
         self.resolve();
+        if let Some(ta) = self.ta.as_mut() {
+            ta.finish(&mut self.dc.vram);
+        }
         self.dump_frame();
         let regs = RegDump(&self.dc.holly[HOLLY_PVR..HOLLY_PVR + r::PVR_REG_DUMP_SIZE]);
         let display = regs.get(r::FB_R_CTRL) & 1 != 0;

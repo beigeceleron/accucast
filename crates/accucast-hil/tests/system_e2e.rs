@@ -103,6 +103,14 @@ fn run(name: &str) {
     bus.write32(sq::QACR0, 0x10);
     assert_eq!(rb.stream.len() % 8, 0);
     for chunk in rb.stream.chunks(8) {
+        // The rebuilt stream puts a user clip before every record, made up to give the
+        // console's tiles; the console's own stream did not have them while the TA was
+        // binning the record before (ta::Job): let the TA finish first.
+        if chunk[0] >> 29 == 1 {
+            let sys = &mut bus.mem;
+            let t = sys.ta.as_mut().unwrap().bin_done_at(&mut sys.dc.vram);
+            sys.advance(t);
+        }
         for (i, w) in chunk.iter().enumerate() {
             bus.write32(sq::BASE + 4 * i as u32, *w);
         }

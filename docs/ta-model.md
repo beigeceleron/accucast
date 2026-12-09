@@ -77,9 +77,9 @@ TA ignores.
   user clip parameter takes effect part-way through. In the fixture the full-
   screen strip is registered in 101 tiles before the inside clip applies, and
   the triangle after it in about 90 tiles before the outside clip applies.
-  A functional model cannot reproduce that; it belongs to a timing model
-  of the TA and the renderer (the `zr_pause` workaround in the z
-  probes has the same cause).
+  The replay tests feed the TA without times and cannot reproduce it; the timed TA
+  comes close (`hil/tests/ta_clip_time`, "The binner" below; the `zr_pause` workaround in
+  the z probes has the same cause).
 
 Learned from `tri_textured` run on the emulator (2026-11-27). That gives KOS's
 real TA stream, and the console's VRAM dump is the fixture. Now byte for byte
@@ -158,8 +158,10 @@ FIFO behaviour, so `CacheBus<System>` is a CPU bus that renders:
   (`render::Renderer`) and raises render-done bits 0-2 when the console would
   (`accucast_pvr::timing`: a per-tile model of the ISP, TSP and memory fitted to
   `hil/tests/pvr_timing` on the console, held to it by `tests/render_time.rs`).
-- The TA takes time (`system::TaClock`, measured with `hil/tests/ta_dma_time`, below).
-  What it writes is written at the instant of the input. `TA_LIST_CONT`, Object List
+- The TA takes time (`system::TaClock` and `ta::Job`, measured with
+  `hil/tests/ta_dma_time` and `hil/tests/ta_clip_time`, below). Parameters are stored
+  as the front end takes them; an object's tile entries are written as the binner
+  reaches each tile. `TA_LIST_CONT`, Object List
   Set, YUV, floating/intensity colour and the limit registers are not handled.
 
 ## How long the TA takes (`hil/tests/ta_dma_time`, 2026-12-09)
@@ -180,14 +182,62 @@ read from when `ISTNRM` bit 7 comes up and from how long the DMA or the stores a
 - An End Of List with no list opened since the list init still raises the opaque
   list's bit 7.
 
-The model (`TaClock`) holds the probe's times inside the console's range or within 5% of
-its median except where listed in `crates/accucast-hil/tests/ta_dma_time.rs`: full-screen
-lists of 4-16 quads 6-7% slow (one FIFO of 12 lines; how storing a strip overlaps
-binning the one before is not known). Not measured: header and other control
-parameters (costed as a vertex), 64-byte vertices (two), sprites and modifier volumes
-(as a strip, by their box), other lists than opaque, `TA_LIST_INIT` while the TA is busy.
-The `user_clip` fixture's timing (the clip taking effect part-way through a strip's
-tiles, above) is not reproduced: the TA's output is still written at once.
+The model (`TaClock` with the binner below) holds the probe's times inside the
+console's range or within 5% of its median except where listed in
+`crates/accucast-hil/tests/ta_dma_time.rs` (one: the DMA's end with 64 one-tile quads,
+7% early). Not measured: header and other control parameters (costed as a vertex),
+64-byte vertices (two), sprites and modifier volumes (binned as triangle arrays, by
+their box), other lists than opaque, `TA_LIST_INIT` while the TA is busy.
+
+## The binner (`hil/tests/ta_clip_time`, 2026-12-09)
+
+The TA registers an object in its tiles one after another, row-major, while its front
+end goes on with the parameters after it: a user clip parameter or a header that
+changes the clip mode, taken meanwhile, applies to the tiles not yet registered. That
+is pvr_suite's `user_clip`. The probe sends by store queue a user clip, a header and one
+full-screen polygon, waits `d` cycles (0-1,600, every 20) and sends the change (a header
+with clip outside a full-screen rectangle, a user clip that makes it so, or the scene's
+own inside rectangle); then it reads which tiles the polygon is in. Three console runs
+(`hil/hw/ta_clip_time*.txt`):
+
+- A triangle (a triangle-array entry) is registered in one tile every 2 cycles, the same
+  in every run; the tile the change reaches is `14 + (g - 3) / 2`, `g` the cycles from
+  the polygon's last `PREF` to the change's first store. A narrow triangle (box 10 tiles
+  wide) the same: no cost per row. A triangle merged into the tile's previous array
+  entry takes 4 a tile.
+- A strip of two or six triangles takes 2 a tile for its first ~44 tiles, then 3.15 on
+  average: it pauses now and then (about every 50 cycles, in time, not by tile).
+- With the display reading the framebuffer, strips also wait for its reads of texture
+  memory, by 0-150 tiles' worth from run to run; triangles do not. With `FB_R_CTRL` bit 0
+  clear the strip times repeat to a tile.
+- The front end waits for the binner only to hand it the next object: the quad's two
+  triangles sent as two strips, with the change after the second, leave the first
+  triangle whole and the second clipped from its first tile until the change comes
+  after the first is done.
+
+The model (`ta::Job`): the front end hands an object to the binner when its last vertex
+is in, waiting first for the binner to be done with the one before; the binner starts it
+22 cycles later (or 22 after the one before), registers a tile at the rates above, and a
+clip change taken by the front end applies from the next tile. With the display on, a
+strip's tiles past the 44th cost 4.0 cycles, the average that `ta_dma_time`'s runs of
+quads (display on) need, and a strip of more than one tile 80 more at its end (runs of
+one-tile-high quads); the FIFO that the front end's taking of the next object's
+vertices leaves is 8 lines. Held by `crates/accucast-hil/tests/ta_clip_time.rs`: all
+triangle cases to the console's range or 5%, strips with the display off within 20
+registrations or 8%, with it on within the console's range widened by 20, nine listed
+misses (the display's reads, a strip's pauses). Without times (`Ta::feed`, the replay
+tests) every object is registered at once, as before.
+
+`user_clip` itself: the console's three runs of the scene (its records' tiles, `DK`
+lines) vary by 44 tiles for the full-screen quad (146-190) and 7 for the triangle after
+it (179-186); the fixture's are 183 and 185. The probe's scene on the emulator gives 174
+and 177. pvr_suite's own run (where the scene's code is cold) gives 163 and 205, and
+its frame differs from the fixture's in 34,589 pixels (11%, all at the tiles around
+the two clip changes) against 148,490 with the binning at once: in that run the
+quad's binning, at the display-on average, still runs when the triangle is complete, so
+the triangle waits for it and the next clip change reaches it at its 15th tile instead
+of its 111th, and the CPU sends the first change about 60 cycles sooner than the
+console did.
 
 `crates/accucast-hil/tests/system_e2e.rs` checks it on 16 fixtures the renderer
 reproduces exactly: the registers are written one by one, the stream goes out
