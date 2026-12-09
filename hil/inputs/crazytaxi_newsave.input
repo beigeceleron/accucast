@@ -1,0 +1,3 @@
+# Crazy Taxi on a fresh VMU (--vmu FILE, kept afterwards): "Press A to create a new file" from about 16 s.
+# The card it leaves (CRAZYTAXI_DC, 23 blocks) boots straight to the title; no input needed after.
+18 tap A

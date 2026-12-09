@@ -998,8 +998,21 @@ impl Chip {
         }
         // A byte store reaches the byte it addresses, the other kept; at bytes 2 and 3
         // nothing (hil/tests/arm_strb). The SH-4's byte writes are another matter (above).
+        // What is kept is the register as written, not as read: Sega's driver (AM2
+        // AICAsoundDrv 1.70, Crazy Taxi) sets MVOL with a byte store to 0x2800 and then
+        // stores 0 to 0x2801, and the console keeps its sound; merging with the read value
+        // (MVOL reads 0) silenced it. The registers a write acts on (SCIPD, SCIRE, MCIPD,
+        // MCIRE) get 0 in the other byte, so a store never repeats an earlier one's
+        // request. NOT MEASURED: arm_strb only stored to registers that read back as written.
         if size == 1 {
-            let old = self.reg(off);
+            let o = off & 0x7FFC;
+            let old = match kind(o) {
+                Kind::Common => match o {
+                    0x28A0 | 0x28A4 | 0x28B8 | 0x28BC => 0,
+                    _ => self.common.get(((o - 0x2800) / 4) as usize).copied().unwrap_or(0),
+                },
+                _ => self.reg(off),
+            };
             let v = match off & 3 {
                 0 => (old & 0xFF00) | (v & 0xFF) as u16,
                 1 => (old & 0x00FF) | ((v & 0xFF) as u16) << 8,
