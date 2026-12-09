@@ -301,6 +301,13 @@ impl Bsc {
         }
     }
 
+    /// Start the RAM refresh timer `phase` cycles on (mod its period): the first refresh
+    /// comes that much sooner. On the console the timer runs from power-on, so where it
+    /// stands when a program starts is something no program sees; 0 is the model's.
+    pub fn set_refresh_phase(&mut self, phase: u64) {
+        self.refresh = REFRESH_EVERY - phase % REFRESH_EVERY;
+    }
+
     /// Hold the pipeline until cycle `until`.
     fn hold_until(&mut self, side: Side, until: u64) {
         let t = self.at();

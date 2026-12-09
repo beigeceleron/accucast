@@ -243,6 +243,15 @@ enum Cmd {
         /// reading repeat cycle for cycle.
         #[arg(long)]
         clock: Option<u64>,
+        /// Start the RAM refresh timer this many CPU cycles on (mod its period, 3,008):
+        /// where it stands when software starts is not observable on the console, and
+        /// timing-sensitive programs may depend on it. 0 by default.
+        #[arg(long, default_value_t = 0)]
+        refresh_phase: u64,
+        /// Start the AICA's count of samples from this number (its timers' prescaler and
+        /// the envelopes' even-sample steps go by it): as `--refresh-phase`. 0 by default.
+        #[arg(long, default_value_t = 0)]
+        aica_phase: u64,
         /// Write the flash back to `--flash` when the run ends, if the console changed it
         /// (the boot ROM's settings: date, language, sound). Off by default, so a dump
         /// is only changed when asked.
@@ -324,6 +333,9 @@ struct Dev {
     stop_at: Option<u32>,
     /// A script of controller input (`--input`).
     input: Option<PathBuf>,
+    /// Where the refresh timer and the AICA's sample count start (`--refresh-phase`,
+    /// `--aica-phase`).
+    phases: (u64, u64),
 }
 
 fn parse_hex(s: &str) -> Result<u32, std::num::ParseIntError> {
@@ -346,7 +358,7 @@ fn main() -> Result<()> {
             Cli::command().error(clap::error::ErrorKind::MissingSubcommand, "a subcommand is needed (this accucast was built without the window)").exit();
         }
         // The window with nothing running: `boot`'s developer defaults for what it boots.
-        let dev = Dev { max_steps: 50_000_000, seconds: None, trace: 64, dump_ram: None, audio: None, gdb: None, stop_at: None, input: None };
+        let dev = Dev { max_steps: 50_000_000, seconds: None, trace: 64, dump_ram: None, audio: None, gdb: None, stop_at: None, input: None, phases: (0, 0) };
         let defaults = cli.window_defaults(settings_path.as_deref());
         return gui::run(None, defaults, keep, move |o: &Options, live| boot(o, &dev, Some(live)));
     };
@@ -356,7 +368,7 @@ fn main() -> Result<()> {
         Cmd::Run { elf, bios, rom_boot, disc, drive, flash, pc_root, max_steps, trace, pads, vmu, vmu_blank, block_stats, record, record_from, snapshot, gdb, gdb_from, audio, input } => {
             run(&core, &elf, &bios, rom_boot, (&disc, drive_profile(&drive)), &flash, pc_root, max_steps, trace, pads, Vmu::from_flags(vmu, vmu_blank), block_stats, record.map(|p| (p, record_from)), snapshot, gdb.map(|p| (p, gdb_from)), audio, input)?
         }
-        Cmd::Boot { bios, disc, drive, flash, max_steps, seconds, trace, dump_ram, audio, input, gdb, gdb_from, stop_at_exception, net, no_bba, clock, save_flash, pads, vmu, vmu_blank, video, video_border, video_size, video_mode, video_encoder, video_codec, video_quality, video_scale, video_audio, video_flac, realtime, window } => {
+        Cmd::Boot { bios, disc, drive, flash, max_steps, seconds, trace, dump_ram, audio, input, gdb, gdb_from, stop_at_exception, net, no_bba, clock, refresh_phase, aica_phase, save_flash, pads, vmu, vmu_blank, video, video_border, video_size, video_mode, video_encoder, video_codec, video_quality, video_scale, video_audio, video_flac, realtime, window } => {
             let mode = match video_mode.as_str() {
                 "direct" => options::VideoMode::Direct(options::Direct {
                     encoder: video_encoder,
@@ -378,7 +390,7 @@ fn main() -> Result<()> {
                 None => None,
             };
             let o = Options { bios, flash, disc: Some(disc), drive, core, clock, save_flash, pads, vmu: Vmu::from_flags(vmu, vmu_blank), net: (!no_bba).then_some(net), video };
-            let dev = Dev { max_steps, seconds, trace, dump_ram, audio, gdb: gdb.map(|p| (p, gdb_from)), stop_at: stop_at_exception, input };
+            let dev = Dev { max_steps, seconds, trace, dump_ram, audio, gdb: gdb.map(|p| (p, gdb_from)), stop_at: stop_at_exception, input, phases: (refresh_phase, aica_phase) };
             if window {
                 let defaults = cli.window_defaults(settings_path.as_deref());
                 gui::run(Some(o), defaults, keep, move |o: &Options, live| boot(o, &dev, Some(live)))?
@@ -466,10 +478,17 @@ const BBA_MAC: [u8; 6] = [0x00, 0xD0, 0xF1, 0x00, 0x00, 0x01];
 /// Power the console on with `o` and run it: as fast as it goes, or in real time with
 /// `live` (whose commands then end it).
 fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -> Result<()> {
-    let Dev { max_steps, seconds, trace, ref dump_ram, ref audio, gdb, stop_at, ref input } = *dev;
+    let Dev { max_steps, seconds, trace, ref dump_ram, ref audio, gdb, stop_at, ref input, phases } = *dev;
     let pads = o.pads;
     let image = read_bios(&o.bios)?;
     let mut m = new_machine(&o.core)?;
+    let (refresh_phase, aica_phase) = phases;
+    if refresh_phase != 0 {
+        m.bus.bsc.set_refresh_phase(refresh_phase);
+    }
+    if aica_phase != 0 {
+        m.mem().dc.aica.inspect(move |c| c.power_on = aica_phase);
+    }
     if let Some(unix) = o.clock {
         m.mem().dc.rtc = accucast_core::rtc::Rtc::new((unix + accucast_core::rtc::UNIX_DELTA) as u32);
     }
