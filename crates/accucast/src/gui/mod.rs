@@ -234,6 +234,16 @@ mod window {
         let speaker = super::sound::Speaker::open(&sdl).map_err(|e| eprintln!("window: no sound: {e:#}")).ok();
         session.sound = speaker.as_ref().map(|s| s.queue.clone());
         let mut menu = Menu::new(first.as_ref().unwrap_or(&defaults), first.is_some());
+        // The hardware encoders that work, for the menu's recordings: from the cache, or
+        // found in the background (a second or two) the first time.
+        let encoders: Arc<std::sync::OnceLock<Result<Vec<String>, String>>> = Default::default();
+        {
+            let encoders = encoders.clone();
+            std::thread::Builder::new().name("encoders".into()).spawn(move || {
+                let found = crate::encoders::cached().map(|p| p.working().map(|e| e.label()).collect()).map_err(|e| format!("{e:#}"));
+                let _ = encoders.set(found);
+            })?;
+        }
         // A failure of the command line's boot closes the window, as it did before the menu.
         let mut from_cli = first.is_some();
         if let Some(o) = first {
@@ -401,6 +411,7 @@ mod window {
                 gamepad,
                 driving: pads.open.as_ref().map(|(id, _)| id.raw()),
                 fullscreen: window.fullscreen_state() != sdl3::video::FullscreenType::Off,
+                encoders: encoders.get(),
             };
             let mut actions = Vec::new();
             let mut overlay = Overlay::default();

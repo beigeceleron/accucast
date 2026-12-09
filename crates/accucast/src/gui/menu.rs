@@ -13,7 +13,8 @@
 #![cfg_attr(not(feature = "gui"), allow(dead_code))]
 
 use super::gamepad::Choice;
-use crate::options::{self, CORES, DRIVES, Options, Video, Vmu};
+use crate::encoders::{AudioCodec, Codec, Quality};
+use crate::options::{self, CORES, DRIVES, Direct, Options, VIDEO_MODES, Video, VideoMode, Vmu};
 use std::path::PathBuf;
 
 /// SDL's scancodes (USB HID usages) for the window's own keys.
@@ -135,7 +136,21 @@ pub struct Form {
     pub video: String,
     pub border: bool,
     pub size: String,
+    /// Index into [`VIDEO_MODES`].
+    pub video_mode: usize,
+    /// A direct recording's encoder: [`AUTO`] or an encoder's label (`h264_vaapi:/dev/...`).
+    pub encoder: String,
+    /// The codec [`AUTO`] looks for, by [`Codec::ALL`]; the quality, by [`Quality::ALL`].
+    pub codec: usize,
+    pub quality: usize,
+    /// A direct recording scaled up this many times (1-4).
+    pub scale: i32,
+    /// 0, the mode's own; else [`AudioCodec::ALL`]`[sound - 1]`.
+    pub sound: usize,
 }
+
+/// The encoder that is the first that works for the codec asked for.
+pub const AUTO: &str = "auto";
 
 /// The form's VMU choices, by [`Form::vmu`].
 pub const VMUS: [&str; 3] = ["none", "blank card (thrown away)", "card image"];
@@ -144,6 +159,10 @@ impl From<&Options> for Form {
     fn from(o: &Options) -> Self {
         let text = |p: &PathBuf| p.display().to_string();
         let video = o.video.as_ref();
+        let direct = match video.map(|v| &v.mode) {
+            Some(VideoMode::Direct(d)) => Some(d),
+            _ => None,
+        };
         Self {
             disc: o.disc.as_ref().map(text).unwrap_or_default(),
             bios: text(&o.bios),
@@ -169,6 +188,16 @@ impl From<&Options> for Form {
             video: video.map(|v| text(&v.path)).unwrap_or_default(),
             border: video.is_some_and(|v| v.border),
             size: video.map(|v| format!("{}x{}", v.size.0, v.size.1)).unwrap_or_default(),
+            video_mode: match video.map(|v| &v.mode) {
+                None | Some(VideoMode::Standard) => 0,
+                Some(VideoMode::Lossless) => 1,
+                Some(VideoMode::Direct(_)) => 2,
+            },
+            encoder: direct.and_then(|d| d.encoder.clone()).unwrap_or_else(|| AUTO.into()),
+            codec: direct.and_then(|d| d.codec).and_then(|c| Codec::ALL.iter().position(|&x| x == c)).unwrap_or(0),
+            quality: Quality::ALL.iter().position(|&q| q == direct.map(|d| d.quality).unwrap_or_default()).unwrap_or(1),
+            scale: direct.map(|d| d.scale as i32).unwrap_or(1),
+            sound: video.and_then(|v| v.audio).and_then(|a| AudioCodec::ALL.iter().position(|&x| x == a)).map(|i| i + 1).unwrap_or(0),
         }
     }
 }
@@ -196,7 +225,22 @@ impl Form {
             true => {
                 let size = if self.size.trim().is_empty() { None } else { Some(self.size.as_str()) };
                 let size = options::parse_size(size, self.border).map_err(|e| format!("recording size: {e:#}"))?;
-                Some(Video { path: needed(&self.video, "recording")?, border: self.border, size, mode: Default::default(), audio: None })
+                let mode = match VIDEO_MODES.get(self.video_mode).copied() {
+                    Some("lossless") => VideoMode::Lossless,
+                    Some("direct") => {
+                        let auto = self.encoder.trim().is_empty() || self.encoder == AUTO;
+                        VideoMode::Direct(Direct {
+                            encoder: (!auto).then(|| self.encoder.clone()),
+                            // A named encoder makes its own codec.
+                            codec: auto.then(|| Codec::ALL[self.codec.min(Codec::ALL.len() - 1)]),
+                            quality: Quality::ALL[self.quality.min(Quality::ALL.len() - 1)],
+                            scale: self.scale.clamp(1, 4) as u32,
+                        })
+                    }
+                    _ => VideoMode::Standard,
+                };
+                let audio = self.sound.checked_sub(1).and_then(|i| AudioCodec::ALL.get(i).copied());
+                Some(Video { path: needed(&self.video, "recording")?, border: self.border, size, mode, audio })
             }
         };
         Ok(Options {
@@ -309,6 +353,23 @@ mod tests {
         assert_eq!(f.options().unwrap(), d);
         assert_eq!(f.pending(Some(&d)).unwrap(), Vec::<&str>::new());
         assert_eq!(f.pending(None).unwrap(), Vec::<&str>::new());
+    }
+
+    /// A direct recording, by an encoder named or by codec, reads back as itself.
+    #[test]
+    fn direct_recordings_round_trip() {
+        for (encoder, codec) in [(Some("hevc_vaapi:/dev/dri/renderD129"), None), (None, Some(Codec::Av1))] {
+            let mut o = options();
+            let v = o.video.as_mut().unwrap();
+            v.mode = VideoMode::Direct(Direct { encoder: encoder.map(Into::into), codec, quality: Quality::High, scale: 3 });
+            v.audio = Some(AudioCodec::Opus);
+            let f = Form::from(&o);
+            assert_eq!((f.video_mode, f.scale, f.sound), (2, 3, 2));
+            assert_eq!(f.options().unwrap(), o);
+        }
+        let mut o = options();
+        o.video.as_mut().unwrap().mode = VideoMode::Lossless;
+        assert_eq!(Form::from(&o).options().unwrap(), o);
     }
 
     #[test]

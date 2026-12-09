@@ -8,9 +8,10 @@
 
 use super::gamepad::{self, Choice};
 use super::keys;
-use super::menu::{Action, Form, Menu, Target, VMUS};
+use super::menu::{AUTO, Action, Form, Menu, Target, VMUS};
 use super::session::State;
-use crate::options::{CORES, DRIVES, Options};
+use crate::encoders::{AudioCodec, Codec, Quality};
+use crate::options::{CORES, DRIVES, Options, VIDEO_MODES};
 use imgui::{Condition, DrawCmd, DrawCmdParams, DrawVert, Key, MouseButton};
 use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::{Mod, Scancode};
@@ -53,6 +54,8 @@ pub struct View<'a> {
     /// The gamepad driving port A now.
     pub driving: Option<u32>,
     pub fullscreen: bool,
+    /// The hardware encoders that work, by label (`None`: still being looked for).
+    pub encoders: Option<&'a Result<Vec<String>, String>>,
 }
 
 /// Dear ImGui's state.
@@ -333,6 +336,7 @@ fn settings(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Acti
             ui.same_line();
             ui.set_next_item_width(100.0);
             ui.input_text("size (WxH, empty: default)", &mut form.size).build();
+            recording(ui, form, view.encoders);
         }
         ui.separator();
         let pending = form.pending(view.running);
@@ -368,6 +372,49 @@ fn settings(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Acti
 
 /// A file's field: its label, the path, and a button for a dialog; "(not found)" when the
 /// path names nothing (a video is written, so it need not exist).
+/// How the recording is encoded: its mode, a direct one's encoder, codec, quality and
+/// scale (only the encoders that work here), and the sound's codec.
+fn recording(ui: &imgui::Ui, form: &mut Form, encoders: Option<&Result<Vec<String>, String>>) {
+    ui.set_next_item_width(160.0);
+    ui.combo_simple_string("Encoding", &mut form.video_mode, &VIDEO_MODES);
+    match form.video_mode {
+        0 => ui.text_disabled("      H.264 in software at the canvas's size"),
+        1 => ui.text_disabled("      every pixel kept, at the canvas's size: to edit or encode again"),
+        _ => match encoders {
+            None => ui.text_disabled("      looking for hardware encoders..."),
+            Some(Err(e)) => ui.text_colored(RED, format!("no hardware encoders: {e}")),
+            Some(Ok(list)) if list.is_empty() => ui.text_colored(RED, "no hardware encoder works here (accucast video-probe says why): record lossless instead"),
+            Some(Ok(list)) => {
+                let mut choices = vec![AUTO.to_string()];
+                choices.extend(list.iter().cloned());
+                // An encoder from the command line that is not here stays, to be refused at boot.
+                if !choices.contains(&form.encoder) {
+                    choices.push(form.encoder.clone());
+                }
+                let mut at = choices.iter().position(|c| *c == form.encoder).unwrap_or(0);
+                ui.set_next_item_width(260.0);
+                if ui.combo_simple_string("Encoder", &mut at, &choices) {
+                    form.encoder = choices[at].clone();
+                }
+                if form.encoder == AUTO {
+                    let codecs: Vec<&str> = Codec::ALL.iter().map(|c| c.name()).collect();
+                    ui.set_next_item_width(160.0);
+                    ui.combo_simple_string("Codec", &mut form.codec, &codecs);
+                }
+                ui.set_next_item_width(160.0);
+                ui.combo_simple_string("Quality", &mut form.quality, &Quality::ALL.map(|q| format!("{q:?}").to_lowercase()));
+                ui.set_next_item_width(160.0);
+                ui.slider("Scale (nearest neighbour)", 1, 4, &mut form.scale);
+                ui.text_disabled("      x3: 640x480 becomes 1920x1440, which video sites show at 60 frames a second");
+            }
+        },
+    }
+    let mut sounds = vec![format!("the mode's ({})", if form.video_mode == 1 { "flac" } else { "aac" })];
+    sounds.extend(AudioCodec::ALL.map(|a| format!("{a:?}").to_lowercase()));
+    ui.set_next_item_width(160.0);
+    ui.combo_simple_string("Sound", &mut form.sound, &sounds);
+}
+
 fn file(ui: &imgui::Ui, label: &str, path: &mut String, browse: Option<Target>, actions: &mut Vec<Action>) {
     let _id = ui.push_id(label);
     ui.align_text_to_frame_padding();
@@ -395,7 +442,7 @@ mod tests {
     static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn view<'a>(state: &'a State, running: Option<&'a Options>) -> View<'a> {
-        View { state, running, gamepads: &[], gamepad: Choice::First, driving: None, fullscreen: false }
+        View { state, running, gamepads: &[], gamepad: Choice::First, driving: None, fullscreen: false, encoders: None }
     }
 
     /// A frame: the menu bar is drawn, all its triangles index vertices there are, and
@@ -425,6 +472,32 @@ mod tests {
         menu.settings = false;
         let (bar, _) = ui.frame([960.0, 720.0], [1.0, 1.0], &mut menu, &view(&state, None));
         assert!(bar.indices.len() < settled.indices.len());
+    }
+
+    /// A direct recording's controls draw in every state of the encoder search, and only
+    /// with encoders found are the encoder, codec, quality and scale shown.
+    #[test]
+    fn direct_recording_controls() {
+        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut ui, _) = Ui::new(None);
+        let o = Options::no_disc("ref");
+        let mut menu = Menu::new(&o, false);
+        menu.form.record = true;
+        menu.form.video_mode = 2;
+        let state = State::Idle;
+        let found = Ok(vec!["h264_vaapi:/dev/dri/renderD128".to_string(), "av1_qsv".to_string()]);
+        let none = Ok(vec![]);
+        let failed = Err("running ffmpeg: not found".to_string());
+        let mut sizes = Vec::new();
+        for encoders in [None, Some(&failed), Some(&none), Some(&found)] {
+            let v = View { encoders, ..view(&state, None) };
+            // The first frame lays the window out.
+            ui.frame([960.0, 720.0], [1.0, 1.0], &mut menu, &v);
+            let (overlay, actions) = ui.frame([960.0, 720.0], [1.0, 1.0], &mut menu, &v);
+            assert!(actions.is_empty());
+            sizes.push(overlay.indices.len());
+        }
+        assert!(sizes[3] > sizes[2] && sizes[3] > sizes[0], "{sizes:?}");
     }
 
     /// Clicking the menu bar's "Console" and then its "Pause" asks for a pause.

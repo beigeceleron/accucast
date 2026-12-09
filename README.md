@@ -55,6 +55,21 @@ target/release/accucast boot --disc game.gdi --window     # boot a disc in a win
 target/release/accucast boot --disc game.gdi --seconds 60 --video out.mp4
 ```
 
+Recordings (`--video`, or the menu's "Record from power-on") go through ffmpeg in one of
+three modes:
+
+```sh
+accucast boot --disc game.gdi --video out.mp4                          # standard: H.264, 640x480
+accucast boot --disc game.gdi --video out.mkv --video-mode lossless    # every pixel and sample kept
+accucast boot --disc game.gdi --video out.mp4 --video-mode direct \
+    --video-codec av1 --video-scale 3 --video-quality high             # hardware encoder, 1920x1440
+accucast video-probe                                                   # which hardware encoders work here
+```
+
+`direct` uses a GPU's encoder (NVENC, VAAPI, Quick Sync, AMF, VideoToolbox or Vulkan, whichever
+works on the machine); `--video-scale 3` gives video sites the 1440 lines they show at 60
+frames a second. `--video-audio` picks AAC, Opus, FLAC or MP3.
+
 The window keeps what its menu last booted (disc, boot ROM, flash, core, controllers, VMU,
 network) in `~/.config/accucast/settings.toml` and starts from it next time. `--settings PATH`
 uses another file; `--no-settings` uses none. A run without the window reads only its flags.
