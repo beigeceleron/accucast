@@ -45,6 +45,13 @@ cargo build --release                           # command line only
 cargo build --release -p accucast --features gui  # with a window
 ```
 
+Builds on x86-64 are tuned for x86-64-v3 (Haswell or later) by default, set in
+`.cargo/config.toml`. For a build that runs on any x86-64 machine:
+
+```sh
+RUSTFLAGS="-C target-cpu=x86-64" cargo build --release -p accucast --features gui
+```
+
 The program is `target/release/accucast`.
 
 ## Running
