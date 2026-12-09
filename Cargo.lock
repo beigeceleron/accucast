@@ -24,6 +24,7 @@ version = "0.1.0"
 dependencies = [
  "dynasm",
  "dynasmrt",
+ "serde",
 ]
 
 [[package]]
@@ -49,6 +50,7 @@ dependencies = [
  "accucast-core",
  "anyhow",
  "ash",
+ "serde",
 ]
 
 [[package]]

@@ -32,6 +32,7 @@ pub mod memmap;
 pub mod holly;
 pub mod pvr_regs;
 pub mod spg;
+pub mod state;
 #[cfg(feature = "std")]
 pub mod flash;
 pub mod rtc;

@@ -9,3 +9,4 @@ license.workspace = true
 ash = { workspace = true, features = ["loaded"] }
 anyhow.workspace = true
 accucast-core.workspace = true
+serde = { workspace = true, features = ["derive"] }
