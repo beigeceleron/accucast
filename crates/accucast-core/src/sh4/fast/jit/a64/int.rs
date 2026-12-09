@@ -65,7 +65,7 @@ fn cset(a: &mut Asm, c: Cond) {
 }
 
 /// Whether `op` at `pc` runs inline (and then emit it, if `a`).
-pub(super) fn inline(op: Op, pc: u32, a: Option<&mut Asm>) -> bool {
+pub(super) fn inline(op: Op, pc: u32, mode: u32, a: Option<&mut Asm>) -> bool {
     let mut scratch;
     let a = match a {
         Some(a) => a,
@@ -76,6 +76,7 @@ pub(super) fn inline(op: Op, pc: u32, a: Option<&mut Asm>) -> bool {
     };
     match op {
         Op::Nop => {}
+        Op::Fpu { op: fop, n, m } => return fpu_move(a, fop, n, m, mode),
         Op::StoreSys { reg: sys, n } => {
             let Some(o) = plain_sys(sys).or(matches!(sys, Sys::Sr).then(sr_off)) else { return false };
             a.ld32(0, CPU, o);
@@ -172,6 +173,52 @@ pub(super) fn inline(op: Op, pc: u32, a: Option<&mut Asm>) -> bool {
         }
         Op::Alu { op, n, m } => return alu(a, op, n, m),
         Op::Un { op, n } => return un(a, op, n),
+        _ => return false,
+    }
+    true
+}
+
+/// The FPU's register moves (FMOV between registers, FSCHG, FRCHG, FNEG, FABS, FLDI0,
+/// FLDI1, FSTS, FLDS) in FPSCR mode `mode`. Generated code runs with the FPU enabled.
+fn fpu_move(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32) -> bool {
+    let fpul = offset_of!(Cpu, fpul);
+    match fop {
+        FOp::FmovRR if mode & fpscr::SZ == 0 => {
+            a.ld32(0, CPU, fpr(mode, m));
+            a.st32(CPU, fpr(mode, n), 0);
+        }
+        FOp::FmovRR => {
+            a.ld64(0, CPU, fpair(mode, m));
+            a.st64(CPU, fpair(mode, n), 0);
+        }
+        FOp::Fschg | FOp::Frchg => {
+            let bit = if fop == FOp::Fschg { fpscr::SZ } else { fpscr::FR };
+            a.ld32(0, CPU, offset_of!(Cpu, fpscr));
+            a.mov32(1, bit);
+            a64!(a; eor w0, w0, w1);
+            a.st32(CPU, offset_of!(Cpu, fpscr), 0);
+        }
+        FOp::Fneg | FOp::Fabs => {
+            a.ld32(0, CPU, fpr(mode, n));
+            if fop == FOp::Fneg {
+                a64!(a; eor w0, w0, 0x8000_0000);
+            } else {
+                a64!(a; and w0, w0, 0x7FFF_FFFF);
+            }
+            a.st32(CPU, fpr(mode, n), 0);
+        }
+        FOp::Fldi0 | FOp::Fldi1 => {
+            a.mov32(0, if fop == FOp::Fldi0 { 0 } else { 0x3F80_0000 });
+            a.st32(CPU, fpr(mode, n), 0);
+        }
+        FOp::Fsts => {
+            a.ld32(0, CPU, fpul);
+            a.st32(CPU, fpr(mode, n), 0);
+        }
+        FOp::Flds => {
+            a.ld32(0, CPU, fpr(mode, m));
+            a.st32(CPU, fpul, 0);
+        }
         _ => return false,
     }
     true

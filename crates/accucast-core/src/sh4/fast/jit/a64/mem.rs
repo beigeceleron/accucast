@@ -9,9 +9,12 @@
 //! `HITS` ([`STORE_HIT`] for a store, which marks the line dirty), the base register is
 //! updated and the history's record is written at the issue cycle.
 //!
+//! In the cache's RAM mode (`CCR.ORA`) the RAM half's aligned accesses and the cache half's
+//! settled load hits are inline too, as the x86-64 backend's `Code::mem` piece has them.
+//!
 //! Not inline here yet (each goes to [`mem_other`], which does all of them right, only
-//! slower): a hit's wait while a fill is in flight, the cache's RAM mode, the store
-//! queues, and the block's last instruction's miss (its way out has no copy beside the
+//! slower): a hit's wait while a fill is in flight, the store queues, and the block's last
+//! instruction's miss (its way out has no copy beside the
 //! path: [`TAIL`] is never set, so that is the helper's).
 
 use super::super::super::super::cache::Line;
@@ -74,51 +77,81 @@ pub(super) fn mem_op<P: PhysMem>(a: &mut Asm, f: &Mem, i: usize, last: bool, s: 
     a64!(a
         ; cmp x6, x5
         ; b.hi >other
-        ; and w3, w0, 0x1F
-        ; add x3, x2, x3
     );
-    // The hit: the line in x2, the data's bytes at x3.
-    a.add_imm(3, 3, offset_of!(Line, data) as u64);
-    if f.store {
-        if f.size == 8 {
-            a.ld64(1, CPU, f.data);
-        } else {
-            a.ld32(1, CPU, f.data);
-        }
-        match f.size {
-            1 => a64!(a; strb w1, [x3]),
-            2 => a64!(a; strh w1, [x3]),
-            4 => a64!(a; str w1, [x3]),
-            _ => a64!(a; str x1, [x3]),
-        }
-        // The line is dirty; a store's hit, counted in HITS.
-        a64!(a; mov w1, 1);
-        a.st8(2, offset_of!(Line, dirty), 1);
-        a.ld64(1, CTX, offset_of!(Ctx<P>, store_hit));
-        a64!(a; add X(HITS), X(HITS), x1);
-        update(a, f);
-    } else {
-        match f.size {
-            1 => a64!(a; ldrsb w1, [x3]),
-            2 => a64!(a; ldrsh w1, [x3]),
-            4 => a64!(a; ldr w1, [x3]),
-            _ => a64!(a; ldr x1, [x3]),
-        }
-        // (The base first: a load into its own base register leaves the data.)
-        update(a, f);
-        if f.size == 8 {
-            a.st64(CPU, f.data, 1);
-        } else {
-            a.st32(CPU, f.data, 1);
-        }
-        a64!(a; add XSP(HITS), XSP(HITS), 1);
-    }
-    // The history's record, at the issue cycle.
-    a.st64(RING, 0, 5);
+    move_data::<P>(a, f, Hit::Counted);
     a64!(a
-        ; add XSP(RING), XSP(RING), 8
         ; b >done
         ; other:
+    );
+    // In the cache's RAM mode (`CCR.ORA`, which a program that keeps its data there makes
+    // every access one of): an aligned access to the RAM half, or a load of P1 that hits the
+    // cache half with nothing in flight. Else Rust's.
+    let (rust, ram) = (a.ops.new_dynamic_label(), a.ops.new_dynamic_label());
+    if f.size > 1 {
+        let mask = f.size - 1;
+        a64!(a
+            ; tst w0, mask
+            ; b.ne =>rust
+        );
+    }
+    a.ld64(6, CTX, offset_of!(Ctx<P>, ora_ok));
+    a64!(a
+        ; cbz x6, =>rust
+        ; lsr w6, w0, 26
+        ; cmp w6, 0x1F
+        ; b.eq =>ram
+    );
+    if !f.store {
+        // The cache half: in P1 (not its last 64 MB), the line valid with the tag, the
+        // bus settled by the issue cycle.
+        a.ld64(6, CTX, offset_of!(Ctx<P>, hit_ok));
+        a64!(a
+            ; cbnz x6, =>rust
+            ; lsr w6, w0, 29
+            ; cmp w6, 4
+            ; b.ne =>rust
+            ; ubfx w6, w0, 26, 3
+            ; cmp w6, 7
+            ; b.eq =>rust
+            ; ubfx w6, w0, 5, 8
+        );
+        a.ld64(2, CTX, offset_of!(Ctx<P>, oc));
+        a64!(a; add x2, x2, x6, lsl 6);
+        a.mem(false, W::B, 6, 2, offset_of!(Line, valid));
+        a64!(a
+            ; cbz w6, =>rust
+            ; ubfx w6, w0, 10, 19
+        );
+        a.ld32(7, 2, offset_of!(Line, tag));
+        a64!(a
+            ; cmp w6, w7
+            ; b.ne =>rust
+        );
+        a.add_imm(5, CLOCK, s.off[i] as u64);
+        a.ld64(6, CTX, offset_of!(Ctx<P>, settle));
+        a64!(a
+            ; ldr x6, [x6]
+            ; cmp x6, x5
+            ; b.hi =>rust
+        );
+        move_data::<P>(a, f, Hit::Counted);
+        a64!(a; b >done);
+    }
+    // (A store, or a load the cache half declines, is Rust's.)
+    a64!(a; b =>rust);
+    // The RAM half: line ((a >> 5) & 0xFF) + 256, nothing counted or marked.
+    a64!(a
+        ; =>ram
+        ; ubfx w6, w0, 5, 8
+        ; orr w6, w6, 0x100
+    );
+    a.ld64(2, CTX, offset_of!(Ctx<P>, oc));
+    a64!(a; add x2, x2, x6, lsl 6);
+    a.add_imm(5, CLOCK, s.off[i] as u64);
+    move_data::<P>(a, f, Hit::Ram);
+    a64!(a
+        ; b >done
+        ; =>rust
     );
     // Anything else: by `mem_other`, with the history's place, the run's clock base and the
     // ways' counts where Rust reads them; it moves the data, updates the base and writes
@@ -152,6 +185,65 @@ pub(super) fn mem_op<P: PhysMem>(a: &mut Asm, f: &Mem, i: usize, last: bool, s: 
     );
     a.call_helper::<P>(i, helper);
     a64!(a; done:);
+}
+
+/// How [`move_data`] counts the access.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Hit {
+    /// An operand-cache hit: counted in `HITS`, and a store marks the line dirty.
+    Counted,
+    /// The cache's RAM half: nothing counted or marked.
+    Ram,
+}
+
+/// The access's data moved, its line in x2 and its address in w0: the base register
+/// updated, the hit counted as `hit` says, and the history's record written at the issue
+/// cycle (x5).
+fn move_data<P: PhysMem>(a: &mut Asm, f: &Mem, hit: Hit) {
+    a64!(a
+        ; and w3, w0, 0x1F
+        ; add x3, x2, x3
+    );
+    a.add_imm(3, 3, offset_of!(Line, data) as u64);
+    if f.store {
+        if f.size == 8 {
+            a.ld64(1, CPU, f.data);
+        } else {
+            a.ld32(1, CPU, f.data);
+        }
+        match f.size {
+            1 => a64!(a; strb w1, [x3]),
+            2 => a64!(a; strh w1, [x3]),
+            4 => a64!(a; str w1, [x3]),
+            _ => a64!(a; str x1, [x3]),
+        }
+        if hit == Hit::Counted {
+            a64!(a; mov w1, 1);
+            a.st8(2, offset_of!(Line, dirty), 1);
+            a.ld64(1, CTX, offset_of!(Ctx<P>, store_hit));
+            a64!(a; add X(HITS), X(HITS), x1);
+        }
+        update(a, f);
+    } else {
+        match f.size {
+            1 => a64!(a; ldrsb w1, [x3]),
+            2 => a64!(a; ldrsh w1, [x3]),
+            4 => a64!(a; ldr w1, [x3]),
+            _ => a64!(a; ldr x1, [x3]),
+        }
+        // (The base first: a load into its own base register leaves the data.)
+        update(a, f);
+        if f.size == 8 {
+            a.st64(CPU, f.data, 1);
+        } else {
+            a.st32(CPU, f.data, 1);
+        }
+        if hit == Hit::Counted {
+            a64!(a; add XSP(HITS), XSP(HITS), 1);
+        }
+    }
+    a.st64(RING, 0, 5);
+    a64!(a; add XSP(RING), XSP(RING), 8);
 }
 
 /// The base register's update after the access (post-increment or pre-decrement).

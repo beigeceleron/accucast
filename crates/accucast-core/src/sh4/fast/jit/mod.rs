@@ -1020,3 +1020,33 @@ fn mem_form(op: Op, pc: u32, mode: u32) -> Option<Mem> {
         _ => return None,
     })
 }
+
+/// Whether `op` is an FPU instruction [`Cpu::fast_fpu`] (or FTRV's and FIPR's usual
+/// cases) takes, by a call of its own ([`fpu_direct`]).
+fn fpu_direct_op(op: Op) -> bool {
+    matches!(
+        op,
+        Op::Fpu { op: FOp::Fadd | FOp::Fsub | FOp::Fmul | FOp::Fdiv | FOp::Fsqrt | FOp::Fmac | FOp::FcmpEq | FOp::FcmpGt | FOp::Fipr | FOp::Ftrv | FOp::Float | FOp::Ftrc | FOp::Fsca, .. }
+    )
+}
+
+/// [`Cpu::ftrv_usual`] and [`Cpu::fipr_usual`]: whether they did the operation.
+extern "C" fn ftrv_direct(cpu: *mut Cpu, n: u32, _: u32) -> u32 {
+    // SAFETY: as `fpu_direct`.
+    unsafe { &mut *cpu }.ftrv_usual(n as u8) as u32
+}
+
+extern "C" fn fipr_direct(cpu: *mut Cpu, n: u32, m: u32) -> u32 {
+    // SAFETY: as `fpu_direct`.
+    unsafe { &mut *cpu }.fipr_usual(n as u8, m as u8) as u32
+}
+
+/// [`Cpu::fast_fpu`] for the instruction `w`: whether it did the operation.
+extern "C" fn fpu_direct(cpu: *mut Cpu, w: u32) -> u32 {
+    // SAFETY: generated code passes the `Cpu` it runs on, which nothing else touches then.
+    let cpu = unsafe { &mut *cpu };
+    match decode_cached(w as u16) {
+        Op::Fpu { op, n, m } => cpu.fast_fpu(op, n, m) as u32,
+        _ => 0,
+    }
+}

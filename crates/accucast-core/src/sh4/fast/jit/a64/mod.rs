@@ -13,7 +13,9 @@
 //! 4. (done) Chains: links, the checked way in, the indirect ways' slots and the table of
 //!    targets past them, a fill made where a chain goes on ([`fill_direct`]), chains for a
 //!    target that waits for a fill ([`link_wait`]).
-//! 5. The FPU's register moves inline and its arithmetic called straight.
+//! 5. (done) The FPU's register moves inline ([`int`]) and its arithmetic called straight
+//!    ([`fpu_direct`]); not yet: the usual single-precision cases inline, as x86-64's
+//!    `fpu_fast`.
 //!
 //! Registers, all callee-saved (a call into Rust keeps them):
 //!
@@ -733,6 +735,39 @@ impl Asm {
         self.reload_clock::<P>();
     }
 
+    /// An FPU instruction [`fpu_direct_op`] takes, at issue offset `off`: by a call of
+    /// [`fpu_direct`] (FTRV's and FIPR's usual cases, single precision, by their own), and
+    /// the helper's if that declines.
+    fn fpu_call<P: PhysMem>(&mut self, op: Op, w: u16, mode: u32, off: u32, i: usize, helper: usize) {
+        self.flush_hist();
+        a64!(self; mov x0, X(CPU));
+        match op {
+            Op::Fpu { op: FOp::Ftrv, n, .. } if mode & fpscr::PR == 0 => {
+                self.mov32(1, n as u32);
+                self.call(ftrv_direct as *const () as usize);
+            }
+            Op::Fpu { op: FOp::Fipr, n, m } if mode & fpscr::PR == 0 => {
+                self.mov32(1, n as u32);
+                self.mov32(2, m as u32);
+                self.call(fipr_direct as *const () as usize);
+            }
+            _ => {
+                self.mov32(1, w as u32);
+                self.call(fpu_direct as *const () as usize);
+            }
+        }
+        let (slow, done) = (self.ops.new_dynamic_label(), self.ops.new_dynamic_label());
+        a64!(self; cbz w0, =>slow);
+        self.count(off);
+        self.flush_hist();
+        a64!(self
+            ; b =>done
+            ; =>slow
+        );
+        self.call_helper::<P>(i, helper);
+        a64!(self; =>done);
+    }
+
     /// The instruction `w`, one [`pure_op`] says works on the registers alone.
     fn pure_call<P: PhysMem>(&mut self, w: u16) {
         a64!(self; mov x0, X(CTX));
@@ -759,7 +794,7 @@ fn runs_inline(b: &Block, i: usize) -> bool {
     if b.br.is_some_and(|br| i >= br) {
         return branch_compiled(b);
     }
-    inline(b.ops[i], pc_at(b, i), None) || mem_form(b.ops[i], pc_at(b, i), mode_at(b, i)).is_some() || pure_op(b.ops[i])
+    inline(b.ops[i], pc_at(b, i), mode_at(b, i), None) || mem_form(b.ops[i], pc_at(b, i), mode_at(b, i)).is_some() || fpu_direct_op(b.ops[i]) || pure_op(b.ops[i])
 }
 
 /// Whether `b` is worth a function: some instruction runs without the helper.
@@ -769,14 +804,16 @@ pub(crate) fn worth(b: &Block) -> bool {
 
 /// Instruction `i` of the body (not the branch or its slot).
 fn op<P: PhysMem>(a: &mut Asm, b: &Block, s: &Sched, i: usize, helper: usize) {
-    if inline(b.ops[i], pc_at(b, i), None) {
+    if inline(b.ops[i], pc_at(b, i), mode_at(b, i), None) {
         a.count(s.off[i]);
-        inline(b.ops[i], pc_at(b, i), Some(a));
+        inline(b.ops[i], pc_at(b, i), mode_at(b, i), Some(a));
     } else if pure_op(b.ops[i]) {
         a.count(s.off[i]);
         a.pure_call::<P>(b.words[i]);
     } else if let Some(f) = mem_form(b.ops[i], pc_at(b, i), mode_at(b, i)) {
         mem_op::<P>(a, &f, i, b.br.is_none() && i + 1 == b.ops.len(), s, helper);
+    } else if fpu_direct_op(b.ops[i]) {
+        a.fpu_call::<P>(b.ops[i], b.words[i], mode_at(b, i), s.off[i], i, helper);
     } else {
         a.call_helper::<P>(i, helper);
     }
@@ -922,9 +959,9 @@ fn leave<P: PhysMem>(a: &mut Asm, w: &WayOut, id: u32) {
 /// (`None`: the one in `Run::target` already): inline, or by a call, or by the helper,
 /// which runs it as the block interpreter runs a taken branch's slot.
 fn slot<P: PhysMem>(a: &mut Asm, b: &Block, s: &Sched, j: usize, target: Option<u32>, helper: usize) {
-    if inline(b.ops[j], pc_at(b, j), None) {
+    if inline(b.ops[j], pc_at(b, j), mode_at(b, j), None) {
         a.count(s.off[j]);
-        inline(b.ops[j], pc_at(b, j), Some(a));
+        inline(b.ops[j], pc_at(b, j), mode_at(b, j), Some(a));
         return;
     }
     let taken = run_at::<P>(offset_of!(Run, taken));
@@ -939,6 +976,8 @@ fn slot<P: PhysMem>(a: &mut Asm, b: &Block, s: &Sched, j: usize, target: Option<
         a.pure_call::<P>(b.words[j]);
     } else if let Some(f) = mem_form(b.ops[j], pc_at(b, j), mode_at(b, j)) {
         mem_op::<P>(a, &f, j, true, s, helper);
+    } else if fpu_direct_op(b.ops[j]) {
+        a.fpu_call::<P>(b.ops[j], b.words[j], mode_at(b, j), s.off[j], j, helper);
     } else {
         a.call_helper::<P>(j, helper);
     }
