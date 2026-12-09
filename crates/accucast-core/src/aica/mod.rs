@@ -1,4 +1,5 @@
-//! The AICA sound chip, run on a host thread of its own.
+//! The AICA sound chip, run on the SH-4's thread or on a host thread of its own
+//! ([`Aica::new`]): either way the SH-4's side talks to it by the messages below.
 //!
 //! The chip's state ([`Chip`]: sound RAM, the register block, and in time the sound CPU,
 //! the slots, the DSP and the mixer) belongs to the `aica` thread. The SH-4's side holds
@@ -110,11 +111,15 @@ pub enum ReadResult {
     Never,
 }
 
-/// The SH-4 side's handle on the chip and its thread.
+/// The SH-4 side's handle on the chip and its thread, or on the chip itself when it runs
+/// on the caller's thread ([`Aica::inline`]).
 pub struct Aica {
     tx: Sender<Msg>,
     rx: Receiver<Reply>,
     thread: Option<JoinHandle<()>>,
+    /// The chip run on this thread: each message applied as it is sent, its reply kept
+    /// for [`Aica::wait`].
+    local: Option<(Box<Server>, Option<Reply>)>,
     /// The cycle of the last message sent (they go in time order).
     sent: u64,
     shared: Arc<Shared>,
@@ -128,8 +133,31 @@ impl Default for Aica {
 }
 
 impl Aica {
-    /// The chip at power-on, its thread started.
+    /// The chip at power-on, run on the caller's thread ([`Aica::inline`]); with
+    /// `ACCUCAST_AICA=thread`, on its own ([`Aica::threaded`]). The two compute the same.
+    /// Inline is the faster: the chip's work is a few percent of the machine's, less than
+    /// the handoffs cost a game that has the SH-4 wait for it every [`LINE_DELAY`] cycles
+    /// (Soul Calibur at boot and as it loads: 200 ms stalls on a thread, none inline; its
+    /// first 180 s take the same host time either way).
     pub fn new() -> Self {
+        if std::env::var_os("ACCUCAST_AICA").is_some_and(|v| v == "thread") { Self::threaded() } else { Self::inline() }
+    }
+
+    /// The chip at power-on, run on the caller's thread: the same messages in the same
+    /// order, so the same chip cycle for cycle, with no thread to hand each one to or to
+    /// wait for. (A game that has the chip's interrupt enabled while its sound CPU runs
+    /// makes the SH-4 wait for the chip every [`LINE_DELAY`] cycles: on a thread, a
+    /// handoff each time.)
+    pub fn inline() -> Self {
+        let (tx, _) = channel::<Msg>();
+        let (_, rx) = channel::<Reply>();
+        let shared = Arc::new(Shared::default());
+        let server = Box::new(Server::new(shared.clone()));
+        Aica { tx, rx, thread: None, local: Some((server, None)), sent: 0, shared, host: HostTime::default() }
+    }
+
+    /// The chip at power-on, its thread started.
+    pub fn threaded() -> Self {
         let (tx, msgs) = channel::<Msg>();
         let (replies, rx) = channel::<Reply>();
         let shared = Arc::new(Shared::default());
@@ -138,19 +166,26 @@ impl Aica {
             .name("aica".into())
             .spawn(move || serve(msgs, replies, theirs))
             .expect("start the AICA thread");
-        Aica { tx, rx, thread: Some(thread), sent: 0, shared, host: HostTime::default() }
+        Aica { tx, rx, thread: Some(thread), local: None, sent: 0, shared, host: HostTime::default() }
     }
 
     fn send(&mut self, m: Msg, t: u64) {
         // Messages go in time order: one stamped earlier than the last is taken as at the
         // last (the bus can report a cycle a little before an access already sent).
         self.sent = self.sent.max(t);
+        if let Some((server, reply)) = &mut self.local {
+            *reply = server.apply(m);
+            return;
+        }
         if self.tx.send(m).is_err() {
             self.dead();
         }
     }
 
     fn wait(&mut self) -> Reply {
+        if let Some((_, reply)) = &mut self.local {
+            return reply.take().expect("a message that is answered was applied");
+        }
         let t0 = std::time::Instant::now();
         let r = self.rx.recv();
         self.host.replies += 1;
@@ -318,18 +353,22 @@ impl Drop for Aica {
     }
 }
 
-/// The `aica` thread: applies messages in order, the chip brought to each one's cycle.
-fn serve(msgs: Receiver<Msg>, replies: Sender<Reply>, shared: Arc<Shared>) {
-    let mut chip = Chip::new();
-    let publish = |chip: &mut Chip| {
-        let changes = chip.take_line_changes();
-        if !changes.is_empty() {
-            shared.log.lock().unwrap().extend(changes);
-        }
-        shared.bound.store(chip.line_bound(), Ordering::Release);
-        shared.reached.store(chip.now(), Ordering::Release);
-    };
-    while let Ok(m) = msgs.recv() {
+/// The chip and what it publishes for the CPU's side: each message applied in order, the
+/// chip brought to its cycle first. On the `aica` thread ([`serve`]) or the caller's
+/// ([`Aica::inline`]).
+struct Server {
+    chip: Chip,
+    shared: Arc<Shared>,
+}
+
+impl Server {
+    fn new(shared: Arc<Shared>) -> Self {
+        Server { chip: Chip::new(), shared }
+    }
+
+    /// Apply `m`: its reply, if it has one (`None` for [`Msg::Quit`] too).
+    fn apply(&mut self, m: Msg) -> Option<Reply> {
+        let chip = &mut self.chip;
         let t0 = std::time::Instant::now();
         let reply = match m {
             Msg::Time(t) => {
@@ -362,14 +401,32 @@ fn serve(msgs: Receiver<Msg>, replies: Sender<Reply>, shared: Arc<Shared>) {
                 Some(Reply::Block(chip.read_ram(off, len)))
             }
             Msg::Inspect(f) => {
-                f(&mut chip);
+                f(chip);
                 Some(Reply::Done)
             }
-            Msg::Quit => return,
+            Msg::Quit => return None,
         };
-        publish(&mut chip);
-        shared.msgs.fetch_add(1, Ordering::Relaxed);
-        shared.busy_ns.fetch_add(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        let changes = chip.take_line_changes();
+        if !changes.is_empty() {
+            self.shared.log.lock().unwrap().extend(changes);
+        }
+        self.shared.bound.store(chip.line_bound(), Ordering::Release);
+        self.shared.reached.store(chip.now(), Ordering::Release);
+        self.shared.msgs.fetch_add(1, Ordering::Relaxed);
+        self.shared.busy_ns.fetch_add(t0.elapsed().as_nanos() as u64, Ordering::Relaxed);
+        reply
+    }
+}
+
+/// The `aica` thread: applies messages in order, answering those that are answered.
+fn serve(msgs: Receiver<Msg>, replies: Sender<Reply>, shared: Arc<Shared>) {
+    let mut server = Server::new(shared);
+    for m in msgs {
+        let quit = matches!(m, Msg::Quit);
+        let reply = server.apply(m);
+        if quit {
+            return;
+        }
         if let Some(r) = reply
             && replies.send(r).is_err()
         {
@@ -384,7 +441,7 @@ mod tests {
 
     #[test]
     fn reads_see_earlier_writes_and_run_on_their_own_thread() {
-        let mut a = Aica::new();
+        let mut a = Aica::threaded();
         a.write(10, Space::Ram, 0x100, 4, 0x1234_5678);
         a.write(11, Space::Reg, 0x2000, 4, 0x0000_000F);
         assert_eq!(a.read(12, Space::Ram, 0x100, 4), 0x1234_5678);
@@ -400,9 +457,23 @@ mod tests {
     }
 
     #[test]
+    fn inline_the_chip_answers_as_on_its_thread() {
+        let mut a = Aica::inline();
+        a.write(10, Space::Ram, 0x100, 4, 0x1234_5678);
+        assert_eq!(a.read(12, Space::Ram, 0x101, 1), 0x56);
+        a.write_block(14, RAM_SIZE as u32 - 2, &[1, 2, 3, 4]);
+        assert_eq!(a.read_block(15, RAM_SIZE as u32 - 2, 4), vec![1, 2, 3, 4]);
+        a.sync(40);
+        assert_eq!(a.reached(), 40, "a sync runs the chip there at once");
+        let (name, now) = a.inspect(|c| (std::thread::current().name().map(str::to_owned), c.now()));
+        assert_eq!(name.as_deref(), std::thread::current().name());
+        assert_eq!(now, 40);
+    }
+
+    #[test]
     fn a_panic_on_the_thread_reaches_the_caller() {
         let r = std::panic::catch_unwind(|| {
-            let mut a = Aica::new();
+            let mut a = Aica::threaded();
             a.inspect(|_| -> () { panic!("chip fault") });
         });
         let e = r.expect_err("the panic comes back");
