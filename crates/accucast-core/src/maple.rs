@@ -15,10 +15,13 @@
 //!    command in bits 7:0, recipient in 15:8, sender in 23:16, and the
 //!    number of words after the header in 31:24.
 //!
-//! Other patterns (light-gun mode, reset, NOP) send no frame. Here they take
-//! the instruction and the address word and nothing else; KOS's light-gun
-//! entry has a third word, but it is always the last entry, so this does not
-//! matter.
+//! Other patterns (light-gun mode, reset, NOP) are single instructions: one
+//! word, with no reply address and no frame (the manual: "the port outputs the
+//! information pattern only, and the transmission data length specification
+//! becomes invalid"; its errata call them "single instructions"). Sega's library
+//! puts NOPs before the frames it sends to a VMU (Crazy Taxi, Dead or Alive 2),
+//! so reading two words for one lost the frame after it and the game never found
+//! its VMU. NOT MEASURED: how long a NOP holds the bus; here it takes no time.
 //!
 //! A port with no device does not answer: after the timeout the controller
 //! writes `0xFFFFFFFF` to the reply address (manual: "disconnected"). A
@@ -167,10 +170,11 @@ impl Maple {
         // A table runs at most to the end of RAM; stop runaway tables there.
         for _ in 0..1024 {
             let ins = ram.read32(a);
-            let reply_to = ram.read32(a + 4) & 0x1FFF_FFFF;
-            a += 8;
+            a += 4;
             let port = ((ins >> 16) & 3) as usize;
             if (ins >> 8) & 7 == 0 {
+                let reply_to = ram.read32(a) & 0x1FFF_FFFF;
+                a += 4;
                 let n = (ins & 0xFF) as usize + 1;
                 let frame: Vec<u32> = (0..n as u32).map(|i| ram.read32(a + 4 * i)).collect();
                 a += 4 * n as u32;
