@@ -1,0 +1,169 @@
+//! Loads and stores ([`Mem`], the shared description of each form): the operand cache's hit
+//! inline, everything else by [`mem_other`], and what that declines by the helper.
+//!
+//! The hit path is the x86-64 backend's: the address's line among those [`Ctx::oc_hit`]
+//! points at (the cache's lines in the mode the path handles, else lines nothing hits),
+//! the address from bit 10 up compared with the line's key ([`Line::key`]: valid and the
+//! tag in one compare, and an address not aligned hits nothing), and nothing in flight on
+//! the bus at the issue cycle ([`Ctx::settle_at`]). The data moves, the hit is counted in
+//! `HITS` ([`STORE_HIT`] for a store, which marks the line dirty), the base register is
+//! updated and the history's record is written at the issue cycle.
+//!
+//! Not inline here yet (each goes to [`mem_other`], which does all of them right, only
+//! slower): a hit's wait while a fill is in flight, the cache's RAM mode, the store
+//! queues, and the block's last instruction's miss (its way out has no copy beside the
+//! path: [`TAIL`] is never set, so that is the helper's).
+
+use super::super::super::super::cache::Line;
+use super::*;
+
+/// Instruction `i`, a load or store of form `f`: the hit path inline, [`mem_other`] else,
+/// the helper for what that declines.
+pub(super) fn mem_op<P: PhysMem>(a: &mut Asm, f: &Mem, i: usize, last: bool, s: &Sched, helper: usize) {
+    // (An instruction timed as making no access is the helper's: it finds out whether
+    // that holds.)
+    if (s.xmask | s.noacc) >> i & 1 != 0 {
+        a.call_helper::<P>(i, helper);
+        return;
+    }
+    // Both paths start and end with every record written and RING past them.
+    a.flush_hist();
+    // The address, in w0.
+    match f.abs {
+        Some(v) => a.mov32(0, v),
+        None => a.ld32(0, CPU, f.base),
+    }
+    if f.r0 {
+        a.ld32(1, CPU, reg(0));
+        a64!(a; add w0, w0, w1);
+    } else if f.disp != 0 {
+        a.mov32(1, f.disp);
+        a64!(a; add w0, w0, w1);
+    }
+    if f.dec {
+        a.mov32(1, f.size);
+        a64!(a; sub w0, w0, w1);
+    }
+    // The line, in x2: ((a >> 5) & 0x1FF) lines into what `oc_hit` points at.
+    const { assert!(std::mem::size_of::<Line>() == 64) };
+    a.ld64(2, CTX, offset_of!(Ctx<P>, oc_hit));
+    a64!(a
+        ; and w3, w0, 0x3FE0
+        ; add x2, x2, x3, lsl 1
+    );
+    // The address from bit 10 up, with the bits an access of `size` bytes must have clear
+    // rotated above them, against the line's key.
+    let k = f.size.trailing_zeros();
+    if k == 0 {
+        a64!(a; lsr w1, w0, 10);
+    } else {
+        let back = 10 - k;
+        a64!(a
+            ; ror w1, w0, k
+            ; lsr w1, w1, back
+        );
+    }
+    a.ld32(4, 2, offset_of!(Line, key));
+    a64!(a
+        ; cmp w1, w4
+        ; b.ne >other
+    );
+    // Nothing in flight at the issue cycle (in x5): settle <= the issue.
+    a.add_imm(5, CLOCK, s.off[i] as u64);
+    a.ld64(6, CTX, offset_of!(Ctx<P>, settle_at));
+    a64!(a
+        ; cmp x6, x5
+        ; b.hi >other
+        ; and w3, w0, 0x1F
+        ; add x3, x2, x3
+    );
+    // The hit: the line in x2, the data's bytes at x3.
+    a.add_imm(3, 3, offset_of!(Line, data) as u64);
+    if f.store {
+        if f.size == 8 {
+            a.ld64(1, CPU, f.data);
+        } else {
+            a.ld32(1, CPU, f.data);
+        }
+        match f.size {
+            1 => a64!(a; strb w1, [x3]),
+            2 => a64!(a; strh w1, [x3]),
+            4 => a64!(a; str w1, [x3]),
+            _ => a64!(a; str x1, [x3]),
+        }
+        // The line is dirty; a store's hit, counted in HITS.
+        a64!(a; mov w1, 1);
+        a.st8(2, offset_of!(Line, dirty), 1);
+        a.ld64(1, CTX, offset_of!(Ctx<P>, store_hit));
+        a64!(a; add X(HITS), X(HITS), x1);
+        update(a, f);
+    } else {
+        match f.size {
+            1 => a64!(a; ldrsb w1, [x3]),
+            2 => a64!(a; ldrsh w1, [x3]),
+            4 => a64!(a; ldr w1, [x3]),
+            _ => a64!(a; ldr x1, [x3]),
+        }
+        // (The base first: a load into its own base register leaves the data.)
+        update(a, f);
+        if f.size == 8 {
+            a.st64(CPU, f.data, 1);
+        } else {
+            a.st32(CPU, f.data, 1);
+        }
+        a64!(a; add XSP(HITS), XSP(HITS), 1);
+    }
+    // The history's record, at the issue cycle.
+    a.st64(RING, 0, 5);
+    a64!(a
+        ; add XSP(RING), XSP(RING), 8
+        ; b >done
+        ; other:
+    );
+    // Anything else: by `mem_other`, with the history's place, the run's clock base and the
+    // ways' counts where Rust reads them; it moves the data, updates the base and writes
+    // the record. 0: done; 1: done, and the rest of the block is the interpreter's; 2:
+    // nothing done, the helper's.
+    assert!(s.off[i] < 1 << 16 && s.last < 1 << 16 && f.data < 1 << 14 && f.base < 1 << 14);
+    a.st64(CTX, offset_of!(Ctx<P>, ring), RING);
+    a.set_base::<P>();
+    a.st64(CTX, offset_of!(Ctx<P>, pend), COUNTS);
+    a64!(a
+        ; mov w2, w0
+        ; mov x0, X(CTX)
+    );
+    a.mov32(1, site(i, s, last, f.store) | f.size << 18);
+    a.mov32(3, a.si);
+    a.mov32(4, s.off[i] | s.last << 16);
+    a.mov32(5, f.data as u32 | (f.base as u32) << 14 | (f.inc as u32) << 28 | (f.dec as u32) << 29);
+    a.call(mem_other::<P> as *const () as usize);
+    a64!(a; mov w7, w0);
+    a.ld64(RING, CTX, offset_of!(Ctx<P>, ring));
+    a.reload_clock::<P>();
+    a64!(a
+        ; cbz w7, >done
+        ; cmp w7, 1
+        ; b.ne >helped
+    );
+    a.mov32(0, INTERPRET);
+    a64!(a
+        ; br X(EPI)
+        ; helped:
+    );
+    a.call_helper::<P>(i, helper);
+    a64!(a; done:);
+}
+
+/// The base register's update after the access (post-increment or pre-decrement).
+fn update(a: &mut Asm, f: &Mem) {
+    if f.inc || f.dec {
+        let size = f.size;
+        a.ld32(4, CPU, f.base);
+        if f.dec {
+            a64!(a; sub w4, w4, size);
+        } else {
+            a64!(a; add w4, w4, size);
+        }
+        a.st32(CPU, f.base, 4);
+    }
+}

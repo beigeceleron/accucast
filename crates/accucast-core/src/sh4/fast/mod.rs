@@ -44,7 +44,7 @@ use super::timing::{CARRY_BASE, Carry, FETCH_QUEUE, FetchState, mode, PMCR1, PMC
 use super::{Bus, Cpu, expevt, fpscr, sr};
 use std::collections::HashMap;
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(jit)]
 mod jit;
 
 /// What ends a quiet run: run at most `max` steps, while the clock is before `until`, SR's
@@ -235,7 +235,7 @@ struct Memo {
     si: u32,
     /// The schedule's generated code, its first and last issue offsets and how many
     /// instructions it has.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(jit)]
     code: Option<jit::Compiled>,
     first: u32,
     last: u32,
@@ -246,7 +246,7 @@ impl Memo {
     const NONE: Memo = Memo {
         carry: u32::MAX,
         si: 0,
-        #[cfg(target_arch = "x86_64")]
+        #[cfg(jit)]
         code: None,
         first: 0,
         last: 0,
@@ -257,7 +257,7 @@ impl Memo {
         Memo {
             carry,
             si: si as u32,
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(jit)]
             code: s.code,
             first: s.first,
             last: s.last,
@@ -482,7 +482,7 @@ struct Sched {
     tried: bool,
     /// Its generated code (step 3), once it has run twice (the way in and the body are
     /// its first words).
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(jit)]
     code: Option<jit::Compiled>,
     /// Each instruction's issue cycle after the entry's last issue.
     off: Vec<u32>,
@@ -495,7 +495,7 @@ struct Sched {
     ways: [Option<Way>; 2],
 }
 
-#[cfg(target_arch = "x86_64")]
+#[cfg(jit)]
 const _: () = assert!(std::mem::offset_of!(Sched, code) + std::mem::offset_of!(jit::Compiled, body) + 8 <= 64);
 
 /// Time `upto` instructions of `b` on `tp` from state `k`, the last issue in cycle `base`,
@@ -557,7 +557,7 @@ fn way_of(tp: &Pipeline, carries: &mut Carries) -> Way {
 
 fn make_sched(tp: &mut Pipeline, carries: &mut Carries, b: &Block, carry: u32, noacc: u64) -> Sched {
     let k = carries.all[carry as usize].clone();
-    let mut s = Sched { bi: 0, pc: b.pc, entry: carry, off: Vec::new(), xmask: 0, ways: [None, None], #[cfg(target_arch = "x86_64")] code: None, runs: 0, tried: false, first: 0, last: 0, len: 0, noacc };
+    let mut s = Sched { bi: 0, pc: b.pc, entry: carry, off: Vec::new(), xmask: 0, ways: [None, None], #[cfg(jit)] code: None, runs: 0, tried: false, first: 0, last: 0, len: 0, noacc };
     if !b.always {
         let mut off = Vec::with_capacity(b.ops.len());
         walk(tp, b, &k, CARRY_BASE, noacc, b.fall_len(), false, Some(&mut off), &mut s.xmask);
@@ -789,15 +789,15 @@ pub struct FastCore {
     /// Never chain one block's generated code into the next (for finding a fault in the
     /// chains: `ACCUCAST_NO_CHAIN`).
     pub no_chain: bool,
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(jit)]
     code: Option<jit::Code>,
     /// Generated code's ways out that can be chained ([`jit::LinkSite`]), the one the last
     /// block run left by unlinked (linked if the next block entered is compiled), and
     /// whether chains may run at all (not while each block is looked at).
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(jit)]
     sites: Vec<jit::LinkSite>,
     /// The table of indirect ways' targets past their slots ([`jit::Ind`]).
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(jit)]
     ind: Box<[jit::Ind]>,
     pending: Option<u32>,
     /// With `pending`, when it is a chain whose checks failed: the block the chain leads
@@ -897,7 +897,7 @@ struct Run {
 impl Run {
     /// The run is of schedule `si`'s block, entered in its state: what generated code,
     /// chained into the block, leaves to its calls into Rust to say.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(jit)]
     #[inline]
     fn is(&mut self, core: &FastCore, si: u32) {
         let s = &core.scheds[si as usize];
@@ -936,11 +936,11 @@ impl FastCore {
             trace: false,
             jit: true,
             no_chain: false,
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(jit)]
             code: None,
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(jit)]
             sites: Vec::new(),
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(jit)]
             ind: vec![jit::IND_EMPTY; 1 << jit::IND_BITS].into_boxed_slice(),
             pending: None,
             hint: 0,
@@ -1209,7 +1209,7 @@ impl FastCore {
     }
 
     /// Give up all generated code: blocks are compiled again as they run.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(jit)]
     fn drop_code(&mut self) {
         for s in &mut self.scheds {
             (s.code, s.tried, s.runs) = (None, false, 0);
@@ -1242,7 +1242,7 @@ impl FastCore {
             for b in &mut self.blocks {
                 b.checks = Checks::NONE;
             }
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(jit)]
             {
                 // Generated code itself has places in the cache in it (the line a taken
                 // branch runs on into): with the cache switched or indexed anew it is all
@@ -1340,7 +1340,7 @@ impl FastCore {
         // chain for it) rather than to this one (`run_compiled`).
         let mut link_left: Option<u32> = None;
         if self.carry != left {
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(jit)]
             if let (Some(id), Some((later, wait)), None) = (link, self.last_wait, filled) {
                 if id & jit::FAILED != 0 && hint as usize == bi + 1 {
                     waited = Some((left, later, wait));
@@ -1387,7 +1387,7 @@ impl FastCore {
         let dl = bus.mem.next_event().unwrap_or(u64::MAX);
         let mut r = Run { bi, si, entry, base, held, dl, i: 0, steps: 0, noacc: self.scheds[si].noacc, taken: false, rte: false, target: 0, io: false, ic: false, cut, last_now: 0, last_set: true, fetches: 0, insns0: cpu.insns, slot, slot_took: None };
         let ran = 'run: {
-            #[cfg(target_arch = "x86_64")]
+            #[cfg(jit)]
             if self.jit
                 && !cut
                 && slot.is_none()
@@ -1828,7 +1828,7 @@ impl FastCore {
 
     /// Before instruction `i` runs as a helper: the last issue cycle is the one before it
     /// (the generated code counted and pushed the instructions before it inline).
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(jit)]
     fn set_last(&self, r: &mut Run, i: usize) {
         if i > 0 {
             r.last_now = r.base + self.scheds[r.si].off[i - 1] as u64 + r.held;
@@ -1837,14 +1837,14 @@ impl FastCore {
     }
 
     /// The fetch history's next slot, as generated code holds it.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(jit)]
     fn ring_ptr(&mut self) -> *mut u64 {
         // SAFETY: recent_at is at most HIST.
         unsafe { self.recent.as_mut_ptr().add(self.recent_at) }
     }
 
     /// The fetch history's next slot, from generated code's pointer to it.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(jit)]
     fn ring_from(&mut self, p: *mut u64) {
         self.recent_at = (p as usize - self.recent.as_ptr() as usize) / 8;
         debug_assert!((8..=HIST).contains(&self.recent_at));
@@ -1852,7 +1852,7 @@ impl FastCore {
 
     /// Generate schedule `si`'s function (once: it is `tried` from then on), and note its
     /// code with the schedule and the block's memo of it.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(jit)]
     fn compile_sched<P: PhysMem>(&mut self, bus: &CacheBus<P>, pipe: &mut Pipeline, si: usize) -> Option<jit::Compiled> {
         let bi = self.scheds[si].bi as usize;
         self.scheds[si].tried = true;
@@ -1898,7 +1898,7 @@ impl FastCore {
     /// if nothing can end the run inside it, first linking the way out `link` of the block
     /// before into it. `None` to go on in the block interpreter from `r.i`; otherwise how
     /// the block run (or the chain of them) ended.
-    #[cfg(target_arch = "x86_64")]
+    #[cfg(jit)]
     #[allow(clippy::too_many_arguments)]
     fn run_compiled<P: PhysMem>(&mut self, r: &mut Run, cpu: &mut Cpu, bus: &mut CacheBus<P>, pipe: &mut Pipeline, q: &mut Quiet, n: &mut u64, link: Option<u32>, hint: u32, memo: &Memo, waited: Option<(u32, u8, u8)>, link_left: Option<u32>) -> Option<Ran> {
         // Generated code takes the FPU as enabled (its inline FPU instructions make no

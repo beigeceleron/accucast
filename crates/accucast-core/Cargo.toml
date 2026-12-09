@@ -10,3 +10,7 @@ default = ["std"]
 std = []
 
 [dependencies]
+
+[target.'cfg(target_arch = "aarch64")'.dependencies]
+dynasm = "5"
+dynasmrt = "5"

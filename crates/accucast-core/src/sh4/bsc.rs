@@ -230,11 +230,16 @@ impl Bsc {
 
     /// For generated code, which has [`Bsc::settle_ptr`]: where the line last filled and the
     /// cycle its first pair came are from there, in bytes ([`Bsc::hit`]'s other questions).
+    #[cfg_attr(target_arch = "aarch64", allow(dead_code))] // (Until the AArch64 backend inlines loads and stores.)
     pub(crate) const LINE_FROM_SETTLE: i32 = std::mem::offset_of!(Bsc, line) as i32 - std::mem::offset_of!(Bsc, settle) as i32;
+    #[cfg_attr(target_arch = "aarch64", allow(dead_code))] // (Until the AArch64 backend inlines loads and stores.)
     pub(crate) const FIRST_FROM_SETTLE: i32 = std::mem::offset_of!(Bsc, first) as i32 - std::mem::offset_of!(Bsc, settle) as i32;
+    #[cfg_attr(target_arch = "aarch64", allow(dead_code))] // (Until the AArch64 backend inlines loads and stores.)
     pub(crate) const WORD_FROM_SETTLE: i32 = std::mem::offset_of!(Bsc, word) as i32 - std::mem::offset_of!(Bsc, settle) as i32;
+    #[cfg_attr(target_arch = "aarch64", allow(dead_code))] // (Until the AArch64 backend inlines loads and stores.)
     pub(crate) const USABLE_FROM_SETTLE: i32 = std::mem::offset_of!(Bsc, usable) as i32 - std::mem::offset_of!(Bsc, settle) as i32;
     /// The operand side's count of cycles held (what [`Bsc::hit`]'s wait adds to).
+    #[cfg_attr(target_arch = "aarch64", allow(dead_code))] // (Until the AArch64 backend inlines loads and stores.)
     pub(crate) const HOLD_OC_FROM_SETTLE: i32 =
         (std::mem::offset_of!(Bsc, perf) + std::mem::offset_of!(BusPerf, hold_oc)) as i32 - std::mem::offset_of!(Bsc, settle) as i32;
 

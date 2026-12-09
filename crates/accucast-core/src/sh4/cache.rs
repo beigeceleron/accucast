@@ -746,6 +746,7 @@ impl<M: PhysMem> CacheBus<M> {
     /// For generated code, with the cache as [`Self::load`]'s plain case has it (on, no RAM
     /// mode, copy-back in P1) and `a` in P1: whether a miss of line `i` by `a` stays within
     /// system RAM, the line read and a dirty victim's write-back both.
+    #[cfg_attr(target_arch = "aarch64", allow(dead_code))] // (Until the AArch64 backend inlines loads and stores.)
     pub(in crate::sh4) fn ram_miss(&self, i: usize, a: u32) -> bool {
         let ram = |p: u32| p & 0x1C00_0000 == 0x0C00_0000;
         ram(self.phys(a)) && self.dirty_victim(i).is_none_or(ram)
@@ -753,6 +754,7 @@ impl<M: PhysMem> CacheBus<M> {
 
     /// The miss itself, as [`Self::load`] and [`Self::store`] take it up to the data's
     /// move: counted, the line filled.
+    #[cfg_attr(target_arch = "aarch64", allow(dead_code))] // (Until the AArch64 backend inlines loads and stores.)
     pub(in crate::sh4) fn miss_fill(&mut self, i: usize, a: u32, store: bool) {
         if store {
             self.stats.oc_store_misses += 1;
