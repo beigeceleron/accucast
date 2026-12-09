@@ -99,6 +99,11 @@ pub trait Bus {
     fn set_fetch(&mut self, _start: u64, _due: u64, _target: bool) {}
     /// Timing: the operand access about to be made comes `n` cycles later.
     fn delay(&mut self, _n: u32) {}
+    /// Timing: how long an access to the on-chip register at `a` waits for a line fill
+    /// (`Bsc::index_wait`).
+    fn index_wait(&mut self, _a: u32) -> u64 {
+        0
+    }
     /// Timing: the fetch reached the line at `a` and no instruction of it will run. If
     /// the instruction cache had to fill it, the cycle its first data was in.
     fn fetch_ahead(&mut self, _a: u32) -> Option<u64> {

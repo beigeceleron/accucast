@@ -1400,36 +1400,40 @@ fn mem_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, f: &Mem, i: usize, last: boo
     // if it comes the cycle after the fill's first pair ([`Bsc::hit`]: on the bus two
     // cycles after its issue, in rsi): any other is the hit above. The bus's facts are
     // by its settle cycle.
-    into.push((unsettled, c.0.len()));
-    c.ld(true, RCX, R12, offset_of!(Ctx<P>, settle) as i32);
-    c.b(&[0x89, 0xC7, 0x81, 0xE7, 0xE0, 0xFF, 0xFF, 0x1F]); // mov edi, eax; and edi, 0x1FFFFFE0
-    c.ins(false, &[0x3B], RDI, Rm::M(RCX, Bsc::LINE_FROM_SETTLE), &[]);
-    let filling = c.jcc(CC_E);
-    c.lea(RDI, RSI, 1);
-    c.ins(true, &[0x3B], RDI, Rm::M(RCX, Bsc::FIRST_FROM_SETTLE), &[]);
-    let after = c.jcc(CC_E);
-    back.push((c.jmp(), settled));
-    // The wait, where the block goes on after it, by the shared piece for it
-    // ([`Code::waits`]); the block's last instruction's is `hit_wait`'s (it gives a wait
-    // there to the helper).
-    let wait = |c: &mut Asm, back: &mut Vec<(usize, usize)>, piece: usize| {
-        if !last {
-            // mov r8d, the last issue's offset; mov r9, the piece; call r9; je the hit
-            c.b(&[0x41, 0xB8]);
-            c.d32(s.last);
-            c.b(&[0x49, 0xB9]);
-            c.b(&(piece as u64).to_le_bytes());
-            c.b(&[0x41, 0xFF, 0xD1]);
-            back.push((c.jcc(CC_E), settled));
-        }
-    };
-    c.patch(filling);
-    let waits = c.3;
-    wait(c, back, waits.1);
-    let on = c.jmp();
-    c.patch(after);
-    wait(c, back, waits.0);
-    c.patch(on);
+    // (A store with a fill not settled waits for all of it, whatever its line
+    // ([`Bsc::hit`]): that is the shared piece's, further down.)
+    if !f.store {
+        into.push((unsettled, c.0.len()));
+        c.ld(true, RCX, R12, offset_of!(Ctx<P>, settle) as i32);
+        c.b(&[0x89, 0xC7, 0x81, 0xE7, 0xE0, 0xFF, 0xFF, 0x1F]); // mov edi, eax; and edi, 0x1FFFFFE0
+        c.ins(false, &[0x3B], RDI, Rm::M(RCX, Bsc::LINE_FROM_SETTLE), &[]);
+        let filling = c.jcc(CC_E);
+        c.lea(RDI, RSI, 1);
+        c.ins(true, &[0x3B], RDI, Rm::M(RCX, Bsc::FIRST_FROM_SETTLE), &[]);
+        let after = c.jcc(CC_E);
+        back.push((c.jmp(), settled));
+        // The wait, where the block goes on after it, by the shared piece for it
+        // ([`Code::waits`]); the block's last instruction's is `hit_wait`'s (it gives a wait
+        // there to the helper).
+        let wait = |c: &mut Asm, back: &mut Vec<(usize, usize)>, piece: usize| {
+            if !last {
+                // mov r8d, the last issue's offset; mov r9, the piece; call r9; je the hit
+                c.b(&[0x41, 0xB8]);
+                c.d32(s.last);
+                c.b(&[0x49, 0xB9]);
+                c.b(&(piece as u64).to_le_bytes());
+                c.b(&[0x41, 0xFF, 0xD1]);
+                back.push((c.jcc(CC_E), settled));
+            }
+        };
+        c.patch(filling);
+        let waits = c.3;
+        wait(c, back, waits.1);
+        let on = c.jmp();
+        c.patch(after);
+        wait(c, back, waits.0);
+        c.patch(on);
+    }
     // A fill not settled, a miss, or an address the path above is not for: by the shared
     // piece ([`Code::mem`], `mem_other`), which moves the data too and writes the history's
     // record; what is left here is what it is told (each of these pieces was 550 bytes
@@ -1438,6 +1442,9 @@ fn mem_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, f: &Mem, i: usize, last: boo
     // issue's offset and the last issue's; mov r9d, where the data and the base are
     marks.push((c.0.len(), "cold mem other".to_string()));
     into.push((other, c.0.len()));
+    if f.store {
+        into.push((unsettled, c.0.len()));
+    }
     // (A store to a store queue, 0xE0000000-0xE3FFFFFF, first: further down. mov ecx,
     // eax; shr ecx, 26; cmp ecx, 0x38)
     let queue = f.store.then(|| {

@@ -209,7 +209,7 @@ fn hit_wait_step<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off: 
     bus.set_time(now);
     let before = helped.then(|| bus.bsc.clone());
     if hit {
-        bus.bsc.hit(a & 0x1FFF_FFE0, (a >> 2) & 7);
+        bus.bsc.hit(a & 0x1FFF_FFE0, (a >> 2) & 7, store != 0);
     } else {
         bus.miss_fill(line, a, store != 0);
         // Generated code counts the access as a hit when it moves the data: not one.

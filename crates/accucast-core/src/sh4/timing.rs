@@ -1888,8 +1888,10 @@ impl Timer for Pipeline {
 
     fn p4_read<B: Bus>(&mut self, bus: &mut B, a: u32) -> Option<u32> {
         if matches!(a & !3, PMCR1 | PMCR2 | PMCTR1H..=PMCTR2L) {
-            self.held += P4_HOLD;
-            self.events[mode::HOLD_OC] += P4_HOLD;
+            // (The counter is read three cycles before a wait for a line fill is over.)
+            let wait = bus.index_wait(a).saturating_sub(3) + P4_HOLD;
+            self.held += wait;
+            self.events[mode::HOLD_OC] += wait;
         }
         match a & !3 {
             PMCR1 | PMCR2 => Some((self.pmu.pmcr[((a - PMCR1) / 4) as usize] as u32) >> (8 * (a & 3))),
@@ -1904,8 +1906,10 @@ impl Timer for Pipeline {
 
     fn p4_write<B: Bus>(&mut self, bus: &mut B, a: u32, n: u32, v: u32) -> bool {
         if matches!(a & !3, PMCR1 | PMCR2 | PMCTR1H..=PMCTR2L) {
-            self.held += P4_HOLD;
-            self.events[mode::HOLD_OC] += P4_HOLD;
+            // (The counter is read three cycles before a wait for a line fill is over.)
+            let wait = bus.index_wait(a).saturating_sub(3) + P4_HOLD;
+            self.held += wait;
+            self.events[mode::HOLD_OC] += wait;
         }
         match a & !3 {
             w @ (PMCR1 | PMCR2) => {

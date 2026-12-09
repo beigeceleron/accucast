@@ -882,7 +882,7 @@ impl<M: PhysMem> CacheBus<M> {
                     OcSlot::Cache(i) => {
                         if self.oc_hit(i, a) {
                             self.stats.oc_hits += 1;
-                            self.bsc.hit(self.phys(a) & !(LINE as u32 - 1), (a >> 2) & 7);
+                            self.bsc.hit(self.phys(a) & !(LINE as u32 - 1), (a >> 2) & 7, false);
                         } else {
                             self.stats.oc_load_misses += 1;
                             self.oc_allocate(i, a, Some(Miss::Load));
@@ -904,6 +904,8 @@ impl<M: PhysMem> CacheBus<M> {
             Area::Uncached => {
                 self.stats.uncached[1] += 1;
                 let p = self.phys(a);
+                // (A store that goes to no cache line waits for a fill like any other.)
+                self.bsc.store_wait();
                 self.bus_write(p, n, v)
             }
             Area::Cached { write_through } => {
@@ -914,7 +916,7 @@ impl<M: PhysMem> CacheBus<M> {
                         if self.oc_hit(i, a) {
                             self.stats.oc_hits += 1;
                             self.stats.oc_store_hits += 1;
-                            self.bsc.hit(self.phys(a) & !(LINE as u32 - 1), (a >> 2) & 7);
+                            self.bsc.hit(self.phys(a) & !(LINE as u32 - 1), (a >> 2) & 7, true);
                         } else if write_through {
                             // Write-through misses do not allocate.
                             self.stats.oc_store_misses += 1;
@@ -1393,6 +1395,10 @@ impl<M: PhysMem> Bus for CacheBus<M> {
         self.bsc.fetch_target = target;
     }
 
+    fn index_wait(&mut self, a: u32) -> u64 {
+        self.bsc.index_wait(a)
+    }
+
     fn delay(&mut self, n: u32) {
         self.bsc.hold += n;
         self.bsc.perf.hold_oc += n as u64;
@@ -1553,9 +1559,15 @@ impl<M: PhysMem> Bus for CacheBus<M> {
                 }
             }
             CacheOp::Ocbp | CacheOp::Ocbwb => {
-                self.bsc.cache_op(hit.then_some(base), if dirty { 0 } else if hit { 1 } else { 2 });
+                // (A line that is there and clean holds the pipeline no longer, but leaves the
+                // cache busy a cycle for the next cache instruction ([`Bsc::cache_op_busy`]):
+                // 4.2 cycles a turn of `ocbwb; add; dt; bf` on the console, 6.1 where the
+                // line is not there; `hil/tests/mmu_timing` "M off hit".)
+                self.bsc.cache_op(hit.then_some(base), if hit { 0 } else { 2 });
                 if dirty {
                     self.bsc.write_back(base, 0);
+                } else if hit {
+                    self.bsc.cache_op_busy();
                 }
                 if hit {
                     self.write_back(i);

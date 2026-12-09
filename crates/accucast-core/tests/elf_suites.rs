@@ -204,3 +204,76 @@ fn exc_suite_elf_matches_the_console() {
     }
     assert_eq!(hw_lines.len(), emu_lines.len());
 }
+
+/// The cycles of each timed kernel in a probe's output: lines whose first word is
+/// `prefix` or, for `miss_tails`, any of its `MT` words (`MTw`, `MTiw`), keyed by the text
+/// before `base=` (a measured cost too) or `c=` and how many times that text came before;
+/// the value is the least of the warm repeats (the console's refreshes only add cycles).
+fn kernel_cycles(s: &str, prefix: &str) -> std::collections::HashMap<(String, usize), u64> {
+    let mut d = std::collections::HashMap::new();
+    for l in s.lines() {
+        let word = l.split(' ').next().unwrap_or("");
+        if !(word == prefix || prefix == "MT" && word.starts_with("MT")) {
+            continue;
+        }
+        let Some(at) = l.find("c=") else { continue };
+        let key = l[..l.find(" base=").unwrap_or(at)].trim_end().to_string();
+        let v: Vec<u64> = l[at + 2..].split(',').map_while(|x| x.trim().parse().ok()).collect();
+        let warm = if v.len() > 1 { *v[1..].iter().min().unwrap() } else { v[0] };
+        let mut n = 0;
+        while d.contains_key(&(key.clone(), n)) {
+            n += 1;
+        }
+        d.insert((key, n), warm);
+    }
+    d
+}
+
+/// `hil/tests/miss_tails` (a store or load miss, K NOPs, then what might wait for its fill)
+/// and `hil/tests/mmu_timing` (loops of misses, write-backs and cache instructions): who
+/// waits for an operand-cache fill and how long a store miss holds the pipeline (`bsc.rs`,
+/// the store gate). Held to what the model reached on 2026-12-08: of `miss_tails`' 1,136
+/// kernels 1,066 within a cycle of the console (252 before the gate; most of the rest is
+/// where a refresh falls), of `mmu_timing`'s 175 loops 160 within 1% and none over 3% (120,
+/// and 41 over 3%, before).
+#[test]
+fn store_misses_and_fills_are_timed_as_on_the_console() {
+    for (probe, prefix) in [("miss_tails", "MT"), ("mmu_timing", "M")] {
+        let path = root().join("hil/tests").join(probe).join(format!("{probe}.elf"));
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("skipping: {} not built (make -C hil/tests/{probe})", path.display());
+            continue;
+        };
+        let elf = Elf::parse(&bytes).unwrap();
+        let mut m = Machine::new(Dreamcast::new());
+        let (controller, _) = Controller::new();
+        m.mem().maple.ports[0] = Some(Box::new(controller));
+        m.mem().rtc = Rtc::new((1_795_737_600 + accucast_core::rtc::UNIX_DELTA) as u32);
+        m.boot_dcload(&elf);
+        m.fast = Some(Box::new(accucast_core::sh4::fast::FastCore::new()));
+        let stop = m.run(2_000_000_000);
+        assert_eq!(stop, Stop::Exit, "{probe} did not exit; pc {:08x}", m.cpu.pc);
+        let out = String::from_utf8_lossy(&m.dcload.console).into_owned();
+        let (here, console) = (kernel_cycles(&out, prefix), kernel_cycles(&hw(&format!("{probe}.txt")), prefix));
+        assert_eq!(here.len(), console.len(), "{probe}: kernels here and on the console");
+        let mut far = Vec::new();
+        let (mut cycle, mut percent) = (0, 0);
+        for (k, &c) in &console {
+            let h = here[k];
+            let d = h.abs_diff(c);
+            cycle += (d <= 1) as usize;
+            percent += (d * 100 <= c) as usize;
+            if d * 100 > 3 * c && probe == "mmu_timing" {
+                far.push(format!("{} here {h}, console {c}", k.0));
+            }
+        }
+        eprintln!("{probe}: {cycle} of {} within a cycle, {percent} within 1%", console.len());
+        match probe {
+            "miss_tails" => assert!(cycle >= 1060, "miss_tails: {cycle} of {} within a cycle", console.len()),
+            _ => {
+                assert!(far.is_empty(), "mmu_timing over 3% out:\n{}", far.join("\n"));
+                assert!(percent >= 158, "mmu_timing: {percent} of {} within 1%", console.len());
+            }
+        }
+    }
+}

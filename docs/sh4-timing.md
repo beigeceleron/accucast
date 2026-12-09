@@ -245,8 +245,23 @@ What waits for what (`w_*`, `c_*`, `m_miss_*`):
 - Loads and fills are 16 cycles whether one byte or a line is wanted.
 - A line's write-back (OCBWB, OCBP, MOVCA.L's victim) does not hold the pipeline either:
   16 or 32 ADDs after it are free. Two follow each other 10 to 12 cycles apart, but an
-  uncached read after an OCBWB waits about 30. A load miss that evicts a dirty line does
-  hold the pipeline, for 39 cycles.
+  uncached read after an OCBWB waits about 30. A load miss that evicts a dirty line holds
+  the pipeline only to its data, as any load miss: in a loop of them (39 cycles here) the
+  rest is the next fill waiting for the write-back and changing row.
+- **Who waits for a fill** (`hil/tests/miss_tails`: a miss, K NOPs, then one access, for
+  K = 0 to 64; `hil/tests/mmu_timing`'s loops; `bsc.rs`, the store gate). A store miss
+  holds the pipeline 2 cycles, 8 with a dirty victim. Until the fill is complete every
+  store waits, to whatever line, hit or miss: to the fill's first data + 8 (a load's or a
+  store's miss), + 16 behind a load's dirty victim, + 16 behind a store's (+ 17 for a store
+  that itself misses there). Loads of other lines never wait; a load of the filling line
+  waits for its pair of words. An on-chip register whose address has the filling line's
+  place in the cache (bits 13:5; the performance counters, CCR) waits as a store does, to
+  data + 7. A store miss with a dirty victim and n stores to its line run at the bus's
+  42.2 cycles for n up to 3 and one cycle more for each store past that (`q_stmiss_st*`:
+  that is what put the gate behind a store's dirty victim at + 16).
+- OCBP or OCBWB of a line that is there and clean holds nothing, but the cache is busy for
+  the next cache instruction a cycle: back to back they take 2 cycles each (`s_ocbwb`), and
+  a loop `ocbwb; add; dt; bf` is 4.2 cycles a turn.
 - Writes to Holly: a system-bus register (ISTNRM) 12.1; a PVR register 24, 8 of them
   holding the pipeline.
 

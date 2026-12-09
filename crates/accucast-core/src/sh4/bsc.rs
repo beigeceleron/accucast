@@ -59,6 +59,17 @@ pub struct Bsc {
     /// The first cycle from which no access waits for that fill: until then the cache's
     /// quick path must ask ([`Bsc::settled`]).
     settle: u64,
+    /// The cycle that fill is complete: until then every store waits, whatever its line,
+    /// and so does an on-chip register's access whose address has the line's place in the
+    /// cache (`hil/tests/miss_tails`). Never later than `settle`.
+    gate: u64,
+    /// The same for a store that misses (later, behind a dirty victim's write-back).
+    miss_gate: u64,
+    /// The same for an on-chip register at the line's place in the cache.
+    index_gate: u64,
+    /// The first cycle the next cache instruction finds the cache free after an OCBP or
+    /// OCBWB of a line that was there and clean ([`Bsc::cache_op`]).
+    op_busy: u64,
     /// The cycle each store queue's last flush is over.
     sq_done: [u64; 2],
     /// The cycle the last write to a peripheral's register left the write buffer.
@@ -106,6 +117,21 @@ const WRITE_LINE: u64 = 12;
 const WRITE_ROW: u64 = 8;
 /// A write holds the pipeline this long once the bus has taken it.
 const WRITE_HOLD: u64 = 2;
+/// What a store that misses holds the pipeline for, without and with a dirty victim, and
+/// when a fill is complete for the stores that wait for it, from its first data: after a
+/// load's miss, a store's, and each with a dirty victim (`hil/tests/miss_tails`; a store's
+/// dirty victim at + 16, not miss_tails' + 15, from `timing_suite`'s `q_stmiss_st4` to
+/// `st8`, which only that fits).
+const STORE_MISS: u64 = 2;
+const STORE_MISS_VICTIM: u64 = 8;
+const GATE_LOAD: u64 = 8;
+const GATE_STORE: u64 = 8;
+const GATE_LOAD_VICTIM: u64 = 16;
+const GATE_STORE_VICTIM: u64 = 16;
+const MISS_GATE_STORE_VICTIM: u64 = 17;
+const USABLE_STORE_VICTIM: u64 = 14;
+const GATE_INDEX_LOAD: u64 = 7;
+const GATE_INDEX_STORE: u64 = 7;
 /// A line goes into its cache as four pairs of words: the cycles from the first to the last.
 pub const FILL_REST: u64 = 6;
 /// How long before the end of a peripheral register's read cycle the register is
@@ -176,6 +202,10 @@ impl Bsc {
             word: 0,
             usable: 0,
             settle: 0,
+            gate: 0,
+            miss_gate: 0,
+            index_gate: 0,
+            op_busy: 0,
             sq_done: [0; 2],
             posted: 0,
             locked: false,
@@ -422,24 +452,40 @@ impl Bsc {
             self.perf.oc_miss += 1;
             return;
         }
+        // A store that misses waits, as any store does, for the fill before it.
+        if why == Miss::Store {
+            self.hold_until(Side::Operand, self.miss_gate);
+        }
         let t = self.at();
         let (start, data) = self.read_at(base, 32, 0);
         (self.line, self.first, self.word) = (base, data, word);
         // The last pair is in six cycles after the first, usable three after that.
         (self.usable, self.settle) = (data, data + 9);
+        let mut gate = data + if why == Miss::Store { GATE_STORE } else { GATE_LOAD };
         // The victim's write-back follows the last pair; its row is left open. Until it
         // has the victim out of the cache the new line cannot be touched again.
         if let Some(v) = victim {
             self.busy = data + 6 + WRITE_LINE;
             self.row(v);
             (self.usable, self.settle) = (data + 16, data + 16);
+            gate = data + GATE_LOAD_VICTIM;
+            if why == Miss::Store {
+                // Behind a store's miss the line is there sooner, for a load and for a
+                // store; only the next store to miss waits for the write-back's start.
+                (self.usable, gate) = (data + USABLE_STORE_VICTIM, data + GATE_STORE_VICTIM);
+            }
         }
+        self.gate = gate;
+        self.miss_gate = if why == Miss::Store && victim.is_some() { data + MISS_GATE_STORE_VICTIM } else { gate };
+        self.index_gate = data + if why == Miss::Store { GATE_INDEX_STORE } else { GATE_INDEX_LOAD };
+        self.settle = self.settle.max(self.miss_gate);
+        // A load waits for its data; the victim's write-back is the bus's time, not the
+        // pipeline's. A store goes on at once: what it costs is what later stores wait
+        // (`hil/tests/miss_tails`).
         let until = match (why, victim.is_some()) {
-            (Miss::Load, false) => data,
-            // A load waits for most of the write-back, a store for neither.
-            (Miss::Load, true) => data + 15,
-            (Miss::Store, false) => data + 7,
-            (Miss::Store, true) => data + 9,
+            (Miss::Load, _) => data,
+            (Miss::Store, false) => t + STORE_MISS,
+            (Miss::Store, true) => t + STORE_MISS_VICTIM,
             (Miss::Pref, _) => start + WRITE_HOLD,
         };
         self.hold_until(Side::Operand, until);
@@ -450,9 +496,15 @@ impl Bsc {
     /// An access to word `word` of the operand-cache line at `base`, which is in the
     /// cache: it waits if the line is still filling and that word is not in yet. Any
     /// access the cycle after a fill's first pair waits one cycle.
-    pub fn hit(&mut self, base: u32, word: u32) {
+    pub fn hit(&mut self, base: u32, word: u32, store: bool) {
         let t = self.at();
         if self.settle <= t {
+            return;
+        }
+        if store {
+            // A store waits for the whole fill, whatever line it is for, and for no word
+            // of it beyond that.
+            self.hold_until(Side::Operand, self.gate);
             return;
         }
         if self.line == base {
@@ -467,9 +519,11 @@ impl Bsc {
     }
 
     /// A cache instruction (OCBI, OCBP, OCBWB) on the line at `base`, or `None` if the
-    /// line is not in the cache: it waits for a fill of that line to finish, then takes
-    /// a cycle (two when there is nothing to do).
+    /// line is not in the cache: it waits for a fill of that line to finish, and for the
+    /// cache to be free of the last one ([`Bsc::cache_op_busy`]), then holds the
+    /// pipeline `own` cycles.
     pub fn cache_op(&mut self, base: Option<u32>, own: u64) {
+        self.hold_until(Side::Operand, self.op_busy);
         if let Some(b) = base {
             if self.line == b {
                 // One that reaches the cache just as the last pair of words goes in
@@ -481,6 +535,15 @@ impl Bsc {
             }
         }
         self.held(Side::Operand, own);
+    }
+
+    /// After an OCBP or OCBWB of a line that is there and clean: the pipeline goes on, but
+    /// the next cache instruction finds the cache busy for a cycle. Back to back they take
+    /// two cycles each, alone or paired with a NOP (`timing_suite` `s_ocbwb`, `sn_ocbwb`,
+    /// `ns_ocbwb`); one a turn of `ocbwb; add; dt; bf` costs nothing more (4.2 cycles a turn,
+    /// `hil/tests/mmu_timing` "M off hit").
+    pub fn cache_op_busy(&mut self) {
+        self.op_busy = self.at() + 2;
     }
 
     /// The instruction cache line at physical `base` is filled. The fetch began ahead
@@ -663,6 +726,10 @@ impl Bsc {
     ///
     /// Returns the cycle a peripheral's register is read or written in.
     pub fn onchip(&mut self, a: u32, bytes: usize, write: bool) -> u64 {
+        // A register whose address has the place in the cache of a line that is filling
+        // waits for the fill as a store does.
+        let wait = self.index_wait(a);
+        self.held(Side::Operand, wait);
         // The cycle the instruction issued in, or the one it was held to.
         let t = self.at() - 2;
         let long = bytes == 4;
@@ -702,6 +769,19 @@ impl Bsc {
                 t + 2
             }
         }
+    }
+
+    /// A store that is not a hit in the operand cache: it waits for a fill to be complete
+    /// as one that hits does.
+    pub fn store_wait(&mut self) {
+        self.hold_until(Side::Operand, self.gate);
+    }
+
+    /// How long an access to the on-chip register at `a` waits for a fill: its address
+    /// has the place in the cache of the line that is filling (measured with the
+    /// performance counter and CCR against line 0, `hil/tests/miss_tails`).
+    pub fn index_wait(&self, a: u32) -> u64 {
+        if (a ^ self.line) & 0x3FE0 == 0 { self.index_gate.saturating_sub(self.at()) } else { 0 }
     }
 
     /// Cycles an instruction takes that the cache answers, but not at once.

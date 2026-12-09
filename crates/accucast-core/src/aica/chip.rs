@@ -51,8 +51,8 @@
 //! nothing restarts (`hil/tests/aica_timer`: not a write to the timer, its overflow, ARMRST
 //! or `0x2800`; timer B re-armed 1-10 samples after timer A's overflow kept A's grid, and a
 //! write is counted at the next multiple, not 2^TxCTL on): a timer counts at the sample
-//! numbers that are multiples of 2^TxCTL. Where the console's count stood at power-on is
-//! not observable; here it is 0.
+//! numbers that are multiples of 2^TxCTL. Where the console's count stood when a program
+//! began is not observable; here it is [`Chip::power_on`], 0 unless set.
 //!
 //! # The AICA's own DMA (`hil/tests/aica_dma`)
 //!
@@ -301,6 +301,11 @@ pub struct Chip {
     now: u64,
     /// Samples begun by `now` (sample n begins at cycle `n * SAMPLE_Q32 >> 32`).
     samples: u64,
+    /// Where the console's count of samples stood when this machine's time began: the
+    /// timers' prescaler and the envelopes' even-sample steps go by `power_on + samples`.
+    /// On the console it is how long the chip had been running before the program, which
+    /// no program sees; 0 unless a test tries others (`tests/aica_suites.rs`).
+    pub power_on: u64,
     /// The sound CPU; out of its place only while it runs (it is its own bus's user).
     pub arm: Option<Box<Arm7>>,
     /// Things the program asked for that are not modelled: what, the cycle it first came
@@ -359,6 +364,7 @@ impl Chip {
             mcipd: 0,
             now: 0,
             samples: 0,
+            power_on: 0,
             arm: Some(Box::new(Arm7::new())),
             refused: Default::default(),
             slots: Box::default(),
@@ -534,7 +540,7 @@ impl Chip {
 
     /// A sample begins.
     fn sample(&mut self) {
-        let n = self.samples;
+        let n = self.power_on + self.samples;
         let mut bits = pending::SAMPLE;
         for (i, tm) in self.timers.iter_mut().enumerate() {
             if n & ((1 << tm.ctl) - 1) == 0 {
@@ -550,7 +556,7 @@ impl Chip {
         self.sh4_line();
         // The slots' step; MIXS shows the last one's sums.
         let mut refused = Vec::new();
-        let mixs = self.slots.edge(self.samples, &self.regs, &self.ram, &mut refused);
+        let mixs = self.slots.edge(n, &self.regs, &self.ram, &mut refused);
         for what in refused {
             self.refuse(what);
         }
@@ -745,7 +751,7 @@ impl Chip {
                 // It counts at sample numbers that are multiples of 2^ctl; 256 - count
                 // more counts overflow it.
                 let step = 1u64 << tm.ctl;
-                let first = (self.samples / step + 1) * step;
+                let first = ((self.power_on + self.samples) / step + 1) * step - self.power_on;
                 t = t.min(sample_start(first + (255 - tm.count as u64) * step));
             }
         }

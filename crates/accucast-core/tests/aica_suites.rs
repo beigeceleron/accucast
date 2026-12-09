@@ -37,13 +37,23 @@ fn hw(name: &str) -> String {
 /// Console output of `hil/tests/<probe>/<probe>.elf` on the fast core, or `None` if it
 /// is not built.
 fn run(probe: &str) -> Option<String> {
-    let (stop, out) = run_to_stop(probe)?;
+    run_from(probe, 0)
+}
+
+/// [`run`], with the chip's count of samples at `power_on` when the program starts
+/// ([`accucast_core::aica::chip::Chip::power_on`]).
+fn run_from(probe: &str, power_on: u64) -> Option<String> {
+    let (stop, out) = run_to_stop_from(probe, power_on)?;
     assert_eq!(stop, Stop::Exit, "{probe} did not exit");
     Some(out)
 }
 
 /// A probe's run: how it stopped and what it printed (None if it is not built).
 fn run_to_stop(probe: &str) -> Option<(Stop, String)> {
+    run_to_stop_from(probe, 0)
+}
+
+fn run_to_stop_from(probe: &str, power_on: u64) -> Option<(Stop, String)> {
     let path = root().join("hil/tests").join(probe).join(format!("{probe}.elf"));
     let Ok(bytes) = std::fs::read(&path) else {
         eprintln!("skipping: {} not built (make -C hil/tests/{probe})", path.display());
@@ -55,6 +65,9 @@ fn run_to_stop(probe: &str) -> Option<(Stop, String)> {
     handle.set(PadState::default());
     m.mem().maple.ports[0] = Some(Box::new(controller));
     m.mem().rtc = Rtc::new((1_795_737_600 + accucast_core::rtc::UNIX_DELTA) as u32);
+    if power_on != 0 {
+        m.mem().aica.inspect(move |c| c.power_on = power_on);
+    }
     m.boot_dcload(&elf);
     m.fast = Some(Box::new(FastCore::new()));
     let stop = m.run(1_000_000_000);
@@ -472,8 +485,26 @@ fn slot_noise_is_the_console_s_lfsr() {
 
 /// A slot_trace-style probe run here against its capture: every `X` line of the
 /// experiments `modelled` names (EG left out at sample 0), and the `S` lines.
+///
+/// The envelope steps on even samples of the chip's count from power-on, which on the
+/// console stood where the time before the program left it: the probe sees that phase only
+/// as an envelope one step early or late (`slot_trace` experiment 19, OCT -3, the one whose
+/// envelope steps slowly enough to show it). So the probe runs at both phases, and one of
+/// them must give every line.
 fn trace_matches(probe: &str, modelled: impl Fn(&str) -> bool) {
-    let Some(out) = run(probe) else { return };
+    let mut tries = Vec::new();
+    for power_on in [0, 1] {
+        let Some(out) = run_from(probe, power_on) else { return };
+        match trace_diff(probe, &out, &modelled) {
+            None => return,
+            Some(why) => tries.push(format!("count from {power_on} at power-on: {why}")),
+        }
+    }
+    panic!("{}", tries.join("\n\n"));
+}
+
+/// What differs between a run's trace and the console's, if anything.
+fn trace_diff(probe: &str, out: &str, modelled: &impl Fn(&str) -> bool) -> Option<String> {
     let console = hw(&format!("{probe}.txt"));
     let names: HashMap<String, String> = lines(&console, "E ")
         .iter()
@@ -496,15 +527,17 @@ fn trace_matches(probe: &str, modelled: impl Fn(&str) -> bool) {
         v.extend(lines(s, "S "));
         v
     };
-    let (emu, hw) = (keep(&out), keep(&console));
-    assert_eq!(emu.len(), hw.len());
+    let (emu, hw) = (keep(out), keep(&console));
+    if emu.len() != hw.len() {
+        return Some(format!("{} lines here, {} on the console", emu.len(), hw.len()));
+    }
     let bad: Vec<_> = emu.iter().zip(&hw).filter(|(e, h)| e != h).map(|(e, h)| format!("here {e}, console {h}")).collect();
     if std::env::var("TRACE_DEBUG").is_ok() {
         for b in &bad {
             eprintln!("{b}");
         }
     }
-    assert!(bad.is_empty(), "{} of {} differ:\n{}", bad.len(), hw.len(), bad[..bad.len().min(20)].join("\n"));
+    (!bad.is_empty()).then(|| format!("{} of {} differ:\n{}", bad.len(), hw.len(), bad[..bad.len().min(20)].join("\n")))
 }
 
 /// `hil/tests/slot_eg`: the envelope, sample by sample after a key on, for every rate as
