@@ -214,7 +214,7 @@ mod tests {
     fn not_kept() {
         let mut o = options();
         o.clock = Some(1_000_000_000);
-        o.video = Some(crate::options::Video { path: "/d/out.mp4".into(), border: false, size: (640, 480), flac: false });
+        o.video = Some(crate::options::Video { path: "/d/out.mp4".into(), border: false, size: (640, 480), mode: Default::default(), audio: None });
         let mut got = options();
         Settings::from_options(&o).apply(&mut got);
         assert_eq!((got.clock, got.video), (None, None));

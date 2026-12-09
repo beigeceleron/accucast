@@ -6,6 +6,7 @@
 //! The developer's flags (`--max-steps`, `--seconds`, `--trace`, `--dump-ram`, `--gdb`) are
 //! not here: they stay on the command line.
 
+use crate::encoders::{AudioCodec, Codec, Quality};
 use anyhow::{Context, Result};
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
@@ -54,9 +55,57 @@ pub struct Video {
     pub border: bool,
     /// The canvas each picture is centred on.
     pub size: (usize, usize),
-    /// The sound as FLAC (lossless) rather than AAC.
-    pub flac: bool,
+    pub mode: VideoMode,
+    /// The sound's codec; `None`, the mode's ([`VideoMode::audio`]).
+    pub audio: Option<AudioCodec>,
 }
+
+impl Video {
+    /// The sound's codec.
+    pub fn audio(&self) -> AudioCodec {
+        self.audio.unwrap_or(self.mode.audio())
+    }
+}
+
+/// How a recording is encoded.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub enum VideoMode {
+    /// H.264 in software (libx264, CRF 16), at the canvas's size.
+    #[default]
+    Standard,
+    /// Every pixel kept (libx264rgb, QP 0, RGB), at the canvas's size: a file to edit,
+    /// scale or encode again as wanted. FLAC sound unless another is asked for.
+    Lossless,
+    /// Straight to the final file through a hardware encoder ([`crate::encoders`]).
+    Direct(Direct),
+}
+
+impl VideoMode {
+    /// The sound's codec unless another is asked for.
+    pub fn audio(&self) -> AudioCodec {
+        match self {
+            VideoMode::Lossless => AudioCodec::Flac,
+            _ => AudioCodec::Aac,
+        }
+    }
+}
+
+/// A recording through a hardware encoder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Direct {
+    /// `--video-encoder`'s spec (`h264_vaapi`, `hevc_vaapi:/dev/dri/renderD129`); `None`,
+    /// the first that works for `codec`.
+    pub encoder: Option<String>,
+    /// The codec `auto` looks for; with an encoder named, the one it must make.
+    pub codec: Option<Codec>,
+    pub quality: Quality,
+    /// The canvas scaled up this many times (1-4), nearest neighbour: 3 makes 640x480
+    /// 1920x1440, which video sites show at 60 frames a second.
+    pub scale: u32,
+}
+
+/// The modes `--video-mode` takes.
+pub const VIDEO_MODES: [&str; 3] = ["standard", "lossless", "direct"];
 
 /// Everything a boot is made of.
 #[derive(Clone, Debug, PartialEq, Eq)]

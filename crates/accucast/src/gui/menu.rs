@@ -196,7 +196,7 @@ impl Form {
             true => {
                 let size = if self.size.trim().is_empty() { None } else { Some(self.size.as_str()) };
                 let size = options::parse_size(size, self.border).map_err(|e| format!("recording size: {e:#}"))?;
-                Some(Video { path: needed(&self.video, "recording")?, border: self.border, size, flac: false })
+                Some(Video { path: needed(&self.video, "recording")?, border: self.border, size, mode: Default::default(), audio: None })
             }
         };
         Ok(Options {
@@ -256,7 +256,7 @@ mod tests {
             pads: 2,
             vmu: Vmu::Card("/d/vmu.bin".into()),
             net: None,
-            video: Some(Video { path: "/tmp/a.mp4".into(), border: true, size: (720, 480), flac: false }),
+            video: Some(Video { path: "/tmp/a.mp4".into(), border: true, size: (720, 480), mode: Default::default(), audio: None }),
         }
     }
 

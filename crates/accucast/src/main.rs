@@ -5,6 +5,7 @@ use accucast_core::machine::{Machine, Stop};
 use accucast_pvr::system::System;
 use std::path::PathBuf;
 
+mod encoders;
 mod gdb;
 mod gui;
 mod live;
@@ -86,6 +87,10 @@ fn new_machine(core: &str) -> Result<Machine<System>> {
 enum Cmd {
     /// List Vulkan devices and whether they meet the renderer baseline.
     VkProbe,
+    /// Find which hardware video encoders the installed ffmpeg has that work on this host
+    /// (each tried with a short encode), keep the answer for `--video-mode direct`, and list
+    /// them.
+    VideoProbe,
     /// Run a program built for `dc-tool -x` (a KOS ELF) as dcload-ip would start it.
     Run {
         elf: PathBuf,
@@ -204,7 +209,7 @@ enum Cmd {
         #[arg(long)]
         dump_ram: Option<PathBuf>,
         /// On stop, write what the console played (the AICA's DAC, 44100 Hz stereo, from
-        /// power-on) to this WAV file (`--video` with `--video-flac` puts the same samples,
+        /// power-on) to this WAV file (`--video` with `--video-audio flac` puts the same samples,
         /// losslessly, in the video).
         #[arg(long)]
         audio: Option<PathBuf>,
@@ -264,9 +269,34 @@ enum Cmd {
         /// 720x480 with --video-border).
         #[arg(long)]
         video_size: Option<String>,
-        /// The video's sound as FLAC, lossless (decoded, the DAC's samples exactly), rather
-        /// than 192 kb/s AAC.
+        /// How the video is encoded: `standard`, H.264 in software at the canvas's size;
+        /// `lossless`, every pixel kept (RGB H.264, QP 0) at the canvas's size, with FLAC
+        /// sound, to edit or encode again; `direct`, straight to the final codec, size and
+        /// quality through a hardware encoder (`accucast video-probe` lists those that work).
+        #[arg(long, requires = "video", default_value = "standard", value_parser = options::VIDEO_MODES)]
+        video_mode: String,
+        /// With `--video-mode direct`: the hardware encoder, by ffmpeg's name (`hevc_nvenc`,
+        /// `av1_vaapi`, or with a VAAPI device, `h264_vaapi:/dev/dri/renderD129`); `auto`, the
+        /// first that works for `--video-codec`.
         #[arg(long, requires = "video")]
+        video_encoder: Option<String>,
+        /// With `--video-mode direct`: the codec (default H.264).
+        #[arg(long, requires = "video", value_enum)]
+        video_codec: Option<encoders::Codec>,
+        /// With `--video-mode direct`: the quality against the file's size.
+        #[arg(long, requires = "video", value_enum)]
+        video_quality: Option<encoders::Quality>,
+        /// With `--video-mode direct`: the canvas scaled up this many times (1-4), each console
+        /// pixel a square block. 3 makes 640x480 1920x1440; video sites show 60 frames a
+        /// second only from 720 lines up, and give 1440 lines more bitrate.
+        #[arg(long, requires = "video")]
+        video_scale: Option<u32>,
+        /// The video's sound: `aac` (192 kb/s, the default), `opus`, `flac` (lossless: decoded,
+        /// the DAC's samples exactly; the default with `--video-mode lossless`) or `mp3`.
+        #[arg(long, requires = "video", value_enum)]
+        video_audio: Option<encoders::AudioCodec>,
+        /// The same as `--video-audio flac`.
+        #[arg(long, requires = "video", conflicts_with = "video_audio")]
         video_flac: bool,
         /// Run at the console's speed (`live.rs`): 199.5 MHz of CPU cycles a wall-clock
         /// second, slower only where the host cannot keep up (the speed is printed).
@@ -322,12 +352,29 @@ fn main() -> Result<()> {
     };
     match cmd {
         Cmd::VkProbe => vk_probe()?,
+        Cmd::VideoProbe => print!("{}", encoders::report(&encoders::probe_and_keep()?)),
         Cmd::Run { elf, bios, rom_boot, disc, drive, flash, pc_root, max_steps, trace, pads, vmu, vmu_blank, block_stats, record, record_from, snapshot, gdb, gdb_from, audio, input } => {
             run(&core, &elf, &bios, rom_boot, (&disc, drive_profile(&drive)), &flash, pc_root, max_steps, trace, pads, Vmu::from_flags(vmu, vmu_blank), block_stats, record.map(|p| (p, record_from)), snapshot, gdb.map(|p| (p, gdb_from)), audio, input)?
         }
-        Cmd::Boot { bios, disc, drive, flash, max_steps, seconds, trace, dump_ram, audio, input, gdb, gdb_from, stop_at_exception, net, no_bba, clock, save_flash, pads, vmu, vmu_blank, video, video_border, video_size, video_flac, realtime, window } => {
+        Cmd::Boot { bios, disc, drive, flash, max_steps, seconds, trace, dump_ram, audio, input, gdb, gdb_from, stop_at_exception, net, no_bba, clock, save_flash, pads, vmu, vmu_blank, video, video_border, video_size, video_mode, video_encoder, video_codec, video_quality, video_scale, video_audio, video_flac, realtime, window } => {
+            let mode = match video_mode.as_str() {
+                "direct" => options::VideoMode::Direct(options::Direct {
+                    encoder: video_encoder,
+                    codec: video_codec,
+                    quality: video_quality.unwrap_or_default(),
+                    scale: video_scale.unwrap_or(1),
+                }),
+                m => {
+                    anyhow::ensure!(
+                        video_encoder.is_none() && video_codec.is_none() && video_quality.is_none() && video_scale.is_none(),
+                        "--video-encoder, --video-codec, --video-quality and --video-scale are for --video-mode direct"
+                    );
+                    if m == "lossless" { options::VideoMode::Lossless } else { options::VideoMode::Standard }
+                }
+            };
+            let sound = if video_flac { Some(encoders::AudioCodec::Flac) } else { video_audio };
             let video = match video {
-                Some(path) => Some(options::Video { path, border: video_border, size: options::parse_size(video_size.as_deref(), video_border)?, flac: video_flac }),
+                Some(path) => Some(options::Video { path, border: video_border, size: options::parse_size(video_size.as_deref(), video_border)?, mode, audio: sound }),
                 None => None,
             };
             let o = Options { bios, flash, disc: Some(disc), drive, core, clock, save_flash, pads, vmu: Vmu::from_flags(vmu, vmu_blank), net: (!no_bba).then_some(net), video };
@@ -440,15 +487,15 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
     let mut sound = None;
     let mut shown: Vec<Box<dyn accucast_core::display::Display>> = Vec::new();
     let mut area = accucast_core::display::Area::Image;
-    if let Some(options::Video { path, border, size: (w, h), flac }) = o.video.clone() {
-        let rec = video::Recorder::new(path.clone(), w, h, flac)?;
+    if let Some(v) = &o.video {
+        let rec = video::Recorder::new(v)?;
         sound = Some(rec.audio());
         m.mem().dc.aica.record_audio();
-        if border {
+        if v.border {
             area = accucast_core::display::Area::Raster;
         }
+        eprintln!("recording what the console shows and plays to {} ({})", v.path.display(), rec.summary);
         shown.push(Box::new(rec));
-        eprintln!("recording what the console shows and plays to {} ({w}x{h})", path.display());
     }
     if audio.is_some() && sound.is_none() {
         sound = Some(Default::default());
