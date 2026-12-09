@@ -46,6 +46,9 @@ fn host(op: u64, a: u64, b: u64) -> u64 {
         1 => (x - y).to_bits(),
         2 => (x * y).to_bits(),
         3 => (x / y).to_bits(),
+        // A NaN as it came: libm's trunc and floor pass a signalling NaN through, as the
+        // shader does, but SSE4.1's roundsd (x86-64-v3 builds) quiets it.
+        4 | 5 if x.is_nan() => a,
         4 => x.trunc().to_bits(),
         5 => x.floor().to_bits(),
         6 => (x as f32).to_bits() as u64,
