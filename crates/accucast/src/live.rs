@@ -24,6 +24,10 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 use std::time::{Duration, Instant};
 
+/// Where a live run's sound goes as it is made: the AICA's stereo samples, 44100 a second
+/// (a window's speaker takes them from here).
+pub type SoundQueue = Arc<std::sync::Mutex<std::collections::VecDeque<[i16; 2]>>>;
+
 /// What another thread asks of the emulation thread. It is taken between slices.
 pub enum Command<M> {
     /// Stop running; commands are still taken.
@@ -212,6 +216,8 @@ pub struct Live<M, C = HostClock> {
     /// Print the speed every few seconds (without a window to show it).
     pub report: bool,
     reported: Duration,
+    /// Where the sound goes as it is made, if anywhere.
+    pub sound: Option<SoundQueue>,
 }
 
 impl<M: Cycles> Live<M, HostClock> {
@@ -224,7 +230,7 @@ impl<M: Cycles> Live<M, HostClock> {
 impl<M: Cycles, C: Clock> Live<M, C> {
     pub fn with_clock(clock: C) -> (Self, Sender<Command<M>>) {
         let (tx, rx) = std::sync::mpsc::channel();
-        let live = Self { commands: rx, clock, throttle: None, paused: false, status: Default::default(), display: None, pad: None, report: false, reported: Duration::ZERO };
+        let live = Self { commands: rx, clock, throttle: None, paused: false, status: Default::default(), display: None, pad: None, report: false, reported: Duration::ZERO, sound: None };
         (live, tx)
     }
 

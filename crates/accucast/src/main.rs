@@ -412,6 +412,12 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
         sound = Some(Default::default());
         m.mem().dc.aica.record_audio();
     }
+    // A live run's sound as it is made: taken after each slice, and kept for a recording
+    // too if there is one.
+    let speaker = live.as_mut().and_then(|l| l.sound.take());
+    if speaker.is_some() && sound.is_none() {
+        m.mem().dc.aica.record_audio();
+    }
     shown.extend(live.as_mut().and_then(|l| l.display.take()));
     shown.extend(present::scan_log()?);
     if !shown.is_empty() {
@@ -493,6 +499,14 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
                     },
                     None => run_under_gdb(&mut m, None, 5_000_000, &mut observe)?,
                 };
+                if let Some(q) = &speaker {
+                    let cycles = m.cycles;
+                    let samples = m.mem().dc.aica.take_audio(cycles);
+                    if let Some(kept) = &sound {
+                        kept.lock().unwrap().extend_from_slice(&samples);
+                    }
+                    q.lock().unwrap().extend(samples);
+                }
                 let t = m.cycles as f64 / hz;
                 // What the program sent down the serial port (KOS's debug output).
                 let done = stop != Stop::Limit || m.cycles >= end;
@@ -520,7 +534,9 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
     }
     if let Some(sound) = &sound {
         let t = m.cycles;
-        *sound.lock().unwrap() = m.mem().dc.aica.take_audio(t);
+        // (Added to what a live run's speaker took along the way.)
+        let rest = m.mem().dc.aica.take_audio(t);
+        sound.lock().unwrap().extend(rest);
         if let Some(p) = audio {
             let samples = sound.lock().unwrap();
             write_wav(p, &samples)?;

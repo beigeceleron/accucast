@@ -60,11 +60,13 @@ pub struct Session<M> {
     first: Option<Publisher>,
     publishers: Waker,
     run: Option<Run<M>>,
+    /// Where each run's sound goes (the window's speaker), if anywhere.
+    pub sound: Option<crate::live::SoundQueue>,
 }
 
 impl<M: Cycles + 'static> Session<M> {
     pub fn new(start: Start<M>, pad: Pad, first: Publisher, publishers: Waker) -> Self {
-        Self { start, pad, first: Some(first), publishers, run: None }
+        Self { start, pad, first: Some(first), publishers, run: None, sound: None }
     }
 
     /// Boot the console with `options`, ending the run there is first.
@@ -74,6 +76,11 @@ impl<M: Cycles + 'static> Session<M> {
         let (mut live, commands) = Live::new();
         live.pad = Some(self.pad.clone());
         live.display = Some(Box::new(publisher));
+        if let Some(q) = &self.sound {
+            // (Nothing of the last run's left to play.)
+            q.lock().unwrap().clear();
+            live.sound = Some(q.clone());
+        }
         let status = live.status.clone();
         let (start, o) = (self.start.clone(), options.clone());
         let thread = std::thread::Builder::new().name("emulation".into()).spawn(move || start(&o, live))?;

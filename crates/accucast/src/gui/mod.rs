@@ -36,6 +36,8 @@ mod keys;
 mod menu;
 mod session;
 #[cfg(feature = "gui")]
+mod sound;
+#[cfg(feature = "gui")]
 mod ui;
 #[cfg(feature = "gui")]
 mod vulkan;
@@ -227,6 +229,9 @@ mod window {
 
         let pad = Pad::new();
         let mut session = Session::new(Arc::new(start), pad.clone(), publisher, waker.clone());
+        // The sound, as it is made (none, with a note, if the host has no output).
+        let speaker = super::sound::Speaker::open(&sdl).map_err(|e| eprintln!("window: no sound: {e:#}")).ok();
+        session.sound = speaker.as_ref().map(|s| s.queue.clone());
         let mut menu = Menu::new(first.as_ref().unwrap_or(&defaults), first.is_some());
         // A failure of the command line's boot closes the window, as it did before the menu.
         let mut from_cli = first.is_some();
