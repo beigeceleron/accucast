@@ -1,0 +1,119 @@
+# Build accucast (with the window) for Linux x64 and Windows x64 and publish them as a
+# GitHub release. Run by hand only (Actions > Release > Run workflow), and only by the
+# repository's owner.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v0.2.0); made at the commit the workflow runs on"
+        required: true
+        type: string
+      prerelease:
+        description: "Mark it as a pre-release"
+        type: boolean
+        default: false
+      dry_run:
+        description: "Build only: keep the executables as the run's artifacts, publish nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    if: github.actor == 'beigeceleron'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x64
+            target: x86_64-unknown-linux-gnu
+            exe: accucast
+          - name: windows-x64
+            target: x86_64-pc-windows-gnu
+            exe: accucast.exe
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build tools and libraries
+        run: |
+          sudo apt-get update
+          # glslc for the shaders; CMake and a C/C++ compiler for SDL3 and Dear ImGui.
+          sudo apt-get install -y glslc cmake ninja-build build-essential pkg-config
+          if [ "${{ matrix.target }}" = x86_64-pc-windows-gnu ]; then
+            sudo apt-get install -y g++-mingw-w64-x86-64-posix gcc-mingw-w64-x86-64-posix
+            sudo update-alternatives --set x86_64-w64-mingw32-gcc /usr/bin/x86_64-w64-mingw32-gcc-posix || true
+            sudo update-alternatives --set x86_64-w64-mingw32-g++ /usr/bin/x86_64-w64-mingw32-g++-posix || true
+          else
+            # SDL3's video and sound backends (built from source: what is missing here is
+            # left out of the program).
+            sudo apt-get install -y libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+              libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
+              libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev \
+              libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev \
+              libvulkan-dev
+          fi
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Build
+        run: cargo build --release --locked --target ${{ matrix.target }} -p accucast --features gui
+
+      - name: Package
+        run: |
+          dir=accucast-${{ inputs.tag }}-${{ matrix.name }}
+          mkdir "$dir"
+          cp target/${{ matrix.target }}/release/${{ matrix.exe }} README.md LICENSE NOTICE "$dir"/
+          if [ "${{ matrix.target }}" = x86_64-pc-windows-gnu ]; then
+            # No MinGW DLLs may be needed: only Windows' own.
+            if x86_64-w64-mingw32-objdump -p "$dir/${{ matrix.exe }}" | grep -iE "DLL Name: (libstdc|libgcc|libwinpthread)"; then
+              echo "the .exe needs MinGW's DLLs"; exit 1
+            fi
+            zip -r "$dir.zip" "$dir"
+          else
+            tar czf "$dir.tar.gz" "$dir"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: accucast-*.*
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: github.actor == 'beigeceleron' && !inputs.dry_run
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          ls -la dist
+          gh release create "$TAG" dist/* \
+            --repo "${{ github.repository }}" \
+            --target "${{ github.sha }}" \
+            --title "accucast $TAG" \
+            --generate-notes \
+            ${{ inputs.prerelease && '--prerelease' || '' }}
