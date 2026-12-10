@@ -19,3 +19,14 @@ more is certain past 0xD0000 of the bits cut, never below 0x90000, and in betwee
 a smooth S-curve (50% at 0xB0000). It is deterministic, asymmetric in the operands (swapping
 them changes 22% of answers), independent of sign, product size and the other terms, and
 not explained by a truncated array or radix-4 Booth multiplier or by dropped operand bits.
+
+## Bit patterns (`pattern_gen.py`, `fine_gen.py`, `fine2_gen.py`)
+
+With one operand a pattern of few set bits and the other random: a pattern in the second
+vector (b) gives sharp thresholds, one in the first (a) does not, so b is the multiplier
+side the hardware recodes. For b = 1 + 2^(i-23): at even i the product is rounded to
+nearest at bit 20 (threshold exactly 0x80000); at odd i the threshold is 0x80000 plus a
+loss that depends only on i (0x4000 at 1 and 3; 0x8000 at 5, 7, 9; 0x10000 at 11; 0x20000
+at 17; nothing at 19 and 21). For b = 1 + 2^(i-23) + 2^-23 the thresholds at i = 12..16
+are no longer sharp, though the extra bit alone costs nothing: the losses interact, so a
+sum of per-digit losses does not model them (79% in the band, below a plain threshold).
