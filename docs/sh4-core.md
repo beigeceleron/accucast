@@ -113,7 +113,9 @@ Settled on the console since the core was written (see the sections below): dela
 rules and `SPC`, alignment and privilege faults, `MAC`, `DIV1`, NaN, rounding, FPU
 exceptions, the interrupt controller, undefined opcodes, the DMAC. Still open:
 
-1. **FPU numerics:** the last bit of `FIPR`/`FTRV` (~97% exact), `FTRC` on NaN and large
+1. **FPU numerics:** the last bit of `FIPR`/`FTRV` (99.4% of random FIPR vectors exact,
+   97.7% of FTRV's; each product is cut at the adder's unit after a rounding constant, and
+   which products get one unit more between 0x90000 and 0xD0000 of the bits cut is open), `FTRC` on NaN and large
    values. (`FSRRA` is exact since 2026-12-09: the console's result for every mantissa and
    exponent parity, under both rounding modes, is in `sh4/fsrra_*.zst`.)
 2. **Encodings:** the value `FCNVSD`/`FCNVDS` write with PR = 0 (they run without

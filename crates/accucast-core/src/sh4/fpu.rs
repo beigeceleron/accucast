@@ -210,6 +210,25 @@ fn fsrra(x: u32, rz: bool) -> u32 {
     (fsrra_reference(x0) as i32 + d - (k << 23)) as u32
 }
 
+/// What FIPR/FTRV's multipliers add to a 48-bit product before cutting it at bit 20
+/// ([`dot_product`]).
+const PROD_ROUND: u64 = 0x4E000;
+
+/// One FIPR/FTRV product of two 24-bit mantissas as the adder receives it: to bit 20 of the
+/// 48-bit product, after adding [`PROD_ROUND`] below that bit. Measured with
+/// `hil/out/fipr/read1` (2026-12-09: a product plus an exact offset stepped through an
+/// ulp, read where the result turns): the console's product is the exact one cut at bit
+/// 20 (the adder's unit for the largest product) or one unit more, the unit more always
+/// past 0xD0000 of the bits cut, never below 0x90000, and between the two for reasons not
+/// found (no operand bit, sign or product size decides it; a truncated partial-product
+/// array with a correction does not either). The constant is the best single threshold
+/// over every FIPR sweep: 98.7% of 404,000 vectors exact, 99.4% of the random ones (97.2%
+/// without it).
+#[inline]
+fn dot_product(a: u64, b: u64) -> u64 {
+    (a * b + PROD_ROUND) & !0xF_FFFF
+}
+
 /// The sum of four products as the console's FIPR/FTRV adder forms it (fitted to
 /// 100,000 random vectors from the console: 97.2% bit-exact, the rest one ulp off, where
 /// correctly rounding the exact sum gets 93.5%). Each 48-bit product is aligned to the
@@ -235,7 +254,7 @@ fn dot4(a: [f32; 4], b: [f32; 4], rz: bool) -> f32 {
         }
         let m = |v: f32| (v.to_bits() & 0x007F_FFFF | 0x0080_0000) as u64;
         let e = |v: f32| ((v.to_bits() >> 23) & 0xFF) as i32 - 127;
-        terms[j] = (m(x) * m(y), e(x) + e(y), (x.to_bits() ^ y.to_bits()) >> 31 != 0);
+        terms[j] = (dot_product(m(x), m(y)), e(x) + e(y), (x.to_bits() ^ y.to_bits()) >> 31 != 0);
         ee = ee.max(terms[j].1);
     }
     if ee == i32::MIN {
@@ -305,7 +324,7 @@ fn dot_terms(x: &[f32; 4], y: &[f32; 4]) -> Option<(i64, i32)> {
         other |= odd(tx) | odd(ty);
         let m = |b: u32| (b & 0x007F_FFFF | 0x0080_0000) as u64;
         let live = (tx != 0) & (ty != 0);
-        prod[j] = if live { m(bx) * m(by) } else { 0 };
+        prod[j] = if live { dot_product(m(bx), m(by)) } else { 0 };
         exp[j] = if live { (tx >> 24) as i32 + (ty >> 24) as i32 - 254 } else { i32::MIN };
         // All ones for a negative product.
         neg[j] = -(((bx ^ by) >> 31) as i64);
@@ -352,6 +371,8 @@ fn dot_terms(x: &[f32; 4], y: &[f32; 4]) -> Option<(i64, i32)> {
         let dead = _mm_or_si128(_mm_cmpeq_epi32(tx, zero), _mm_cmpeq_epi32(ty, zero));
         let m = |b: __m128i| _mm_or_si128(_mm_and_si128(b, _mm_set1_epi32(0x007F_FFFF)), _mm_set1_epi32(0x0080_0000));
         let prod = _mm256_mul_epu32(_mm256_cvtepu32_epi64(m(bx)), _mm256_cvtepu32_epi64(m(by)));
+        // As `dot_product`: PROD_ROUND added, cut at bit 20.
+        let prod = _mm256_and_si256(_mm256_add_epi64(prod, _mm256_set1_epi64x(PROD_ROUND as i64)), _mm256_set1_epi64x(!0xF_FFFFi64));
         let prod = _mm256_andnot_si256(_mm256_cvtepi32_epi64(dead), prod);
         let e = _mm_sub_epi32(_mm_add_epi32(_mm_srli_epi32::<24>(tx), _mm_srli_epi32::<24>(ty)), _mm_set1_epi32(254));
         let e = _mm_blendv_epi8(e, _mm_set1_epi32(i32::MIN), dead);
@@ -425,6 +446,7 @@ fn ftrv_rows(m: &[u32; 16], x: &[u32; 4]) -> Option<[u32; 4]> {
             let (tc, tx) = (_mm_slli_epi32::<1>(cols[j]), _mm_slli_epi32::<1>(xs[j]));
             let dead = _mm_or_si128(_mm_cmpeq_epi32(tc, zero), _mm_cmpeq_epi32(tx, zero));
             let p = _mm256_mul_epu32(_mm256_cvtepu32_epi64(mant(cols[j])), _mm256_cvtepu32_epi64(mant(xs[j])));
+            let p = _mm256_and_si256(_mm256_add_epi64(p, _mm256_set1_epi64x(PROD_ROUND as i64)), _mm256_set1_epi64x(!0xF_FFFFi64));
             prod[j] = _mm256_andnot_si256(_mm256_cvtepi32_epi64(dead), p);
             let ej = _mm_sub_epi32(_mm_add_epi32(_mm_srli_epi32::<24>(tc), _mm_srli_epi32::<24>(tx)), _mm_set1_epi32(254));
             e[j] = _mm_blendv_epi8(ej, _mm_set1_epi32(i32::MIN), dead);

@@ -94,12 +94,19 @@ fn fsrra_is_bit_exact() {
 
 #[test]
 fn fipr_ftrv_stay_close() {
-    // Fitted rates: FIPR 2.8% of vectors differ by an ulp, FTRV (four sums each) 12%; the
-    // flags are exact.
+    // With the multipliers' rounding constant (fpu.rs `dot_product`): FIPR 0.6% of the
+    // random vectors differ by an ulp (2.8% before), FTRV (four sums each) 2.3% (12%), the
+    // structured vectors (one to four products, close exponents) 1.3%; the flags are exact.
     let (v, f, n) = replay("fipr", 2, 8, 2, 0xF4ED);
+    eprintln!("fipr {v}/{n} differ");
     assert_eq!(f, 0);
-    assert!(v * 100 <= n * 4, "fipr {v}/{n}");
+    assert!(v * 100 <= n, "fipr {v}/{n}");
     let (v, f, n) = replay("ftrv", 3, 20, 5, 0xF1FD);
+    eprintln!("ftrv {v}/{n} differ");
     assert_eq!(f, 0);
-    assert!(v * 100 <= n * 15, "ftrv {v}/{n}");
+    assert!(v * 100 <= n * 3, "ftrv {v}/{n}");
+    let (v, f, n) = replay("fipr_struct", 2, 8, 2, 0xF4ED);
+    eprintln!("fipr_struct {v}/{n} differ");
+    assert_eq!(f, 0);
+    assert!(v * 100 <= n * 2, "fipr_struct {v}/{n}");
 }
