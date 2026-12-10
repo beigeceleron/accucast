@@ -180,6 +180,36 @@ fn fsca_sin(a: u16, rz: bool) -> u32 {
     if a & 0x8000 != 0 && v != 0 { v ^ 0x8000_0000 } else { v }
 }
 
+/// The correctly rounded 1/sqrt of a positive normal float's bits, as float bits: what the
+/// FSRRA tables ([`fsrra`]) hold their differences from.
+pub fn fsrra_reference(x: u32) -> u32 {
+    ((1.0 / (f32::from_bits(x) as f64).sqrt()) as f32).to_bits()
+}
+
+/// The console's FSRRA of a positive normal float (bits), under FPSCR.RM (`rz`).
+///
+/// The hardware's approximation (32 segments a binade, a curve in each with truncated
+/// intermediates: within about 1.6 ulp of the exact value) is not reproduced as arithmetic:
+/// `fsrra_rn.zst` and `fsrra_rz.zst` hold the measured result of every mantissa at
+/// exponents 127 and 128 (`hil/fp_sweep.sh`, 2026-12-09; built by `examples/fsrra_table`),
+/// as differences from [`fsrra_reference`]. Any other exponent is one of those two with the
+/// result's exponent moved: checked exact on 4,096 random mantissas at each of twelve
+/// exponents from 1 to 254, with and without DN.
+fn fsrra(x: u32, rz: bool) -> u32 {
+    use std::sync::OnceLock;
+    static RN: OnceLock<Box<[u8]>> = OnceLock::new();
+    static RZ: OnceLock<Box<[u8]>> = OnceLock::new();
+    let unpack = |z: &[u8]| zstd::bulk::decompress(z, 1 << 24).expect("the FSRRA table is built in").into_boxed_slice();
+    let t = if rz { RZ.get_or_init(|| unpack(include_bytes!("fsrra_rz.zst"))) } else { RN.get_or_init(|| unpack(include_bytes!("fsrra_rn.zst"))) };
+    // x = 1.m * 2^(2k + p), p = 0 or 1: the table's exponent 127 + p, and the result over 2^k.
+    let e = ((x >> 23) & 0xFF) as i32 - 127;
+    let p = e.rem_euclid(2);
+    let k = (e - p) / 2;
+    let x0 = ((127 + p) as u32) << 23 | (x & 0x007F_FFFF);
+    let d = t[(p as usize) << 23 | (x & 0x007F_FFFF) as usize] as i8 as i32;
+    (fsrra_reference(x0) as i32 + d - (k << 23)) as u32
+}
+
 /// The sum of four products as the console's FIPR/FTRV adder forms it (fitted to
 /// 100,000 random vectors from the console: 97.2% bit-exact, the rest one ulp off, where
 /// correctly rounding the exact sum gets 93.5%). Each 48-bit product is aligned to the
@@ -1270,9 +1300,20 @@ impl Cpu {
                 }
             }
             FOp::Fsrra => {
-                // Measured: within one ulp of this and equal to it for about two thirds of
-                // the inputs; the hardware's own approximation is not reproduced.
-                let r = (1.0 / (self.dn32(self.fr(n)) as f64).sqrt()) as f32;
+                // Measured (fp_sweep, 2026-12-09): a positive normal input from the console's
+                // tables ([`fsrra`]); +0 and -0 (or a denormal under DN) give infinity of
+                // their sign, +infinity gives +0, and a NaN or a negative number the
+                // console's quiet NaN. (A denormal without DN does not get here: FPU error.)
+                let a = self.dn32(self.fr(n));
+                let r = if a.is_nan() || a < 0.0 {
+                    f32::from_bits(0x7FBF_FFFF)
+                } else if a == 0.0 {
+                    f32::INFINITY.copysign(a)
+                } else if a.is_infinite() {
+                    0.0
+                } else {
+                    f32::from_bits(fsrra(a.to_bits(), self.fpscr & fpscr::RM != 0))
+                };
                 self.set_fr(n, r);
             }
             FOp::Fldi0 | FOp::Fldi1 => {

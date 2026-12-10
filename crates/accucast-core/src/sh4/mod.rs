@@ -20,6 +20,7 @@ pub mod dmac;
 mod exec;
 pub mod fast;
 mod fpu;
+pub use fpu::fsrra_reference;
 #[cfg(target_arch = "x86_64")]
 mod host_fp;
 pub mod intc;

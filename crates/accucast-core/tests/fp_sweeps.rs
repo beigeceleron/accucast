@@ -80,17 +80,26 @@ fn fmac_is_bit_exact() {
     assert_eq!(replay("fmac", 4, 3, 2, 0xF21E), (0, 0, 4000));
 }
 
+/// FSRRA from the measured tables: the first sweep (random and swept mantissas), then
+/// 4,096 random mantissas at each of twelve other exponents plus zeros, denormals,
+/// negatives, infinities and NaNs, with FPSCR 0, with DN and with RM = 1 (round to zero).
 #[test]
-fn fipr_ftrv_fsrra_stay_close() {
-    // Fitted rates: FIPR 2.8% of vectors differ by an ulp, FTRV (four sums each) 12%,
-    // FSRRA about a third; the flags are exact.
+fn fsrra_is_bit_exact() {
+    assert_eq!(replay("fsrra", 1, 1, 2, 0xF07D), (0, 0, 4000));
+    for name in ["fsrra_fpscr0", "fsrra_dn", "fsrra_rz"] {
+        let (v, f, n) = replay(name, 1, 1, 2, 0xF07D);
+        assert_eq!((v, f), (0, 0), "{name}: {v} values and {f} flags of {n} differ");
+    }
+}
+
+#[test]
+fn fipr_ftrv_stay_close() {
+    // Fitted rates: FIPR 2.8% of vectors differ by an ulp, FTRV (four sums each) 12%; the
+    // flags are exact.
     let (v, f, n) = replay("fipr", 2, 8, 2, 0xF4ED);
     assert_eq!(f, 0);
     assert!(v * 100 <= n * 4, "fipr {v}/{n}");
     let (v, f, n) = replay("ftrv", 3, 20, 5, 0xF1FD);
     assert_eq!(f, 0);
     assert!(v * 100 <= n * 15, "ftrv {v}/{n}");
-    let (v, f, n) = replay("fsrra", 1, 1, 2, 0xF07D);
-    assert_eq!(f, 0);
-    assert!(v * 100 <= n * 40, "fsrra {v}/{n}");
 }
