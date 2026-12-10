@@ -113,9 +113,8 @@ Settled on the console since the core was written (see the sections below): dela
 rules and `SPC`, alignment and privilege faults, `MAC`, `DIV1`, NaN, rounding, FPU
 exceptions, the interrupt controller, undefined opcodes, the DMAC. Still open:
 
-1. **FPU numerics:** the last bit of `FIPR`/`FTRV` (99.4% of random FIPR vectors exact,
-   97.7% of FTRV's; each product is cut at the adder's unit after a rounding constant, and
-   which products get one unit more between 0x90000 and 0xD0000 of the bits cut is open). `FSRRA` is exact since 2026-12-09: the console's
+1. **FPU numerics:** `FIPR`/`FTRV` are bit-exact since 2026-12-10 (every console sweep;
+   the multipliers' carry-save tree is modelled, `fpu.rs` `dot_lost`). `FSRRA` is exact since 2026-12-09: the console's
    result for every mantissa and exponent parity, under both rounding modes, is in
    `sh4/fsrra_*.zst`.
    `FTRC` (single and double, DN on and off) matches the console in every value and
@@ -279,11 +278,14 @@ FPU numerics, measured with `hil/fp_sweep.sh` (one instruction over many inputs;
   `sh4/fsca_sin.bin` (and `fsca_sin_rz.bin` for `RM = 1`, also the reset value)
   holds the console's output for angles 0..0x7FFF; cosine is the sine a quarter turn
   on, the second half turn is the first negated.
-- **`FIPR` and `FTRV` rows** fit a truncating adder: each 48-bit product is aligned
-  to the largest sum of input exponents, truncated toward zero to 27 bits below that,
-  summed as an integer and rounded to nearest even. 97% bit-exact (the rest one ulp
-  off either way); correctly rounding the exact sum gets 93.5%. The cause of the
-  last 3% is not understood.
+- **`FIPR` and `FTRV` rows** (bit-exact): each product comes from a multiplier that
+  recodes one operand radix-4 Booth (FIPR FVm,FVn: FVn's element; FTRV: the matrix's) and
+  sums the rows in a carry-save tree whose vectors lose their bits below column 18;
+  the product is then rounded to nearest at bit 20 (`dot_lost`, `dot_product` in
+  `fpu.rs`; the tree's wiring was read from two-digit probes, `hil/tools/fipr_band`).
+  The products are aligned to the largest sum of input exponents, truncated toward zero
+  to 27 bits below that, summed as an integer and rounded to nearest even. Correctly
+  rounding the exact sum gets 93.5%.
 - **`FSRRA`** is within one ulp of `1/sqrt(x)` and equals the correctly rounded value
   for about two thirds of inputs; a truncation model fits one exponent (86%) but not
   random inputs. Modelled as the rounded value.

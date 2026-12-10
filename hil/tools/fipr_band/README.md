@@ -30,3 +30,16 @@ loss that depends only on i (0x4000 at 1 and 3; 0x8000 at 5, 7, 9; 0x10000 at 11
 at 17; nothing at 19 and 21). For b = 1 + 2^(i-23) + 2^-23 the thresholds at i = 12..16
 are no longer sharp, though the extra bit alone costs nothing: the losses interact, so a
 sum of per-digit losses does not model them (79% in the band, below a plain threshold).
+
+## The tree (`pairs_gen.py`, 2026-12-10)
+
+Two Booth digits of b among digits 0-8 (the only rows that reach below column 18), both +1
+or a -2 with a +1/+2, a random: for each pair, how many half-adds its two rows go through
+after they meet, with the sum and carry vectors cut at column 18 and 0x80000 added. Digits
+{0,1,2}: 3, {0..5}: 2, {6,7}: 2, any of 0-5 with 6-8: 1. That reads as 3:2 counters on rows
+(0,1,2), (3,4,5), (6,7,8); then (sum012, carry012, sum345) and (sum678, carry678,
+carry345); then the first's pair with the second's sum, after which the three vectors and
+the hot ones lose their bits below column 18. This model (`fpu.rs` `dot_lost`) matches
+every label in hil/out/fipr: band1 (with its signs), fix_a/fix_b, pat2_a/b, fine, fine2,
+pairs. `band1.lab` in the old scratchpad carries the signs; loaders that read only the
+mantissas mislabel band1's negative half.

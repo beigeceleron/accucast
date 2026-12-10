@@ -95,22 +95,14 @@ fn fsrra_is_bit_exact() {
 }
 
 #[test]
-fn fipr_ftrv_stay_close() {
-    // With the multipliers' rounding constant (fpu.rs `dot_product`): FIPR 0.6% of the
-    // random vectors differ by an ulp (2.8% before), FTRV (four sums each) 2.3% (12%), the
-    // structured vectors (one to four products, close exponents) 1.3%; the flags are exact.
-    let (v, f, n) = replay("fipr", 2, 8, 2, 0xF4ED);
-    eprintln!("fipr {v}/{n} differ");
-    assert_eq!(f, 0);
-    assert!(v * 100 <= n, "fipr {v}/{n}");
-    let (v, f, n) = replay("ftrv", 3, 20, 5, 0xF1FD);
-    eprintln!("ftrv {v}/{n} differ");
-    assert_eq!(f, 0);
-    assert!(v * 100 <= n * 3, "ftrv {v}/{n}");
-    let (v, f, n) = replay("fipr_struct", 2, 8, 2, 0xF4ED);
-    eprintln!("fipr_struct {v}/{n} differ");
-    assert_eq!(f, 0);
-    assert!(v * 100 <= n * 2, "fipr_struct {v}/{n}");
+fn fipr_ftrv_are_bit_exact() {
+    // With the multipliers' carry-save tree (fpu.rs `dot_lost`); 0.6%, 2.3% and 1.3% of
+    // these differed by an ulp with a constant in its place.
+    for (name, op, words, outs) in [("fipr", 2, 8, 2), ("ftrv", 3, 20, 5), ("fipr_struct", 2, 8, 2)] {
+        let seed = if op == 3 { 0xF1FD } else { 0xF4ED };
+        let (v, f, n) = replay(name, op, words, outs, seed);
+        assert_eq!((v, f), (0, 0), "{name}: {v} values and {f} flags of {n} differ");
+    }
 }
 
 /// FTRC FRm/DRm, FPUL against the console: the manual's special cases (NaN, infinities,

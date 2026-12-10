@@ -210,28 +210,148 @@ fn fsrra(x: u32, rz: bool) -> u32 {
     (fsrra_reference(x0) as i32 + d - (k << 23)) as u32
 }
 
-/// What FIPR/FTRV's multipliers add to a 48-bit product before cutting it at bit 20
-/// ([`dot_product`]).
-const PROD_ROUND: u64 = 0x4E000;
+/// The columns of a FIPR/FTRV product below which its multiplier's tree drops what it holds
+/// ([`dot_lost`]): bits 0-17.
+const TREE_LOW: u32 = 0x3_FFFF;
 
-/// One FIPR/FTRV product of two 24-bit mantissas as the adder receives it: to bit 20 of the
-/// 48-bit product, after adding [`PROD_ROUND`] below that bit. Measured with
-/// `hil/out/fipr/read1` (2026-12-09: a product plus an exact offset stepped through an
-/// ulp, read where the result turns): the console's product is the exact one cut at bit
-/// 20 (the adder's unit for the largest product) or one unit more, the unit more always
-/// past 0xD0000 of the bits cut, never below 0x90000, and between the two for reasons not
-/// found (no operand bit, sign or product size decides it; a truncated partial-product
-/// array with a correction does not either). The constant is the best single threshold
-/// over every FIPR sweep: 98.7% of 404,000 vectors exact, 99.4% of the random ones (97.2%
-/// without it).
+/// What FIPR/FTRV's multiplier loses of the product of 24-bit mantissas `a` and `b` (`b`
+/// the one recoded: FIPR FVm,FVn's FVn element, FTRV's matrix element): the sum of its
+/// carry-save vectors' bits below column 18, which it drops. Measured on the console
+/// (2026-12-10, `hil/tools/fipr_band`; all of the 937,000 labelled products in
+/// hil/out/fipr match): `b` is recoded radix-4 Booth, digit k a row of 0, +-a or +-2a at
+/// column 2k (a negative one inverted, its +1, the "hot one", in a row of its own); rows
+/// 0-2, 3-5 and 6-8 go through a 3:2 counter each; then (sum 0-2, carry 0-2, sum 3-5) and
+/// (sum 6-8, carry 6-8, carry 3-5); then the first pair's two vectors with the second's
+/// sum. Those three vectors and the hot ones lose their bits below column 18. Rows 9-12
+/// start at column 18.
 #[inline]
-fn dot_product(a: u64, b: u64) -> u64 {
-    (a * b + PROD_ROUND) & !0xF_FFFF
+fn dot_lost(a: u64, b: u64) -> u64 {
+    let (a, bb) = (a as u32, (b as u32) << 1);
+    let csa = |x: u32, y: u32, z: u32| (x ^ y ^ z, ((x & y) | (z & (x | y))) << 1);
+    // b's bit j - 1 as a mask of all ones or none.
+    let bit = |j: u32| 0u32.wrapping_sub((bb >> j) & 1);
+    let mut r = [0u32; 9];
+    let mut hot = 0u32;
+    let mut lo = bit(0);
+    for (k, row) in r.iter_mut().enumerate() {
+        let i = 2 * k as u32;
+        // Digit k from b's bits 2k+1, 2k, 2k-1: 0 (000, 111), 1 (001, 010), 2 (011),
+        // -2 (100), -1 (101, 110).
+        let (mid, hi) = (bit(i + 1), bit(i + 2));
+        let one = mid ^ lo;
+        let two = !one & (hi ^ mid);
+        let neg = hi & !(mid & lo);
+        let m = ((a & one) | ((a << 1) & two)) << i;
+        *row = (m ^ neg) & !(neg & ((1u32 << i) - 1));
+        hot |= neg & (1 << i);
+        lo = hi;
+    }
+    let (sa, ca) = csa(r[0], r[1], r[2]);
+    let (sb, cb) = csa(r[3], r[4], r[5]);
+    let (sc, cc) = csa(r[6], r[7], r[8]);
+    let (x, y) = csa(sa, ca, sb);
+    let (w, z) = csa(sc, cc, cb);
+    let (u, v) = csa(x, y, w);
+    // (The hot ones are all below column 18.)
+    ((u & TREE_LOW) + (v & TREE_LOW) + (z & TREE_LOW) + hot) as u64
 }
 
-/// The sum of four products as the console's FIPR/FTRV adder forms it (fitted to
-/// 100,000 random vectors from the console: 97.2% bit-exact, the rest one ulp off, where
-/// correctly rounding the exact sum gets 93.5%). Each 48-bit product is aligned to the
+/// [`dot_lost`] for sixteen products at once: `a` and `b` mantissas in 32-bit lanes, two
+/// registers of eight (the second left out, as zeros, if `HALVES` is 1); the losses in the
+/// same lanes.
+///
+/// The tree's work is done in 16-bit lanes on columns 2-17: columns 0 and 1 hold only row
+/// 0's bits (every other row starts at column 2 or above), which no counter carries out of.
+/// Row k >= 1 there is a times |digit| times 2^(2k-2) (one multiply), a negative one xored
+/// with the ones from its column up, which is 0 - 2^(2k-2).
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+#[inline]
+fn dot_lost16<const HALVES: usize>(a: [std::arch::x86_64::__m256i; 2], b: [std::arch::x86_64::__m256i; 2]) -> [std::arch::x86_64::__m256i; 2] {
+    use std::arch::x86_64::*;
+    // SAFETY: the build has AVX2 (the `cfg`); no memory is touched.
+    unsafe {
+        let zero = _mm256_setzero_si256();
+        let c32 = |v: i32| _mm256_set1_epi32(v);
+        let (mut mag, mut neg16, mut row0, mut a16, mut low) = ([zero; 2], [zero; 2], [zero; 2], [zero; 2], [zero; 2]);
+        for h in 0..HALVES {
+            let (a, b) = (a[h], b[h]);
+            // Digit k's kind at bit 2k, from b's bits 2k+1 (hi), 2k (mid), 2k-1 (lo).
+            let (lo, hi) = (_mm256_slli_epi32::<1>(b), _mm256_srli_epi32::<1>(b));
+            let even = c32(0x1_5555);
+            let one = _mm256_and_si256(_mm256_xor_si256(b, lo), even);
+            let two = _mm256_andnot_si256(one, _mm256_and_si256(_mm256_xor_si256(hi, b), even));
+            let neg = _mm256_and_si256(_mm256_andnot_si256(_mm256_and_si256(b, lo), hi), even);
+            // |digit k| in bits 2k and 2k+1.
+            let m = _mm256_or_si256(one, _mm256_slli_epi32::<1>(two));
+            mag[h] = _mm256_and_si256(_mm256_srli_epi32::<2>(m), c32(0xFFFF));
+            neg16[h] = _mm256_and_si256(_mm256_srli_epi32::<2>(neg), c32(0xFFFF));
+            // Row 0 whole: its columns 0-1 are lost as they are, 2-17 go to the tree.
+            let lane = |w: __m256i| _mm256_sub_epi32(zero, _mm256_and_si256(w, c32(1)));
+            let r0 = _mm256_or_si256(_mm256_and_si256(a, lane(one)), _mm256_and_si256(_mm256_slli_epi32::<1>(a), lane(two)));
+            let r0 = _mm256_xor_si256(r0, lane(neg));
+            row0[h] = _mm256_and_si256(_mm256_srli_epi32::<2>(r0), c32(0xFFFF));
+            a16[h] = _mm256_and_si256(a, c32(0xFFFF));
+            // Columns 0-1 and the hot ones (all below column 18).
+            low[h] = _mm256_add_epi32(_mm256_and_si256(r0, c32(3)), neg);
+        }
+        let pack = |w: [__m256i; 2]| _mm256_packus_epi32(w[0], w[1]);
+        let (mag, neg, a, r0) = (pack(mag), pack(neg16), pack(a16), pack(row0));
+        let c16 = |v: i16| _mm256_set1_epi16(v);
+        macro_rules! row {
+            ($f:literal) => {
+                _mm256_xor_si256(
+                    _mm256_mullo_epi16(a, _mm256_and_si256(mag, c16((3u16 << $f) as i16))),
+                    _mm256_sub_epi16(zero, _mm256_and_si256(neg, c16((1u16 << $f) as i16))),
+                )
+            };
+        }
+        let csa = |x: __m256i, y: __m256i, z: __m256i| {
+            let s = _mm256_xor_si256(_mm256_xor_si256(x, y), z);
+            let c = _mm256_or_si256(_mm256_and_si256(x, y), _mm256_and_si256(z, _mm256_or_si256(x, y)));
+            (s, _mm256_slli_epi16::<1>(c))
+        };
+        let (sa, ca) = csa(r0, row!(0), row!(2));
+        let (sb, cb) = csa(row!(4), row!(6), row!(8));
+        let (sc, cc) = csa(row!(10), row!(12), row!(14));
+        let (x, y) = csa(sa, ca, sb);
+        let (w, z) = csa(sc, cc, cb);
+        let (u, v) = csa(x, y, w);
+        // Back to 32-bit lanes (undoing the pack's order) and columns 2-17 to their place.
+        let wide = |t: __m256i, h: usize| if h == 0 { _mm256_unpacklo_epi16(t, zero) } else { _mm256_unpackhi_epi16(t, zero) };
+        [0, 1].map(|h| {
+            let s = _mm256_add_epi32(_mm256_add_epi32(wide(u, h), wide(v, h)), wide(z, h));
+            _mm256_add_epi32(_mm256_slli_epi32::<2>(s), low[h])
+        })
+    }
+}
+
+/// Four exact 48-bit products (64-bit lanes), given their mantissas (32-bit lanes), as
+/// FIPR/FTRV's adder receives them ([`dot_product`]); `lost` is [`dot_lost8`]'s for them.
+#[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
+#[inline]
+fn dot_product4(a: std::arch::x86_64::__m128i, b: std::arch::x86_64::__m128i, lost: std::arch::x86_64::__m128i) -> std::arch::x86_64::__m256i {
+    use std::arch::x86_64::*;
+    // SAFETY: the build has AVX2 (the `cfg`); no memory is touched.
+    unsafe {
+        let p = _mm256_mul_epu32(_mm256_cvtepu32_epi64(a), _mm256_cvtepu32_epi64(b));
+        let p = _mm256_add_epi64(_mm256_sub_epi64(p, _mm256_cvtepu32_epi64(lost)), _mm256_set1_epi64x(0x8_0000));
+        _mm256_and_si256(p, _mm256_set1_epi64x(!0xF_FFFFi64))
+    }
+}
+
+/// One FIPR/FTRV product of two 24-bit mantissas (`b` the recoded one, as in [`dot_lost`])
+/// as the adder receives it, in units of bit 20 of the 48-bit product: the product less
+/// what the multiplier's tree drops ([`dot_lost`]), rounded to nearest at bit 20 (ties up).
+/// Bit-exact against every console label (the earlier fit, a constant 0x4E000 added, got
+/// 83% of the products near the cut).
+#[inline]
+fn dot_product(a: u64, b: u64) -> u64 {
+    (a * b - dot_lost(a, b) + 0x8_0000) & !0xF_FFFF
+}
+
+/// The sum of four products as the console's FIPR/FTRV adder forms it (bit-exact against
+/// every console sweep: 4,000 random FIPR vectors, 20,000 structured ones, 4,000 FTRV; where
+/// correctly rounding the exact sum gets 93.5%). Each product ([`dot_product`]) is aligned to the
 /// largest sum of input exponents, truncated toward zero to 27 bits below that, summed as
 /// an integer and rounded to nearest. Anything but finite normal non-zero operands (zeros,
 /// denormals, infinities, NaN) uses the plain f64 sum.
@@ -254,7 +374,7 @@ fn dot4(a: [f32; 4], b: [f32; 4], rz: bool) -> f32 {
         }
         let m = |v: f32| (v.to_bits() & 0x007F_FFFF | 0x0080_0000) as u64;
         let e = |v: f32| ((v.to_bits() >> 23) & 0xFF) as i32 - 127;
-        terms[j] = (dot_product(m(x), m(y)), e(x) + e(y), (x.to_bits() ^ y.to_bits()) >> 31 != 0);
+        terms[j] = (dot_product(m(y), m(x)), e(x) + e(y), (x.to_bits() ^ y.to_bits()) >> 31 != 0);
         ee = ee.max(terms[j].1);
     }
     if ee == i32::MIN {
@@ -324,7 +444,7 @@ fn dot_terms(x: &[f32; 4], y: &[f32; 4]) -> Option<(i64, i32)> {
         other |= odd(tx) | odd(ty);
         let m = |b: u32| (b & 0x007F_FFFF | 0x0080_0000) as u64;
         let live = (tx != 0) & (ty != 0);
-        prod[j] = if live { dot_product(m(bx), m(by)) } else { 0 };
+        prod[j] = if live { dot_product(m(by), m(bx)) } else { 0 };
         exp[j] = if live { (tx >> 24) as i32 + (ty >> 24) as i32 - 254 } else { i32::MIN };
         // All ones for a negative product.
         neg[j] = -(((bx ^ by) >> 31) as i64);
@@ -370,9 +490,10 @@ fn dot_terms(x: &[f32; 4], y: &[f32; 4]) -> Option<(i64, i32)> {
         let zero = _mm_setzero_si128();
         let dead = _mm_or_si128(_mm_cmpeq_epi32(tx, zero), _mm_cmpeq_epi32(ty, zero));
         let m = |b: __m128i| _mm_or_si128(_mm_and_si128(b, _mm_set1_epi32(0x007F_FFFF)), _mm_set1_epi32(0x0080_0000));
-        let prod = _mm256_mul_epu32(_mm256_cvtepu32_epi64(m(bx)), _mm256_cvtepu32_epi64(m(by)));
-        // As `dot_product`: PROD_ROUND added, cut at bit 20.
-        let prod = _mm256_and_si256(_mm256_add_epi64(prod, _mm256_set1_epi64x(PROD_ROUND as i64)), _mm256_set1_epi64x(!0xF_FFFFi64));
+        let (ma, mb) = (m(by), m(bx));
+        let wide = |x: __m128i| _mm256_set_m128i(_mm_setzero_si128(), x);
+        let lost = _mm256_castsi256_si128(dot_lost16::<1>([wide(ma), _mm256_setzero_si256()], [wide(mb), _mm256_setzero_si256()])[0]);
+        let prod = dot_product4(ma, mb, lost);
         let prod = _mm256_andnot_si256(_mm256_cvtepi32_epi64(dead), prod);
         let e = _mm_sub_epi32(_mm_add_epi32(_mm_srli_epi32::<24>(tx), _mm_srli_epi32::<24>(ty)), _mm_set1_epi32(254));
         let e = _mm_blendv_epi8(e, _mm_set1_epi32(i32::MIN), dead);
@@ -436,6 +557,15 @@ fn ftrv_rows(m: &[u32; 16], x: &[u32; 4]) -> Option<[u32; 4]> {
         }
         let zero = _mm_setzero_si128();
         let mant = |b: __m128i| _mm_or_si128(_mm_and_si128(b, _mm_set1_epi32(0x007F_FFFF)), _mm_set1_epi32(0x0080_0000));
+        // What each product's multiplier drops, all sixteen at once.
+        let pair = |v: [__m128i; 4], j: usize| _mm256_setr_m128i(mant(v[j]), mant(v[j + 1]));
+        let lost = dot_lost16::<2>([pair(xs, 0), pair(xs, 2)], [pair(cols, 0), pair(cols, 2)]);
+        let lost = [
+            _mm256_castsi256_si128(lost[0]),
+            _mm256_extracti128_si256::<1>(lost[0]),
+            _mm256_castsi256_si128(lost[1]),
+            _mm256_extracti128_si256::<1>(lost[1]),
+        ];
         let mut prod = [_mm256_setzero_si256(); 4];
         let mut e = [zero; 4];
         let mut ee = _mm_set1_epi32(i32::MIN);
@@ -445,8 +575,7 @@ fn ftrv_rows(m: &[u32; 16], x: &[u32; 4]) -> Option<[u32; 4]> {
             all_neg = _mm_and_si128(all_neg, _mm_srai_epi32::<31>(_mm_xor_si128(cols[j], xs[j])));
             let (tc, tx) = (_mm_slli_epi32::<1>(cols[j]), _mm_slli_epi32::<1>(xs[j]));
             let dead = _mm_or_si128(_mm_cmpeq_epi32(tc, zero), _mm_cmpeq_epi32(tx, zero));
-            let p = _mm256_mul_epu32(_mm256_cvtepu32_epi64(mant(cols[j])), _mm256_cvtepu32_epi64(mant(xs[j])));
-            let p = _mm256_and_si256(_mm256_add_epi64(p, _mm256_set1_epi64x(PROD_ROUND as i64)), _mm256_set1_epi64x(!0xF_FFFFi64));
+            let p = dot_product4(mant(xs[j]), mant(cols[j]), lost[j]);
             prod[j] = _mm256_andnot_si256(_mm256_cvtepi32_epi64(dead), p);
             let ej = _mm_sub_epi32(_mm_add_epi32(_mm_srli_epi32::<24>(tc), _mm_srli_epi32::<24>(tx)), _mm_set1_epi32(254));
             e[j] = _mm_blendv_epi8(ej, _mm_set1_epi32(i32::MIN), dead);
