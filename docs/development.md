@@ -92,7 +92,11 @@ cargo run --release -p accucast-hil -- render fixtures/shading    # just one
 
 This renders each fixture with the Vulkan renderer (`accucast-pvr`), prints how
 many pixels differ from hardware, and writes
-`hil/out/render/<name>.{vk,hw,diff}.png`. Pass `--no-png` to score only, `--stats`
+`hil/out/render/<name>.{vk,hw,diff,de}.png`. Each line also gives the
+perceptual difference (CIEDE2000 on the decoded sRGB): its largest value, its mean
+over the image, and how many pixels exceed 1.0 (just noticeable) and 2.3; `de.png`
+is a heat map of it (blue below 1, green at 1, yellow at 2.3, red from 5). The goal
+stays bit-exact: the perceptual figures rank what is left. Pass `--no-png` to score only, `--stats`
 for each render's work and times, and `--repeat N` to report the fastest of N
 renders. A full run takes about 5 s. `ACCUCAST_VK_DEVICE=llvmpipe` renders on the
 CPU's Vulkan instead of the GPU, and `ACCUCAST_VK_SOFT=1` sends everything through

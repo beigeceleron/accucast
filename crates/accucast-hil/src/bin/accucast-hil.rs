@@ -125,10 +125,14 @@ fn render_one(r: &accucast_pvr::render::Renderer, dir: &Path, out: &Path, png: b
     let px = layout.width * layout.height;
     let tag = if fx.meta.is_nondeterministic() { " (hw nondeterministic)" } else { "" };
     let mut line = format!(
-        "{name:24} {:7} / {px} px differ ({:5.1}% match, max delta {:3}){tag}",
+        "{name:24} {:7} / {px} px differ ({:5.1}% match, max delta {:3})  dE00 max {:5.2} mean {:.4} >1 {:6} >2.3 {:6}{tag}",
         d.differing,
         100.0 * (px as f64 - d.differing as f64) / px as f64,
-        d.max_channel_delta
+        d.max_channel_delta,
+        d.de_max,
+        d.de_sum / px as f64,
+        d.de_over_1,
+        d.de_over_2_3,
     );
     if stats {
         let ms = |t: std::time::Duration| t.as_secs_f64() * 1e3;
@@ -155,6 +159,7 @@ fn render_one(r: &accucast_pvr::render::Renderer, dir: &Path, out: &Path, png: b
         write_png(&out.join(format!("{name}.vk.png")), w, h, &layout.decode_rgba8(&vram)?)?;
         write_png(&out.join(format!("{name}.hw.png")), w, h, &layout.decode_rgba8(&fx.vram_post)?)?;
         write_png(&out.join(format!("{name}.diff.png")), w, h, &diff::diff_image(&layout, &fx.vram_post, &vram)?)?;
+        write_png(&out.join(format!("{name}.de.png")), w, h, &diff::delta_e_image(&layout, &fx.vram_post, &vram)?)?;
     }
     Ok(RenderResult::Scored { line, identical: d.is_identical() })
 }
