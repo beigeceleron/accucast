@@ -22,7 +22,7 @@ use serde::ser::{self, Serialize};
 use std::fmt;
 
 /// Bumped whenever what a state holds changes shape.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2; // 2: the TA's YUV converter
 
 #[derive(Debug)]
 pub struct Error(pub String);

@@ -42,6 +42,10 @@ fn in_ta_fifo(a: u32) -> bool {
     matches!(a, 0x1000_0000..=0x107F_FFFF | 0x1200_0000..=0x127F_FFFF)
 }
 
+fn in_yuv_fifo(a: u32) -> bool {
+    matches!(a, 0x1080_0000..=0x10FF_FFFF | 0x1280_0000..=0x12FF_FFFF)
+}
+
 /// `ISTNRM` bit raised when each list type's End Of List arrives.
 const LIST_DONE_BIT: [u32; 5] = [
     nrm::TA_OPAQUE_LIST_DONE,
@@ -129,7 +133,29 @@ pub struct System {
     /// raise a bit), which `next_event` includes. u64::MAX: none.
     check: u64,
     counting: Option<Counting>,
+    /// The TA's YUV converter ([`Yuv`]).
+    pub yuv: Yuv,
 }
+
+/// The TA's YUV-data converter (arch.txt 3.8.1 and `TA_YUV_TEX_*`): macroblocks of YUV420
+/// (U 8x8, V 8x8, Y0-Y3 8x8: 384 bytes) or YUV422 (U0 V0 Y0 Y1 U1 V1 Y2 Y3: 512 bytes)
+/// arrive in the YUV FIFO and are written to texture memory (64-bit area) from
+/// `TA_YUV_TEX_BASE` as YUV422 texels, non-twiddled: the left texel of a pair Y0<<8 | U,
+/// the right Y1<<8 | V. With `YUV_Tex` 0 they make one texture of (U_Size+1)*16 by
+/// (V_Size+1)*16, macroblocks left to right then down; with 1, (U_Size+1)*(V_Size+1)
+/// 16x16 textures one after another. After the last macroblock `ISTNRM` bit 6 is raised
+/// and the converter starts again at the base; writing `TA_YUV_TEX_BASE` restarts it.
+/// From the manual only, not measured: the converter takes no time here.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
+pub struct Yuv {
+    /// Bytes of the macroblock being received.
+    buf: Vec<u8>,
+    /// Macroblocks stored since the base was set.
+    done: u32,
+}
+
+/// `ISTNRM` bit of the YUV converter's end (TAYUVINT).
+const YUV_DONE_BIT: u32 = 6;
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 #[serde(from = "CountingState", into = "CountingState")]
@@ -165,7 +191,7 @@ impl System {
     /// Vulkan device the renderer can use (`accucast vk-probe` lists them).
     pub fn new() -> anyhow::Result<Self> {
         let renderer = Worker::new().map_err(|e| anyhow::anyhow!("the PVR renders through Vulkan, and no usable device was found: {e:#}"))?;
-        let mut s = Self { dc: Dreamcast::new(), ta: None, ta_clock: TaClock::default(), bus_s: None, ta_words: 0, renders: 0, renderer, check: u64::MAX, counting: None, last_display: true };
+        let mut s = Self { dc: Dreamcast::new(), ta: None, ta_clock: TaClock::default(), bus_s: None, ta_words: 0, renders: 0, renderer, check: u64::MAX, counting: None, last_display: true, yuv: Yuv::default() };
         s.set_reg(r::ID, r::HOLLY_PVR_ID);
         s.set_reg(r::REVISION, 0x11);
         Ok(s)
@@ -259,6 +285,50 @@ impl System {
         self.dc.ta_poly.drain(..at);
         self.raise_ta_errors();
         self.sync_ta_regs();
+    }
+
+    /// Convert every whole macroblock the YUV FIFO holds ([`Yuv`]).
+    fn drain_yuv(&mut self) {
+        let words = std::mem::take(&mut self.dc.ta_yuv);
+        self.yuv.buf.extend(words.iter().flat_map(|w| w.to_le_bytes()));
+        let ctrl = self.reg(r::TA_YUV_TEX_CTRL);
+        let (us, vs) = ((ctrl & 0x3F) + 1, ((ctrl >> 8) & 0x3F) + 1);
+        let (one_tex, yuv422) = (ctrl & (1 << 16) == 0, ctrl & (1 << 24) != 0);
+        let size = if yuv422 { 512 } else { 384 };
+        let base = self.reg(r::TA_YUV_TEX_BASE) & 0x00FF_FFF8;
+        while self.yuv.buf.len() >= size {
+            let mb: Vec<u8> = self.yuv.buf.drain(..size).collect();
+            let k = self.yuv.done;
+            let (mx, my) = (k % us, k / us);
+            for y in 0..16usize {
+                for x in 0..16usize {
+                    let yb = (x / 8) + 2 * (y / 8);
+                    let (yv, u, v) = if yuv422 {
+                        // U0 V0 Y0 Y1 (rows 0-7), U1 V1 Y2 Y3 (rows 8-15).
+                        let h = (y / 8) * 256;
+                        let c = (y % 8) * 8 + x / 2;
+                        (mb[h + 128 + (x / 8) * 64 + (y % 8) * 8 + x % 8], mb[h + c], mb[h + 64 + c])
+                    } else {
+                        let c = (y / 2) * 8 + x / 2;
+                        (mb[128 + yb * 64 + (y % 8) * 8 + x % 8], mb[c], mb[64 + c])
+                    };
+                    let texel = (yv as u16) << 8 | if x % 2 == 0 { u } else { v } as u16;
+                    let at = if one_tex {
+                        ((my as usize * 16 + y) * us as usize * 16 + mx as usize * 16 + x) * 2
+                    } else {
+                        k as usize * 512 + (y * 16 + x) * 2
+                    };
+                    let a = (base as usize + at) & accucast_core::vram::VRAM_MASK as usize;
+                    self.dc.vram.at(a, 2).copy_from_slice(&texel.to_le_bytes());
+                }
+            }
+            self.yuv.done += 1;
+            if self.yuv.done == us * vs {
+                self.yuv.done = 0;
+                self.dc.intc.raise_normal(YUV_DONE_BIT);
+            }
+            self.set_reg(r::TA_YUV_TEX_CNT, self.yuv.done);
+        }
     }
 
     /// Raise the end-of-list bits due by `now`.
@@ -403,6 +473,11 @@ impl System {
                 }
                 self.raise_ta_errors();
             }
+            r::TA_YUV_TEX_BASE => {
+                self.yuv = Yuv::default();
+                self.dc.ta_yuv.clear();
+                self.set_reg(r::TA_YUV_TEX_CNT, 0);
+            }
             r::SOFTRESET if v & 1 != 0 => {
                 self.ta = None;
                 self.dc.ta_poly.clear();
@@ -489,7 +564,10 @@ impl PhysMem for System {
                 self.write32(a + i as u32 * 4, w);
             }
         } else {
-            self.dc.write_line(a, d)
+            self.dc.write_line(a, d);
+            if in_yuv_fifo(p) {
+                self.drain_yuv();
+            }
         }
     }
     fn write8(&mut self, a: u32, v: u8) {
@@ -511,6 +589,8 @@ impl PhysMem for System {
             self.drain_fifo();
         } else if (PVR_BASE..PVR_END).contains(&p) {
             self.pvr_write(p - PVR_BASE, v);
+        } else if in_yuv_fifo(p) {
+            self.drain_yuv();
         }
     }
 }
@@ -684,5 +764,49 @@ mod tests {
         assert_eq!(run.cycles, 1234);
         assert_eq!(run.mem().dc.rom, vec![7; 16], "the run's ROM, adopted");
         assert!(run.mem().dc.maple.ports[0].is_some());
+    }
+
+    /// The YUV converter: two YUV420 macroblocks into one 32x16 texture at the base,
+    /// texel pairs Y0<<8|U and Y1<<8|V, the count, the end interrupt after the second,
+    /// and a restart from the base.
+    #[test]
+    fn yuv420_macroblocks_become_a_yuv422_texture() {
+        let Ok(mut s) = System::new() else { return eprintln!("no Vulkan device: skipped") };
+        s.write32(PVR_BASE + r::TA_YUV_TEX_CTRL, 0x0000_0001); // 2x1 macroblocks, YUV420, one texture
+        s.write32(PVR_BASE + r::TA_YUV_TEX_BASE, 0x0010_0000);
+        // Macroblock k: U = 10k + ux, V = 100 + uy, Y = x + 16y (as bytes).
+        let mb = |k: u8| {
+            let mut b = vec![0u8; 384];
+            for uy in 0..8 {
+                for ux in 0..8 {
+                    b[uy * 8 + ux] = 10 * k + ux as u8;
+                    b[64 + uy * 8 + ux] = 100 + uy as u8;
+                }
+            }
+            for y in 0..16 {
+                for x in 0..16 {
+                    b[128 + ((x / 8) + 2 * (y / 8)) * 64 + (y % 8) * 8 + x % 8] = (x + 16 * y) as u8;
+                }
+            }
+            b
+        };
+        for k in 0..2u8 {
+            for w in mb(k).chunks_exact(4) {
+                s.write32(0x1080_0000, u32::from_le_bytes(w.try_into().unwrap()));
+            }
+            assert_eq!(s.reg(r::TA_YUV_TEX_CNT), (k as u32 + 1) % 2);
+            assert_eq!(s.dc.intc.istnrm() >> YUV_DONE_BIT & 1, k as u32, "end interrupt only after the last block");
+        }
+        let texel = |x: usize, y: usize| {
+            let a = 0x10_0000 + (y * 32 + x) * 2;
+            let b = s.dc.vram.as_bytes()[a..a + 2].to_vec();
+            u16::from_le_bytes([b[0], b[1]])
+        };
+        for (x, y) in [(0, 0), (1, 0), (6, 3), (15, 15), (16, 0), (17, 9), (31, 15)] {
+            let (k, lx) = (x / 16, x % 16);
+            let yv = (lx + 16 * y) as u16;
+            let c = if x % 2 == 0 { 10 * k as u16 + (lx / 2) as u16 } else { 100 + (y / 2) as u16 };
+            assert_eq!(texel(x, y), yv << 8 | c, "texel ({x}, {y})");
+        }
     }
 }
