@@ -1700,7 +1700,9 @@ impl Cpu {
             FOp::Fcnvsd | FOp::Fcnvds => Some(FI),
             FOp::Ftrc => {
                 let x = if pr { self.dr(m) } else { self.fr(m) as f64 };
-                Some(if x.is_nan() || x >= 2147483648.0 || x < -2147483648.0 { FV } else { 0 })
+                // Invalid when the truncated value is out of range: -2147483648.9 is not
+                // (it truncates to -2^31), -2147483649 is (ftrc_d, 2026-12-09).
+                Some(if x.is_nan() || x >= 2147483648.0 || x <= -2147483649.0 { FV } else { 0 })
             }
             _ => None,
         }

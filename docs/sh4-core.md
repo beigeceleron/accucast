@@ -115,9 +115,11 @@ exceptions, the interrupt controller, undefined opcodes, the DMAC. Still open:
 
 1. **FPU numerics:** the last bit of `FIPR`/`FTRV` (99.4% of random FIPR vectors exact,
    97.7% of FTRV's; each product is cut at the adder's unit after a rounding constant, and
-   which products get one unit more between 0x90000 and 0xD0000 of the bits cut is open), `FTRC` on NaN and large
-   values. (`FSRRA` is exact since 2026-12-09: the console's result for every mantissa and
-   exponent parity, under both rounding modes, is in `sh4/fsrra_*.zst`.)
+   which products get one unit more between 0x90000 and 0xD0000 of the bits cut is open). `FSRRA` is exact since 2026-12-09: the console's
+   result for every mantissa and exponent parity, under both rounding modes, is in
+   `sh4/fsrra_*.zst`.
+   `FTRC` (single and double, DN on and off) matches the console in every value and
+   flag since 2026-12-09, including the manual's special cases.
 2. **Encodings:** the value `FCNVSD`/`FCNVDS` write with PR = 0 (they run without
    trapping, as on the console, but leave FRn/FPUL unchanged; `sw_fcnv` has four random
    states of it, `sw_fpufr`, `sw_fpudn` and `sw_fptiny` more, and no formula fits yet);

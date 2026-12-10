@@ -53,7 +53,8 @@ fn replay(name: &str, op: usize, in_words: usize, out_words: usize, code: u16) -
         c.pc = 0x1000;
         c.fpscr = hdr[2];
         match op {
-            1 => c.fp[0][0] = i[0],
+            1 | 5 => c.fp[0][0] = i[0],
+            6 => c.fp[0][..2].copy_from_slice(i),
             2 => c.fp[0][..8].copy_from_slice(i),
             3 => {
                 c.fp[1].copy_from_slice(&i[..16]);
@@ -64,6 +65,7 @@ fn replay(name: &str, op: usize, in_words: usize, out_words: usize, code: u16) -
         c.step(&mut ram);
         let mine: Vec<u32> = match op {
             1 => vec![c.fp[0][0], c.fpscr],
+            5 | 6 => vec![c.fpul, c.fpscr],
             2 => vec![c.fp[0][7], c.fpscr],
             3 => vec![c.fp[0][0], c.fp[0][1], c.fp[0][2], c.fp[0][3], c.fpscr],
             _ => vec![c.fp[0][2], c.fpscr],
@@ -109,4 +111,19 @@ fn fipr_ftrv_stay_close() {
     eprintln!("fipr_struct {v}/{n} differ");
     assert_eq!(f, 0);
     assert!(v * 100 <= n * 2, "fipr_struct {v}/{n}");
+}
+
+/// FTRC FRm/DRm, FPUL against the console: the manual's special cases (NaN, infinities,
+/// out of range, denormals: SH-4 Core Architecture, FTRC) and random values, single and
+/// double precision, with and without DN.
+#[test]
+fn ftrc_is_bit_exact() {
+    for name in ["ftrc_s", "ftrc_s_dn"] {
+        let (v, f, n) = replay(name, 5, 1, 2, 0xF03D);
+        assert_eq!((v, f), (0, 0), "{name}: {v} values and {f} flags of {n} differ");
+    }
+    for name in ["ftrc_d", "ftrc_d_dn"] {
+        let (v, f, n) = replay(name, 6, 2, 2, 0xF03D);
+        assert_eq!((v, f), (0, 0), "{name}: {v} values and {f} flags of {n} differ");
+    }
 }

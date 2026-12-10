@@ -12,6 +12,8 @@
  * op 2 FIPR   in: fv0[4], fv4[4] float bits              out: fr7, fpscr
  * op 3 FTRV   in: xmtrx[16] (xf0..15), fv0[4]            out: fv0[4], fpscr
  * op 4 FMAC   in: fr0, frm, frn                          out: result, fpscr
+ * op 5 FTRC   in: float bits (FTRC FRm; PR = 0)           out: fpul, fpscr
+ * op 6 FTRC   in: double hi, lo (FTRC DRm; fpscr has PR)  out: fpul, fpscr
  */
 #include <kos.h>
 #include <stdint.h>
@@ -22,9 +24,9 @@
 #define HIL_STR(x) HIL_STR_(x)
 #define HIL_OUT_DIR HIL_STR(HIL_OUT_DIR_RAW)
 
-enum { FSCA, FSRRA, FIPR, FTRV, FMAC };
-static const unsigned in_words[] = { 1, 1, 8, 20, 3 };
-static const unsigned out_words[] = { 3, 2, 2, 5, 2 };
+enum { FSCA, FSRRA, FIPR, FTRV, FMAC, FTRC_S, FTRC_D };
+static const unsigned in_words[] = { 1, 1, 8, 20, 3, 1, 2 };
+static const unsigned out_words[] = { 3, 2, 2, 5, 2, 2, 2 };
 
 #define BATCH 2048
 static uint32_t ibuf[BATCH * 20] __attribute__((aligned(32)));
@@ -84,6 +86,28 @@ static void do_fipr(const uint32_t *in, uint32_t *out, uint32_t fpscr) {
     out[1] = fo;
 }
 
+/* FTRC FR0 (n = 1 word) or DR0 (FR0 = high word, FR1 = low; the fpscr given has PR). */
+static void do_ftrc(const uint32_t *in, uint32_t *out, uint32_t fpscr, int dbl) {
+    uint32_t sv, fo, r;
+    uint32_t lo = dbl ? in[1] : 0;
+    asm volatile("sts fpscr,%[sv]\n\t"
+                 "lds %[z],fpscr\n\t"          /* PR = SZ = 0 for the loads */
+                 "lds %[hi],fpul\n\t"
+                 "fsts fpul,fr0\n\t"
+                 "lds %[lo],fpul\n\t"
+                 "fsts fpul,fr1\n\t"
+                 "lds %[fp],fpscr\n\t"
+                 "ftrc fr0,fpul\n\t"           /* with PR = 1 this is FTRC DR0 */
+                 "sts fpscr,%[fo]\n\t"
+                 "lds %[sv],fpscr\n\t"
+                 "sts fpul,%[r]\n\t"
+                 : [sv] "=&r"(sv), [fo] "=&r"(fo), [r] "=&r"(r)
+                 : [z] "r"(fpscr & ~0x180000u), [fp] "r"(fpscr), [hi] "r"(in[0]), [lo] "r"(lo)
+                 : "fr0", "fr1", "memory");
+    out[0] = r;
+    out[1] = fo;
+}
+
 static void do_fmac(const uint32_t *in, uint32_t *out, uint32_t fpscr) {
     uint32_t sv, fo;
     asm volatile("sts fpscr,%[sv]\n\t"
@@ -139,7 +163,7 @@ int main(int argc, char **argv) {
     uint32_t hdr[3];
     if(fs_read(f, hdr, 12) != 12) { printf("HIL: error: short header\n"); return 1; }
     uint32_t op = hdr[0], count = hdr[1], fpscr = hdr[2];
-    if(op > FMAC) { printf("HIL: error: bad op %u\n", (unsigned)op); return 1; }
+    if(op > FTRC_D) { printf("HIL: error: bad op %u\n", (unsigned)op); return 1; }
     snprintf(path, sizeof(path), "/pc%s/sweep_out.bin", HIL_OUT_DIR);
     file_t o = fs_open(path, O_WRONLY | O_CREAT | O_TRUNC);
     if(o < 0) { printf("HIL: error: cannot create %s\n", path); return 1; }
@@ -157,7 +181,9 @@ int main(int argc, char **argv) {
                 case FSRRA: do_fsrra(in, out, fpscr); break;
                 case FIPR: do_fipr(in, out, fpscr); break;
                 case FTRV: do_ftrv(in, out, fpscr); break;
-                default: do_fmac(in, out, fpscr); break;
+                case FMAC: do_fmac(in, out, fpscr); break;
+                case FTRC_S: do_ftrc(in, out, fpscr, 0); break;
+                default: do_ftrc(in, out, fpscr, 1); break;
             }
         }
         if(fs_write(o, obuf, n * ow * 4) != (ssize_t)(n * ow * 4)) { printf("HIL: error: write failed\n"); return 1; }
