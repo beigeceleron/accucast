@@ -52,6 +52,21 @@ Builds on x86-64 are tuned for x86-64-v3 (Haswell or later) by default, set in
 RUSTFLAGS="-C target-cpu=x86-64" cargo build --release -p accucast --features gui
 ```
 
+### Windows
+
+A Windows build is made on Linux with MinGW-w64 (on Fedora: `mingw64-gcc mingw64-gcc-c++
+mingw64-winpthreads-static`) and Rust's `x86_64-pc-windows-gnu` target
+(`rustup target add x86_64-pc-windows-gnu`):
+
+```sh
+cargo build --release --target x86_64-pc-windows-gnu -p accucast --features gui
+```
+
+The program is `target/x86_64-pc-windows-gnu/release/accucast.exe`; it needs no DLLs
+beyond Windows' own, and runs under Wine. It needs 64-bit Windows 10 or later, a
+processor with x86-64-v3 (unless built with the portable `RUSTFLAGS` above), and a
+Vulkan 1.1 driver (`accucast.exe vk-probe` says whether it is enough).
+
 The program is `target/release/accucast`.
 
 ## Running
