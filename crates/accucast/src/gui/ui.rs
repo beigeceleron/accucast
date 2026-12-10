@@ -212,6 +212,14 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
                 actions.push(Action::Browse(Target::LoadState));
             }
             ui.separator();
+            let vmu = running && view.running.is_some_and(|o| o.pads > 0 && o.vmu != crate::options::Vmu::None);
+            if ui.menu_item_config("Save VMU card...").enabled(vmu).build() {
+                actions.push(Action::Browse(Target::VmuSave));
+            }
+            if ui.menu_item_config("Load VMU card...").enabled(vmu).build() {
+                actions.push(Action::Browse(Target::VmuLoad));
+            }
+            ui.separator();
             if let Some(o) = view.running
                 && ui.menu_item("Restart (same settings)")
             {

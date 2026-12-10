@@ -174,14 +174,14 @@ mod window {
         let at = if at.is_dir() { Some(at.to_path_buf()) } else { at.parent().filter(|p| p.is_dir()).map(|p| p.to_path_buf()) };
         let filters: &[DialogFileFilter] = match target {
             Target::Disc => &[DialogFileFilter { name: "Disc images (.gdi, .cdi)", pattern: "gdi;cdi" }, DialogFileFilter { name: "All files", pattern: "*" }],
-            Target::Bios | Target::Flash | Target::Vmu => &[DialogFileFilter { name: "Images (.bin)", pattern: "bin" }, DialogFileFilter { name: "All files", pattern: "*" }],
+            Target::Bios | Target::Flash | Target::Vmu | Target::VmuSave | Target::VmuLoad => &[DialogFileFilter { name: "Images (.bin)", pattern: "bin" }, DialogFileFilter { name: "All files", pattern: "*" }],
             Target::Video => &[DialogFileFilter { name: "Videos (.mp4, .mkv)", pattern: "mp4;mkv;mov" }],
             Target::SaveState | Target::LoadState => &[DialogFileFilter { name: "Save states (.state)", pattern: "state" }, DialogFileFilter { name: "All files", pattern: "*" }],
             Target::DiscFolder => &[],
         };
         let r = match target {
             Target::DiscFolder => Ok(show_open_folder_dialog(at, false, window, answer)),
-            Target::Video | Target::SaveState => show_save_file_dialog(filters, at, window, answer),
+            Target::Video | Target::SaveState | Target::VmuSave => show_save_file_dialog(filters, at, window, answer),
             _ => show_open_file_dialog(filters, at, false, window, answer),
         };
         if let Err(e) = r {
@@ -221,6 +221,57 @@ mod window {
                 // whose data is bad can fail after the console's parts were moved.
                 Err(e) if m.mem().dc.rom.is_empty() => format!("loading the state failed: {e:#}; the console is broken now: restart it"),
                 Err(e) => format!("loading the state failed (the console runs on as it was): {e:#}"),
+            });
+        });
+    }
+
+    /// The card of the VMU in A1, through the device's save-state hooks.
+    fn vmu_card(m: &mut Machine<System>) -> Option<accucast_core::maple::vmu::Card> {
+        card_of(m.mem().dc.maple.slots[0][0].as_deref()?)
+    }
+
+    pub(crate) fn card_of(dev: &dyn accucast_core::maple::MapleDevice) -> Option<accucast_core::maple::vmu::Card> {
+        accucast_core::state::from_bytes(&dev.save()).ok()
+    }
+
+    /// Put `image`'s flash in the card of `dev`, keeping its LCD and clock.
+    pub(crate) fn swap_card(dev: &mut dyn accucast_core::maple::MapleDevice, image: Vec<u8>) -> Result<()> {
+        let mut c = card_of(dev).ok_or_else(|| anyhow!("the device in A1 is not a VMU"))?;
+        let new = accucast_core::maple::vmu::Card::from_image(image).ok_or_else(|| anyhow!("a VMU image is 131072 bytes"))?;
+        c.flash = new.flash;
+        c.dirty = false;
+        dev.load(&accucast_core::state::to_bytes(&c)?)?;
+        Ok(())
+    }
+
+    /// Write the running console's VMU card to `path` as a 128 KB image.
+    fn vmu_save(session: &Session<Machine<System>>, path: PathBuf, notes: &Sender<String>) {
+        let tx = notes.clone();
+        session.with(move |m| {
+            let r = match vmu_card(m) {
+                None => Err(anyhow!("no VMU in A1")),
+                Some(c) => std::fs::write(&path, &c.flash).map_err(anyhow::Error::from),
+            };
+            let _ = tx.send(match r {
+                Ok(()) => format!("saved the VMU card to {}", path.display()),
+                Err(e) => format!("saving the VMU card failed: {e:#}"),
+            });
+        });
+    }
+
+    /// Put the 128 KB image in `path` in the running console's VMU, as if the card were
+    /// swapped: its LCD and clock stay. The run's own card file (if it has one) is written
+    /// on exit only if the program changes the card after this.
+    fn vmu_load(session: &Session<Machine<System>>, path: PathBuf, notes: &Sender<String>) {
+        let tx = notes.clone();
+        session.with(move |m| {
+            let r = (|| {
+                let image = std::fs::read(&path)?;
+                swap_card(m.mem().dc.maple.slots[0][0].as_deref_mut().ok_or_else(|| anyhow!("no VMU in A1"))?, image)
+            })();
+            let _ = tx.send(match r {
+                Ok(()) => format!("loaded the VMU card from {}", path.display()),
+                Err(e) => format!("loading the VMU card failed: {e:#}"),
             });
         });
     }
@@ -409,6 +460,8 @@ mod window {
                 match a {
                     Ok((Target::SaveState, path)) => save_state(&session, path, &notes_tx),
                     Ok((Target::LoadState, path)) => load_state(&session, path, &notes_tx),
+                    Ok((Target::VmuSave, path)) => vmu_save(&session, path, &notes_tx),
+                    Ok((Target::VmuLoad, path)) => vmu_load(&session, path, &notes_tx),
                     Ok((target, path)) => menu.form.chosen(target, path),
                     Err(e) => menu.message = Some(e),
                 }
@@ -533,7 +586,7 @@ mod window {
                             Target::Disc | Target::DiscFolder => &menu.form.disc,
                             Target::Bios => &menu.form.bios,
                             Target::Flash => &menu.form.flash,
-                            Target::Vmu => &menu.form.vmu_path,
+                            Target::Vmu | Target::VmuSave | Target::VmuLoad => &menu.form.vmu_path,
                             Target::Video => &menu.form.video,
                             Target::SaveState | Target::LoadState => &slot,
                         };
@@ -555,5 +608,24 @@ mod window {
         unsafe { vk.destroy_surface(surface) };
         drop(window);
         result.and(shown)
+    }
+}
+
+#[cfg(all(test, feature = "gui"))]
+mod vmu_tests {
+    use super::window::{card_of, swap_card};
+    use accucast_core::maple::vmu::{Card, Vmu};
+
+    #[test]
+    fn a_card_is_saved_and_swapped() {
+        let (mut dev, handle) = Vmu::new(Card::formatted([0x20, 0x26, 0x12, 0x10, 0, 0, 0, 3]));
+        handle.borrow_mut().lcd[5] = 0xAA;
+        assert_eq!(card_of(&dev).unwrap().flash, handle.borrow().flash);
+        let image: Vec<u8> = (0..131072u32).map(|i| (i * 7) as u8).collect();
+        swap_card(&mut dev, image.clone()).unwrap();
+        assert_eq!(handle.borrow().flash, image);
+        assert_eq!(handle.borrow().lcd[5], 0xAA);
+        assert!(swap_card(&mut dev, vec![0; 100]).is_err());
+        assert_eq!(handle.borrow().flash, image);
     }
 }

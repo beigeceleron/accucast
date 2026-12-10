@@ -67,6 +67,9 @@ pub enum Target {
     /// setting: the answer goes to the console, not the form.
     SaveState,
     LoadState,
+    /// The running console's VMU card: written to a 128 KB image, or replaced by one.
+    VmuSave,
+    VmuLoad,
 }
 
 /// What the menu asks of the window.
@@ -288,7 +291,7 @@ impl Form {
                 self.record = true;
                 self.video = text;
             }
-            Target::SaveState | Target::LoadState => {}
+            Target::SaveState | Target::LoadState | Target::VmuSave | Target::VmuLoad => {}
         }
     }
 
