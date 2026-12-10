@@ -6,3 +6,7 @@ rustflags = ["-C", "target-cpu=x86-64-v3"]
 
 [target.x86_64-pc-windows-msvc]
 rustflags = ["-C", "target-cpu=x86-64-v3"]
+
+[target.x86_64-pc-windows-gnu]
+# MinGW's C++ runtime (Dear ImGui's) linked in: the .exe needs no MinGW DLLs.
+rustflags = ["-C", "target-cpu=x86-64-v3", "-C", "link-args=-static -static-libgcc -static-libstdc++"]

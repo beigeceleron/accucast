@@ -115,17 +115,66 @@ pub(crate) struct Code {
     pub events: bool,
 }
 
-unsafe extern "C" {
-    fn mmap(addr: *mut c_void, len: usize, prot: i32, flags: i32, fd: i32, off: i64) -> *mut c_void;
-    fn munmap(addr: *mut c_void, len: usize) -> i32;
-    fn madvise(addr: *mut c_void, len: usize, advice: i32) -> i32;
+/// The code's memory: read, write and execute, taken up by the host as it is written.
+#[cfg(unix)]
+mod host {
+    use std::ffi::c_void;
+    unsafe extern "C" {
+        fn mmap(addr: *mut c_void, len: usize, prot: i32, flags: i32, fd: i32, off: i64) -> *mut c_void;
+        fn munmap(addr: *mut c_void, len: usize) -> i32;
+        #[cfg(target_os = "linux")]
+        fn madvise(addr: *mut c_void, len: usize, advice: i32) -> i32;
+    }
+
+    pub fn map(size: usize) -> Option<*mut c_void> {
+        // PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS.
+        let p = unsafe { mmap(std::ptr::null_mut(), size, 7, 0x22, -1, 0) };
+        if p as isize == -1 {
+            return None;
+        }
+        // MADV_HUGEPAGE: fewer pages for the host to map the code by (2% of the core's
+        // time here). Refused: no matter.
+        #[cfg(target_os = "linux")]
+        unsafe {
+            madvise(p, size, 14)
+        };
+        Some(p)
+    }
+
+    /// SAFETY: `p` from [`map`] with this size, and nothing in it runs again.
+    pub unsafe fn unmap(p: *mut c_void, size: usize) {
+        unsafe { munmap(p, size) };
+    }
+}
+
+#[cfg(windows)]
+mod host {
+    use std::ffi::c_void;
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn VirtualAlloc(addr: *mut c_void, size: usize, kind: u32, protect: u32) -> *mut c_void;
+        fn VirtualFree(addr: *mut c_void, size: usize, kind: u32) -> i32;
+    }
+
+    pub fn map(size: usize) -> Option<*mut c_void> {
+        // MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE: counted against the commit
+        // limit, but a page takes memory only once written.
+        let p = unsafe { VirtualAlloc(std::ptr::null_mut(), size, 0x3000, 0x40) };
+        (!p.is_null()).then_some(p)
+    }
+
+    /// SAFETY: `p` from [`map`], and nothing in it runs again.
+    pub unsafe fn unmap(p: *mut c_void, _size: usize) {
+        // MEM_RELEASE (the whole reservation; the size must be 0).
+        unsafe { VirtualFree(p, 0, 0x8000) };
+    }
 }
 
 impl Drop for Code {
     fn drop(&mut self) {
         // SAFETY: the mapping is this one's own, and no function in it can run once the
         // core that owns it is gone.
-        unsafe { munmap(self.base as *mut c_void, self.size) };
+        unsafe { host::unmap(self.base as *mut c_void, self.size) };
     }
 }
 
@@ -134,14 +183,7 @@ impl Code {
         // Address space, taken up as it is written (a long run of a big game fills
         // 64 MB in a couple of minutes).
         const SIZE: usize = 512 << 20;
-        // PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS.
-        let p = unsafe { mmap(std::ptr::null_mut(), SIZE, 7, 0x22, -1, 0) };
-        if p as isize == -1 {
-            return None;
-        }
-        // MADV_HUGEPAGE: fewer pages for the host to map the code by (2% of the core's
-        // time here). Refused: no matter.
-        unsafe { madvise(p, SIZE, 14) };
+        let p = host::map(SIZE)?;
         let mut c = Code { base: p as *mut u8, size: SIZE, used: 0, epi: 0, enter: 0, waits: (0, 0), leaves: (0, 0), mem: 0, fill: 0, ind: 0, events: true };
         // The way out of all generated code: what it counted in registers to where it is
         // kept ([`Asm::flush_hits`]), then add rsp, 8; pop rbp; pop r15; pop r14; pop r13;

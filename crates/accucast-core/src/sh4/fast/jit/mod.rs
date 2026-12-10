@@ -121,12 +121,26 @@ pub(super) const NO_LINK: u32 = u32::MAX;
 pub(super) const FAILED: u32 = 1 << 31;
 
 
+/// A function generated code calls (or that calls it): on x86-64 by the System V
+/// convention whatever the host, as the code generator writes calls (on Windows too);
+/// elsewhere the platform's C convention.
+macro_rules! host_fn {
+    ($(#[$m:meta])* $v:vis fn $name:ident $($rest:tt)*) => {
+        #[cfg(target_arch = "x86_64")]
+        $(#[$m])* $v extern "sysv64" fn $name $($rest)*
+        #[cfg(not(target_arch = "x86_64"))]
+        $(#[$m])* $v extern "C" fn $name $($rest)*
+    };
+}
+
+host_fn! {
 /// Instruction `i` of the block, run as the block interpreter runs it.
-pub(super) extern "C" fn helper<P: PhysMem>(ctx: *mut Ctx<P>, i: u32, si: u32) -> u32 {
+pub(super) fn helper<P: PhysMem>(ctx: *mut Ctx<P>, i: u32, si: u32) -> u32 {
     let r = helper_step::<P>(ctx, i, si);
     // SAFETY: as in `helper_step`; the pointer is to the bus's own field.
     unsafe { (*ctx).settle_at = (*(*ctx).bus).bsc.hit_free_from() };
     r
+}
 }
 
 #[inline(always)]
@@ -174,6 +188,7 @@ fn helper_step<P: PhysMem>(ctx: *mut Ctx<P>, i: u32, si: u32) -> u32 {
     if core.clear_ahead(&c.run, q, *n) && bus.ic_epoch == core.epoch { GO_ON } else { INTERPRET }
 }
 
+host_fn! {
 /// A load or store by instruction `i` at `a` that hits the operand cache while a fill has
 /// not settled, where [`Bsc::hit`](super::super::bsc::Bsc::hit) may make it wait: the bus's
 /// part of the instruction and the run's account of it, as [`FastCore::one`] makes them
@@ -183,11 +198,12 @@ fn helper_step<P: PhysMem>(ctx: *mut Ctx<P>, i: u32, si: u32) -> u32 {
 /// time, when the block's last instruction (`last`) would have to wait: the way out takes
 /// the bus's time from the clock, which the wait would move past the issue, so that is the
 /// helper's.
-pub(super) extern "C" fn hit_wait<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off: u32, end: u32) -> *mut Line {
+pub(super) fn hit_wait<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off: u32, end: u32) -> *mut Line {
     let r = hit_wait_step::<P>(ctx, what, a, si, off, end);
     // SAFETY: as in `helper`.
     unsafe { (*ctx).settle_at = (*(*ctx).bus).bsc.hit_free_from() };
     r
+}
 }
 
 #[inline(always)]
@@ -244,6 +260,7 @@ fn hit_wait_step<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off: 
     &mut bus.oc[line]
 }
 
+host_fn! {
 /// A chain's way in to schedule `si`'s function found a line of the block not as its
 /// checks want it (`stub`: the stub of the way out that led there, which starts with the
 /// way's number). If that is because the block's first line is not in the cache at all,
@@ -260,7 +277,7 @@ fn hit_wait_step<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off: 
 /// each time): `si_entry` the schedule's number and from bit 32 its entry state,
 /// `pc_bi` the block's address and from bit 32 its number, `first_last` the first and
 /// (from bit 32) the last issue's offset, `body` where the function's body is.
-pub(super) extern "C" fn fill_direct<P: PhysMem>(ctx: *mut Ctx<P>, si_entry: u64, stub: usize, pc_bi: u64, first_last: u64, body: usize) -> usize {
+pub(super) fn fill_direct<P: PhysMem>(ctx: *mut Ctx<P>, si_entry: u64, stub: usize, pc_bi: u64, first_last: u64, body: usize) -> usize {
     // SAFETY: as in `helper`.
     let c = unsafe { &mut *ctx };
     let (core, cpu, bus, q) = unsafe { (&mut *c.core, &mut *c.cpu, &mut *c.bus, &mut *c.q) };
@@ -374,7 +391,9 @@ pub(super) extern "C" fn fill_direct<P: PhysMem>(ctx: *mut Ctx<P>, si_entry: u64
     bus.bsc.fetch_cached();
     body
 }
+}
 
+host_fn! {
 /// A load or store at `a` that the path in generated code is not for, or cannot take as
 /// things are, and that [`Code::mem`] has not taken itself (the cache's RAM mode's usual
 /// cases: see there): `what` is [`site`]'s word with the access's size from bit 18 (and
@@ -386,7 +405,7 @@ pub(super) extern "C" fn fill_direct<P: PhysMem>(ctx: *mut Ctx<P>, si_entry: u64
 /// base register and the history's record at the issue cycle. 0 when done, 1 when done
 /// and the block is the block interpreter's from here, 2 when nothing is done and the
 /// access is the helper's (an address not aligned among them).
-pub(super) extern "C" fn mem_other<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, offs: u32, desc: u32) -> u32 {
+pub(super) fn mem_other<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, offs: u32, desc: u32) -> u32 {
     let (off, end) = (offs & 0xFFFF, offs >> 16);
     let (_, _, last, store) = site_of(what);
     let size = what >> 18 & 0xF;
@@ -483,7 +502,9 @@ pub(super) extern "C" fn mem_other<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u
     }
     (last == 0 && c.bail != 0) as u32
 }
+}
 
+host_fn! {
 /// A load or store by instruction `i` at `a` that the inline paths and [`hit_wait`] leave
 /// (a line or a victim outside system RAM, P0, P2 and P3, a store written through, a
 /// store queue that must wait): the access through the bus, as the instruction makes it
@@ -492,11 +513,12 @@ pub(super) extern "C" fn mem_other<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u
 /// when it is the helper's: the block's last instruction (the way out takes the bus's
 /// time from the clock, which a wait would move), or an address among the CPU's own
 /// registers and cache arrays (whose accesses the timer answers or stops at).
-pub(super) extern "C" fn mem_slow<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off: u32, end: u32) -> u32 {
+pub(super) fn mem_slow<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off: u32, end: u32) -> u32 {
     let r = mem_slow_step::<P>(ctx, what, a, si, off, end);
     // SAFETY: as in `helper`.
     unsafe { (*ctx).settle_at = (*(*ctx).bus).bsc.hit_free_from() };
     r
+}
 }
 
 #[inline(always)]
@@ -563,16 +585,18 @@ fn mem_slow_step<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off: 
     0
 }
 
+host_fn! {
 /// OCBI, OCBP, OCBWB and MOVCA.L (`what`'s bits 18 and 19: 1, 2, 3 and 0) by instruction
 /// `i` at `a`: the cache's part of the instruction and the run's account of it, as
 /// [`pref_slow`] makes them for PREF (MOVCA's store after its allocation too). 0 when done,
 /// 2 when it is the helper's: the block's last instruction, an address among the CPU's own
 /// registers and cache arrays, a MOVCA that would fault.
-pub(super) extern "C" fn cache_slow<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off: u32, end: u32) -> u32 {
+pub(super) fn cache_slow<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off: u32, end: u32) -> u32 {
     let r = cache_slow_step::<P>(ctx, what, a, si, off, end);
     // SAFETY: as in `helper`.
     unsafe { (*ctx).settle_at = (*(*ctx).bus).bsc.hit_free_from() };
     r
+}
 }
 
 #[inline(always)]
@@ -718,6 +742,9 @@ pub(super) struct Target {
 }
 
 /// The function generated for a block's schedule: `(cpu, ctx) -> status`.
+#[cfg(target_arch = "x86_64")]
+pub(super) type BlockFn = unsafe extern "sysv64" fn(*mut Cpu, *mut c_void, usize) -> u32;
+#[cfg(not(target_arch = "x86_64"))]
 pub(super) type BlockFn = unsafe extern "C" fn(*mut Cpu, *mut c_void, usize) -> u32;
 
 fn reg(n: u8) -> usize {
@@ -800,13 +827,15 @@ fn pure_op(op: Op) -> bool {
     }
 }
 
+host_fn! {
 /// The instruction `w`, one [`pure_op`] says works on the registers alone.
-extern "C" fn pure_direct<P: PhysMem>(ctx: *mut Ctx<P>, w: u32) {
+fn pure_direct<P: PhysMem>(ctx: *mut Ctx<P>, w: u32) {
     // SAFETY: as in `helper`.
     let c = unsafe { &mut *ctx };
     let (cpu, bus) = unsafe { (&mut *c.cpu, &mut *c.bus) };
     // (No bus access is made, and its PC is not looked at.)
     let _ = cpu.exec(bus, decode_cached(w as u16), 0);
+}
 }
 
 /// Offsets into the context, the run and the rest of the machine.
@@ -814,17 +843,19 @@ fn run_off<P: PhysMem>(f: usize) -> i32 {
     (offset_of!(Ctx<P>, run) + f) as i32
 }
 
+host_fn! {
 /// A PREF by instruction `i` of `a` that is not a hit to pass over: one that flushes a store
 /// queue, or misses a line of system RAM (the cache in the mode [`hit_mode`]). What
 /// [`FastCore::one`] and the helper after it do for the instruction. 0: done, generated
 /// code goes on (its record at the issue cycle, the clock with any wait after it, and out
 /// if `bail` is set); 2: nothing done, the helper's (anything else, and the block's last
 /// instruction, whose wait the way out's time would not see).
-pub(super) extern "C" fn pref_slow<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off: u32, end: u32) -> u32 {
+pub(super) fn pref_slow<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off: u32, end: u32) -> u32 {
     let r = pref_slow_step::<P>(ctx, what, a, si, off, end);
     // SAFETY: as in `helper`.
     unsafe { (*ctx).settle_at = (*(*ctx).bus).bsc.hit_free_from() };
     r
+}
 }
 
 #[inline(always)]
@@ -934,10 +965,11 @@ fn op_name(op: Op) -> String {
     d.split(|c: char| !c.is_alphanumeric()).next().unwrap_or("").to_string()
 }
 
+host_fn! {
 /// [`FastCore::ahead_fill`] for generated code: the branch of schedule `si`'s block, issued
 /// `off` cycles after the entry's last issue, is taken and the line its fetch runs on into
 /// is not in the cache.
-extern "C" fn ahead_direct<P: PhysMem>(ctx: *mut Ctx<P>, si: u32, off: u32) {
+fn ahead_direct<P: PhysMem>(ctx: *mut Ctx<P>, si: u32, off: u32) {
     // SAFETY: as in `helper`.
     let c = unsafe { &mut *ctx };
     let (core, bus, q) = unsafe { (&mut *c.core, &mut *c.bus, &mut *c.q) };
@@ -953,6 +985,7 @@ extern "C" fn ahead_direct<P: PhysMem>(ctx: *mut Ctx<P>, si: u32, off: u32) {
     }
     // SAFETY: the bus's own field.
     c.settle_at = bus.bsc.hit_free_from();
+}
 }
 
 /// A load or store the hit path handles: a store or a load of `size` bytes, its address
@@ -1030,23 +1063,29 @@ fn fpu_direct_op(op: Op) -> bool {
     )
 }
 
+host_fn! {
 /// [`Cpu::ftrv_usual`] and [`Cpu::fipr_usual`]: whether they did the operation.
-extern "C" fn ftrv_direct(cpu: *mut Cpu, n: u32, _: u32) -> u32 {
+fn ftrv_direct(cpu: *mut Cpu, n: u32, _: u32) -> u32 {
     // SAFETY: as `fpu_direct`.
     unsafe { &mut *cpu }.ftrv_usual(n as u8) as u32
 }
+}
 
-extern "C" fn fipr_direct(cpu: *mut Cpu, n: u32, m: u32) -> u32 {
+host_fn! {
+fn fipr_direct(cpu: *mut Cpu, n: u32, m: u32) -> u32 {
     // SAFETY: as `fpu_direct`.
     unsafe { &mut *cpu }.fipr_usual(n as u8, m as u8) as u32
 }
+}
 
+host_fn! {
 /// [`Cpu::fast_fpu`] for the instruction `w`: whether it did the operation.
-extern "C" fn fpu_direct(cpu: *mut Cpu, w: u32) -> u32 {
+fn fpu_direct(cpu: *mut Cpu, w: u32) -> u32 {
     // SAFETY: generated code passes the `Cpu` it runs on, which nothing else touches then.
     let cpu = unsafe { &mut *cpu };
     match decode_cached(w as u16) {
         Op::Fpu { op, n, m } => cpu.fast_fpu(op, n, m) as u32,
         _ => 0,
     }
+}
 }
