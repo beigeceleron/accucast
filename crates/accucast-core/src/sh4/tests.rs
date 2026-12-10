@@ -900,6 +900,8 @@ fn fpu_fast_paths_match_the_slow_path() {
             fast += 1;
         }
     }
-    assert!(fast > 100_000, "the fast paths ran {fast} times");
+    // Off x86_64 there is no host path (`host_arith`), only the soft one: ~30,000 of the default run.
+    let floor = if cfg!(target_arch = "x86_64") { 100_000 } else { 20_000 };
+    assert!(fast > floor, "the fast paths ran {fast} times");
 }
 

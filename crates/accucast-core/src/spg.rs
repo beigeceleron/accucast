@@ -243,10 +243,12 @@ impl Spg {
         let v = count as u32 | (second as u32) << 10 | (blank as u32) << 11 | (hsync as u32) << 12 | (vsync as u32) << 13;
         // The next count, the next line, and the clocks within this line where a signal
         // turns.
-        let line_start = p - into;
-        let mut next = (base + (count + 1) * g.step).min(line_start + g.line());
+        // In an interlaced frame's second field's top line (`offset`), the line began in the
+        // previous frame: `line_start` is then below zero, so wrapping.
+        let line_start = p.wrapping_sub(into);
+        let mut next = (base + (count + 1) * g.step).min(line_start.wrapping_add(g.line()));
         for c in [hs, hbend, hbstart] {
-            let at = line_start + 2 * c;
+            let at = line_start.wrapping_add(2 * c);
             if at > p && at < next {
                 next = at;
             }
