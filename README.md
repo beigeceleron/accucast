@@ -1,6 +1,6 @@
 # accucast
 
-accucast is an experimental, opinionated LLE cycle-accurate Dreamcast emulator, written in Rust / Vulkan Compute Shaders, for the purposes of Dreamcast software development / testing in lieu of real hardware. Currently tuned for x64 architectures with at least AVX2 instruction sets, with other tuned architectures planned. Requires a Vulkan 1.2 capabable GPU or later.
+accucast is an experimental, opinionated LLE cycle-accurate Dreamcast emulator, written in Rust / Vulkan Compute Shaders, for the purposes of Dreamcast software development / testing in lieu of real hardware. Currently tuned for Apple Silicon and x64 architectures with at least AVX2 instruction sets (x64-v3). Requires a Vulkan 1.2 capable GPU or later.
 
 If you are looking for an emulator to enjoy your games, look elsewhere: your CPU will not run this at full speed. At its current stage, this emulator is best for running homebrew benchmarks or debugging code without hardware.
 

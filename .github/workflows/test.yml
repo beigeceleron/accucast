@@ -1,0 +1,83 @@
+# Every test (unit, integration, doc; the window's code too) on each kind of core the code
+# has its own paths for: x86-64-v3 (AVX2: the default build), plain x86-64 (the paths
+# without AVX2) and aarch64. The Vulkan tests run on Mesa's software device (lavapipe):
+# a test that skips for want of a device fails the run. Not on Windows.
+name: Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: test (${{ matrix.core }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - core: x86-64-v3
+            runner: ubuntu-24.04
+            # .cargo/config.toml's own flags.
+            rustflags: ""
+          - core: x86-64
+            runner: ubuntu-24.04
+            rustflags: "-C target-cpu=x86-64"
+          - core: aarch64
+            runner: ubuntu-24.04-arm
+            rustflags: ""
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build tools, libraries and a Vulkan device
+        run: |
+          sudo apt-get update
+          # glslc for the shaders; lavapipe for the Vulkan tests; CMake, a C/C++ compiler
+          # and SDL3's backends for the window (`gui`).
+          sudo apt-get install -y glslc mesa-vulkan-drivers libvulkan1 vulkan-tools \
+            cmake ninja-build build-essential pkg-config \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev \
+            libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev \
+            libwayland-dev wayland-protocols libdecor-0-dev libegl1-mesa-dev \
+            libasound2-dev libpulse-dev libpipewire-0.3-dev libdbus-1-dev libudev-dev \
+            libvulkan-dev
+          vulkaninfo --summary
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.core }}
+
+      - name: Check the core
+        if: matrix.core == 'x86-64-v3'
+        # The runner must have AVX2, or this job is not testing what it says.
+        run: grep -qw avx2 /proc/cpuinfo
+
+      - name: Test
+        env:
+          FLAGS: ${{ matrix.rustflags }}
+        run: |
+          set -o pipefail
+          # Only for plain x86-64: RUSTFLAGS, even empty, replaces .cargo/config.toml's flags.
+          if [ -n "$FLAGS" ]; then export RUSTFLAGS="$FLAGS"; fi
+          cargo test --workspace --all-features --locked --no-fail-fast -- --show-output 2>&1 | tee test.log
+
+      - name: No Vulkan test skipped
+        run: |
+          if grep -n "no Vulkan device" test.log; then
+            echo "::error::a Vulkan test found no device and skipped"; exit 1
+          fi
