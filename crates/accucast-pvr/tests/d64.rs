@@ -39,7 +39,29 @@ fn operand(r: &mut Rng, other: u64) -> u64 {
     }
 }
 
+/// [`host_native`] with x86's NaN results, which the shader follows, on any host: a NaN
+/// operand comes out quieted, the first one if both are; otherwise the default NaN, negative.
+/// (ARM's default NaN is positive, and it prefers a signalling NaN in either operand.) Ops
+/// 15/16 return a NaN `a` as it is (their early return), which ARM's would quiet.
 fn host(op: u64, a: u64, b: u64) -> u64 {
+    let h = host_native(op, a, b);
+    if cfg!(target_arch = "x86_64") || !matches!(op, 0..=3 | 15..=18) || !f64::from_bits(h).is_nan() {
+        return h;
+    }
+    const QUIET: u64 = 1 << 51;
+    let nan = |v: u64| f64::from_bits(v).is_nan();
+    if matches!(op, 15 | 16) && nan(a) {
+        a
+    } else if nan(a) {
+        a | QUIET
+    } else if nan(b) && matches!(op, 0..=3) {
+        b | QUIET
+    } else {
+        0xFFF8_0000_0000_0000
+    }
+}
+
+fn host_native(op: u64, a: u64, b: u64) -> u64 {
     let (x, y) = (f64::from_bits(a), f64::from_bits(b));
     match op {
         0 => (x + y).to_bits(),
@@ -56,8 +78,14 @@ fn host(op: u64, a: u64, b: u64) -> u64 {
         8 => (x as i64) as u64,
         9 => (a as i64 as f64).to_bits(),
         10 => (x < y) as u64 | ((x <= y) as u64) << 1 | ((x == y) as u64) << 2 | ((x > y) as u64) << 3 | ((x >= y) as u64) << 4,
-        11 => x.min(y).to_bits(),
-        12 => x.max(y).to_bits(),
+        // Rust's min/max as x86 builds give them (ARM's fmin/fmax order -0 below +0 and
+        // quiet a signalling NaN): the other operand for one NaN, the first for two, else
+        // the second unless the first is strictly less (greater).
+        11 | 12 if x.is_nan() && y.is_nan() => a,
+        11 | 12 if x.is_nan() => b,
+        11 | 12 if y.is_nan() => a,
+        11 => if x < y { a } else { b },
+        12 => if x > y { a } else { b },
         13 => 2f64.powi(a as i64 as i32).to_bits(),
         14 => (x as u32) as u64,
         15 | 16 => {
@@ -100,7 +128,7 @@ fn d64_matches_host_f64() {
             let b = operand(&mut r, a);
             let (a, b) = match op {
                 7 => (r.next() & 0xFFFF_FFFF, 0),
-                9 => (if r.next() & 1 == 0 { r.next() } else { (r.next() % 100_000) as i64 as u64 - 50_000 }, 0),
+                9 => (if r.next() & 1 == 0 { r.next() } else { ((r.next() % 100_000) as i64 - 50_000) as u64 }, 0),
                 13 => (((r.next() % 2400) as i64 - 1200) as u64, 0),
                 15 | 16 => (a, [16u64, 20, 24][(r.next() % 3) as usize]),
                 17 | 18 => (a, ((r.next() % 2400) as i64 - 1200) as u64),
