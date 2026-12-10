@@ -7,9 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Release tag (e.g. v0.2.0); made at the commit the workflow runs on"
-        required: true
+        description: "Release tag (e.g. v0.2.0). Blank: the last release's, bumped (the first is FIRST_VERSION)"
+        required: false
         type: string
+        default: ""
+      bump:
+        description: "With no tag given: which part of the last release's number goes up"
+        type: choice
+        options: [patch, minor, major]
+        default: patch
       prerelease:
         description: "Mark it as a pre-release"
         type: boolean
@@ -24,9 +30,48 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # The tag of the first release, when there is none yet and no tag is given.
+  FIRST_VERSION: v0.1.0
 
 jobs:
+  version:
+    if: github.actor == 'beigeceleron'
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.pick.outputs.tag }}
+    steps:
+      - name: Pick the tag
+        id: pick
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GIVEN: ${{ inputs.tag }}
+          BUMP: ${{ inputs.bump }}
+        run: |
+          if [ -n "$GIVEN" ]; then
+            tag="$GIVEN"
+          else
+            # The highest vX.Y.Z among the releases (pre-releases included).
+            last=$(gh release list --repo "${{ github.repository }}" --limit 1000 --json tagName -q '.[].tagName' \
+              | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+            if [ -z "$last" ]; then
+              tag="$FIRST_VERSION"
+            else
+              IFS=. read -r major minor patch <<< "${last#v}"
+              case "$BUMP" in
+                major) tag="v$((major + 1)).0.0" ;;
+                minor) tag="v$major.$((minor + 1)).0" ;;
+                *) tag="v$major.$minor.$((patch + 1))" ;;
+              esac
+            fi
+          fi
+          if gh release view "$tag" --repo "${{ github.repository }}" > /dev/null 2>&1; then
+            echo "::error::release $tag exists already"; exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "### Release $tag" >> "$GITHUB_STEP_SUMMARY"
+
   build:
+    needs: version
     if: github.actor == 'beigeceleron'
     runs-on: ubuntu-24.04
     strategy:
@@ -74,7 +119,7 @@ jobs:
 
       - name: Package
         run: |
-          dir=accucast-${{ inputs.tag }}-${{ matrix.name }}
+          dir=accucast-${{ needs.version.outputs.tag }}-${{ matrix.name }}
           mkdir "$dir"
           cp target/${{ matrix.target }}/release/${{ matrix.exe }} README.md LICENSE NOTICE "$dir"/
           if [ "${{ matrix.target }}" = x86_64-pc-windows-gnu ]; then
@@ -96,7 +141,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: build
+    needs: [version, build]
     if: github.actor == 'beigeceleron' && !inputs.dry_run
     runs-on: ubuntu-24.04
     permissions:
@@ -110,7 +155,7 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ inputs.tag }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           ls -la dist
           gh release create "$TAG" dist/* \
