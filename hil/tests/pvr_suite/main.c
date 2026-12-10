@@ -2517,6 +2517,54 @@ static void draw_modvol_blend(pvr_list_t list) {
     pvr_list_finish();
 }
 static void draw_modvol_blend_op(void) { draw_modvol_blend(PVR_LIST_OP_POLY); }
+/* Probe for modvol_blend_op's stale blend source. Behind, an opaque grid of 16x16 px
+   cells, each a flat colour naming its cell (RGB565 R = row, G = column, B = 16; exact
+   through dither). In front, one opaque two-volume quad from (bx, by) to the screen's
+   corner: volume 0 yellow ONE/ZERO, volume 1 ZERO/ONE (the output is the blend's
+   destination). A volume covers the whole screen, so every quad pixel is inside: each
+   output pixel names the cell the chip read its destination from. */
+static float blend_probe_x, blend_probe_y;
+static void draw_blend_probe(void) {
+    pvr_list_begin(PVR_LIST_OP_POLY);
+    pvr_poly_cxt_t c = cx_col(PVR_LIST_OP_POLY);
+    send_cxt(&c);
+    for(int cy = 0; cy < 30; cy++)
+        for(int cx = 0; cx < 40; cx++) {
+            uint32_t col = 0xFF000000u | (uint32_t)(cy * 8) << 16 | (uint32_t)(cx * 4) << 8 | 0x80u;
+            quad(cx * 16, cy * 16, cx * 16 + 16, cy * 16 + 16, 0.01f, 0, 0, 0, 0, col, 0);
+        }
+    pvr_poly_cxt_t pc;
+    pvr_poly_hdr_t h;
+    pvr_poly_cxt_col_mod(&pc, PVR_LIST_OP_POLY);
+    pc.gen.culling = PVR_CULLING_NONE;
+    pc.blend.src = PVR_BLEND_ONE;
+    pc.blend.dst = PVR_BLEND_ZERO;
+    pc.blend.src2 = PVR_BLEND_ZERO;
+    pc.blend.dst2 = PVR_BLEND_ONE;
+    pvr_poly_mod_compile(&h, &pc);
+    send_hdr(&h);
+    pcm_quad(blend_probe_x, blend_probe_y, 640, 480, 0.5f, 0xFFFFFC00, 0xFF00FC00);
+    pvr_list_finish();
+    pvr_list_begin(PVR_LIST_OP_MOD);
+    pvr_mod_hdr_t m;
+    pvr_mod_compile(&m, PVR_LIST_OP_MOD, PVR_MODIFIER_OTHER_POLY, PVR_CULLING_NONE);
+    send_hdr(&m);
+    mod_tri(PVR_CMD_VERTEX_EOL, 0, 480, 0.002f, 0, 0, 0.002f, 640, 480, 0.002f);
+    mod_tri(PVR_CMD_VERTEX_EOL, 0, 0, 0.002f, 640, 0, 0.002f, 640, 480, 0.002f);
+    mod_tri(PVR_CMD_VERTEX_EOL, 0, 480, 0.9f, 0, 0, 0.9f, 640, 480, 0.9f);
+    pvr_mod_compile(&m, PVR_LIST_OP_MOD, PVR_MODIFIER_INCLUDE_LAST_POLY, PVR_CULLING_NONE);
+    send_hdr(&m);
+    mod_tri(PVR_CMD_VERTEX_EOL, 0, 0, 0.9f, 640, 0, 0.9f, 640, 480, 0.9f);
+    pvr_list_finish();
+}
+#define BLEND_PROBE(nm, X, Y) static void draw_##nm(void) { blend_probe_x = X; blend_probe_y = Y; draw_blend_probe(); }
+BLEND_PROBE(blend_src_y0, 0, 0)
+BLEND_PROBE(blend_src_y20, 0, 20)
+BLEND_PROBE(blend_src_y7, 0, 7)
+BLEND_PROBE(blend_src_y45, 0, 45)
+BLEND_PROBE(blend_src_x13, 13, 0)
+BLEND_PROBE(blend_src_x100, 100, 20)
+
 static void draw_modvol_blend_pt(void) { draw_modvol_blend(PVR_LIST_PT_POLY); }
 static void draw_modvol_blend_tr(void) { draw_modvol_blend(PVR_LIST_TR_POLY); }
 
@@ -2865,6 +2913,12 @@ static const scene_t scenes[] = {
     { "modvol_exclude", "Opaque two-volume polys, exclusion volumes", DM_640x480, PM_RGB565, &P_ALL, no_setup, draw_modvol_excl, 0 },
     { "modvol_translucent", "Translucent two-volume polys with TR modifier volumes", DM_640x480, PM_RGB565, &P_ALL, no_setup, draw_modvol_tr, 0 },
     { "modvol_textured", "Two-volume textured polys (different texture/filter/UV inside)", DM_640x480, PM_RGB565, &P_ALL, setup_modvol_tex, draw_modvol_tex, 0 },
+    { "blend_src_y0", "modvol_blend_op probe: cell-coded backdrop, two-volume quad from (0,0)", DM_640x480, PM_RGB565, &P_ALL, no_setup, draw_blend_src_y0, 0 },
+    { "blend_src_y20", "modvol_blend_op probe: cell-coded backdrop, two-volume quad from (0,20)", DM_640x480, PM_RGB565, &P_ALL, no_setup, draw_blend_src_y20, 0 },
+    { "blend_src_y7", "modvol_blend_op probe: cell-coded backdrop, two-volume quad from (0,7)", DM_640x480, PM_RGB565, &P_ALL, no_setup, draw_blend_src_y7, 0 },
+    { "blend_src_y45", "modvol_blend_op probe: cell-coded backdrop, two-volume quad from (0,45)", DM_640x480, PM_RGB565, &P_ALL, no_setup, draw_blend_src_y45, 0 },
+    { "blend_src_x13", "modvol_blend_op probe: cell-coded backdrop, two-volume quad from (13,0)", DM_640x480, PM_RGB565, &P_ALL, no_setup, draw_blend_src_x13, 0 },
+    { "blend_src_x100", "modvol_blend_op probe: cell-coded backdrop, two-volume quad from (100,20)", DM_640x480, PM_RGB565, &P_ALL, no_setup, draw_blend_src_x100, 0 },
     { "modvol_blend_op", "Opaque two-volume polys, volume 1 blending with what is under it", DM_640x480, PM_RGB565, &P_ALL, no_setup, draw_modvol_blend_op, 0 },
     { "modvol_blend_pt", "Punch-through two-volume polys, volume 1 blending with what is under it", DM_640x480, PM_RGB565, &P_ALL, no_setup, draw_modvol_blend_pt, 0 },
     { "modvol_blend_tr", "Translucent two-volume polys, volume 1 blending with what is under it", DM_640x480, PM_RGB565, &P_ALL, no_setup, draw_modvol_blend_tr, 0 },

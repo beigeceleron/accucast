@@ -43,6 +43,13 @@ fn renderer() -> accucast_pvr::render::Renderer {
 /// Fixtures the renderer reproduces bit-for-bit; these must not regress. Grow this
 /// list as fixtures become exact (`accucast-hil render` shows the full scoreboard).
 const EXACT: &[&str] = &[
+    "modvol_blend_op",
+    "blend_src_y7",
+    "blend_src_y45",
+    "blend_src_y20",
+    "blend_src_y0",
+    "blend_src_x13",
+    "blend_src_x100",
     "bump_map",
     "bump_probe",
     "bump_tables",

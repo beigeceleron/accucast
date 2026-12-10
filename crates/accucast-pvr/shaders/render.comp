@@ -126,6 +126,7 @@ shared uint s_tag[WG_N];   // polygon index, or TAG_NONE
 shared uint s_color[WG_N];
 shared uint s_second[WG_N];
 shared uint s_mask[ROWS];  // one bit mask per row (spans)
+shared uint s_copy[ROWS];  // per row: pixels the framebuffer write takes from the other bank
 
 uint cur_chain;    // the chain this workgroup is rendering
 uint g_part;       // which ROWS rows of the tile it has
@@ -1127,6 +1128,15 @@ void write_pixel(uint tx, uint ty, uint row, uint lrow, uint col) {
     uint mode = frame[F_FB_MODE];
     uint bpp = mode == 4u ? 3u : (mode == 5u || mode == 6u) ? 4u : 2u;
     uint o = frame[F_FB_BASE] + y * frame[F_FB_STRIDE] + x * bpp;
+    if (!hs && (s_copy[lrow] & (1u << col)) != 0u) {
+        // (See the resolve: the other bank's word, as the 32-bit path addresses it.)
+        uint q = o ^ 0x400000u;
+        px = 0u;
+        for (uint b = 0u; b < bpp; b++) {
+            uint a = frame[F_FB_PATH64] != 0u ? q + b : map32(q + b);
+            px |= rd8(a) << (b * 8u);
+        }
+    }
     for (uint b = 0u; b < bpp; b++) put_byte(o + b, px >> (b * 8u));
 }
 
@@ -1303,6 +1313,17 @@ void region(uint r, uint i) {
 #else
             c = poly_color(id, 2u * (tx * TILE + start) + (pc ? 1u : 0u), sp.y2, col - start, modv);
 #endif
+        }
+        if (kind == K_RESOLVE) {
+            // An opaque two-volume polygon's volume 1 whose blend reads the destination
+            // (ONE/ONE, ZERO/ONE, DESTCOLOR/ZERO measured; ONE/ZERO shades normally):
+            // the console writes the framebuffer word at the same place in the other 4 MB
+            // VRAM bank instead, unchanged (modvol_blend_op, blend_src_*: every pixel).
+            uint t1 = polys[id].tsp1;
+            uint si = t1 >> 29, di = (t1 >> 26) & 7u;
+            bool reads_dst = di != 0u || si == 2u || si == 3u || si == 6u || si == 7u;
+            if (want && vol1 && reads_dst) atomicOr(s_copy[lrow], 1u << col);
+            else atomicAnd(s_copy[lrow], ~(1u << col));
         }
         if (want) {
             if (kind == K_RESOLVE) {

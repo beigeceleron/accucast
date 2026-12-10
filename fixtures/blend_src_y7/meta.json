@@ -1,0 +1,7 @@
+{
+  "name": "blend_src_y7",
+  "description": "modvol_blend_op probe: cell-coded backdrop, two-volume quad from (0,7)",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-12-10T20:19:43Z",
+  "hw_rerender_matches": true
+}
