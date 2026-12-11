@@ -2,6 +2,6 @@
   "name": "fbw_0555_k",
   "description": "FB_W_CTRL KRGB0555 dithered, kval 0x80",
   "source": "hil/tests/pvr_suite",
-  "captured": "2026-12-11T05:40:40Z",
+  "captured": "2026-12-11T06:12:30Z",
   "hw_rerender_matches": true
 }

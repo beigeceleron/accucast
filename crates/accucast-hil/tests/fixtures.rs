@@ -113,6 +113,11 @@ const EXACT: &[&str] = &[
     "yscale_555",
     "yscale_800",
     "yscale_field1",
+    "fbw_1555_a80",
+    "fbw_1555_t0",
+    "ho_grid_0",
+    "ho_grid_5",
+    "yscale_field2",
 ];
 
 #[test]

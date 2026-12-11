@@ -40,8 +40,10 @@ impl Target {
             mode: FbPackMode::from_fb_w_ctrl(ctrl),
             x_clip: (xc & 0x7FF, (xc >> 16) & 0x7FF),
             y_clip: (yc & 0x3FF, (yc >> 16) & 0x3FF),
-            alpha_threshold: (ctrl >> 8) & 0xFF,
-            k: (ctrl >> 16) & 0xFF,
+            // fb_alpha_threshold is bits 23:16 and fb_kval 15:8 (manual; fbw_1555_t0 and
+            // fbw_1555_a80 on the console).
+            alpha_threshold: (ctrl >> 16) & 0xFF,
+            k: (ctrl >> 8) & 0xFF,
             dither: ctrl & 8 != 0,
             hscale: regs.get(r::SCALER_CTL) & 0x1_0000 != 0,
         }
@@ -54,7 +56,7 @@ impl Target {
     }
 
     fn pack(&self, c: u32, x: u32, y: u32) -> u32 {
-        let (a, mut rr, mut g, mut b) = (c >> 24, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+        let (mut a, mut rr, mut g, mut b) = (c >> 24, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
         if self.dither {
             let d = dither4(x, y);
             let (d5, d6, d4) = (d >> 1, d >> 2, d);
@@ -67,6 +69,10 @@ impl Target {
             rr = (rr + dr).min(255);
             g = (g + dg).min(255);
             b = (b + db).min(255);
+            // 4444 dithers alpha too (fbw_4444_dither).
+            if self.mode == FbPackMode::Argb4444 {
+                a = (a + d4).min(255);
+            }
         }
         match self.mode {
             FbPackMode::Krgb0555 => (self.k >> 7) << 15 | (rr >> 3) << 10 | (g >> 3) << 5 | b >> 3,
@@ -125,8 +131,9 @@ impl Target {
 /// its neighbours (the edge lines repeated): each of `c02 * L(i-1)`, `c1 * L(i)` and `c02 *
 /// L(i+1)` loses its low four bits, the sum four more, and the result wraps at 8 bits
 /// (`Y_COEFF` 0xFFFF: weights past 1 wrap rather than saturate); the coefficients are
-/// `Y_COEFF`'s. Channels are 8-bit, alpha included. Lines are made while `i + 1` is a
-/// source line (0x401 makes 479 of 480, 0x800 240). With `interlace` (flicker-free type
+/// `Y_COEFF`'s. Channels are 8-bit, alpha included. Lines are made while `p` is at
+/// most the last source line (0x401 makes 479 of 480, 0x800 240; field 2's last line
+/// sits on the last source line exactly). With `interlace` (flicker-free type
 /// B) field 2 starts one source line down (`p` + 0x400) and field 1 at 0; both are
 /// written as consecutive lines. (Measured at factor 0x800 only, where one source line
 /// is also half the factor.) Scaling up (factor 0x300) interpolates the same way,
@@ -170,7 +177,7 @@ impl YScale {
     fn line(&self, lines: &[u32], w: usize, h: usize, k: u32, out: &mut [u32]) -> bool {
         let p = k as u64 * self.factor as u64 + if self.interlace && self.field != 0 { 0x400 } else { 0 };
         let i = (p >> 10) as usize;
-        if i + 1 >= h {
+        if p > ((h as u64 - 1) << 10) {
             return false;
         }
         let q = ((p >> 6) & 15) as i32;

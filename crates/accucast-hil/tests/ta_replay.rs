@@ -11,6 +11,11 @@ use std::path::Path;
 /// previous large polygon (`user_clip`), so a functional model cannot match.
 const TIMING_DEPENDENT: &[&str] = &["user_clip"];
 
+/// Fixtures whose region array the scene rewrote after the TA's frames (pvr_suite's
+/// `post` hook: two entries for one tile, tiles left out), which this test reads to
+/// find each tile's lists: the TA's own output is not what differs.
+const REGIONS_EDITED: &[&str] = &["region_multipass"];
+
 #[test]
 fn ta_model_reproduces_hardware_lists() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures");
@@ -21,7 +26,7 @@ fn ta_model_reproduces_hardware_lists() {
         .collect();
     names.sort();
     let mut failures = Vec::new();
-    for n in &names {
+    for n in names.iter().filter(|n| !REGIONS_EDITED.contains(&n.as_str())) {
         let r = replay(n, &root).unwrap_or_else(|e| panic!("{n}: {e}"));
         let bad = r.param_diff + r.ol_diff;
         // A fixture captured with the TA stream log carries what the CPU really sent:

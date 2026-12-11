@@ -82,6 +82,13 @@ They cover:
   array through the scene's `post` hook before the capture's re-render). With
   Flush Accumulate set on the last region entry the render never ends on the
   console (`region_noflush_last` reports a render-done timeout).
+  What they showed: FB_W_CTRL's alpha threshold is bits 23:16 and K 15:8 (the
+  renderer had them swapped); 4444 dithers alpha too; HALF_OFFSET bit 1 is the
+  TSP's pixel position apart from the ISP's bit 0, and bit 2 moves only filtered
+  samples; super-sampling takes four samples (the pixel's point, half a pixel
+  right, down and both) from the next finer mip level and averages them rounding
+  down. Not modelled: Dcalc Ctrl (`dcalc_persp`), and a tile with Z Clear off
+  and no earlier pass (`region_nozclear`, black on the console).
 
 The program writes its scene list to `scene_names.txt` in the output directory
 (`@list`): printed, a list this long stalls the dcload console.

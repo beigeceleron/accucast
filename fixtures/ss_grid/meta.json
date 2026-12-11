@@ -3,5 +3,6 @@
   "description": "uv_grid point sampled with super-sample texture, 32-bit FB",
   "source": "hil/tests/pvr_suite",
   "captured": "2026-12-11T05:40:40Z",
-  "hw_rerender_matches": true
+  "hw_rerender_matches": true,
+  "notes": "uv_grid puts texel boundaries on pixel centres; with super-sampling the half-pixel sub-samples land on boundaries too, so the 1/2-ulp UV misses (uv_grid: 274 px) flip more texels."
 }

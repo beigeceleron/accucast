@@ -820,6 +820,7 @@ fn prepare_with(sc: &mut Scratch, vram: &Vram, regs: RegDump<'_>) -> Prepared {
         out.origins as u32,
         out.ys.map_or(0, |y| y.0 as u32),
         out.ys.map_or(0, |y| y.1 as u32),
+        (regs.get(r::HALF_OFFSET) >> 1) & 1,
     ];
     f[..head.len()].copy_from_slice(&head);
     for i in 0..128 {

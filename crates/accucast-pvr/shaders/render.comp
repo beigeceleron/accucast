@@ -92,6 +92,7 @@ layout(push_constant) uniform Push { uint chain_base; uint chain_count; uint seq
 #define F_ORIGINS 27
 #define F_YS_AT 28 // the Y scaler's line buffer in scratch (fbw::YScale), and
 #define F_YS_W 29 // its width (0: no Y scaler, the framebuffer is written here)
+#define F_TSP_PIXEL_CENTER 30 // HALF_OFFSET bit 1: the TSP shades at pixel centres
 #define FOG_TABLE_AT 32
 #define PALETTE_AT 160
 #define RECIP_AT 1184
@@ -651,8 +652,10 @@ void coords_fx(uint s, Tex t, int64_t uv[2], int uvu[2], int level, out int c0, 
     uint tsp = shades[s].tsp;
     uint tw = level >= 0 ? 1u << uint(level) : t.w;
     uint th = level >= 0 ? 1u << uint(level) : t.h;
-    bool hc = frame[F_TEXEL_CENTER] != 0u;
     uint filt = (tsp >> 13) & 3u;
+    // HALF_OFFSET bit 2 moves the texel sample only when filtering: point sampling is
+    // the same either way (ho_grid_3 is uv_grid on the console).
+    bool hc = frame[F_TEXEL_CENTER] != 0u || filt == 0u;
     int nearest[2], base[2];
     uint wgt[2];
     [[dont_unroll]] for (uint a = 0u; a < 2u; a++) {
@@ -724,7 +727,7 @@ uint sample_tex(uint s, Tex t, int64_t uv[2], int uvu[2], int level) {
 void coords_d64(uint s, Tex t, uint64_t uv[2], int level, out int c0, out int c1, out uint w0, out uint w1) {
     uint tsp = shades[s].tsp;
     bool filt = ((tsp >> 13) & 3u) != 0u;
-    uint64_t hh = frame[F_TEXEL_CENTER] != 0u ? D_HALF : D_ZERO;
+    uint64_t hh = (frame[F_TEXEL_CENTER] != 0u || !filt) ? D_HALF : D_ZERO; // (coords_fx)
     int c[2];
     uint w[2];
     [[dont_unroll]] for (uint a = 0u; a < 2u; a++) {
@@ -978,7 +981,24 @@ uint shade_color(uint s, uint X2, uint Y2, uint d) {
 #ifdef SOFT
         uint tx = stx;
 #else
-        uint tx = sample_tex(s, t, tv.uv, tv.uvu, tex_level(tsp, mips, mip));
+        uint tx;
+        if ((tsp & (1u << 12)) != 0u) {
+            // Super-sample texture (TSP bit 12, ss_*): the texture sampled at the pixel's
+            // point, half a pixel right, down, and both, from the next finer mip level,
+            // averaged per channel and rounded down. (Measured against samples half a
+            // pixel up and left, and a rounded average, which miss far more. Not in the
+            // SOFT build: a chain that falls back to it samples once.)
+            int lv = tex_level(tsp, mips, mip);
+            if (lv >= 0) lv = min(lv + 1, int(findLSB(t.w)));
+            uvec4 acc = uvec4(0u);
+            [[dont_unroll]] for (uint k = 0u; k < 4u; k++) {
+                TspVals tk = tsp_vals(s, false, true, false, false, X2 + (k & 1u), Y2 + (k >> 1u), d);
+                acc += unpack4(sample_tex(s, t, tk.uv, tk.uvu, lv));
+            }
+            tx = pack4(acc >> 2u);
+        } else {
+            tx = sample_tex(s, t, tv.uv, tv.uvu, tex_level(tsp, mips, mip));
+        }
 #endif
 #ifdef NO_TEX
         tx = 0xFFFFFFFFu;
@@ -1088,6 +1108,7 @@ uint fb_pack(uint c, uint x, uint y) {
         r = min(r + dd.x, 255u);
         g = min(g + dd.y, 255u);
         b = min(b + dd.z, 255u);
+        if (mode == 2u) a = min(a + d4, 255u); // 4444 dithers alpha too (fbw_4444_dither)
     }
     uint k = frame[F_FB_K];
     switch (mode) {
@@ -1174,6 +1195,8 @@ void region(uint r, uint i) {
     // tile's first column and row step from the tile before.
     bool pc = frame[F_PIXEL_CENTER] != 0u;
     Samp sp = make_samp(tx, ty, col, row, pc);
+    // The TSP's sample: HALF_OFFSET bit 1, apart from the ISP's bit 0 (ho_grid_*).
+    uint tpc = frame[F_TSP_PIXEL_CENTER];
     uint off[5], cnt[5];
     for (uint l = 0u; l < 5u; l++) {
         off[l] = regions[r * 12u + 2u + l];
@@ -1317,7 +1340,7 @@ void region(uint r, uint i) {
 #ifdef NO_SHADE
             c = id * 0x9E3779B9u;
 #else
-            c = poly_color(id, 2u * (tx * TILE + start) + (pc ? 1u : 0u), sp.y2, col - start, modv);
+            c = poly_color(id, 2u * (tx * TILE + start) + tpc, 2u * (ty * TILE + row) + tpc, col - start, modv);
 #endif
         }
         if (kind == K_RESOLVE) {
@@ -1343,7 +1366,7 @@ void region(uint r, uint i) {
                 // opaque alphas only: which alpha the test reads, and volume 0's own
                 // blend after, are not.)
                 if (vol1) {
-                    uint c0 = poly_color(id, 2u * (tx * TILE + start) + (pc ? 1u : 0u), sp.y2, col - start, false);
+                    uint c0 = poly_color(id, 2u * (tx * TILE + start) + tpc, 2u * (ty * TILE + row) + tpc, col - start, false);
                     uint t1 = polys[id].tsp1;
                     c = blend(t1 >> 29, (t1 >> 26) & 7u, c, c0);
                 }

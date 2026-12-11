@@ -2922,14 +2922,16 @@ static void draw_fbw(void) {
 }
 #define FBW_SETUP(name, ctrl) \
     static void setup_##name(void) { fbw_ctrl = (ctrl); setup_fbw(); }
+/* fb_alpha_threshold is bits 23:16, fb_kval 15:8. */
 FBW_SETUP(fbw_565_nodither, 0x00000001)
-FBW_SETUP(fbw_0555_k, 0x00800008)                   /* KRGB0555, K bit from kval bit 7 */
-FBW_SETUP(fbw_1555_a80, 0x00008003)                 /* ARGB1555, alpha threshold 0x80 */
-FBW_SETUP(fbw_1555_a3f, 0x00003F0B)                 /* threshold 0x3F, dithered */
+FBW_SETUP(fbw_0555_k, 0x00008008)                   /* KRGB0555, K bit from kval bit 7 */
+FBW_SETUP(fbw_1555_t0, 0x00008003)                  /* ARGB1555, threshold 0 (kval 0x80) */
+FBW_SETUP(fbw_1555_a80, 0x00800003)                 /* ARGB1555, alpha threshold 0x80 */
+FBW_SETUP(fbw_1555_a3f, 0x003F000B)                 /* threshold 0x3F, dithered */
 FBW_SETUP(fbw_4444, 0x00000002)
 FBW_SETUP(fbw_4444_dither, 0x0000000A)
 FBW_SETUP(fbw_8888, 0x00000006)
-FBW_SETUP(fbw_0888_k, 0x005A0005)                   /* KRGB0888, K = 0x5A */
+FBW_SETUP(fbw_0888_k, 0x00005A05)                   /* KRGB0888, K = 0x5A */
 FBW_SETUP(fbw_888_dither, 0x0000000C)               /* packed 24-bit with the dither bit */
 
 /* ---- HALF_OFFSET ---------------------------------------------------------
@@ -3166,6 +3168,7 @@ static const scene_t scenes[] = {
     /* write-back: FB_W_CTRL packing */
     { "fbw_565_nodither", "FB_W_CTRL 565 undithered: alpha stripes and colour ramps", DM_640x480, PM_RGB565, &P_OP_TR, setup_fbw_565_nodither, draw_fbw, 0 },
     { "fbw_0555_k", "FB_W_CTRL KRGB0555 dithered, kval 0x80", DM_640x480, PM_RGB565, &P_OP_TR, setup_fbw_0555_k, draw_fbw, 0 },
+    { "fbw_1555_t0", "FB_W_CTRL ARGB1555 undithered, alpha threshold 0 (kval 0x80)", DM_640x480, PM_RGB565, &P_OP_TR, setup_fbw_1555_t0, draw_fbw, 0 },
     { "fbw_1555_a80", "FB_W_CTRL ARGB1555 undithered, alpha threshold 0x80", DM_640x480, PM_RGB565, &P_OP_TR, setup_fbw_1555_a80, draw_fbw, 0 },
     { "fbw_1555_a3f", "FB_W_CTRL ARGB1555 dithered, alpha threshold 0x3F", DM_640x480, PM_RGB565, &P_OP_TR, setup_fbw_1555_a3f, draw_fbw, 0 },
     { "fbw_4444", "FB_W_CTRL ARGB4444 undithered", DM_640x480, PM_RGB565, &P_OP_TR, setup_fbw_4444, draw_fbw, 0 },
