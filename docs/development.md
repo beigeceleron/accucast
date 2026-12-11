@@ -100,6 +100,12 @@ They cover:
   down; Dcalc Ctrl takes the mip level's derivatives at the polygon's first
   vertex instead of at the screen origin. Not modelled: a tile with Z Clear off
   and no earlier pass (`region_nozclear`, black on the console).
+  `region_presort`'s 25 differing pixels are not the region array's: every one
+  differs in `tr_autosort` or `tr_presort` too (the same triangles), a 565
+  level in one channel, as do `blend_modes`' and `tr_intersect`'s: the
+  translucent colour interpolation's last bit. The super-sample scenes' misses
+  are likewise one of the four samples a texel off (the texture coordinates'
+  last bits), not the average.
 
 The program writes its scene list to `scene_names.txt` in the output directory
 (`@list`): printed, a list this long stalls the dcload console.
@@ -181,9 +187,32 @@ What the console does, and `accucast_pvr::timing` models:
   chips, 2990 in the other half of the framebuffer's chip, 3270 in its half).
   KOS and Jet Grind Radio keep them apart; Dead or Alive 2 mostly does not
   (`timing::mem_class`). The polygon header's bits change nothing.
-- **Not understood:** primitives one or two pixels wide and many rows tall (strips
-  cost more than quads with the same pixels), and the ISP's auto-sort of many
-  small translucent polygons.
+- **Translucent primitives cost the TSP what opaque ones do**: the same 78 a
+  primitive and the same span costs (a grid of translucent strips over a backdrop
+  takes the backdrop's time more than the same grid opaque).
+- **Not understood:** primitives one or two pixels wide and many rows tall (a
+  triangle one pixel wide costs ~55 and 12.7 a row where the model has the
+  longer of 78 and its spans; yet sixteen small cells over a background show no
+  such cost), and the ISP's auto-sort of many small translucent polygons.
+
+### Render time and the video mode
+
+A render is slowed while the display reads the framebuffer. `hil/tests/pvr_timing`
+round 13 times the same renders with the display's registers set for NTSC and
+PAL, interlaced and 240 lines, and VGA's 320x240 (the console is on a VGA cable,
+so the probe writes the television modes' registers itself; the picture is lost
+for the run), each at every 20th start line (`hil/hw/pvr_timing13.txt`, three
+runs; `tests/render_time.rs`'s `video_modes_slow_renders_as_on_the_console`):
+
+- The reads come on the picture's lines as the display counts them: from
+  `VO_STARTY`, `FB_R_SIZE`'s line count, twice each with line doubling. Not
+  `SPG_VBLANK`'s range (KOS's PAL modes: slowed from line 45 to 285 of a field).
+- Each line read stalls the render a fixed time, whatever the mode: the same
+  render loses 12.2% on VGA and 5.3% on NTSC or PAL (36.9% and 15.6% at 32 bits a
+  pixel, 4.5% and 2.1% at 320x240), its lines coming half as often.
+- Interlaced, `SPG_STATUS` counts half lines (0-524 a field on NTSC) and the
+  field bit alternates; at 240 lines it counts 263 (313 on PAL) lines of twice
+  VGA's length. The emulator's raster agreed in every mode.
 
 Fitting: `hil/tools/texfit_data.py` gathers every measurement, `examples/texfit`
 fits the costs (`--only`, `--fix`, `--free` by term or group, `--lab-weight` for

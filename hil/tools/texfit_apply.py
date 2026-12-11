@@ -27,7 +27,7 @@ consts = {'ss': 'SS_PX', 'presort_tr': 'PRESORT_TR', 'pal32_px': 'PAL32_PX', 'ru
 skip = {'isp_ahead', 'mem_stage', 'isp_hide', 'overlap', 'fixed'}
 groups = {}
 for k, v in vals.items():
-    m = re.fullmatch(r'(bus_vis)_(\d+)', k)
+    m = re.fullmatch(r'(bus_vis|narrow)_(\d+)', k)
     if m:
         groups.setdefault(m.group(1), {})[int(m.group(2))] = v
     elif k in ('isp_mod_entry_op', 'isp_mod_entry_tr', 'isp_mod_tri_op', 'isp_mod_tri_tr'):

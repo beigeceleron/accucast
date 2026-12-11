@@ -5,7 +5,7 @@
 //! scenes the model does not cover yet are listed with why.
 //!
 //! The ELFs are build products (`make -C hil/tests/pvr_timing emu`, the PRINT builds,
-//! which print their records); without them the test is skipped with a note. It runs two
+//! which print their records); without them the tests are skipped with a note. They run
 //! probes of a few hundred renders each on the fast core, minutes in all, hence ignored:
 //!
 //!   cargo test --release -p accucast-hil --test render_time -- --ignored
@@ -44,6 +44,91 @@ fn median(v: &mut [u64]) -> u64 {
     v[v.len() / 2]
 }
 
+/// A probe run on the emulator (the fast core): what it printed.
+fn run(elf: &[u8], name: &str) -> String {
+    let mut m = Machine::new(System::new().expect("a Vulkan device"));
+    let mut f = accucast_core::sh4::fast::FastCore::new();
+    f.jit = true;
+    m.fast = Some(Box::new(f));
+    m.boot_dcload(&Elf::parse(elf).unwrap());
+    let stop = m.run(10_000_000_000);
+    let console = String::from_utf8_lossy(&m.dcload.console).into_owned();
+    assert_eq!(stop, Stop::Exit, "{name}: {}", &console[console.len().saturating_sub(2000)..]);
+    console
+}
+
+/// Round 13 (`hil/hw/pvr_timing13.txt`, three runs of it): the same renders with the
+/// display's registers set for NTSC and PAL, interlaced and 240 lines, and VGA's 320x240,
+/// at every 20th start line. The raster itself (the probe's M records: the last count, a
+/// frame's and 100 counts' cycles, the field bit) and each render's time: the display's
+/// reads slow a render by the lines they come on and how often.
+///
+///   cargo test --release -p accucast-hil --test render_time -- --ignored video_modes
+#[test]
+#[ignore = "runs a probe on the emulator (minutes)"]
+fn video_modes_slow_renders_as_on_the_console() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
+    let elf_path = root.join("hil/tests/pvr_timing/pvr_timing13_emu.elf");
+    let Ok(bytes) = std::fs::read(&elf_path) else {
+        eprintln!("skipping: {} not built", elf_path.display());
+        return;
+    };
+    let console = run(&bytes, "pvr_timing13_emu.elf");
+    let hw = std::fs::read_to_string(root.join("hil/hw/pvr_timing13.txt")).unwrap();
+    let mut bad = Vec::new();
+    // The raster: "M <scene> maxline N frame C lines100 C field A B ...".
+    let raster = |text: &str| -> BTreeMap<String, Vec<u64>> {
+        let mut m = BTreeMap::new();
+        for l in text.lines().filter(|l| l.starts_with("M ")) {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            m.entry(f[1].to_string()).or_insert_with(|| [3, 5, 7, 9, 10].map(|i| f[i].parse::<u64>().unwrap()).to_vec());
+        }
+        m
+    };
+    let (hr, er) = (raster(&hw), raster(&console));
+    assert!(hr.len() >= 14, "{}", hr.len());
+    for (scene, h) in &hr {
+        let Some(e) = er.get(scene) else {
+            bad.push(format!("{scene}: no raster record on the emulator"));
+            continue;
+        };
+        // (A frame and 100 counts to 100 cycles: the probe's own polling.)
+        if h[0] != e[0] || h[3..] != e[3..] || h[1].abs_diff(e[1]) > 150 || h[2].abs_diff(e[2]) > 150 {
+            bad.push(format!("{scene}: raster {e:?} on the emulator, {h:?} on the console"));
+        }
+    }
+    // The renders: TSP done by the medians over the console's runs.
+    let (want, emu) = (parse(&hw), parse(&console));
+    let mut n = 0;
+    for (k, h) in &want {
+        // A 256x256 texture over 320x240 costs 5.5% less on the console than the model
+        // has it, the display on or off: the texture's cost, not the display's.
+        if k.0.starts_with("tex_320") {
+            continue;
+        }
+        let Some(e) = emu.get(k) else {
+            bad.push(format!("{k:?}: not on the emulator"));
+            continue;
+        };
+        // 0.6% (interlaced, the model is 0.4% over all along); 32 bits a pixel 2%, and
+        // on VGA only the fixed start line, as in rounds 1 and 2.
+        let deep = k.0.contains("0888");
+        if deep && k.0 == "empty_0888" && k.1 == 1 && k.2 != 40 {
+            continue;
+        }
+        let tol = if deep && k.1 == 1 { 0.02 } else { 0.006 };
+        let (hm, em) = (median(&mut h.iter().map(|r| r[2]).collect::<Vec<_>>()), median(&mut e.iter().map(|r| r[2]).collect::<Vec<_>>()));
+        let err = (em as f64 - hm as f64) / hm as f64;
+        if err.abs() > tol {
+            bad.push(format!("{} display {} line {}: TSP {em} on the emulator, {hm} on the console ({:+.2}%)", k.0, k.1, k.2, err * 100.0));
+        }
+        n += 1;
+    }
+    eprintln!("{n} scene settings compared");
+    assert!(n > 600, "{n}");
+    assert!(bad.is_empty(), "{} differ:\n{}", bad.len(), bad.join("\n"));
+}
+
 #[test]
 #[ignore = "runs two probes on the emulator (minutes)"]
 fn renders_take_the_consoles_time() {
@@ -56,14 +141,7 @@ fn renders_take_the_consoles_time() {
             eprintln!("skipping: {} not built", elf_path.display());
             return;
         };
-        let mut m = Machine::new(System::new().expect("a Vulkan device"));
-        let mut f = accucast_core::sh4::fast::FastCore::new();
-        f.jit = true;
-        m.fast = Some(Box::new(f));
-        m.boot_dcload(&Elf::parse(&bytes).unwrap());
-        let stop = m.run(10_000_000_000);
-        let console = String::from_utf8_lossy(&m.dcload.console).into_owned();
-        assert_eq!(stop, Stop::Exit, "{elf}: {}", &console[console.len().saturating_sub(2000)..]);
+        let console = run(&bytes, elf);
         let emu = parse(&console);
         let want = parse(&std::fs::read_to_string(root.join("hil/hw").join(hw)).unwrap());
         for (k, h) in &want {

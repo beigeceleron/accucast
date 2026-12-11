@@ -481,7 +481,22 @@ impl System {
         let spg = &self.dc.spg;
         // (Never before now: `earliest` is a bound, so this would be a fault of it.)
         let now = self.dc.now();
-        let at = crate::timing::done_at(&work, c.start, |t| c.display && spg.in_picture(t)).map(|t| t.max(now));
+        // The display reads a framebuffer line on each of the picture's lines: from
+        // `VO_STARTY` (each field's own), `FB_R_SIZE`'s lines, twice each with line
+        // doubling (`hil/tests/pvr_timing` round 13: PAL's renders are slowed from count 90
+        // to 570 interlaced and line 45 to 285 at 240 lines, VGA's 320x240 from 40 to 520;
+        // not `SPG_VBLANK`'s range).
+        let regs = RegDump(&self.dc.holly[HOLLY_PVR..HOLLY_PVR + r::PVR_REG_DUMP_SIZE]);
+        let (starty, fb_r_ctrl) = (regs.get(r::VO_STARTY), regs.get(r::FB_R_CTRL));
+        let lines = (((regs.get(r::FB_R_SIZE) >> 10) & 0x3FF) as u64 + 1) << (fb_r_ctrl >> 1 & 1);
+        let reading = |t: u64| {
+            let (k, second) = spg.field_line_at(t);
+            let first = (if second { starty >> 16 } else { starty } & 0x3FF) as u64;
+            c.display && k >= first && k < first + lines
+        };
+        // (And as often as the lines come: `timing::VGA_LINE` cycles apart on VGA.)
+        let rate = crate::timing::VGA_LINE / spg.line_cycles();
+        let at = crate::timing::done_at_rate(&work, c.start, reading, rate).map(|t| t.max(now));
         if std::env::var_os("ACCUCAST_RENDER_LOG").is_some() {
             // The sums over the tiles of each stage's cycles, translucent passes and
             // punch-through layers, and how many tiles each stage bounds.

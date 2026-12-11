@@ -204,13 +204,17 @@ impl Spg {
         (p - if second { self.g.field } else { 0 }) / self.g.step
     }
 
-    /// Whether the raster is in the picture's lines at cycle `t` (`SPG_VBLANK`'s range, by
-    /// whole lines of the field; the display reads the framebuffer then: the render
-    /// timing's contention, `accucast_pvr::timing`).
-    pub fn in_picture(&self, t: u64) -> bool {
+    /// The whole line of its field the raster is in at cycle `t` (from 0, the first that
+    /// starts in the field), and whether that is the second field of an interlaced frame.
+    pub fn field_line_at(&self, t: u64) -> (u64, bool) {
         let p = self.h_at(t) % self.g.frame;
         let second = self.g.interlace && p >= self.g.field;
-        self.vertical((p - if second { self.g.field } else { 0 }) / self.g.line())
+        ((p - if second { self.g.field } else { 0 }) / self.g.line(), second)
+    }
+
+    /// CPU cycles a whole line.
+    pub fn line_cycles(&self) -> f64 {
+        self.g.line() as f64 * CPU_HZ as f64 / self.g.rate as f64
     }
 
     /// Whether line `k` of a field is in the picture vertically (`SPG_VBLANK`'s flip-flop).

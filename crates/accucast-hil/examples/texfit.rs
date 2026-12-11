@@ -85,6 +85,9 @@ const SCALARS: &[(&str, Acc)] = &[
     ("bus_isp", |c| &mut c.bus_isp),
     ("bus_free", |c| &mut c.bus_free),
     ("half_frac", |c| &mut c.half_frac),
+    ("narrow_0", |c| &mut c.narrow[0]),
+    ("narrow_1", |c| &mut c.narrow[1]),
+    ("tr_run", |c| &mut c.tr_run),
     ("bus_vis_0", |c| &mut c.bus_vis[0]),
     ("bus_vis_1", |c| &mut c.bus_vis[1]),
     ("bus_vis_2", |c| &mut c.bus_vis[2]),
@@ -118,6 +121,7 @@ fn terms(name: &str) -> anyhow::Result<Vec<usize>> {
         "size" => (SIZE0..SIZE0 + SIZES).collect(),
         "runs" => (RUN0..RUN0 + 8).collect(),
         "bus_vis" => (0..timing::PPP_BINS).map(|k| scalar(&format!("bus_vis_{k}")).unwrap()).collect(),
+        "narrow" => vec![scalar("narrow_0").unwrap(), scalar("narrow_1").unwrap()],
         "all" | "old" => (0..NP).collect(),
         n => vec![scalar(n).ok_or_else(|| anyhow::anyhow!("no term {n}"))?],
     })

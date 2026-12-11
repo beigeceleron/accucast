@@ -254,18 +254,31 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                     for &si in tri_shapes {
                         let p = &shapes[si as usize];
                         let (ts, n) = shape_tris(p);
-                        let mut shows = false;
+                        // (The primitive's visible pixels in each row: its spans.)
+                        let mut span = [0u8; 32];
+                        let mut span_rows = 0u32;
                         for tri in &ts[..n] {
                             raster(*tri, bx, by, h, |r, c, z| {
                                 rows |= 1 << r;
                                 all[r] |= 1 << c;
                                 if depth_passes(p.depth, z, zb[r * 32 + c]) {
                                     vis[r] |= 1 << c;
-                                    shows = true;
+                                    span[r] += 1;
+                                    span_rows |= 1 << r;
                                 }
                             });
                         }
-                        vis_prims += shows as u16;
+                        vis_prims += (span_rows != 0) as u16;
+                        let (mut m, mut ppx) = (span_rows, 0u32);
+                        while m != 0 {
+                            let k = span[m.trailing_zeros() as usize] as u32;
+                            f.tr_runs[run_class(k)] += 1;
+                            ppx += k;
+                            m &= m - 1;
+                        }
+                        if let Some(c) = narrow_class(ppx, span_rows.count_ones()) {
+                            f.tr_narrow[c] += 1;
+                        }
                     }
                     f.isp_rows += rows.count_ones();
                     f.tr_tri_rows += rows.count_ones();
@@ -390,20 +403,28 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
             f.vis_op.push(VisEntry { prims: 1, px: 1024, verts: op_verts[0] });
         } else {
             f.runs = run_counts(&tri_owner);
-            let mut px_of = vec![0u32; tri_no as usize + 1];
+            // (Each primitive's pixels and spans.)
+            let mut px_of = vec![(0u32, 0u32); tri_no as usize + 1];
             let mut order: Vec<u32> = Vec::new();
             for row in tri_owner.iter() {
                 for (c, &o) in row.iter().enumerate() {
                     let n = &mut px_of[o as usize];
-                    if *n == 0 {
+                    if n.0 == 0 {
                         order.push(o);
                     }
-                    *n += 1;
-                    if c & 1 == 1 && row[c - 1] != o {
+                    let new = c == 0 || row[c - 1] != o;
+                    *n = (n.0 + 1, n.1 + new as u32);
+                    if c & 1 == 1 && new {
                         f.mix2 += 1;
                     }
                 }
             }
+            for &(px, spans) in &px_of[1..] {
+                if let Some(c) = narrow_class(px, spans) {
+                    f.op_narrow[c] += 1;
+                }
+            }
+            let px_of: Vec<u32> = px_of.into_iter().map(|n| n.0).collect();
             let mut of_entry = vec![(0u32, 0u32); op_shapes.len() + 1];
             for &o in &order {
                 let e = &mut of_entry[prim_entry[o as usize] as usize];

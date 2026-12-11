@@ -8,6 +8,8 @@
  * The records go to RAM (dcload output stalls), fetched with dc-tool-ip -d:
  *  S <scene> <description>
  *  R <scene> <display 0/1> <line> <rep> <video> <isp> <tsp>    (cycles; 0: not seen)
+ *  M <scene> maxline <n> frame <cycles> lines100 <cycles> field <seen> <two rasters' bits> ...
+ *    (round 13: the raster of the scene's video mode as measured, and its registers)
  *  D <address> <bytes>, T done  (printed; built with PRINT, for the emulator, the records too)
  */
 #include <kos.h>
@@ -575,6 +577,7 @@ typedef struct {
     const pvr_init_params_t *params;
     void (*setup)(void), (*draw)(void);
     int arg, sweep;
+    int tv; /* round 13: the display's timing after the scene is set up (tv_apply) */
 } scene_t;
 
 #ifndef ROUND
@@ -979,8 +982,96 @@ static const scene_t scenes[] = {
     G12("g16_s8_o4", "quads every 16, 8 square, 4 in", GRID2(16, 8, 4)),
     G12("g16_s8_o8", "quads every 16, 8 square, 8 in", GRID2(16, 8, 8)),
 };
+#elif ROUND == 13
+/* The display's reads in other video modes: the console is on a VGA cable, so KOS sets
+ * VGA timing whatever the mode asked for; tv_apply writes a TV mode's display registers
+ * after the scene is set up (the render itself as VGA's). Each scene swept over the
+ * start lines, display on and off; an M record gives the mode's raster as measured. */
+#define V13(name, desc, dm, pm, setup, draw, tv) {name, desc, dm, pm, &P_OP_TR, setup, draw, 0, 1, tv}
+static const scene_t scenes[] = {
+    V13("empty", "no polygons, VGA 640x480 (as run 1)", DM_640x480, PM_RGB565, no_setup, draw_empty, 0),
+    V13("empty_ntsc_il", "no polygons, NTSC 640x480 interlaced", DM_640x480, PM_RGB565, no_setup, draw_empty, 1),
+    V13("empty_pal_il", "no polygons, PAL 640x480 interlaced", DM_640x480, PM_RGB565, no_setup, draw_empty, 2),
+    V13("empty_320_vga", "no polygons, VGA 320x240 (lines doubled)", DM_320x240, PM_RGB565, no_setup, draw_empty, 0),
+    V13("empty_320_ntsc", "no polygons, NTSC 320x240", DM_320x240, PM_RGB565, no_setup, draw_empty, 3),
+    V13("empty_320_pal", "no polygons, PAL 320x240", DM_320x240, PM_RGB565, no_setup, draw_empty, 4),
+    V13("empty_0888", "no polygons, VGA 640x480 0888", DM_640x480, PM_RGB0888, no_setup, draw_empty, 0),
+    V13("empty_0888_ntsc_il", "no polygons, NTSC 640x480 interlaced 0888", DM_640x480, PM_RGB0888, no_setup, draw_empty, 1),
+    V13("empty_0888_pal_il", "no polygons, PAL 640x480 interlaced 0888", DM_640x480, PM_RGB0888, no_setup, draw_empty, 2),
+    V13("tex_565_tw", "full-screen opaque, 256x256 565 twiddled, point, VGA", DM_640x480, PM_RGB565, setup_tex, draw_tex, 0),
+    V13("tex_ntsc_il", "the same, NTSC interlaced", DM_640x480, PM_RGB565, setup_tex, draw_tex, 1),
+    V13("tex_pal_il", "the same, PAL interlaced", DM_640x480, PM_RGB565, setup_tex, draw_tex, 2),
+    V13("tex_320_vga", "the same, VGA 320x240", DM_320x240, PM_RGB565, setup_tex, draw_tex, 0),
+    V13("tex_320_ntsc", "the same, NTSC 320x240", DM_320x240, PM_RGB565, setup_tex, draw_tex, 3),
+};
 #endif
 #define NSCENE (int)(sizeof scenes / sizeof *scenes)
+
+/* A TV mode's display registers (KOS's vid_builtin values, written as vid_set_mode_ex
+ * does for a cable that is not VGA): 1 NTSC 640x480 interlaced, 2 PAL 640x480
+ * interlaced, 3 NTSC 320x240, 4 PAL 320x240. The picture on the VGA monitor is lost
+ * until the next vid_set_mode. */
+static void tv_apply(int tv, int pm) {
+    static const struct { int il, pal, scan, clk, bx, by, i1, i2, hb1, hb2, vb1, vb2; } T[] = {
+        {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0},
+        {1, 0, 524, 857, 164, 18, 21, 260, 126, 837, 36, 516},
+        {1, 1, 624, 863, 174, 45, 21, 260, 141, 843, 44, 620},
+        {0, 0, 262, 857, 164, 24, 21, 260, 141, 843, 24, 263},
+        {0, 1, 312, 863, 174, 45, 21, 260, 141, 843, 44, 620},
+    };
+    if(tv <= 0 || tv > 4) return;
+    int bpp = pm == PM_RGB0888 ? 4 : pm == PM_RGB888 ? 3 : 2;
+    uint32_t w = vid_mode->width, h = vid_mode->height, words = w * bpp / 4;
+    int old = irq_disable();
+    /* No VGA clock (bit 23), no line doubling (bit 1). */
+    PVR_REG_W(0x044, PVR_REG_R(0x044) & ~((1u << 23) | 2u));
+    if(T[tv].il) {
+        PVR_REG_W(0x05C, (words - 1) | ((words + 1) << 20) | ((h / 2 - 1) << 10));
+        PVR_REG_W(0x054, PVR_REG_R(0x050) + w * bpp);
+    }
+    else
+        PVR_REG_W(0x05C, (words - 1) | (1u << 20) | ((h - 1) << 10));
+    PVR_REG_W(0x0CC, (uint32_t)T[tv].i1 << 16 | T[tv].i2);
+    PVR_REG_W(0x0D0, 0x100u | (T[tv].il ? 0x10u | (T[tv].pal ? 0x80u : 0x40u) : 0));
+    PVR_REG_W(0x0D4, (uint32_t)T[tv].hb1 << 16 | T[tv].hb2);
+    PVR_REG_W(0x0DC, (uint32_t)T[tv].vb1 << 16 | T[tv].vb2);
+    PVR_REG_W(0x0D8, (uint32_t)T[tv].scan << 16 | T[tv].clk);
+    PVR_REG_W(0x0EC, T[tv].bx);
+    PVR_REG_W(0x0F0, (uint32_t)(T[tv].by + T[tv].pal) << 16 | T[tv].by);
+    irq_restore(old);
+}
+
+/* The raster as it runs: the highest line SPG_STATUS shows, the cycles from one line 0
+ * to the next and across 100 lines, and whether the field bit (10) was seen set. */
+static int raster(const char *name) {
+    int old = irq_disable();
+    wait_line(0);
+    uint64_t t0 = now();
+    int max = 0, field = 0;
+    for(;;) {
+        uint32_t st = SPG_STATUS;
+        int l = st & 0x3FF;
+        if(l > max) max = l;
+        field |= (st >> 10) & 1;
+        if(l == 0 && max > 100) break;
+    }
+    uint64_t t1 = now();
+    wait_line(20);
+    uint64_t a = now();
+    wait_line(120);
+    uint64_t b = now();
+    /* A second pass: the field bit over the next two rasters. */
+    int f2 = 0;
+    for(int k = 0; k < 2; k++) {
+        wait_line(5);
+        f2 = f2 * 2 + ((SPG_STATUS >> 10) & 1);
+    }
+    irq_restore(old);
+    outf("M %s maxline %d frame %lu lines100 %lu field %d %d FB_R_CTRL %08lx FB_R_SIZE %08lx SPG_CONTROL %08lx SPG_LOAD %08lx SPG_VBLANK %08lx\n", name, max,
+         (unsigned long)(t1 - t0), (unsigned long)(b - a), field, f2, (unsigned long)PVR_REG_R(0x044), (unsigned long)PVR_REG_R(0x05C),
+         (unsigned long)PVR_REG_R(0x0D0), (unsigned long)PVR_REG_R(0x0D8), (unsigned long)PVR_REG_R(0x0DC));
+    return max;
+}
 
 int main(void) {
     hil_quiet = 1;
@@ -995,11 +1086,18 @@ int main(void) {
         s->setup();
         hil_render_frames(s->draw, 3);
         outf("S %s %s\n", s->name, s->desc);
+        int lines = 525;
+#if ROUND == 13
+        tv_apply(s->tv, s->pm);
+        /* (A few rasters for the new timing to take; then what it is.) */
+        for(int k = 0; k < 6; k++) wait_line(10);
+        lines = raster(s->name);
+#endif
         for(int d = 1; d >= 0; d--)
             for(int r = 0; r < REPS; r++) time_one(s->name, d, LINE0, r);
         if(s->sweep)
             for(int d = 1; d >= 0; d--)
-                for(int l = 0; l < 525; l += 20) time_one(s->name, d, l, 0);
+                for(int l = 0; l < lines; l += 20) time_one(s->name, d, l, 0);
         pvr_shutdown();
     }
     vid_set_mode(DM_640x480, PM_RGB565);

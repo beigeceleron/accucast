@@ -7,9 +7,9 @@ vpath %.c $(COMMON) $(SUITE)
 HIL_OUT_DIR ?= $(abspath ../../out/pvr_timing)
 KOS_CFLAGS += -I$(COMMON) -I$(SUITE) -DHIL_OUT_DIR_RAW=$(HIL_OUT_DIR)
 
-all: rm-elf $(TARGET) pvr_timing2.elf pvr_timing3.elf pvr_timing4.elf pvr_timing5.elf pvr_timing6.elf pvr_timing7.elf pvr_timing8.elf pvr_timing9.elf pvr_timing10.elf pvr_timing11.elf pvr_timing12.elf
+all: rm-elf $(TARGET) pvr_timing2.elf pvr_timing3.elf pvr_timing4.elf pvr_timing5.elf pvr_timing6.elf pvr_timing7.elf pvr_timing8.elf pvr_timing9.elf pvr_timing10.elf pvr_timing11.elf pvr_timing12.elf pvr_timing13.elf
 
-emu: pvr_timing_emu.elf pvr_timing2_emu.elf pvr_timing3_emu.elf pvr_timing4_emu.elf pvr_timing5_emu.elf pvr_timing6_emu.elf pvr_timing7_emu.elf pvr_timing8_emu.elf pvr_timing9_emu.elf pvr_timing10_emu.elf pvr_timing11_emu.elf pvr_timing12_emu.elf
+emu: pvr_timing_emu.elf pvr_timing2_emu.elf pvr_timing3_emu.elf pvr_timing4_emu.elf pvr_timing5_emu.elf pvr_timing6_emu.elf pvr_timing7_emu.elf pvr_timing8_emu.elf pvr_timing9_emu.elf pvr_timing10_emu.elf pvr_timing11_emu.elf pvr_timing12_emu.elf pvr_timing13_emu.elf
 
 include $(KOS_BASE)/Makefile.rules
 
@@ -128,3 +128,12 @@ pvr_timing12.elf: main12.o util.o hil_capture.o
 
 pvr_timing12_emu.elf: main.c util.o hil_capture.o
 	kos-cc $(KOS_CFLAGS) -DPRINT -DROUND=12 -c main.c -o main_e12.o && kos-cc -o $@ main_e12.o util.o hil_capture.o
+
+main13.o: main.c
+	kos-cc $(KOS_CFLAGS) -DROUND=13 -c main.c -o main13.o
+
+pvr_timing13.elf: main13.o util.o hil_capture.o
+	kos-cc -o pvr_timing13.elf main13.o util.o hil_capture.o
+
+pvr_timing13_emu.elf: main.c util.o hil_capture.o
+	kos-cc $(KOS_CFLAGS) -DPRINT -DROUND=13 -c main.c -o main_e13.o && kos-cc -o $@ main_e13.o util.o hil_capture.o

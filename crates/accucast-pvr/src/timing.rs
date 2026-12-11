@@ -22,8 +22,9 @@
 //!   pass over the tile's 1024 (background included), short runs of one primitive in a
 //!   row a little more ([`RUN_COST`]: ~9 a 1-pixel run, ~6 a 2-pixel one, past a tile's
 //!   first ~140), the
-//!   textures; each translucent polygon with a visible pixel a row and a visible pixel
-//!   (translucent pixels behind opaque surfaces cost nothing); punch-through layers
+//!   textures; a translucent primitive's visible pixels 2.01 each and its spans as
+//!   opaque runs' (`hil/gen/trgrid.recipe`: translucent grids cost what opaque ones do;
+//!   translucent pixels behind opaque surfaces cost nothing); punch-through layers
 //!   2980, 5067, then 5245 for 1, 2, 3 or more, by the most of the tile one covers. So
 //!   a tile of few primitives costs its pixels, one of many small ones 78 each, and
 //!   small ones after long work less what the queue held.
@@ -47,8 +48,12 @@
 //!   punch-through's.
 //! - A tile takes the longest of the three (they overlap from tile to tile; the tile
 //!   records show no more than that); the memory part longer while the display reads the
-//!   framebuffer (`FB_R_CTRL` bit 0, the raster in the picture lines `SPG_VBLANK` gives):
-//!   1.371 times for 1280-byte lines, 1.279 for 640.
+//!   framebuffer (`FB_R_CTRL` bit 0, on the picture's lines: `FB_R_SIZE`'s lines from
+//!   `VO_STARTY`, twice each with line doubling): 1.371 times for 1280-byte lines, 1.279
+//!   for 640, on VGA. Each line read stalls the render a fixed time, so a mode whose
+//!   lines come half as often (NTSC, PAL: interlaced or 240 lines) loses half the share
+//!   of its time ([`tile_time_rate`]; pvr_timing round 13: 12.2% on VGA, 5.3% on a
+//!   television).
 //! - TSP done: 5137 plus the tiles. Video done with it (within the probe's poll). ISP
 //!   done when the TSP has about 14.7 tiles left (fewer with translucent passes queued);
 //!   4480 before TSP done when the ISP is the bottleneck, 6450 with punch-through.
@@ -60,13 +65,17 @@
 //! effect each, on both memory placements) and pvr_suite's scenes: ~47,000
 //! measurements; the geometry terms first on the untextured ones, then the texture
 //! tables, then all together. Rounds 1-2 within 0.5% but what `tests/render_time.rs`
-//! lists; the generated grids' tiles 0.3-10%; games' whole frames: Dead or Alive 2 4.7%
-//! RMS, Jet Grind Radio 4.6%; a game tile's steady time ~13-17%, which the frame's sum
-//! evens out; pvr_suite's scenes 6.7%. Rounds 3-4 and 9-12 (small opaque polygons)
+//! lists; the generated grids' tiles 0.7-10%; games' whole frames: Dead or Alive 2 4.6%
+//! RMS, Jet Grind Radio 4.3%; a game tile's steady time ~13-16%, which the frame's sum
+//! evens out; pvr_suite's scenes 5.4%. Rounds 3-4 and 9-12 (small opaque polygons)
 //! 3-7%, rounds 7-8 (minified and small textures) 9-10%. NOT MEASURED OR NOT
-//! UNDERSTOOD: primitives one or two pixels wide and many rows tall (strips cost more
-//! than quads with the same pixels); the auto-sort of many small translucent polygons;
-//! trilinear (taken as twice bilinear); FSAA; interlaced and TV modes' display reads;
+//! UNDERSTOOD: primitives one or two pixels wide and many rows tall (a triangle one
+//! pixel wide costs ~55 and 12.7 a row, opaque or translucent, where this has the longer
+//! of 78 and its spans; `Costs::narrow` is what the fit leaves of it, since sixteen
+//! small cells over a background show no such cost); the auto-sort of many small
+//! translucent polygons;
+//! trilinear (taken as twice bilinear); FSAA; 24 and 32 bits a pixel with the display on
+//! past the first half of the picture (the sweep falls off sooner than the model's);
 //! how the texture cache carries from tile to tile beyond the tile before (a frame costs
 //! 0.92-1.13 times its tiles' steady times; a single full-screen textured quad costs
 //! more a pixel than games' polygons with the same texture); a tile with only a polygon
@@ -92,14 +101,14 @@ const TSP_OPAQUE: f64 = 2082.0;
 /// What a run of `L` pixels of one surface in an opaque tile's row costs, by L: 1, 2, 3,
 /// 4-5, 6-8, 9-16, 17-31 (a row that is one run costs nothing more); the first 12 of a
 /// tile are absorbed (rounds 3-4: partial and small opaque quads; 18 cycles a tile RMS).
-const RUN_COST: [f64; 7] = [8.8569, 6.0242, 0.588, 0.5487, 0.0, 1.1894, 0.0];
+const RUN_COST: [f64; 7] = [9.2485, 4.531, 0.099, 0.0, 0.0, 1.7568, 0.2143];
 /// [`Costs::ss_px`] (fitted, `ss_*`).
-const SS_PX: [f64; 2] = [5.8669, 13.5637];
+const SS_PX: [f64; 2] = [5.8675, 13.563];
 /// [`Costs::presort_tr`] (fitted).
-const PRESORT_TR: f64 = 0.6476;
+const PRESORT_TR: f64 = 0.6814;
 /// [`Costs::pal32_px`] (fitted).
-const PAL32_PX: f64 = 1.8829;
-const RUN_SLACK: f64 = 141.881;
+const PAL32_PX: f64 = 1.8832;
+const RUN_SLACK: f64 = 148.343;
 const PT_LAYERS: [f64; 4] = [0.0, 2980.0, 5067.0, 5245.0];
 /// The memory's part of them (from the display-on times, where the memory is the bottleneck).
 const PT_MEM: [f64; 4] = [0.0, 2249.0, 3933.0, 4048.0];
@@ -285,6 +294,15 @@ pub struct Costs {
     pub bus_vis: [f64; PPP_BINS],
     pub bus_free: f64,
     pub half_frac: f64,
+    /// The pixel stage's more for a primitive of short spans ([`narrow_class`]: its
+    /// pixels a span under 1.5, and up to 4.2). Alone, `hil/gen/thin.recipe` and
+    /// `trgrid.recipe` ask 50 and 14 (a triangle one pixel wide costs 55 and 12.7 a row
+    /// whatever its list, a quad two wide 14 and 9 a row); pvr_timing's small cells over
+    /// a background (rounds 3 and 9) ask none, and the fit over both leaves 1 and 7.
+    pub narrow: [f64; 2],
+    /// A translucent primitive's visible spans, of [`RUN_COST`] (the same stage shades
+    /// them: translucent grids cost what opaque ones do).
+    pub tr_run: f64,
     /// How many tiles the ISP may be ahead of the TSP ([`tsp_ends`]; 0: no pipeline).
     pub isp_ahead: f64,
     /// The most of a tile's ISP and TSP work that overlaps ([`tile_time`]).
@@ -609,6 +627,12 @@ pub struct TileFeatures {
     /// entries the ISP fetches ([`Costs::bus_isp`]).
     pub mem_class: u8,
     pub op_verts: u32,
+    /// The opaque and the translucent primitives of short spans that show, by
+    /// [`narrow_class`], and the translucent primitives' visible spans by length
+    /// ([`run_class`]).
+    pub op_narrow: [u32; 2],
+    pub tr_narrow: [u32; 2],
+    pub tr_runs: [u32; 7],
     /// The entries that show: the opaque and punch-through ones in the order the
     /// tile's rows meet them (the background one), then the translucent ones in their
     /// list's order ([`tsp_pipe`]).
@@ -716,6 +740,30 @@ impl std::hash::Hasher for FastHasher {
 }
 
 
+/// A run's class by its pixels ([`RUN_COST`]'s).
+pub(crate) fn run_class(len: u32) -> usize {
+    match len {
+        0..=1 => 0,
+        2 => 1,
+        3 => 2,
+        4..=5 => 3,
+        6..=8 => 4,
+        9..=16 => 5,
+        _ => 6,
+    }
+}
+
+/// A primitive of short spans, by its visible pixels and the spans they make: 0 under
+/// 1.5 pixels a span (a triangle or quad one pixel wide, a strip's two wide), 1 up to
+/// 4.2 (quads two to four wide), none past that.
+pub(crate) fn narrow_class(px: u32, spans: u32) -> Option<usize> {
+    if spans == 0 || px * 10 > spans * 42 {
+        None
+    } else {
+        Some((px * 2 >= spans * 3) as usize)
+    }
+}
+
 /// A tile's partial runs by length ([`RUN_COST`]'s classes): each row's runs of one
 /// primitive, rows of one primitive left out.
 pub(crate) fn run_counts<T: PartialEq + Copy>(owner: &[[T; 32]; 32]) -> [u32; 7] {
@@ -728,16 +776,7 @@ pub(crate) fn run_counts<T: PartialEq + Copy>(owner: &[[T; 32]; 32]) -> [u32; 7]
             if c == 32 || row[c] != row[start] {
                 let len = c - start;
                 if len < 32 {
-                    let b = match len {
-                        1 => 0,
-                        2 => 1,
-                        3 => 2,
-                        4..=5 => 3,
-                        6..=8 => 4,
-                        9..=16 => 5,
-                        _ => 6,
-                    };
-                    runs[b] += 1;
+                    runs[run_class(len as u32)] += 1;
                 }
                 n += 1;
                 start = c;
@@ -775,36 +814,36 @@ pub fn earliest(tiles: usize) -> u64 {
 const TEX_COST: [[[[f64; KNOTS.len()]; 2]; 2]; CLASSES] = [
     // tw16
     [
-        [[0.0000, 0.0000, 0.0000, 0.0000, 0.0441, 0.0000, 0.8178, 1.7651, 3.3814, 2.2906, 5.0914, 2.8897], [0.0369, 0.0158, 0.0000, 0.0000, 0.0000, 0.0144, 0.7711, 1.1638, 0.5262, 0.0655, 0.0000, 0.0612]], // point: top, lower
-        [[0.0000, 0.0000, 0.0000, 0.0007, 0.5542, 0.0000, 2.3169, 0.0000, 2.6904, 4.5171, 8.9855, 2.4034], [0.1883, 0.1019, 0.0257, 0.0000, 0.0000, 0.5048, 3.2912, 0.0000, 0.0000, 0.4222, 1.4948, 4.9760]], // bilinear: top, lower
+        [[0.0000, 0.0000, 0.0000, 0.0000, 0.0441, 0.0000, 0.8129, 1.7676, 3.3626, 2.2262, 5.0614, 2.8968], [0.0335, 0.0141, 0.0000, 0.0000, 0.0000, 0.0225, 0.7800, 1.1521, 0.4966, 0.0470, 0.0000, 0.0000]], // point: top, lower
+        [[0.0000, 0.0000, 0.0000, 0.0001, 0.5482, 0.0000, 2.3037, 0.0000, 2.6766, 4.5038, 9.1086, 2.1522], [0.1952, 0.1076, 0.0260, 0.0000, 0.0000, 0.3426, 3.2670, 0.0000, 0.0000, 0.4574, 1.6546, 5.3018]], // bilinear: top, lower
     ],
     // lin16
     [
-        [[0.0000, 0.0000, 0.0171, 0.0686, 0.1707, 0.3470, 0.6333, 1.0730, 1.6263, 2.2550, 2.9249, 3.6098], [0.5506, 1.0439, 1.5441, 2.0618, 2.6084, 3.1928, 3.8204, 4.4911, 5.1999, 5.9377, 6.6931, 7.4554]], // point: top, lower
-        [[0.1904, 0.7030, 1.2514, 1.8944, 2.7008, 2.7087, 2.1315, 3.5309, 6.4098, 10.2768, 14.6527, 19.0830], [6.0467, 6.0219, 6.0021, 5.9949, 6.0085, 6.0495, 6.1218, 6.2257, 6.3574, 6.5105, 6.6767, 6.8480]], // bilinear: top, lower
+        [[0.0000, 0.0000, 0.0162, 0.0675, 0.1722, 0.3513, 0.6295, 1.0359, 1.5374, 2.1018, 2.7002, 3.3108], [0.4425, 0.9849, 1.5317, 2.0895, 2.6657, 3.2659, 3.8936, 4.5486, 5.2279, 5.9254, 6.6340, 7.3470]], // point: top, lower
+        [[0.0000, 0.5624, 1.1772, 1.8833, 2.7185, 2.7224, 2.1192, 3.4919, 6.3336, 10.1456, 14.4451, 18.7629], [5.9683, 5.9790, 5.9928, 6.0147, 6.0499, 6.1026, 6.1753, 6.2679, 6.3782, 6.5018, 6.6336, 6.7686]], // bilinear: top, lower
     ],
     // pal8
     [
-        [[0.0000, 0.0000, 0.0077, 0.0332, 0.0917, 0.2041, 0.3934, 0.6810, 1.0452, 1.4631, 1.9116, 2.3714], [0.0000, 0.1949, 0.4326, 0.7348, 1.1066, 1.5426, 2.0344, 2.5738, 3.1520, 3.7585, 4.3819, 5.0119]], // point: top, lower
-        [[0.0023, 0.0005, 0.0000, 0.0000, 0.0856, 0.2627, 0.5274, 0.8735, 1.2664, 1.6708, 2.0822, 2.4963], [0.0000, 0.2199, 0.4793, 0.7984, 1.1820, 1.6246, 2.1184, 2.6559, 3.2288, 3.8275, 4.4416, 5.0617]], // bilinear: top, lower
+        [[0.0000, 0.0095, 0.0284, 0.0641, 0.1267, 0.2292, 0.3908, 0.6419, 0.9621, 1.3303, 1.7258, 2.1312], [0.0000, 0.2344, 0.5043, 0.8260, 1.2039, 1.6333, 2.1074, 2.6194, 3.1622, 3.7273, 4.3055, 4.8886]], // point: top, lower
+        [[0.0025, 0.0004, 0.0000, 0.0000, 0.0844, 0.2607, 0.5241, 0.8692, 1.2589, 1.6559, 2.0571, 2.4599], [0.0000, 0.2566, 0.5458, 0.8829, 1.2716, 1.7079, 2.1852, 2.6974, 3.2378, 3.7986, 4.3714, 4.9488]], // bilinear: top, lower
     ],
     // pal4
     [
-        [[0.1301, 0.1392, 0.1430, 0.1327, 0.1059, 0.0705, 0.0463, 0.0602, 0.1092, 0.1863, 0.2806, 0.3813], [0.0000, 0.0451, 0.0999, 0.1694, 0.2547, 0.3545, 0.4670, 0.5904, 0.7225, 0.8610, 1.0034, 1.1473]], // point: top, lower
-        [[0.0056, 0.0024, 0.0000, 0.0000, 0.0382, 0.1195, 0.2253, 0.3289, 0.4412, 0.5753, 0.7217, 0.8726], [0.0000, 0.0761, 0.1578, 0.2480, 0.3472, 0.4548, 0.5696, 0.6904, 0.8162, 0.9456, 1.0772, 1.2095]], // bilinear: top, lower
+        [[0.2662, 0.2650, 0.2573, 0.2332, 0.1865, 0.1178, 0.0456, 0.0206, 0.0359, 0.0818, 0.1462, 0.2176], [0.0000, 0.0541, 0.1162, 0.1901, 0.2767, 0.3751, 0.4836, 0.6007, 0.7248, 0.8539, 0.9861, 1.1193]], // point: top, lower
+        [[0.0053, 0.0021, 0.0000, 0.0000, 0.0418, 0.1281, 0.2448, 0.3785, 0.5170, 0.6472, 0.7740, 0.8999], [0.0000, 0.0813, 0.1673, 0.2599, 0.3599, 0.4665, 0.5789, 0.6962, 0.8174, 0.9415, 1.0673, 1.1937]], // bilinear: top, lower
     ],
     // vq
     [
-        [[1.8040, 1.4181, 1.0098, 0.5473, 0.0003, 0.0000, 0.0000, 1.1222, 3.0805, 5.6106, 9.0448, 12.9039], [0.0455, 0.0340, 0.0223, 0.0121, 0.0047, 0.0000, 0.0000, 0.0190, 0.4699, 1.5982, 3.0821, 4.6880]], // point: top, lower
-        [[2.5733, 1.0240, 0.0000, 0.0000, 0.0000, 0.0143, 0.0000, 0.6323, 0.3097, 3.8735, 5.1319, 5.8576], [2.1216, 1.5942, 1.0791, 0.6022, 0.2516, 1.4145, 0.0000, 0.1883, 0.2079, 1.4076, 1.2551, 0.3933]], // bilinear: top, lower
+        [[2.1907, 1.6872, 1.1665, 0.6067, 0.0004, 0.0000, 0.0000, 1.1146, 2.9247, 5.0438, 7.7970, 10.8940], [0.0537, 0.0387, 0.0242, 0.0122, 0.0042, 0.0000, 0.0000, 0.0000, 0.1027, 0.6695, 1.4925, 2.4083]], // point: top, lower
+        [[2.6089, 1.3845, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.6157, 0.3054, 3.7164, 5.1493, 5.5561], [1.7838, 1.3406, 0.9174, 0.5318, 0.2570, 1.4443, 0.0000, 0.1756, 0.2118, 1.4046, 1.2780, 0.4412]], // bilinear: top, lower
     ],
 ];
 
 /// VQ's more at scattered indices ([`Costs::vq_scatter`]).
 #[rustfmt::skip]
 const VQ_SCATTER: [[[f64; KNOTS.len()]; 2]; 2] = [
-    [[0.5418, 0.4549, 0.3666, 0.2724, 0.1602, 0.5576, 0.9543, 0.8434, 0.5460, 0.3835, 0.3033, 0.2446], [0.0000, 0.5686, 1.1575, 1.7681, 2.3772, 2.9325, 3.3509, 3.5158, 3.2781, 2.8244, 2.2662, 1.6736]], // point: top, lower
-    [[0.0520, 0.0000, 0.0000, 0.0000, 0.5367, 0.0056, 2.1278, 3.2219, 3.6694, 1.4798, 2.2806, 0.8358], [5.6063, 4.7688, 3.8063, 2.5707, 1.1178, 0.0000, 0.0000, 4.7751, 6.1825, 2.2601, 0.4677, 0.0000]], // bilinear: top, lower
+    [[0.5955, 0.4985, 0.3978, 0.2856, 0.1541, 0.5270, 0.9206, 0.8519, 0.5737, 0.3367, 0.1536, 0.0000], [0.1578, 0.8032, 1.4417, 2.0561, 2.6192, 3.0941, 3.4321, 3.5727, 3.4517, 3.1814, 2.8300, 2.4490]], // point: top, lower
+    [[0.0640, 0.0002, 0.0000, 0.0000, 0.5445, 0.0316, 2.0639, 3.1249, 3.5453, 1.1906, 1.9877, 0.7887], [7.4837, 6.1199, 4.6542, 2.9863, 1.2448, 0.0000, 0.0000, 4.8639, 6.2710, 2.2927, 0.4499, 0.0000]], // bilinear: top, lower
 ];
 
 /// The texture costs the count uses (`examples/texfit` fits them: see its notes).
@@ -813,37 +852,39 @@ pub static COSTS: Costs = Costs {
     vq_scatter: VQ_SCATTER,
     mem: [0.842, 0.936, 0.691, 2.245, 0.881],
     mem_entry: 73.1,
-    tr_hide: 2.2653,
-    tex_entry: 58.736,
-    isp_tri: 44.8317,
-    isp_mod_entry: [14.2855, 4.0368],
-    isp_mod_tri: [8.586, 1.3515],
-    tsp_trmod: 13.8206,
+    tr_hide: 2.2789,
+    tex_entry: 59.3689,
+    isp_tri: 49.6628,
+    isp_mod_entry: [13.7694, 6.2553],
+    isp_mod_tri: [9.0463, 3.57],
+    tsp_trmod: 9.2222,
     isp_entry: 0.0,
     isp_edge: 0.0,
-    tr_poly: 0.0,
-    tr_row: 6.767,
-    tr_pixel: 1.8145,
+    tr_poly: 4.7331,
+    tr_row: 0.0,
+    tr_pixel: 2.0087,
     run_scale: 1.0,
     overlap: 0.000,
-    isp_sort: 19.7964,
-    isp_pt: 4607.7843,
-    isp_row: 14.724,
-    mod_row: 1.2208,
-    isp_sort_row: 0.4314,
-    isp_sort_mod: 9.2149,
+    isp_sort: 23.8364,
+    isp_pt: 4610.3193,
+    isp_row: 6.3996,
+    mod_row: 1.231,
+    isp_sort_row: 0.9081,
+    isp_sort_mod: 8.3543,
     isp_tile: 185.9428,
     isp_ahead: 0.0,
-    mix2: 0.5453,
-    isp_fetch: 32.795,
-    isp_fetch_free: 94.3858,
-    isp_op_entry: 5.3739,
+    mix2: 0.344,
+    isp_fetch: 33.1933,
+    isp_fetch_free: 37.6696,
+    isp_op_entry: 4.365,
     isp_prim_row: 1.9675,
-    tri_floor: 78.1094,
-    bus_isp: 8.2357,
-    bus_vis: [12.7228, 0.0, 1.8108, 9.5277, 3.6825, 9.7694, 9.0984, 7.2393, 8.687, 0.9457, 0.0, 3.5647],
-    bus_free: 287.1436,
-    half_frac: 0.7017,
+    tri_floor: 76.8806,
+    bus_isp: 8.2818,
+    bus_vis: [16.4953, 0.0, 0.3804, 8.6735, 4.0243, 9.0714, 8.2098, 6.8697, 8.3592, 0.6919, 0.0, 2.993],
+    bus_free: 276.3197,
+    half_frac: 0.7243,
+    narrow: [1.1155, 6.5791],
+    tr_run: 1.2448,
     run_cost: RUN_COST,
     run_slack: RUN_SLACK,
     isp_hide: 1e9,
@@ -852,7 +893,7 @@ pub static COSTS: Costs = Costs {
     ss_px: SS_PX,
     presort_tr: PRESORT_TR,
     pal32_px: PAL32_PX,
-    size: [0.0, 1.0, 1.0155, 0.69, 1.0162, 1.2429, 1.0167, 1.0179],
+    size: [0.0, 1.0, 1.0212, 0.6619, 1.0219, 1.2944, 1.0224, 1.0237],
     tex_cold: 0.0,
 };
 
@@ -904,8 +945,10 @@ pub fn price_tile(t: &TileFeatures, table: &Costs) -> Tile {
     } else {
         0.0
     };
-    let mut op = tile.tsp + table.run_scale * run_cost(&t.runs, table) + table.mix2 * t.mix2 as f64 + bus;
-    let tr_tsp = table.tr_poly * t.tile.tr as f64 + table.tr_row * t.tr_rows as f64 + table.tr_pixel * t.tr_px;
+    let narrow = |n: &[u32; 2]| table.narrow[0] * n[0] as f64 + table.narrow[1] * n[1] as f64;
+    let mut op = tile.tsp + table.run_scale * run_cost(&t.runs, table) + table.mix2 * t.mix2 as f64 + bus + narrow(&t.op_narrow);
+    let tr_runs: f64 = t.tr_runs.iter().zip(table.run_cost).map(|(&k, c)| k as f64 * c).sum();
+    let tr_tsp = table.tr_poly * t.tile.tr as f64 + table.tr_row * t.tr_rows as f64 + table.tr_pixel * t.tr_px + table.tr_run * tr_runs + narrow(&t.tr_narrow);
     let mut tr = if t.presort { table.presort_tr * tr_tsp } else { tr_tsp } + table.tsp_trmod * t.mod_entries[1] as f64;
     for u in &t.tex {
         let (ts, m) = table.price(u);
@@ -1084,6 +1127,30 @@ pub fn tile_time(t: &Tile, slow: f64, overlap: f64, hide: f64) -> f64 {
 /// frame's sum as the model has it; no look-ahead depth or separate memory stage here
 /// fits those costs better than none, so the model keeps none.)
 pub fn tsp_ends(w: &Work, start: u64, slow: impl Fn(u64) -> f64) -> Vec<f64> {
+    tsp_ends_rate(w, start, slow, 1.0)
+}
+
+/// CPU cycles a line of the VGA modes (858 clocks of 27 MHz), whose renders the
+/// display's slowing was measured on ([`DISPLAY_SLOW`]).
+pub const VGA_LINE: f64 = 858.0 * 133.0 / 18.0;
+
+/// A tile's time while the display reads the framebuffer `rate` lines a VGA line's
+/// time, `slow` the memory's slowing at VGA's rate: each line read stalls the render a
+/// fixed time, whatever the mode (pvr_timing round 13: the same renders are slowed 12.2%
+/// on VGA and 5.3% on NTSC and PAL, interlaced; 36.9% and 15.6% at 32 bits a pixel; 4.5%
+/// and 2.1% at 320x240), so the share of its time a tile loses on VGA it loses `rate`
+/// times of here (a half on a television's 15.7 kHz).
+fn tile_time_rate(tile: &Tile, slow: f64, rate: f64, overlap: f64, isp_hide: f64) -> f64 {
+    let on = tile_time(tile, slow, overlap, isp_hide);
+    if slow == 1.0 || rate == 1.0 {
+        return on;
+    }
+    let off = tile_time(tile, 1.0, overlap, isp_hide);
+    off / (1.0 - (1.0 - off / on) * rate).max(0.05)
+}
+
+/// [`tsp_ends`] with the display's lines `rate` times as often as VGA's.
+pub fn tsp_ends_rate(w: &Work, start: u64, slow: impl Fn(u64) -> f64, rate: f64) -> Vec<f64> {
     let t0 = start as f64 + w.fixed;
     let ahead = w.isp_ahead.round().max(0.0) as usize;
     let mut ends: Vec<f64> = Vec::with_capacity(w.tiles.len());
@@ -1091,7 +1158,7 @@ pub fn tsp_ends(w: &Work, start: u64, slow: impl Fn(u64) -> f64) -> Vec<f64> {
     for (k, tile) in w.tiles.iter().enumerate() {
         if ahead == 0 {
             // (No pipeline: each tile the longer of its parts, one after another.)
-            mem_t += tile_time(tile, slow(mem_t as u64), w.overlap, w.isp_hide);
+            mem_t += tile_time_rate(tile, slow(mem_t as u64), rate, w.overlap, w.isp_hide);
         } else {
             let gate = if k >= ahead { ends[k - ahead] } else { t0 };
             isp_t = isp_t.max(gate) + tile.isp;
@@ -1114,12 +1181,18 @@ pub fn tsp_ends(w: &Work, start: u64, slow: impl Fn(u64) -> f64) -> Vec<f64> {
 /// (`ISTNRM` bits 0-2). `reading(t)`: whether the display reads the framebuffer at
 /// cycle `t`.
 pub fn done_at(w: &Work, start: u64, reading: impl Fn(u64) -> bool) -> [u64; 3] {
+    done_at_rate(w, start, reading, 1.0)
+}
+
+/// [`done_at`] in a video mode whose lines come `rate` times as often as VGA's
+/// ([`VGA_LINE`] over the mode's line in cycles: [`tile_time_rate`]).
+pub fn done_at_rate(w: &Work, start: u64, reading: impl Fn(u64) -> bool, rate: f64) -> [u64; 3] {
     // The display's reads slow the memory by this much: 1.371 times for a 1280-byte
     // line (640 wide, 16 bits; 24 bits the same), 1.279 for 640 bytes (320x240): three
     // points, not understood.
     let slow = 1.0 + DISPLAY_SLOW * (0.5 + 0.5 * (w.display_line as f64 / 1280.0).min(1.0));
     let s_at = |t: u64| if reading(t) { slow } else { 1.0 };
-    let ends = tsp_ends(w, start, s_at);
+    let ends = tsp_ends_rate(w, start, s_at, rate);
     let t0 = start as f64 + w.fixed;
     let t = ends.last().copied().unwrap_or(t0);
     // (Whether the ISP was the bottleneck at the end: the last tile at its start's slowing.)
