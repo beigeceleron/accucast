@@ -132,16 +132,19 @@ struct Shape {
     /// Each vertex's 1/w, and whether the polygon leaves the depth buffer alone.
     zs: [f64; 4],
     no_z_write: bool,
+    /// Culled by the ISP (`isp::Setup::new`'s test): in the lists, drawing nothing.
+    culled: bool,
 }
 
 impl Shape {
-    fn of(p: &Poly, vram: &Vram, scatter: &mut std::collections::HashMap<u32, f32, FastHash>) -> Shape {
+    fn of(p: &Poly, vram: &Vram, scatter: &mut std::collections::HashMap<u32, f32, FastHash>, cfg: &Config) -> Shape {
         let mut xy = [(0.0, 0.0); 4];
         for (i, v) in p.verts.iter().enumerate() {
             xy[i] = (v.x as f64, v.y as f64);
         }
         let zs = p.verts.map(|v| v.z as f64);
-        Shape { xy, nverts: p.nverts, samp: Sampler::new(p, vram, scatter), depth: p.isp.depth_mode(), zs, no_z_write: p.isp.z_write_disable() }
+        let culled = crate::isp::Setup::new(p, cfg).is_none();
+        Shape { xy, nverts: p.nverts, samp: Sampler::new(p, vram, scatter), depth: p.isp.depth_mode(), zs, no_z_write: p.isp.z_write_disable(), culled }
     }
 
     /// The middle of its bounding box's part of tile (`tx`, `ty`).

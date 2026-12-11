@@ -49,10 +49,14 @@ impl Setup {
         let v = &p.verts;
         let area = (v[1].x as f64 - v[0].x as f64) * (v[2].y as f64 - v[0].y as f64)
             - (v[2].x as f64 - v[0].x as f64) * (v[1].y as f64 - v[0].y as f64);
+        // Small: culled unless the cross product's size is above FPU_CULL_VAL (its sign
+        // ignored): one equal to it is culled, and a NaN value culls everything
+        // (`cull_sweep`, `cull_val_*` on the console).
+        let small = !(area.abs() > cfg.cull_val as f64);
         match p.isp.cull_mode() {
-            1 if area.abs() < cfg.cull_val as f64 => return None,
-            2 if area < 0.0 || area.abs() < cfg.cull_val as f64 => return None,
-            3 if area > 0.0 || area.abs() < cfg.cull_val as f64 => return None,
+            1 if small => return None,
+            2 if area < 0.0 || small => return None,
+            3 if area > 0.0 || small => return None,
             _ => {}
         }
         if area == 0.0 {

@@ -1,0 +1,7 @@
+{
+  "name": "cull_modvol_3",
+  "description": "modvol_include with the volumes' triangles culled (positive)",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-12-11T17:31:24Z",
+  "hw_rerender_matches": true
+}

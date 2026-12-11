@@ -2376,11 +2376,15 @@ static void mod_tri(uint32_t flags, float ax, float ay, float az, float bx, floa
     pvr_prim(&m, sizeof(m));
 }
 
+/* The culling mode mod_prism and mod_square give their volumes' triangles
+   (cull_modvol_*; reset before each scene). */
+static int mod_cull = PVR_CULLING_NONE;
+
 /* A closed triangular prism spanning z0..z1 (in 1/w), 8 triangles. */
 static void mod_prism(pvr_list_t list, int mode, float x, float y, float s, float z0, float z1) {
     pvr_mod_hdr_t h;
     float ax = x, ay = y + s, bx = x + s * 0.5f, by = y, cx = x + s, cy = y + s;
-    pvr_mod_compile(&h, list, PVR_MODIFIER_OTHER_POLY, PVR_CULLING_NONE);
+    pvr_mod_compile(&h, list, PVR_MODIFIER_OTHER_POLY, mod_cull);
     send_hdr(&h);
     mod_tri(PVR_CMD_VERTEX_EOL, ax, ay, z0, bx, by, z0, cx, cy, z0);
     mod_tri(PVR_CMD_VERTEX_EOL, ax, ay, z0, bx, by, z0, bx, by, z1);
@@ -2389,7 +2393,7 @@ static void mod_prism(pvr_list_t list, int mode, float x, float y, float s, floa
     mod_tri(PVR_CMD_VERTEX_EOL, bx, by, z0, cx, cy, z1, bx, by, z1);
     mod_tri(PVR_CMD_VERTEX_EOL, cx, cy, z0, ax, ay, z0, ax, ay, z1);
     mod_tri(PVR_CMD_VERTEX_EOL, cx, cy, z0, ax, ay, z1, cx, cy, z1);
-    pvr_mod_compile(&h, list, mode, PVR_CULLING_NONE);
+    pvr_mod_compile(&h, list, mode, mod_cull);
     send_hdr(&h);
     mod_tri(PVR_CMD_VERTEX_EOL, ax, ay, z1, bx, by, z1, cx, cy, z1);
 }
@@ -2397,10 +2401,10 @@ static void mod_prism(pvr_list_t list, int mode, float x, float y, float s, floa
 /* The flat two-triangle "volume" used by the KOS example. */
 static void mod_square(pvr_list_t list, int mode, float x, float y, float s, float z) {
     pvr_mod_hdr_t h;
-    pvr_mod_compile(&h, list, PVR_MODIFIER_OTHER_POLY, PVR_CULLING_NONE);
+    pvr_mod_compile(&h, list, PVR_MODIFIER_OTHER_POLY, mod_cull);
     send_hdr(&h);
     mod_tri(PVR_CMD_VERTEX_EOL, x, y + s, z, x, y, z, x + s, y + s, z);
-    pvr_mod_compile(&h, list, mode, PVR_CULLING_NONE);
+    pvr_mod_compile(&h, list, mode, mod_cull);
     send_hdr(&h);
     mod_tri(PVR_CMD_VERTEX_EOL, x, y, z, x + s, y + s, z, x + s, y, z);
 }
@@ -3056,6 +3060,120 @@ static void setup_multipass(void) { T[0] = tex16(64, 64, 1, pat_565_checker); }
 
 /* ===================================================================== */
 
+/* ===================================================================== */
+/* Culling                                                               */
+/* ===================================================================== */
+
+/* cull_sweep: thin triangles 100 px wide and h rows tall (cross product 100h, area 50h)
+   in six columns: culling small, negative and positive, each winding, with
+   FPU_CULL_VAL (cull_val) 200, so "cross product below the value" culls h < 2 and "area
+   below it" h < 4; rows 2^-14 either side of both boundaries tell < from <=. */
+static uint32_t cull_val;
+
+static void setup_cull_val(void) { PVR_REG_W(0x078, cull_val); }
+#define CULL_SETUP(name, v) static void setup_##name(void) { cull_val = (v); setup_cull_val(); }
+CULL_SETUP(cull_sweep, 0x43480000)        /* 200.0 */
+CULL_SETUP(cull_val_neg, 0xC3480000)      /* -200.0 */
+CULL_SETUP(cull_val_0, 0x00000000)
+CULL_SETUP(cull_val_inf, 0x7F800000)
+CULL_SETUP(cull_val_nan, 0x7FC00000)
+
+static void draw_cull_sweep(void) {
+    static const float hs[] = {
+        1.0f, 1.25f, 1.5f, 1.75f, 2.0f - 1.0f / 16384, 2.0f, 2.0f + 1.0f / 16384, 2.25f, 2.5f, 2.75f, 3.0f,
+        3.25f, 3.5f, 3.75f, 4.0f - 1.0f / 16384, 4.0f, 4.0f + 1.0f / 16384, 4.25f, 4.5f, 4.75f, 5.0f,
+        5.25f, 5.5f, 5.75f, 6.0f,
+    };
+    static const uint32_t cols[6] = { 0xFFFF4040, 0xFF40FF40, 0xFF4040FF, 0xFFFFFF40, 0xFFFF40FF, 0xFF40FFFF };
+    pvr_list_begin(PVR_LIST_OP_POLY);
+    pvr_poly_cxt_t c = cx_col(PVR_LIST_OP_POLY);
+    c.gen.shading = PVR_SHADE_FLAT;
+    for(int col = 0; col < 6; col++) {
+        c.gen.culling = (pvr_cull_mode_t)(1 + col / 2);
+        send_cxt(&c);
+        float x = 6.0f + col * 105.0f;
+        for(unsigned r = 0; r < sizeof hs / sizeof hs[0]; r++) {
+            float y = 10.0f + r * 18.0f, h = hs[r];
+            if(col & 1)
+                tri(x, y, x + 50.0f, y + h, x + 100.0f, y, 0.5f, 0, 0, cols[col]);
+            else
+                tri(x, y, x + 100.0f, y, x + 50.0f, y + h, 0.5f, 0, 0, cols[col]);
+        }
+    }
+    pvr_list_finish();
+}
+
+/* cull_modvol_*: modvol_include with its volumes' triangles culled (negative or
+   positive): which survive decides what is inside. */
+static void setup_cull_modvol_2(void) { mod_cull = PVR_CULLING_CCW; }
+static void setup_cull_modvol_3(void) { mod_cull = PVR_CULLING_CW; }
+
+/* cull_sprites: under each culling mode (columns), a sprite in either corner order and
+   a strip folded so that its triangles wind both ways. */
+static void cull_sprite(float ax, float ay, float bx, float by, float cx, float cy, float dx, float dy) {
+    pvr_sprite_col_t s;
+    memset(&s, 0, sizeof(s));
+    s.flags = PVR_CMD_VERTEX_EOL;
+    s.ax = ax; s.ay = ay; s.az = 0.5f;
+    s.bx = bx; s.by = by; s.bz = 0.5f;
+    s.cx = cx; s.cy = cy; s.cz = 0.5f;
+    s.dx = dx; s.dy = dy;
+    pvr_prim(&s, sizeof(s));
+}
+
+static void draw_cull_sprites(void) {
+    pvr_list_begin(PVR_LIST_OP_POLY);
+    for(int m = 0; m < 4; m++) {
+        float x = 10.0f + m * 158.0f;
+        pvr_sprite_cxt_t sc;
+        pvr_sprite_hdr_t sh;
+        pvr_sprite_cxt_col(&sc, PVR_LIST_OP_POLY);
+        sc.gen.culling = (pvr_cull_mode_t)m;
+        pvr_sprite_compile(&sh, &sc);
+        sh.argb = 0xFFFF8000;
+        sh.oargb = 0;
+        send_hdr(&sh);
+        cull_sprite(x, 130, x, 10, x + 140, 10, x + 140, 130);
+        sh.argb = 0xFF0080FF;
+        send_hdr(&sh);
+        cull_sprite(x + 140, 270, x + 140, 150, x, 150, x, 270);
+        pvr_poly_cxt_t c = cx_col(PVR_LIST_OP_POLY);
+        c.gen.culling = (pvr_cull_mode_t)m;
+        send_cxt(&c);
+        float y = 300.0f, w = 140.0f, h = 160.0f;
+        vtx(PVR_CMD_VERTEX, x, y + h, 0.5f, 0, 0, 0xFFFF0000, 0);
+        vtx(PVR_CMD_VERTEX, x, y, 0.5f, 0, 0, 0xFF00FF00, 0);
+        vtx(PVR_CMD_VERTEX, x + w, y + h, 0.5f, 0, 0, 0xFF0000FF, 0);
+        vtx(PVR_CMD_VERTEX_EOL, x + w * 0.25f, y + h * 0.5f, 0.5f, 0, 0, 0xFFFFFFFF, 0);
+    }
+    pvr_list_finish();
+}
+
+/* cull_many, cull_many_big: what a culled triangle costs (render time): 3000 small
+   or 200 large random triangles, every one of them culled, over the background. */
+static void draw_cull_many_n(int n, float lo, float hi) {
+    pvr_list_begin(PVR_LIST_OP_POLY);
+    pvr_poly_cxt_t c = cx_col(PVR_LIST_OP_POLY);
+    c.gen.culling = PVR_CULLING_CW;
+    send_cxt(&c);
+    rng_seed(0x43554C4C);
+    for(int i = 0; i < n; i++) {
+        float x = frand(0, 600), y = frand(0, 440), s = frand(lo, hi);
+        float x1 = x + s, y1 = y + frand(0, s), x2 = x + frand(0, s), y2 = y + s;
+        /* both windings: sorted so that every one is culled by one of the two modes */
+        float cr = (x1 - x) * (y2 - y) - (x2 - x) * (y1 - y);
+        if(cr > 0)
+            tri(x, y, x1, y1, x2, y2, frand(0.1f, 0.9f), 0xFFFFFFFF, 0xFF808080, 0xFF404040);
+        else
+            tri(x, y, x2, y2, x1, y1, frand(0.1f, 0.9f), 0xFFFFFFFF, 0xFF808080, 0xFF404040);
+    }
+    pvr_list_finish();
+}
+static void draw_cull_many(void) { draw_cull_many_n(3000, 4, 40); }
+static void draw_cull_many_big(void) { draw_cull_many_n(200, 100, 300); }
+
+/* ===================================================================== */
+
 static const scene_t scenes[] = {
     /* geometry / ISP */
     { "shading", "Gouraud vs flat shading, strips, extreme colour ramps", DM_640x480, PM_RGB565, &P_OP_TR, no_setup, draw_shading, 0 },
@@ -3155,6 +3273,17 @@ static const scene_t scenes[] = {
     { "opb_overflow_slow", "opb_overflow with 0.5 ms after each quad from the first that runs out", DM_640x480, PM_RGB565, &P_OPB_OVERFLOW, setup_opb_overflow_slow, draw_opb_overflow, 0 },
     { "user_clip", "User tile clip inside/outside/disabled", DM_640x480, PM_RGB565, &P_OP_TR, no_setup, draw_user_clip, 0 },
     { "rtt", "Reference scene rendered to a 1024x512 texture", DM_640x480, PM_RGB565, &P_OP_TR, setup_rtt, draw_reference_wrap, 1 },
+    /* culling */
+    { "cull_sweep", "Culling: 100-px-wide triangles 1-6 rows tall, small/negative/positive x both windings, FPU_CULL_VAL 200", DM_640x480, PM_RGB0888, &P_OP_TR, setup_cull_sweep, draw_cull_sweep, 0 },
+    { "cull_val_neg", "cull_sweep with FPU_CULL_VAL -200", DM_640x480, PM_RGB0888, &P_OP_TR, setup_cull_val_neg, draw_cull_sweep, 0 },
+    { "cull_val_0", "cull_sweep with FPU_CULL_VAL 0", DM_640x480, PM_RGB0888, &P_OP_TR, setup_cull_val_0, draw_cull_sweep, 0 },
+    { "cull_val_inf", "cull_sweep with FPU_CULL_VAL +inf", DM_640x480, PM_RGB0888, &P_OP_TR, setup_cull_val_inf, draw_cull_sweep, 0 },
+    { "cull_val_nan", "cull_sweep with FPU_CULL_VAL NaN", DM_640x480, PM_RGB0888, &P_OP_TR, setup_cull_val_nan, draw_cull_sweep, 0 },
+    { "cull_modvol_2", "modvol_include with the volumes' triangles culled (negative)", DM_640x480, PM_RGB565, &P_ALL, setup_cull_modvol_2, draw_modvol_incl, 0 },
+    { "cull_modvol_3", "modvol_include with the volumes' triangles culled (positive)", DM_640x480, PM_RGB565, &P_ALL, setup_cull_modvol_3, draw_modvol_incl, 0 },
+    { "cull_sprites", "Sprites in both corner orders and a strip winding both ways, under each culling mode", DM_640x480, PM_RGB0888, &P_OP_TR, no_setup, draw_cull_sprites, 0 },
+    { "cull_many", "3000 small triangles, every one culled (render time)", DM_640x480, PM_RGB565, &P_OP_TR, no_setup, draw_cull_many, 0 },
+    { "cull_many_big", "200 large triangles, every one culled (render time)", DM_640x480, PM_RGB565, &P_OP_TR, no_setup, draw_cull_many_big, 0 },
     /* write-back: Y scaler */
     { "yscale_401", "Y scaler 0x401 with KOS's Y_COEFF 0x8040 (the TV flicker filter): coded, alternating, random and 1-in-8 lines", DM_640x480, PM_RGB0888, &P_OP_TR, setup_yscale_401, draw_yscale, 0 },
     { "yscale_401_c", "Y scaler 0x401, Y_COEFF 0xA030", DM_640x480, PM_RGB0888, &P_OP_TR, setup_yscale_401_c, draw_yscale, 0 },
@@ -3259,6 +3388,7 @@ static int run_scene_inner(const scene_t *s) {
     hil_ta_set_lists(s->params);
     pvr_set_bg_color(0.1f, 0.2f, 0.3f);
     hdr_or_mode1 = hdr_or_mode2 = 0;
+    mod_cull = PVR_CULLING_NONE;
     s->setup();
     if(!timing_only)
         printf("HIL: step setup\n");

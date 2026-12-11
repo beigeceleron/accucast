@@ -124,7 +124,8 @@ fn depth_passes(mode: u32, z: f64, old: f64) -> bool {
 /// A shape's triangles (a quad's two) with each vertex's 1/w.
 fn shape_tris(p: &Shape) -> ([[(f64, f64, f64); 3]; 2], usize) {
     let v = |i: usize| (p.xy[i].0, p.xy[i].1, p.zs[i]);
-    ([[v(0), v(1), v(2)], [v(0), v(2), v(3)]], if p.nverts == 4 { 2 } else { 1 })
+    // (A culled polygon is in the lists, but covers nothing.)
+    ([[v(0), v(1), v(2)], [v(0), v(2), v(3)]], if p.culled { 0 } else if p.nverts == 4 { 2 } else { 1 })
 }
 
 /// Whether a shape's box reaches inside tile (`bx`, `by`), not only to its edge.
@@ -174,7 +175,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                 }
                 // The tile's rows the triangle's box reaches.
                 let i = *index.entry(src).or_insert_with(|| {
-                    shapes.push(Shape::of(&read(), vram, &mut scatter));
+                    shapes.push(Shape::of(&read(), vram, &mut scatter, cfg));
                     shapes.len() as u32 - 1
                 });
                 let p = &shapes[i as usize];
@@ -208,7 +209,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
             entries_of.clear();
             objlist::for_each(vram, ol, cfg.param_base, two_vol, |src, read| {
                 let i = *index.entry(src).or_insert_with(|| {
-                    shapes.push(Shape::of(&read(), vram, &mut scatter));
+                    shapes.push(Shape::of(&read(), vram, &mut scatter, cfg));
                     shapes.len() as u32 - 1
                 });
                 tris += 1;

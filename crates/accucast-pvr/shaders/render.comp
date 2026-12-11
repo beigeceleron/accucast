@@ -335,14 +335,15 @@ bool depth_pass(uint mode, uint nz, uint oz) {
     }
 }
 
-// Volumes::modified over list entries [off, off+cnt) (culled triangles are skipped
-// entirely, as Volumes::new's filter_map drops them).
+// Volumes::modified over list entries [off, off+cnt). A culled triangle (cull mode in
+// the volume's word, or no area) turns no sample's parity, but a volume's last one still
+// ends the volume (cull_modvol_2: a flat volume whose closing triangle is culled is its
+// other triangle's area on the console).
 bool modified(uint off, uint cnt, Samp sp, uint z) {
     bool parity = false, outv = false;
     for (uint j = 0u; j < cnt; j++) {
         uint id = lists[off + j];
-        if (polys[id].valid == 0u) continue;
-        if (in_box(off + j, sp) && inside_at(off + j, id, sp)) {
+        if (polys[id].valid != 0u && in_box(off + j, sp) && inside_at(off + j, id, sp)) {
             uint t = isp_z(off + j, sp);
             if (zkey(t) > zkey(z)) parity = !parity;
         }

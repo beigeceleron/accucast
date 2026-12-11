@@ -46,7 +46,7 @@ This builds `hil/tests/tri_textured`, uploads it, and writes raw dumps to
 
 ### PVR fixture suite
 
-`hil/tests/pvr_suite` holds 127 scenes, each captured as its own fixture (all but `region_noflush_last`, whose render never ends).
+`hil/tests/pvr_suite` holds 137 scenes, each captured as its own fixture (all but `region_noflush_last`, whose render never ends).
 They cover:
 
 - **Geometry:** shading, sub-pixel/fill rules, tile edges, strips,
@@ -73,6 +73,12 @@ They cover:
 - **Fog:** table, linear, vertex.
 - **Output:** RGB555/565/888/0888 framebuffers, 320x240, FSAA, user
   clip, render-to-texture.
+- **Culling:** `cull_sweep` (thin triangles across FPU_CULL_VAL in every mode and
+  winding; the small test is the cross product, culled when it is not above the
+  value: equal culls, a NaN value culls everything, the sign is ignored),
+  `cull_val_*`, culled modifier-volume triangles (`cull_modvol_*`: no parity, but a
+  volume's last triangle still ends the volume), sprites and a strip of both
+  windings (`cull_sprites`), and `cull_many*` (culled triangles cost no render time).
 - **Write-back and render settings KOS leaves fixed:** the Y scaler and flicker
   filter (`yscale_*`: SCALER_CTL scale factors 0x300-0x800, Y_COEFF weights,
   flicker-free type B fields), FB_W_CTRL packing (`fbw_*`: 4444, 1555 alpha

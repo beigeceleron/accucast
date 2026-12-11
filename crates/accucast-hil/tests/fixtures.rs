@@ -118,6 +118,12 @@ const EXACT: &[&str] = &[
     "ho_grid_0",
     "ho_grid_5",
     "yscale_field2",
+    "cull_many",
+    "cull_many_big",
+    "cull_modvol_2",
+    "cull_modvol_3",
+    "cull_val_inf",
+    "cull_val_nan",
 ];
 
 #[test]
