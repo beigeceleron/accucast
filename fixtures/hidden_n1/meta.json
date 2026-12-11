@@ -1,0 +1,7 @@
+{
+  "name": "hidden_n1",
+  "description": "Render-time sweep: 70 cells, a near triangle and 1 copies hidden behind it",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-12-11T18:13:14Z",
+  "hw_rerender_matches": true
+}

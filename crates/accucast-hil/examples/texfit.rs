@@ -28,11 +28,14 @@ const NK: usize = KNOTS.len();
 /// triangle and four modifier terms, the translucent modifier's TSP, and the geometry's
 /// eight (`Costs::isp_entry` .. `overlap`).
 const NT: usize = CLASSES * 2 * 2 * NK + 2 * 2 * NK;
-const NP: usize = NT + 32 + SIZES + 8 + 4;
-/// `Costs::ss_px` (two), `presort_tr` and `pal32_px`, the last four.
-const SSPX: usize = NP - 4;
-const PRESORT: usize = NP - 2;
-const PAL32: usize = NP - 1;
+const NP: usize = NT + 32 + SIZES + 8 + 6;
+/// `Costs::ss_px` (two), `presort_tr`, `pal32_px`, `tri_px` and `isp_overlap`, the last
+/// six.
+const SSPX: usize = NP - 6;
+const PRESORT: usize = NP - 4;
+const PAL32: usize = NP - 3;
+const TRIPX: usize = NP - 2;
+const OVLP: usize = NP - 1;
 /// The run costs (`Costs::run_cost`, then `run_slack`), after the sizes.
 const RUN0: usize = NT + 32 + SIZES;
 /// `Costs::isp_ahead` (tiles; rounded when used).
@@ -86,6 +89,8 @@ fn to_vec(t: &Costs) -> Vec<f64> {
     v.extend_from_slice(&t.ss_px);
     v.push(t.presort_tr);
     v.push(t.pal32_px);
+    v.push(t.tri_px);
+    v.push(t.isp_overlap);
     v
 }
 
@@ -157,6 +162,8 @@ fn costs_of(v: &[f64]) -> Costs {
     t.ss_px = [v[SSPX], v[SSPX + 1]];
     t.presort_tr = v[PRESORT];
     t.pal32_px = v[PAL32];
+    t.tri_px = v[TRIPX];
+    t.isp_overlap = v[OVLP];
     t
 }
 
@@ -408,8 +415,12 @@ fn main() -> anyhow::Result<()> {
     let mut t0 = to_vec(&COSTS);
     for w in args.windows(2).filter(|w| w[0] == "--set") {
         let (k, v) = w[1].split_once('=').ok_or_else(|| anyhow::anyhow!("--set name=value"))?;
-        let j = NAMES.iter().position(|n| *n == k).ok_or_else(|| anyhow::anyhow!("--set: no term {k}"))?;
-        t0[NT + j] = v.parse()?;
+        let j = match k {
+            "tri_px" => TRIPX,
+            "isp_overlap" => OVLP,
+            _ => NT + NAMES.iter().position(|n| *n == k).ok_or_else(|| anyhow::anyhow!("--set: no term {k}"))?,
+        };
+        t0[j] = v.parse()?;
     }
     report(&ms, &from_vec(&t0), "the starting values");
     // Terms held at their starting values (`--fix name`).
@@ -435,10 +446,18 @@ fn main() -> anyhow::Result<()> {
         let free: Vec<usize> = args
             .windows(2)
             .filter(|w| w[0] == "--free")
-            .flat_map(|w| {
+            .flat_map(|w| -> Vec<usize> {
+                // A term by name, or a table curve by class,filtered,lower.
+                if let Some(j) = NAMES.iter().position(|n| *n == w[1]) {
+                    return vec![NT + j];
+                }
+                match w[1].as_str() {
+                    "tri_px" => return vec![TRIPX],
+                    _ => {}
+                }
                 let v: Vec<usize> = w[1].split(',').map(|x| x.parse().unwrap()).collect();
                 let at = ((v[0] * 2 + v[1]) * 2 + v[2]) * NK;
-                at..at + NK
+                (at..at + NK).collect()
             })
             .collect();
         fixed.into_iter().filter(|j| !free.contains(j)).collect()
@@ -534,7 +553,7 @@ fn main() -> anyhow::Result<()> {
                 .iter()
                 .zip(&step)
                 .enumerate()
-                .map(|(j, (x, d))| if j == NT { (x + d).clamp(0.0, 4.0) } else if j == OVERLAP { (x + d).clamp(0.0, 1.0) } else if (SIZE0..RUN0).contains(&j) { (x + d).clamp(0.0, 2.0) } else { (x + d).max(0.0) })
+                .map(|(j, (x, d))| if j == NT { (x + d).clamp(0.0, 4.0) } else if j == OVERLAP || j == OVLP { (x + d).clamp(0.0, 1.0) } else if (SIZE0..RUN0).contains(&j) { (x + d).clamp(0.0, 2.0) } else { (x + d).max(0.0) })
                 .collect();
             let cn = cost_of(&tn);
             if cn < cost {
@@ -573,7 +592,7 @@ fn main() -> anyhow::Result<()> {
     );
     println!("tex_cold (a textured entry's texture new to the tile) {:.1}", t[WARM]);
     println!("size {:.3?} isp_ahead {:.1} mem_stage {} fixed {:.0} isp_hide {:.0}", &t[SIZE0..SIZE0 + SIZES], t[AHEAD], t[AHEAD + 1], t[AHEAD + 2], t[AHEAD + 3]);
-    println!("run_cost {:.3?} run_slack {:.2} ss_px {:.2?} presort_tr {:.4} pal32_px {:.3}", &t[RUN0..RUN0 + 7], t[RUN0 + 7], &t[SSPX..SSPX + 2], t[PRESORT], t[PAL32]);
+    println!("run_cost {:.3?} run_slack {:.2} ss_px {:.2?} presort_tr {:.4} pal32_px {:.3} tri_px {:.5} isp_overlap {:.4}", &t[RUN0..RUN0 + 7], t[RUN0 + 7], &t[SSPX..SSPX + 2], t[PRESORT], t[PAL32], t[TRIPX], t[OVLP]);
     println!("tri_setup {:.2} tri_rows {:.2} tri_free {:.1} mix2 {:.3}", t[AHEAD + 4], t[AHEAD + 5], t[AHEAD + 6], t[AHEAD + 7]);
     println!("#[rustfmt::skip]\nconst TEX_COST: [[[[f64; KNOTS.len()]; 2]; 2]; CLASSES] = [");
     for (c, name) in tab.cost.iter().zip(timing::CLASS_NAMES) {

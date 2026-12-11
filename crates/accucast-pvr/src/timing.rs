@@ -80,6 +80,10 @@ const SS_PX: [f64; 2] = [4.08, 13.72];
 const PRESORT_TR: f64 = 0.6302;
 /// [`Costs::pal32_px`] (fitted).
 const PAL32_PX: f64 = 1.816;
+/// [`Costs::tri_px`] (fitted).
+const TRI_PX: f64 = 0.0;
+/// [`Costs::isp_overlap`] (fitted).
+const ISP_OVERLAP: f64 = 0.0;
 const RUN_SLACK: f64 = 12.0;
 const PT_LAYERS: [f64; 4] = [0.0, 2980.0, 5067.0, 5245.0];
 /// The memory's part of them (from the display-on times, where the memory is the bottleneck).
@@ -256,6 +260,10 @@ pub struct Costs {
     pub presort_tr: f64,
     /// The TSP a paletted textured pixel from an ARGB8888 palette (`pal_argb8888`).
     pub pal32_px: f64,
+    /// The share of a triangle's setup each of its visible pixels hides.
+    pub tri_px: f64,
+    /// How far an ISP entry's own cost and its rows' overlap (0 added, 1 the larger).
+    pub isp_overlap: f64,
     /// The TSP a textured entry whose texture the tile before did not use (its first reads
     /// cold: ~450 a tile alone against repeated, `hil/gen/warm.recipe`).
     pub tex_cold: f64,
@@ -542,6 +550,11 @@ pub struct TileFeatures {
     /// The opaque and punch-through triangles that show a pixel (and the background where
     /// it shows) by how many rows they show in: [r] those in r+1 ([`Costs::tri_setup`]).
     pub vis_tri_rows: [u16; 32],
+    /// Their pixels, by the same rows ([`Costs::tri_px`]).
+    pub vis_tri_px: [u32; 32],
+    /// The ISP's entries by the rows of the tile each reaches, [r] those in r+1
+    /// ([`Costs::isp_overlap`]).
+    pub entry_rows: [u32; 32],
     /// Aligned pixel pairs across whose two pixels show different triangles
     /// ([`Costs::mix2`]).
     pub mix2: u32,
@@ -687,7 +700,15 @@ pub(crate) fn run_counts(owner: &[[u16; 32]; 32]) -> [u32; 7] {
 /// rows it shows in (a `tri_rows`th each), past the `tri_free` the tile's own work hides;
 /// and `mix2` for each pixel pair split between two.
 pub fn tri_setup(t: &TileFeatures, table: &Costs) -> f64 {
-    let s: f64 = t.vis_tri_rows.iter().enumerate().map(|(r, &n)| n as f64 * table.tri_setup * (1.0 - (r + 1) as f64 / table.tri_rows).max(0.0)).sum();
+    // (Hidden by the rows it shows in and, `tri_px` of it each, its pixels: thin_h*.)
+    let s: f64 = t
+        .vis_tri_rows
+        .iter()
+        .zip(&t.vis_tri_px)
+        .enumerate()
+        .filter(|(_, (n, _))| **n > 0)
+        .map(|(r, (&n, &px))| n as f64 * table.tri_setup * (1.0 - (r + 1) as f64 / table.tri_rows - table.tri_px * px as f64 / n as f64).max(0.0))
+        .sum();
     (s - table.tri_free).max(0.0) + table.mix2 * t.mix2 as f64
 }
 
@@ -787,6 +808,8 @@ pub static COSTS: Costs = Costs {
     ss_px: SS_PX,
     presort_tr: PRESORT_TR,
     pal32_px: PAL32_PX,
+    tri_px: TRI_PX,
+    isp_overlap: ISP_OVERLAP,
     size: [1.0; SIZE_KNOTS.len()],
     tex_cold: 55.6,
 };
@@ -826,6 +849,10 @@ pub fn price_tile(t: &TileFeatures, table: &Costs) -> Tile {
                 tile.isp += table.isp_pt;
             }
             tile.isp += table.isp_row * t.isp_rows as f64 + table.mod_row * t.mod_rows as f64;
+            // An entry's own cost and its rows' overlap by `isp_overlap` (1: an entry
+            // costs the larger of the two; hidden_n64).
+            tile.isp -= table.isp_overlap
+                * t.entry_rows.iter().enumerate().map(|(r, &n)| n as f64 * table.isp_entry.min(table.isp_row * (r + 1) as f64)).sum::<f64>();
             tile.isp += (table.isp_sort_row * t.tr_tri_rows as f64 + table.isp_sort_mod * t.mod_entries[1] as f64) * sort_layers;
             tile.isp += table.isp_tile - ISP_TILE;
             for u in &t.tex {

@@ -124,6 +124,22 @@ const EXACT: &[&str] = &[
     "cull_modvol_3",
     "cull_val_inf",
     "cull_val_nan",
+    "thin_h1",
+    "thin_h2",
+    "thin_h3",
+    "thin_h4",
+    "thin_h8",
+    "thin_h16",
+    "trstripe_w1",
+    "trstripe_w2",
+    "trstripe_w4",
+    "trstripe_w8",
+    "trstripe_w16",
+    "trstripe_w32",
+    "hidden_n1",
+    "hidden_n4",
+    "hidden_n16",
+    "hidden_n64",
 ];
 
 #[test]

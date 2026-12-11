@@ -46,7 +46,7 @@ This builds `hil/tests/tri_textured`, uploads it, and writes raw dumps to
 
 ### PVR fixture suite
 
-`hil/tests/pvr_suite` holds 137 scenes, each captured as its own fixture (all but `region_noflush_last`, whose render never ends).
+`hil/tests/pvr_suite` holds 154 scenes, each captured as its own fixture (all but `region_noflush_last`, whose render never ends).
 They cover:
 
 - **Geometry:** shading, sub-pixel/fill rules, tile edges, strips,
@@ -79,6 +79,15 @@ They cover:
   `cull_val_*`, culled modifier-volume triangles (`cull_modvol_*`: no parity, but a
   volume's last triangle still ends the volume), sprites and a strip of both
   windings (`cull_sprites`), and `cull_many*` (culled triangles cost no render time).
+- **Render-time sweeps:** `thin_h*` (opaque quads 1-16 rows tall), `trstripe_w*`
+  (translucent stripes 1-32 px wide) and `hidden_n*` (1-64 copies hidden behind a
+  triangle), one cost each (`thin_h6` has times but no fixture). On the console a
+  triangle's setup is hidden by its pixels as well as its rows (1-row quads cost ~17
+  a triangle, 3 rows and up next to nothing), narrow translucent stripes cost ~12 a
+  stripe a row, and an ISP entry costs the larger of its own cost and its rows'.
+  `Costs::tri_px` and `isp_overlap` model the first and third but are left at 0: a
+  fit with them (suite 16% -> 10%, DOA2 4.9% -> 4.6%) moved round 1 past
+  render_time's 0.3% and rounds 9-12 (small quads) 1.5 points the wrong way.
 - **Write-back and render settings KOS leaves fixed:** the Y scaler and flicker
   filter (`yscale_*`: SCALER_CTL scale factors 0x300-0x800, Y_COEFF weights,
   flicker-free type B fields), FB_W_CTRL packing (`fbw_*`: 4444, 1555 alpha

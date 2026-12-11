@@ -248,6 +248,9 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                         }
                     }
                     f.isp_rows += rows.count_ones();
+                    if rows != 0 {
+                        f.entry_rows[rows.count_ones() as usize - 1] += 1;
+                    }
                     f.tr_tri_rows += rows.count_ones();
                     let mut px = 0u32;
                     for r in 0..32 {
@@ -305,6 +308,9 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                     }
                 }
                 f.isp_rows += rows.count_ones();
+                if rows != 0 {
+                    f.entry_rows[rows.count_ones() as usize - 1] += 1;
+                }
                 if l == LIST_PT {
                     pt_layers += 1;
                     pt_cover = pt_cover.max(covered.min(1024) as f64 / 1024.0);
@@ -329,9 +335,11 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         // in, and the pixel pairs (aligned, across) that show two.
         {
             let mut rows_of = vec![0u8; tri_no as usize + 1];
+            let mut px_of = vec![0u32; tri_no as usize + 1];
             let mut last = vec![u8::MAX; tri_no as usize + 1];
             for (r, row) in tri_owner.iter().enumerate() {
                 for (c, &o) in row.iter().enumerate() {
+                    px_of[o as usize] += 1;
                     if last[o as usize] != r as u8 {
                         last[o as usize] = r as u8;
                         rows_of[o as usize] += 1;
@@ -341,9 +349,10 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                     }
                 }
             }
-            for &n in &rows_of {
+            for (&n, &px) in rows_of.iter().zip(&px_of) {
                 if n > 0 {
                     f.vis_tri_rows[n as usize - 1] += 1;
+                    f.vis_tri_px[n as usize - 1] += px;
                 }
             }
         }

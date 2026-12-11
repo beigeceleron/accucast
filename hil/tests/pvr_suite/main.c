@@ -3174,6 +3174,70 @@ static void draw_cull_many_big(void) { draw_cull_many_n(200, 100, 300); }
 
 /* ===================================================================== */
 
+/* ===================================================================== */
+/* Render-time sweeps (one cost at a time)                               */
+/* ===================================================================== */
+
+/* thin_h*: the screen covered with opaque flat quads 160 px wide and h rows tall (a
+   colour each), so the triangles' heights vary alone (yscale_*: h = 1). */
+static int sweep_n;
+static void draw_thin(void) {
+    pvr_list_begin(PVR_LIST_OP_POLY);
+    pvr_poly_cxt_t c = cx_col(PVR_LIST_OP_POLY);
+    c.gen.shading = PVR_SHADE_FLAT;
+    send_cxt(&c);
+    rng_seed(0x5448494E);
+    for(int y = 0; y < 480; y += sweep_n)
+        for(int x = 0; x < 640; x += 160)
+            quad((float)x, (float)y, (float)(x + 160), (float)(y + sweep_n), 0.5f, 0, 0, 0, 0, 0xFF000000 | (rng() & 0xFFFFFF), 0);
+    pvr_list_finish();
+}
+#define SWEEP_SETUP(name, n) static void setup_##name(void) { sweep_n = (n); }
+SWEEP_SETUP(thin_h1, 1) SWEEP_SETUP(thin_h2, 2) SWEEP_SETUP(thin_h3, 3) SWEEP_SETUP(thin_h4, 4)
+SWEEP_SETUP(thin_h6, 6) SWEEP_SETUP(thin_h8, 8) SWEEP_SETUP(thin_h16, 16)
+
+/* trstripe_w*: full-height translucent flat stripes w px wide across the screen, ONE/ZERO
+   (fbw_*: 2 px), over an opaque backdrop. */
+static void draw_trstripe(void) {
+    pvr_list_begin(PVR_LIST_OP_POLY);
+    pvr_poly_cxt_t c = cx_col(PVR_LIST_OP_POLY);
+    send_cxt(&c);
+    quad(0, 0, 640, 480, 0.01f, 0, 0, 0, 0, 0xFF204060, 0);
+    pvr_list_finish();
+    pvr_list_begin(PVR_LIST_TR_POLY);
+    c = cx_col(PVR_LIST_TR_POLY);
+    c.blend.src = PVR_BLEND_ONE;
+    c.blend.dst = PVR_BLEND_ZERO;
+    c.gen.shading = PVR_SHADE_FLAT;
+    send_cxt(&c);
+    rng_seed(0x53545250);
+    for(int x = 0; x < 640; x += sweep_n)
+        quad((float)x, 0, (float)(x + sweep_n), 480, 0.5f, 0, 0, 0, 0, rng() | 0x80000000, 0);
+    pvr_list_finish();
+}
+SWEEP_SETUP(trstripe_w1, 1) SWEEP_SETUP(trstripe_w2, 2) SWEEP_SETUP(trstripe_w4, 4)
+SWEEP_SETUP(trstripe_w8, 8) SWEEP_SETUP(trstripe_w16, 16) SWEEP_SETUP(trstripe_w32, 32)
+
+/* hidden_n*: in each 64x64 cell a near opaque triangle, then n copies of it behind
+   (depth GREATER: each fails), so the hidden work grows alone (z_flat: 64 deep). */
+static void draw_hidden(void) {
+    pvr_list_begin(PVR_LIST_OP_POLY);
+    pvr_poly_cxt_t c = cx_col(PVR_LIST_OP_POLY);
+    c.gen.shading = PVR_SHADE_FLAT;
+    send_cxt(&c);
+    for(int cy = 0; cy < 7; cy++)
+        for(int cx = 0; cx < 10; cx++) {
+            float x = cx * 64.0f + 2, y = cy * 64.0f + 20;
+            tri(x, y + 60, x + 30, y, x + 60, y + 60, 0.9f, 0, 0, 0xFFE0A040);
+            for(int i = 0; i < sweep_n; i++)
+                tri(x, y + 60, x + 30, y, x + 60, y + 60, 0.5f - i * 0.001f, 0, 0, 0xFF4040E0);
+        }
+    pvr_list_finish();
+}
+SWEEP_SETUP(hidden_n1, 1) SWEEP_SETUP(hidden_n4, 4) SWEEP_SETUP(hidden_n16, 16) SWEEP_SETUP(hidden_n64, 64)
+
+/* ===================================================================== */
+
 static const scene_t scenes[] = {
     /* geometry / ISP */
     { "shading", "Gouraud vs flat shading, strips, extreme colour ramps", DM_640x480, PM_RGB565, &P_OP_TR, no_setup, draw_shading, 0 },
@@ -3273,6 +3337,24 @@ static const scene_t scenes[] = {
     { "opb_overflow_slow", "opb_overflow with 0.5 ms after each quad from the first that runs out", DM_640x480, PM_RGB565, &P_OPB_OVERFLOW, setup_opb_overflow_slow, draw_opb_overflow, 0 },
     { "user_clip", "User tile clip inside/outside/disabled", DM_640x480, PM_RGB565, &P_OP_TR, no_setup, draw_user_clip, 0 },
     { "rtt", "Reference scene rendered to a 1024x512 texture", DM_640x480, PM_RGB565, &P_OP_TR, setup_rtt, draw_reference_wrap, 1 },
+    /* render-time sweeps */
+    { "thin_h1", "Render-time sweep: opaque flat quads 160 x 1 rows covering the screen", DM_640x480, PM_RGB565, &P_Z_BIG, setup_thin_h1, draw_thin, 0 },
+    { "thin_h2", "Render-time sweep: opaque flat quads 160 x 2 rows covering the screen", DM_640x480, PM_RGB565, &P_Z_BIG, setup_thin_h2, draw_thin, 0 },
+    { "thin_h3", "Render-time sweep: opaque flat quads 160 x 3 rows covering the screen", DM_640x480, PM_RGB565, &P_Z_BIG, setup_thin_h3, draw_thin, 0 },
+    { "thin_h4", "Render-time sweep: opaque flat quads 160 x 4 rows covering the screen", DM_640x480, PM_RGB565, &P_Z_BIG, setup_thin_h4, draw_thin, 0 },
+    { "thin_h6", "Render-time sweep: opaque flat quads 160 x 6 rows covering the screen", DM_640x480, PM_RGB565, &P_Z_BIG, setup_thin_h6, draw_thin, 0 },
+    { "thin_h8", "Render-time sweep: opaque flat quads 160 x 8 rows covering the screen", DM_640x480, PM_RGB565, &P_Z_BIG, setup_thin_h8, draw_thin, 0 },
+    { "thin_h16", "Render-time sweep: opaque flat quads 160 x 16 rows covering the screen", DM_640x480, PM_RGB565, &P_Z_BIG, setup_thin_h16, draw_thin, 0 },
+    { "trstripe_w1", "Render-time sweep: full-height translucent stripes 1 px wide", DM_640x480, PM_RGB565, &P_OP_TR, setup_trstripe_w1, draw_trstripe, 0 },
+    { "trstripe_w2", "Render-time sweep: full-height translucent stripes 2 px wide", DM_640x480, PM_RGB565, &P_OP_TR, setup_trstripe_w2, draw_trstripe, 0 },
+    { "trstripe_w4", "Render-time sweep: full-height translucent stripes 4 px wide", DM_640x480, PM_RGB565, &P_OP_TR, setup_trstripe_w4, draw_trstripe, 0 },
+    { "trstripe_w8", "Render-time sweep: full-height translucent stripes 8 px wide", DM_640x480, PM_RGB565, &P_OP_TR, setup_trstripe_w8, draw_trstripe, 0 },
+    { "trstripe_w16", "Render-time sweep: full-height translucent stripes 16 px wide", DM_640x480, PM_RGB565, &P_OP_TR, setup_trstripe_w16, draw_trstripe, 0 },
+    { "trstripe_w32", "Render-time sweep: full-height translucent stripes 32 px wide", DM_640x480, PM_RGB565, &P_OP_TR, setup_trstripe_w32, draw_trstripe, 0 },
+    { "hidden_n1", "Render-time sweep: 70 cells, a near triangle and 1 copies hidden behind it", DM_640x480, PM_RGB565, &P_Z_BIG, setup_hidden_n1, draw_hidden, 0 },
+    { "hidden_n4", "Render-time sweep: 70 cells, a near triangle and 4 copies hidden behind it", DM_640x480, PM_RGB565, &P_Z_BIG, setup_hidden_n4, draw_hidden, 0 },
+    { "hidden_n16", "Render-time sweep: 70 cells, a near triangle and 16 copies hidden behind it", DM_640x480, PM_RGB565, &P_Z_BIG, setup_hidden_n16, draw_hidden, 0 },
+    { "hidden_n64", "Render-time sweep: 70 cells, a near triangle and 64 copies hidden behind it", DM_640x480, PM_RGB565, &P_Z_BIG, setup_hidden_n64, draw_hidden, 0 },
     /* culling */
     { "cull_sweep", "Culling: 100-px-wide triangles 1-6 rows tall, small/negative/positive x both windings, FPU_CULL_VAL 200", DM_640x480, PM_RGB0888, &P_OP_TR, setup_cull_sweep, draw_cull_sweep, 0 },
     { "cull_val_neg", "cull_sweep with FPU_CULL_VAL -200", DM_640x480, PM_RGB0888, &P_OP_TR, setup_cull_val_neg, draw_cull_sweep, 0 },
