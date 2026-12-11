@@ -194,6 +194,13 @@ const YUV_BLOCK: u64 = 173;
 const YUV_FIFO: usize = 5;
 const YUV_START: u64 = 355;
 const YUV_IRQ: u64 = 18;
+/// More per block's output while a render runs (it shares texture memory): fitted to
+/// `yuv_render`, a 64-block DMA beside a render of 8 textured translucent full-screen
+/// layers, 4,660 cycles later than alone on the console (here 4,490). Only a render
+/// already running when a block's output starts counts: a CH2-DMA's lines are all timed
+/// as it starts, so a render started during the DMA does not slow it here (on the
+/// console it does as much).
+const YUV_BLOCK_RENDER: u64 = 73;
 
 /// `ISTNRM` bit of the YUV converter's end (TAYUVINT).
 const YUV_DONE_BIT: u32 = 6;
@@ -370,9 +377,11 @@ impl System {
                 }
             }
             self.yuv.done += 1;
-            // Writing the block out holds the engine (the FIFO goes on taking lines); the
-            // count goes up when the output is done.
-            self.yuv.free += k_out;
+            // Writing the block out holds the engine (the FIFO goes on taking lines), longer
+            // while a render runs; the count goes up when the output is done.
+            let t_out = self.yuv.free;
+            let rendering = self.counting.is_some() || self.dc.render_tsp_due().is_some_and(|d| d > t_out);
+            self.yuv.free += k_out + if rendering { YUV_BLOCK_RENDER } else { 0 };
             self.yuv.counting.push_back(self.yuv.free);
             if self.yuv.done == us * vs {
                 self.yuv.done = 0;
@@ -427,6 +436,9 @@ impl System {
         self.dump_frame();
         let regs = RegDump(&self.dc.holly[HOLLY_PVR..HOLLY_PVR + r::PVR_REG_DUMP_SIZE]);
         let display = regs.get(r::FB_R_CTRL) & 1 != 0;
+        // The last render's frame lands first (the render below would land it anyway): the
+        // region array the count reads may lie where it writes.
+        self.dc.vram.settle();
         let tiles = crate::timing::tiles(&self.dc.vram, regs);
         let counted = self.renderer.render(&mut self.dc.vram, regs);
         self.renders += 1;

@@ -660,6 +660,11 @@ impl Dreamcast {
 
     /// A render started: raise its done bits (`ISTNRM` 0-2: video, ISP, TSP) at these
     /// cycles (a render started before and not done is replaced).
+    /// When the render in progress raises its TSP-done bit, if one is still due.
+    pub fn render_tsp_due(&self) -> Option<u64> {
+        self.render_done[2]
+    }
+
     pub fn schedule_render_done(&mut self, at: [u64; 3]) {
         self.render_done = at.map(Some);
         self.reschedule();

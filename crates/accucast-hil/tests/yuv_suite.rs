@@ -49,3 +49,27 @@ fn yuv_suite_elf_matches_the_console() {
     }
     assert_eq!(emu.len(), console.len(), "{out}");
 }
+
+/// The converter beside a render (`hil/tests/yuv_render`, `hil/hw/yuv_render.txt`): the
+/// emulator's timing lines, printed for comparing by eye (`-- --nocapture`); the program
+/// must run to its end.
+#[test]
+fn yuv_render_elf_runs() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let path = root.join("hil/tests/yuv_render/yuv_render.elf");
+    let Ok(bytes) = std::fs::read(&path) else {
+        return eprintln!("skipping: {} not built (make -C hil/tests/yuv_render)", path.display());
+    };
+    let Ok(sys) = System::new() else { return eprintln!("skipping: no Vulkan device") };
+    let elf = Elf::parse(&bytes).unwrap();
+    let mut m = Machine::new(sys);
+    m.mem().dc.rtc = Rtc::new((1_795_737_600 + accucast_core::rtc::UNIX_DELTA) as u32);
+    m.boot_dcload(&elf);
+    let stop = m.run(2_000_000_000);
+    let out = String::from_utf8_lossy(&m.dcload.console).into_owned();
+    assert_eq!(stop, Stop::Exit, "yuv_render did not exit; pc {:08x}\n{out}", m.cpu.pc);
+    for l in out.lines().filter(|l| l.starts_with("YUVR contend")) {
+        eprintln!("emulator {l}");
+    }
+    assert!(out.contains("YUVR done"), "{out}");
+}

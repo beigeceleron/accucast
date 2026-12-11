@@ -1,0 +1,18 @@
+YUVR start
+YUVR contend render 0 isp=15049078 tsp=15099408 dma_end=0 yuv_end=0
+YUVR contend dma 0 isp=0 tsp=0 dma_end=22542 yuv_end=22892
+YUVR contend dma_then_render 0 isp=15050198 tsp=15100846 dma_end=26414 yuv_end=26764
+YUVR contend render_then_dma 0 isp=15049846 tsp=15099990 dma_end=26648 yuv_end=26858
+YUVR contend render 1 isp=15034770 tsp=15085100 dma_end=0 yuv_end=0
+YUVR contend dma 1 isp=0 tsp=0 dma_end=22228 yuv_end=22578
+YUVR contend dma_then_render 1 isp=15079706 tsp=15130210 dma_end=27038 yuv_end=27318
+YUVR contend render_then_dma 1 isp=15080622 tsp=15130982 dma_end=26272 yuv_end=26552
+YUVR done
+# run 2: YUVR contend render 0 isp=15049774 tsp=15099982 dma_end=0 yuv_end=0
+# run 2: YUVR contend dma 0 isp=0 tsp=0 dma_end=20924 yuv_end=21134
+# run 2: YUVR contend dma_then_render 0 isp=15051978 tsp=15102706 dma_end=27406 yuv_end=27756
+# run 2: YUVR contend render_then_dma 0 isp=15047866 tsp=15098154 dma_end=26534 yuv_end=26814
+# run 2: YUVR contend render 1 isp=15031250 tsp=15081878 dma_end=0 yuv_end=0
+# run 2: YUVR contend dma 1 isp=0 tsp=0 dma_end=22780 yuv_end=22990
+# run 2: YUVR contend dma_then_render 1 isp=15085858 tsp=15136002 dma_end=27332 yuv_end=27690
+# run 2: YUVR contend render_then_dma 1 isp=15082990 tsp=15133646 dma_end=26572 yuv_end=26852
