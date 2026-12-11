@@ -39,6 +39,10 @@ fn yuv_suite_elf_matches_the_console() {
     assert_eq!(stop, Stop::Exit, "yuv_suite did not exit; pc {:08x}\n{out}", m.cpu.pc);
     let console = lines(&std::fs::read_to_string(root.join("hil/hw/yuv_suite.txt")).unwrap());
     let emu = lines(&out);
+    // The timing lines, for comparing by eye (`-- --nocapture`).
+    for l in out.lines().filter(|l| l.starts_with("YUVT ")) {
+        eprintln!("emulator {l}");
+    }
     assert!(console.len() > 60);
     for (e, c) in emu.iter().zip(&console) {
         assert_eq!(e, c);

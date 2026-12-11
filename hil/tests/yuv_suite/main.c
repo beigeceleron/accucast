@@ -201,23 +201,30 @@ static void reset_case(const char *name, uint32_t bits, uint32_t base, uint32_t 
     printf("YUV %s guard %08lx\n", name, (unsigned long)~crc16s(0xFFFFFFFFu, TEX64(base + 512), 512));
 }
 
-static uint32_t big[64 * 96] __attribute__((aligned(32)));
+static uint32_t big[64 * 128] __attribute__((aligned(32)));
 
-/* 64 YUV420 blocks (an 8x8 texture) in one CH2-DMA, interrupts off: the cycles from the
-   start to the DMA's end (ISTNRM bit 19) and to the converter's (bit 6). Timing only. */
-static void timing_case(void) {
-    lcg = 0xC0FFEEu;
-    for(int i = 0; i < 64 * 96; i++)
+/* `blocks` macroblocks (YUV422 if `yuv422`) in one CH2-DMA into a `us` x `vs` texture,
+   interrupts off: the cycles from the start to the DMA's end (ISTNRM bit 19) and to the
+   converter's (bit 6). Timing only. */
+static void timing_case(const char *name, int yuv422, int us, int vs) {
+    int blocks = us * vs, size = blocks * (yuv422 ? 512 : 384);
+    lcg = 0xC0FFEEu + (uint32_t)size;
+    for(int i = 0; i < size / 4; i++)
         big[i] = next_word();
-    dcache_wback_range((uintptr_t)big, sizeof big);
-    PVR(TA_YUV_TEX_CTRL) = 0x0707;
+    dcache_wback_range((uintptr_t)big, size);
+    /* A TA reset first: no part block left from earlier cases (the ISP/TSP case leaves one). */
+    PVR(0x008) = 1;
+    (void)PVR(0x008);
+    PVR(0x008) = 0;
+    (void)PVR(0x008);
+    PVR(TA_YUV_TEX_CTRL) = (yuv422 ? 1u << 24 : 0) | (uint32_t)(vs - 1) << 8 | (uint32_t)(us - 1);
     PVR(TA_YUV_TEX_BASE) = 0x300000;
     (void)PVR(TA_YUV_TEX_BASE);
     int old = irq_disable();
     ISTNRM = YUV_BIT;
     uint32_t c0 = PVR(TA_YUV_TEX_CNT);
     uint64_t t0 = pc1_now(), t_dma = 0, t_yuv = 0;
-    pvr_dma_transfer(big, 0, sizeof big, PVR_DMA_YUV, 0, NULL, NULL);
+    pvr_dma_transfer(big, 0, size, PVR_DMA_YUV, 0, NULL, NULL);
     for(int n = 0; n < 2000000 && !(t_dma && t_yuv); n++) {
         uint32_t st = ISTNRM;
         uint64_t t = pc1_now();
@@ -227,10 +234,10 @@ static void timing_case(void) {
             t_yuv = t - t0;
     }
     uint32_t c1 = PVR(TA_YUV_TEX_CNT);
-    ISTNRM = YUV_BIT;
+    ISTNRM = YUV_BIT; /* bit 19 is left for KOS's DMA handler */
     irq_restore(old);
-    printf("YUV dma_8x8 cnt=%lu\n", (unsigned long)((c1 - c0) & 0x1FFF));
-    printf("YUVT dma_8x8 cycles dma_end=%lu yuv_end=%lu\n", (unsigned long)t_dma, (unsigned long)t_yuv);
+    printf("YUV %s cnt=%lu\n", name, (unsigned long)((c1 - c0) & 0x1FFF));
+    printf("YUVT %s cycles dma_end=%lu yuv_end=%lu\n", name, (unsigned long)t_dma, (unsigned long)t_yuv);
 }
 
 int main(int argc, char **argv) {
@@ -243,7 +250,11 @@ int main(int argc, char **argv) {
         run_case(i, &cases[i]);
     reset_case("reset_ta", 1, 0x290000, 0xABCDEF01u);
     reset_case("reset_isptsp", 2, 0x2A0000, 0x13572468u);
-    timing_case();
+    timing_case("dma_8x8", 0, 8, 8);
+    timing_case("dma_1x1", 0, 1, 1);
+    timing_case("dma_4x2", 0, 4, 2);
+    timing_case("dma422_8x8", 1, 8, 8);
+    timing_case("dma_8x8_again", 0, 8, 8);
     printf("YUV done\nT done\n");
     return 0;
 }

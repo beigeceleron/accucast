@@ -144,15 +144,14 @@ pub struct System {
 /// the right Y1<<8 | V. With `YUV_Tex` 0 they make one texture of (U_Size+1)*16 by
 /// (V_Size+1)*16, macroblocks left to right then down; with 1, (U_Size+1)*(V_Size+1)
 /// 16x16 textures one after another. After the last macroblock `ISTNRM` bit 6 is raised
-/// at once and the converter starts again at the base. `TA_YUV_TEX_CNT` (13 bits)
+/// (after the time below) and the converter starts again at the base. `TA_YUV_TEX_CNT` (13 bits)
 /// counts every macroblock stored. Unlike the manual says, writing `TA_YUV_TEX_BASE`
 /// restarts nothing: a part-received macroblock is kept, the position within the
 /// texture goes on (only the address it counts from changes) and the count is not
 /// cleared. A TA soft reset (`SOFTRESET` bit 0) clears all three; the ISP/TSP's (bit 1)
-/// none. All measured with `hil/tests/yuv_suite` (`hil/hw/yuv_suite.txt`). Time: on the
-/// console 64 macroblocks by CH2-DMA end 25,138 CPU cycles after the start, the
-/// converter's interrupt 84 cycles after the DMA's; here a block is converted the moment
-/// its last bytes arrive.
+/// none. All measured with `hil/tests/yuv_suite` (`hil/hw/yuv_suite.txt`). Time: the
+/// FIFO takes lines at the converter's pace ([`YUV_LINE`] and the rest); a block's texels
+/// are written the moment its last bytes arrive, the interrupt comes when its time is up.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
 pub struct Yuv {
     /// Bytes of the macroblock being received.
@@ -161,7 +160,22 @@ pub struct Yuv {
     done: u32,
     /// Macroblocks stored in all (`TA_YUV_TEX_CNT`, 13 bits).
     count: u32,
+    /// The first cycle the converter takes another 32-byte line.
+    free: u64,
 }
+
+/// The converter's time, fitted to `yuv_suite`'s CH2-DMA cases (1, 8 and 64 YUV420
+/// blocks, 64 YUV422; the console's runs of one case differ by up to 300 cycles):
+/// a 32-byte line in 8 cycles, so the DMA's own pace (8 a line, a gap every 8 lines) sets
+/// the input's; each block's output then holds the input for 177; a block begun from idle
+/// starts 340 later; the end interrupt comes 38 after the last block's output. 64 blocks:
+/// 24,551 cycles to the DMA's end (console 24,476-24,628), the interrupt 203 after it
+/// (console 202); YUV422 27,971 (27,704-27,938); one block 1,533 (1,556); eight blocks
+/// 4,122 (3,680-3,974).
+const YUV_LINE: u64 = 8;
+const YUV_BLOCK: u64 = 177;
+const YUV_START: u64 = 340;
+const YUV_IRQ: u64 = 38;
 
 /// `ISTNRM` bit of the YUV converter's end (TAYUVINT).
 const YUV_DONE_BIT: u32 = 6;
@@ -297,8 +311,12 @@ impl System {
     }
 
     /// Convert every whole macroblock the YUV FIFO holds ([`Yuv`]).
-    fn drain_yuv(&mut self) {
+    fn drain_yuv(&mut self, t: u64) {
+        let (k_line, k_out, k_irq, k_start) = (YUV_LINE, YUV_BLOCK, YUV_IRQ, YUV_START);
         let words = std::mem::take(&mut self.dc.ta_yuv);
+        // From idle, with no block begun, the converter takes a while to start.
+        let start = if t > self.yuv.free && self.yuv.buf.is_empty() { k_start } else { 0 };
+        self.yuv.free = t.max(self.yuv.free) + start + k_line * (words.len() as u64).div_ceil(8);
         self.yuv.buf.extend(words.iter().flat_map(|w| w.to_le_bytes()));
         let ctrl = self.reg(r::TA_YUV_TEX_CTRL);
         let (us, vs) = ((ctrl & 0x3F) + 1, ((ctrl >> 8) & 0x3F) + 1);
@@ -333,9 +351,14 @@ impl System {
             }
             self.yuv.done += 1;
             self.yuv.count = (self.yuv.count + 1) & 0x1FFF;
+            // Writing the block out holds the input back.
+            self.yuv.free += k_out;
             if self.yuv.done == us * vs {
                 self.yuv.done = 0;
-                self.dc.intc.raise_normal(YUV_DONE_BIT);
+                let at = self.yuv.free + k_irq;
+                let due = &mut self.ta_clock.due;
+                let i = due.iter().position(|d| d.0 > at).unwrap_or(due.len());
+                due.insert(i, (at, YUV_DONE_BIT));
             }
             self.set_reg(r::TA_YUV_TEX_CNT, self.yuv.count);
         }
@@ -541,6 +564,9 @@ impl PhysMem for System {
         if write && in_ta_fifo(p & 0x1FFF_FFFF) {
             return self.ta_clock.ready(at);
         }
+        if write && in_yuv_fifo(p & 0x1FFF_FFFF) {
+            return at.max(self.yuv.free);
+        }
         self.dc.bus_ready(p, n, write, at)
     }
     fn bus_start(&mut self, s: u64) {
@@ -574,7 +600,8 @@ impl PhysMem for System {
         } else {
             self.dc.write_line(a, d);
             if in_yuv_fifo(p) {
-                self.drain_yuv();
+                let t = self.bus_s.take().unwrap_or_else(|| self.dc.now());
+                self.drain_yuv(t);
             }
         }
     }
@@ -598,7 +625,8 @@ impl PhysMem for System {
         } else if (PVR_BASE..PVR_END).contains(&p) {
             self.pvr_write(p - PVR_BASE, v);
         } else if in_yuv_fifo(p) {
-            self.drain_yuv();
+            let t = self.bus_s.take().unwrap_or_else(|| self.dc.now());
+            self.drain_yuv(t);
         }
     }
 }
@@ -802,6 +830,8 @@ mod tests {
                 s.write32(0x1080_0000, u32::from_le_bytes(w.try_into().unwrap()));
             }
             assert_eq!(s.reg(r::TA_YUV_TEX_CNT), k as u32 + 1);
+            // The end interrupt only after the last block, once its time is up.
+            s.advance(s.yuv.free + YUV_IRQ);
             assert_eq!(s.dc.intc.istnrm() >> YUV_DONE_BIT & 1, k as u32, "end interrupt only after the last block");
         }
         let texel = |x: usize, y: usize| {

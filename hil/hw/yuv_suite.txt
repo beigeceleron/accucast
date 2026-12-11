@@ -96,5 +96,18 @@ YUV reset_isptsp cnt before=1 after_reset=1 after_block=2 irq=1 ctrl=00000000 ba
 YUV reset_isptsp crc 0 2fbd6dbe
 YUV reset_isptsp guard 2504c1b6
 YUV dma_8x8 cnt=64
-YUVT dma_8x8 cycles dma_end=25138 yuv_end=25222
+YUVT dma_8x8 cycles dma_end=24552 yuv_end=24754
+YUV dma_1x1 cnt=1
+YUVT dma_1x1 cycles dma_end=1556 yuv_end=1678
+YUV dma_4x2 cnt=8
+YUVT dma_4x2 cycles dma_end=3680 yuv_end=3842
+YUV dma422_8x8 cnt=64
+YUVT dma422_8x8 cycles dma_end=27938 yuv_end=28140
+YUV dma_8x8_again cnt=64
+YUVT dma_8x8_again cycles dma_end=24476 yuv_end=24678
 YUV done
+# run 2: YUVT dma_8x8 cycles dma_end=24528 yuv_end=24730
+# run 2: YUVT dma_1x1 cycles dma_end=1556 yuv_end=1838
+# run 2: YUVT dma_4x2 cycles dma_end=3974 yuv_end=4318
+# run 2: YUVT dma422_8x8 cycles dma_end=27704 yuv_end=27906
+# run 2: YUVT dma_8x8_again cycles dma_end=24628 yuv_end=24830
