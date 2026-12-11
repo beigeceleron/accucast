@@ -144,14 +144,21 @@ pub struct System {
 /// the right Y1<<8 | V. With `YUV_Tex` 0 they make one texture of (U_Size+1)*16 by
 /// (V_Size+1)*16, macroblocks left to right then down; with 1, (U_Size+1)*(V_Size+1)
 /// 16x16 textures one after another. After the last macroblock `ISTNRM` bit 6 is raised
-/// and the converter starts again at the base; writing `TA_YUV_TEX_BASE` restarts it.
-/// From the manual only, not measured: the converter takes no time here.
+/// at once and the converter starts again at the base. `TA_YUV_TEX_CNT` (13 bits)
+/// counts every macroblock stored. Unlike the manual says, writing `TA_YUV_TEX_BASE`
+/// restarts nothing: a part-received macroblock is kept, the position within the
+/// texture goes on (only the address it counts from changes) and the count is not
+/// cleared. What does reset them is not measured. All measured with
+/// `hil/tests/yuv_suite` (`hil/hw/yuv_suite.txt`); the conversion's own time is not
+/// modelled.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
 pub struct Yuv {
     /// Bytes of the macroblock being received.
     buf: Vec<u8>,
-    /// Macroblocks stored since the base was set.
+    /// The position within the texture, in macroblocks.
     done: u32,
+    /// Macroblocks stored in all (`TA_YUV_TEX_CNT`, 13 bits).
+    count: u32,
 }
 
 /// `ISTNRM` bit of the YUV converter's end (TAYUVINT).
@@ -323,11 +330,12 @@ impl System {
                 }
             }
             self.yuv.done += 1;
+            self.yuv.count = (self.yuv.count + 1) & 0x1FFF;
             if self.yuv.done == us * vs {
                 self.yuv.done = 0;
                 self.dc.intc.raise_normal(YUV_DONE_BIT);
             }
-            self.set_reg(r::TA_YUV_TEX_CNT, self.yuv.done);
+            self.set_reg(r::TA_YUV_TEX_CNT, self.yuv.count);
         }
     }
 
@@ -472,11 +480,6 @@ impl System {
                     ta.set_ol_limit(v & 0x00FF_FFFC);
                 }
                 self.raise_ta_errors();
-            }
-            r::TA_YUV_TEX_BASE => {
-                self.yuv = Yuv::default();
-                self.dc.ta_yuv.clear();
-                self.set_reg(r::TA_YUV_TEX_CNT, 0);
             }
             r::SOFTRESET if v & 1 != 0 => {
                 self.ta = None;
@@ -767,8 +770,7 @@ mod tests {
     }
 
     /// The YUV converter: two YUV420 macroblocks into one 32x16 texture at the base,
-    /// texel pairs Y0<<8|U and Y1<<8|V, the count, the end interrupt after the second,
-    /// and a restart from the base.
+    /// texel pairs Y0<<8|U and Y1<<8|V, the count and the end interrupt after the second.
     #[test]
     fn yuv420_macroblocks_become_a_yuv422_texture() {
         let Ok(mut s) = System::new() else { return eprintln!("no Vulkan device: skipped") };
@@ -794,7 +796,7 @@ mod tests {
             for w in mb(k).chunks_exact(4) {
                 s.write32(0x1080_0000, u32::from_le_bytes(w.try_into().unwrap()));
             }
-            assert_eq!(s.reg(r::TA_YUV_TEX_CNT), (k as u32 + 1) % 2);
+            assert_eq!(s.reg(r::TA_YUV_TEX_CNT), k as u32 + 1);
             assert_eq!(s.dc.intc.istnrm() >> YUV_DONE_BIT & 1, k as u32, "end interrupt only after the last block");
         }
         let texel = |x: usize, y: usize| {

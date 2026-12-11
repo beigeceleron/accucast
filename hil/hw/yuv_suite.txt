@@ -1,0 +1,92 @@
+YUV start
+YUV 420_one_2x2 ctrl=00000101
+YUV 420_one_2x2 mb 0 cnt=1 irq=0
+YUV 420_one_2x2 mb 1 cnt=2 irq=0
+YUV 420_one_2x2 mb 2 cnt=3 irq=0
+YUV 420_one_2x2 mb 3 cnt=4 irq=1
+YUV 420_one_2x2 crc 0 7a2e3f96
+YUV 420_one_2x2 crc 1 80ee5207
+YUV 420_one_2x2 crc 2 7d3cc5e8
+YUV 420_one_2x2 crc 3 57dc339a
+YUV 420_one_2x2 guard 2504c1b6
+YUVT 420_one_2x2 mb 0 polls=0
+YUVT 420_one_2x2 mb 1 polls=0
+YUVT 420_one_2x2 mb 2 polls=0
+YUVT 420_one_2x2 mb 3 polls=1
+YUV 420_many_2x2 ctrl=00010101
+YUV 420_many_2x2 mb 0 cnt=5 irq=0
+YUV 420_many_2x2 mb 1 cnt=6 irq=0
+YUV 420_many_2x2 mb 2 cnt=7 irq=0
+YUV 420_many_2x2 mb 3 cnt=8 irq=1
+YUV 420_many_2x2 crc 0 fac9d873
+YUV 420_many_2x2 crc 1 3c54acc1
+YUV 420_many_2x2 crc 2 6ecb7596
+YUV 420_many_2x2 crc 3 72945c06
+YUV 420_many_2x2 guard 2504c1b6
+YUVT 420_many_2x2 mb 0 polls=0
+YUVT 420_many_2x2 mb 1 polls=0
+YUVT 420_many_2x2 mb 2 polls=0
+YUVT 420_many_2x2 mb 3 polls=1
+YUV 422_one_2x1 ctrl=01000001
+YUV 422_one_2x1 mb 0 cnt=9 irq=0
+YUV 422_one_2x1 mb 1 cnt=10 irq=1
+YUV 422_one_2x1 crc 0 3410d85a
+YUV 422_one_2x1 crc 1 1c16caa3
+YUV 422_one_2x1 guard 2504c1b6
+YUVT 422_one_2x1 mb 0 polls=0
+YUVT 422_one_2x1 mb 1 polls=1
+YUV 422_many_1x2 ctrl=01010100
+YUV 422_many_1x2 mb 0 cnt=11 irq=0
+YUV 422_many_1x2 mb 1 cnt=12 irq=1
+YUV 422_many_1x2 crc 0 9f1e2dd7
+YUV 422_many_1x2 crc 1 905e300c
+YUV 422_many_1x2 guard 2504c1b6
+YUVT 422_many_1x2 mb 0 polls=0
+YUVT 422_many_1x2 mb 1 polls=1
+YUV 420_one_3x1 ctrl=00000002
+YUV 420_one_3x1 mb 0 cnt=13 irq=0
+YUV 420_one_3x1 mb 1 cnt=14 irq=0
+YUV 420_one_3x1 mb 2 cnt=15 irq=1
+YUV 420_one_3x1 crc 0 0a578ae7
+YUV 420_one_3x1 crc 1 9a487f39
+YUV 420_one_3x1 crc 2 54313054
+YUV 420_one_3x1 guard 2504c1b6
+YUVT 420_one_3x1 mb 0 polls=0
+YUVT 420_one_3x1 mb 1 polls=0
+YUVT 420_one_3x1 mb 2 polls=1
+YUV 420_restart ctrl=00000000
+YUV 420_restart mb 0 cnt=16 irq=1
+YUV 420_restart crc 0 e0a7ca0f
+YUV 420_restart guard 2504c1b6
+YUVT 420_restart mb 0 polls=1
+YUV 420_wrap_1x1 ctrl=00000000
+YUV 420_wrap_1x1 mb 0 cnt=17 irq=1
+YUV 420_wrap_1x1 mb 1 cnt=18 irq=1
+YUV 420_wrap_1x1 mb 2 cnt=19 irq=1
+YUV 420_wrap_1x1 crc 0 6dba3cc3
+YUV 420_wrap_1x1 guard 2504c1b6
+YUVT 420_wrap_1x1 mb 0 polls=1
+YUVT 420_wrap_1x1 mb 1 polls=1
+YUVT 420_wrap_1x1 mb 2 polls=1
+YUV 422_wrap_2x1 ctrl=01000001
+YUV 422_wrap_2x1 mb 0 cnt=20 irq=0
+YUV 422_wrap_2x1 mb 1 cnt=21 irq=1
+YUV 422_wrap_2x1 mb 2 cnt=22 irq=0
+YUV 422_wrap_2x1 mb 3 cnt=23 irq=1
+YUV 422_wrap_2x1 mb 4 cnt=24 irq=0
+YUV 422_wrap_2x1 crc 0 8103b1d4
+YUV 422_wrap_2x1 crc 1 4203a2ad
+YUV 422_wrap_2x1 guard 2504c1b6
+YUVT 422_wrap_2x1 mb 0 polls=0
+YUVT 422_wrap_2x1 mb 1 polls=1
+YUVT 422_wrap_2x1 mb 2 polls=0
+YUVT 422_wrap_2x1 mb 3 polls=1
+YUVT 422_wrap_2x1 mb 4 polls=0
+YUV 420_dma_2x2 ctrl=00000101
+YUV 420_dma_2x2 dma cnt=28
+YUV 420_dma_2x2 crc 0 1ebcc86d
+YUV 420_dma_2x2 crc 1 da5a7755
+YUV 420_dma_2x2 crc 2 9bf6ca2e
+YUV 420_dma_2x2 crc 3 f0d95683
+YUV 420_dma_2x2 guard 2504c1b6
+YUV done
