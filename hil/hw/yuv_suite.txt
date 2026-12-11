@@ -96,33 +96,98 @@ YUV reset_isptsp cnt before=1 after_reset=1 after_block=2 irq=1 ctrl=00000000 ba
 YUV reset_isptsp crc 0 2fbd6dbe
 YUV reset_isptsp guard 2504c1b6
 YUV dma_8x8 cnt=64
-YUVT dma_8x8 cycles dma_end=24564 yuv_end=24768
+YUVT dma_8x8 cycles dma_end=24402 yuv_end=24606
 YUV dma_1x1 cnt=1
-YUVT dma_1x1 cycles dma_end=1474 yuv_end=1612
+YUVT dma_1x1 cycles dma_end=1490 yuv_end=1644
 YUV dma_4x2 cnt=8
-YUVT dma_4x2 cycles dma_end=3822 yuv_end=3986
+YUVT dma_4x2 cycles dma_end=3966 yuv_end=4130
 YUV dma422_8x8 cnt=64
-YUVT dma422_8x8 cycles dma_end=27884 yuv_end=28088
+YUVT dma422_8x8 cycles dma_end=27572 yuv_end=27776
 YUV dma_8x8_again cnt=64
-YUVT dma_8x8_again cycles dma_end=24512 yuv_end=24716
+YUVT dma_8x8_again cycles dma_end=24544 yuv_end=24748
 YUV sq_1x1 cnt=1
-YUVT sq_1x1 cycles sq_end=1242 yuv_end=1298
+YUVT sq_1x1 cycles sq_end=1430 yuv_end=1486
 YUV sq_4x2 cnt=8
-YUVT sq_4x2 cycles sq_end=3145 yuv_end=3202
+YUVT sq_4x2 cycles sq_end=3307 yuv_end=3364
 YUV sq_8x8 cnt=64
-YUVT sq_8x8 cycles sq_end=22504 yuv_end=22550
+YUVT sq_8x8 cycles sq_end=21656 yuv_end=21702
 YUV sq422_8x8 cnt=64
 YUVT sq422_8x8 cycles sq_end=30868 yuv_end=30914
 YUV sq_8x8_again cnt=64
-YUVT sq_8x8_again cycles sq_end=22334 yuv_end=22380
+YUVT sq_8x8_again cycles sq_end=22714 yuv_end=22760
+YUV dma_count final=64
+YUVT dma_count cnt=1 at=5570
+YUVT dma_count cnt=2 at=5998
+YUVT dma_count cnt=3 at=6262
+YUVT dma_count cnt=4 at=6518
+YUVT dma_count cnt=5 at=6774
+YUVT dma_count cnt=6 at=7030
+YUVT dma_count cnt=7 at=7294
+YUVT dma_count cnt=8 at=7550
+YUVT dma_count cnt=9 at=7830
+YUVT dma_count cnt=10 at=8134
+YUVT dma_count cnt=11 at=8582
+YUVT dma_count cnt=12 at=8850
+YUVT dma_count cnt=13 at=9366
+YUVT dma_count cnt=14 at=9486
+YUVT dma_count cnt=15 at=9750
+YUVT dma_count cnt=16 at=10210
+YUVT dma_count cnt=17 at=10474
+YUVT dma_count cnt=18 at=10710
+YUVT dma_count cnt=19 at=11086
+YUVT dma_count cnt=20 at=11350
+YUVT dma_count cnt=21 at=11610
+YUVT dma_count cnt=22 at=11978
+YUVT dma_count cnt=23 at=12246
+YUVT dma_count cnt=24 at=12510
+YUVT dma_count cnt=25 at=12774
+YUVT dma_count cnt=26 at=13086
+YUVT dma_count cnt=27 at=13342
+YUVT dma_count cnt=28 at=13610
+YUVT dma_count cnt=29 at=13890
+YUVT dma_count cnt=30 at=14338
+YUVT dma_count cnt=31 at=14594
+YUVT dma_count cnt=32 at=14850
+YUVT dma_count cnt=33 at=15306
+YUVT dma_count cnt=34 at=15534
+YUVT dma_count cnt=35 at=15790
+YUVT dma_count cnt=36 at=16150
+YUVT dma_count cnt=37 at=16418
+YUVT dma_count cnt=38 at=16874
+YUVT dma_count cnt=39 at=17134
+YUVT dma_count cnt=40 at=17390
+YUVT dma_count cnt=41 at=17838
+YUVT dma_count cnt=42 at=18142
+YUVT dma_count cnt=43 at=18398
+YUVT dma_count cnt=44 at=18762
+YUVT dma_count cnt=45 at=19018
+YUVT dma_count cnt=46 at=19274
+YUVT dma_count cnt=47 at=19530
+YUVT dma_count cnt=48 at=19790
+YUVT dma_count cnt=49 at=20078
+YUVT dma_count cnt=50 at=20382
+YUVT dma_count cnt=51 at=20638
+YUVT dma_count cnt=52 at=21158
+YUVT dma_count cnt=53 at=21278
+YUVT dma_count cnt=54 at=21542
+YUVT dma_count cnt=55 at=22006
+YUVT dma_count cnt=56 at=22262
+YUVT dma_count cnt=57 at=22518
+YUVT dma_count cnt=58 at=22938
+YUVT dma_count cnt=59 at=23194
+YUVT dma_count cnt=60 at=23654
+YUVT dma_count cnt=61 at=23910
+YUVT dma_count cnt=62 at=24166
+YUVT dma_count cnt=63 at=24614
+YUVT dma_count cnt=64 at=24918
 YUV done
-# run 2: YUVT dma_8x8 cycles dma_end=24584 yuv_end=24788
-# run 2: YUVT dma_1x1 cycles dma_end=1454 yuv_end=1592
-# run 2: YUVT dma_4x2 cycles dma_end=3958 yuv_end=4122
-# run 2: YUVT dma422_8x8 cycles dma_end=27596 yuv_end=27800
-# run 2: YUVT dma_8x8_again cycles dma_end=24616 yuv_end=24820
-# run 2: YUVT sq_1x1 cycles sq_end=1302 yuv_end=1358
-# run 2: YUVT sq_4x2 cycles sq_end=3245 yuv_end=3302
-# run 2: YUVT sq_8x8 cycles sq_end=22602 yuv_end=22648
-# run 2: YUVT sq422_8x8 cycles sq_end=30928 yuv_end=30974
-# run 2: YUVT sq_8x8_again cycles sq_end=22654 yuv_end=22700
+# run 2: YUVT dma_8x8 cycles dma_end=23114 yuv_end=23318
+# run 2: YUVT dma_1x1 cycles dma_end=1476 yuv_end=1670
+# run 2: YUVT dma_4x2 cycles dma_end=3558 yuv_end=3722
+# run 2: YUVT dma422_8x8 cycles dma_end=25736 yuv_end=25940
+# run 2: YUVT dma_8x8_again cycles dma_end=22050 yuv_end=22254
+# run 2: YUVT sq_1x1 cycles sq_end=1416 yuv_end=1472
+# run 2: YUVT sq_4x2 cycles sq_end=3257 yuv_end=3314
+# run 2: YUVT sq_8x8 cycles sq_end=22596 yuv_end=22642
+# run 2: YUVT sq422_8x8 cycles sq_end=30560 yuv_end=30606
+# run 2: YUVT sq_8x8_again cycles sq_end=21684 yuv_end=21730

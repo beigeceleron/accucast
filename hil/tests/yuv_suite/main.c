@@ -274,6 +274,47 @@ static void sq_timing_case(const char *name, int yuv422, int us, int vs) {
     printf("YUVT %s cycles sq_end=%lu yuv_end=%lu\n", name, (unsigned long)t_sq, (unsigned long)t_yuv);
 }
 
+/* A 64-block YUV420 CH2-DMA, the counter sampled as it runs: the cycle (from just before
+   the DMA call) each new TA_YUV_TEX_CNT value is first read. Timing only. */
+static void dma_count_case(void) {
+    static uint32_t at[80], val[80];
+    int n = 0;
+    int size = 64 * 384;
+    lcg = 0xBEEF01u;
+    for(int i = 0; i < size / 4; i++)
+        big[i] = next_word();
+    dcache_wback_range((uintptr_t)big, size);
+    PVR(0x008) = 1;
+    (void)PVR(0x008);
+    PVR(0x008) = 0;
+    (void)PVR(0x008);
+    PVR(TA_YUV_TEX_CTRL) = 0x0707;
+    PVR(TA_YUV_TEX_BASE) = 0x300000;
+    (void)PVR(TA_YUV_TEX_BASE);
+    int old = irq_disable();
+    ISTNRM = YUV_BIT;
+    uint32_t last = PVR(TA_YUV_TEX_CNT);
+    uint64_t t0 = pc1_now();
+    pvr_dma_transfer(big, 0, size, PVR_DMA_YUV, 0, NULL, NULL);
+    for(int k = 0; k < 2000000 && n < 80; k++) {
+        uint32_t c = PVR(TA_YUV_TEX_CNT);
+        uint64_t t = pc1_now();
+        if(c != last) {
+            at[n] = (uint32_t)(t - t0);
+            val[n] = c;
+            n++;
+            last = c;
+            if(c == 64)
+                break;
+        }
+    }
+    ISTNRM = YUV_BIT;
+    irq_restore(old);
+    printf("YUV dma_count final=%lu\n", (unsigned long)last);
+    for(int i = 0; i < n; i++)
+        printf("YUVT dma_count cnt=%lu at=%lu\n", (unsigned long)val[i], (unsigned long)at[i]);
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -294,6 +335,7 @@ int main(int argc, char **argv) {
     sq_timing_case("sq_8x8", 0, 8, 8);
     sq_timing_case("sq422_8x8", 1, 8, 8);
     sq_timing_case("sq_8x8_again", 0, 8, 8);
+    dma_count_case();
     printf("YUV done\nT done\n");
     return 0;
 }

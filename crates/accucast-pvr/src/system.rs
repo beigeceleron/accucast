@@ -145,7 +145,7 @@ pub struct System {
 /// (V_Size+1)*16, macroblocks left to right then down; with 1, (U_Size+1)*(V_Size+1)
 /// 16x16 textures one after another. After the last macroblock `ISTNRM` bit 6 is raised
 /// (after the time below) and the converter starts again at the base. `TA_YUV_TEX_CNT` (13 bits)
-/// counts every macroblock stored. Unlike the manual says, writing `TA_YUV_TEX_BASE`
+/// counts every macroblock stored, each when its output is done. Unlike the manual says, writing `TA_YUV_TEX_BASE`
 /// restarts nothing: a part-received macroblock is kept, the position within the
 /// texture goes on (only the address it counts from changes) and the count is not
 /// cleared. A TA soft reset (`SOFTRESET` bit 0) clears all three; the ISP/TSP's (bit 1)
@@ -164,6 +164,8 @@ pub struct Yuv {
     free: u64,
     /// When the engine is done with each line still in its input FIFO, oldest first.
     queued: std::collections::VecDeque<u64>,
+    /// When each block not yet counted finishes its output, oldest first.
+    counting: std::collections::VecDeque<u64>,
     /// The line just asked for is a DMA's first and found the engine idle: it pays the
     /// start-up (set when the bus is asked).
     #[serde(skip)]
@@ -368,9 +370,10 @@ impl System {
                 }
             }
             self.yuv.done += 1;
-            self.yuv.count = (self.yuv.count + 1) & 0x1FFF;
-            // Writing the block out holds the engine (the FIFO goes on taking lines).
+            // Writing the block out holds the engine (the FIFO goes on taking lines); the
+            // count goes up when the output is done.
             self.yuv.free += k_out;
+            self.yuv.counting.push_back(self.yuv.free);
             if self.yuv.done == us * vs {
                 self.yuv.done = 0;
                 let at = self.yuv.free + k_irq;
@@ -378,8 +381,17 @@ impl System {
                 let i = due.iter().position(|d| d.0 > at).unwrap_or(due.len());
                 due.insert(i, (at, YUV_DONE_BIT));
             }
-            self.set_reg(r::TA_YUV_TEX_CNT, self.yuv.count);
         }
+        self.yuv_count(self.dc.now());
+    }
+
+    /// `TA_YUV_TEX_CNT` as of `now`: the blocks whose output is done.
+    fn yuv_count(&mut self, now: u64) {
+        while self.yuv.counting.front().is_some_and(|&t| t <= now) {
+            self.yuv.counting.pop_front();
+            self.yuv.count = (self.yuv.count + 1) & 0x1FFF;
+        }
+        self.set_reg(r::TA_YUV_TEX_CNT, self.yuv.count);
     }
 
     /// Raise the end-of-list bits due by `now`.
@@ -581,6 +593,10 @@ impl PhysMem for System {
         self.dc.read16(a)
     }
     fn read32(&mut self, a: u32) -> u32 {
+        if a & 0x1FFF_FFFF == PVR_BASE + r::TA_YUV_TEX_CNT && !self.yuv.counting.is_empty() {
+            let now = self.dc.now();
+            self.yuv_count(now);
+        }
         self.dc.read32(a)
     }
     fn bus_ready(&mut self, p: u32, n: usize, write: bool, at: u64) -> u64 {
@@ -860,9 +876,12 @@ mod tests {
             for w in mb(k).chunks_exact(4) {
                 s.write32(0x1080_0000, u32::from_le_bytes(w.try_into().unwrap()));
             }
+            // The count and the end interrupt (only after the last block) once their time
+            // is up.
+            let done = s.yuv.free + YUV_IRQ;
+            s.advance(done);
+            s.yuv_count(done);
             assert_eq!(s.reg(r::TA_YUV_TEX_CNT), k as u32 + 1);
-            // The end interrupt only after the last block, once its time is up.
-            s.advance(s.yuv.free + YUV_IRQ);
             assert_eq!(s.dc.intc.istnrm() >> YUV_DONE_BIT & 1, k as u32, "end interrupt only after the last block");
         }
         let texel = |x: usize, y: usize| {
