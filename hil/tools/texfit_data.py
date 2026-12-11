@@ -113,5 +113,27 @@ for hwf in sorted(glob.glob('hil/out/frame_replay/*_hw.txt')):
     for var, mask in (('', 0), ('_no_tr', 0x18), ('_no_op', 0x26), ('_none', 0x3E)):
         if name + var in hw:
             out.append(f'{prefix}/frame_{n} {mask} {hw[name + var]:.0f} {game}:{n}{var or "_full"}')
+# pvr_suite's scenes (the fixtures), timed by hil/tools/render_times.sh into
+# hil/hw/pvr_render_times_*.txt: the median of the display-off runs over every run; each
+# fixture's VRAM and registers unpacked to hil/out/texfit/suite/<name>.{vram,regs}.
+import subprocess
+suite = {}
+for path in sorted(glob.glob('hil/hw/pvr_render_times_*.txt')):
+    for l in open(path, errors='replace'):
+        f = l.split()
+        if len(f) >= 9 and f[1] == 'render' and f[7] == 'disp=0':
+            t = int(f[6].removeprefix('tsp='))
+            if t:
+                suite.setdefault(f[2], []).append(t)
+os.makedirs('hil/out/texfit/suite', exist_ok=True)
+for name, ts in sorted(suite.items()):
+    fx = f'fixtures/{name}'
+    if not os.path.exists(f'{fx}/vram_pre.bin.zst'):
+        continue
+    pre = f'hil/out/texfit/suite/{name}'
+    for src, dst in (('vram_pre.bin.zst', 'vram'), ('pvr_regs.bin.zst', 'regs')):
+        if not os.path.exists(f'{pre}.{dst}'):
+            subprocess.run(['zstd', '-qdf', f'{fx}/{src}', '-o', f'{pre}.{dst}'], check=True)
+    out.append(f'{pre} 0 {st.median(ts):.0f} suite:{name}')
 open('hil/out/texfit/data.txt', 'w').write('\n'.join(out) + '\n')
 print(len(out), 'measurements')

@@ -365,6 +365,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         }
         f.tr_layers = layers.iter().copied().max().unwrap_or(0) as u32;
         f.tr_layers_vis = layers_vis.iter().copied().max().unwrap_or(0) as u32;
+        f.presort = cfg.presort || reg.presort;
         t.tsp += PT_LAYERS[pt_layers.min(3) as usize] * pt_cover;
         t.mem += PT_MEM[pt_layers.min(3) as usize] * pt_cover;
         t.pt = pt_layers;

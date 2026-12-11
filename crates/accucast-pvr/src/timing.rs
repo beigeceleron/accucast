@@ -74,6 +74,12 @@ const TSP_OPAQUE: f64 = 2082.0;
 /// 4-5, 6-8, 9-16, 17-31 (a row that is one run costs nothing more); the first 12 of a
 /// tile are absorbed (rounds 3-4: partial and small opaque quads; 18 cycles a tile RMS).
 const RUN_COST: [f64; 7] = [5.88, 7.46, 7.42, 6.43, 3.44, 0.59, 0.62];
+/// [`Costs::ss_px`] (fitted, `ss_*`).
+const SS_PX: [f64; 2] = [4.08, 13.72];
+/// [`Costs::presort_tr`] (fitted).
+const PRESORT_TR: f64 = 0.6302;
+/// [`Costs::pal32_px`] (fitted).
+const PAL32_PX: f64 = 1.816;
 const RUN_SLACK: f64 = 12.0;
 const PT_LAYERS: [f64; 4] = [0.0, 2980.0, 5067.0, 5245.0];
 /// The memory's part of them (from the display-on times, where the memory is the bottleneck).
@@ -240,6 +246,13 @@ pub struct Costs {
     pub mem_stage: f64,
     /// From `STARTRENDER` to the first tile, and the end's (cycles).
     pub fixed: f64,
+    /// The TSP a super-sampled textured pixel, on top of its texture's cost (`ss_*`):
+    /// point sampled, filtered.
+    pub ss_px: [f64; 2],
+    /// The translucent TSP terms' factor when presorted (`tr_presort`, `region_presort`).
+    pub presort_tr: f64,
+    /// The TSP a paletted textured pixel from an ARGB8888 palette (`pal_argb8888`).
+    pub pal32_px: f64,
     /// The TSP a textured entry whose texture the tile before did not use (its first reads
     /// cold: ~450 a tile alone against repeated, `hil/gen/warm.recipe`).
     pub tex_cold: f64,
@@ -308,6 +321,10 @@ pub struct TexUse {
     pub scatter: f32,
     /// The level read's size, log2 of its bytes ([`Costs::size`]).
     pub lsize: f32,
+    /// Super-sampled ([`Costs::ss_px`] a pixel on top).
+    pub ss: bool,
+    /// Paletted, the palette ARGB8888 ([`Costs::pal32_px`] a pixel on top).
+    pub pal32: bool,
 }
 
 /// A polygon's texture reads, as the TSP works out its mip level (`Shade::mip_k`, the
@@ -320,6 +337,9 @@ struct Sampler {
     mips: bool,
     /// Dcalc Ctrl: K at the first vertex (`tsp::mip_k`).
     dcalc: bool,
+    /// Super-sample texture (TSP bit 12): four samples a pixel, half a pixel apart, from
+    /// the next finer level (the shader's).
+    ss: bool,
     planes: std::cell::OnceCell<Planes>,
     su: f64,
     sv: f64,
@@ -398,7 +418,8 @@ impl Sampler {
             return None;
         }
         let t = Texture::new(p.tcw, p.tsp);
-        if t.w * t.h <= 256 {
+        // (Small textures cost nothing measurable, but super-sampled every pixel does.)
+        if t.w * t.h <= 256 && p.tsp.0 & (1 << 12) == 0 {
             return None;
         }
         let class = if t.vq {
@@ -413,7 +434,7 @@ impl Sampler {
         };
         let filter = (p.tsp.0 >> 13) & 3;
         let sc = if class == 4 { *scatter.entry(p.tcw & 0x3FFF_FFFF).or_insert_with(|| vq_scatter(vram, &t)) } else { 0.0 };
-        Some(Sampler { verts: p.verts, tsp: p.tsp.0, mips: t.has_mips(), dcalc: p.isp.0 & (1 << 20) != 0, planes: std::cell::OnceCell::new(), su: t.w as f64, sv: t.h as f64, maxl: t.w.trailing_zeros(), coarser: (filter == 3) as u32, class, filter, scatter: sc, tcw: p.tcw & 0xFFFF_FFFF })
+        Some(Sampler { verts: p.verts, tsp: p.tsp.0, mips: t.has_mips(), dcalc: p.isp.0 & (1 << 20) != 0, ss: p.tsp.0 & (1 << 12) != 0, planes: std::cell::OnceCell::new(), su: t.w as f64, sv: t.h as f64, maxl: t.w.trailing_zeros(), coarser: (filter == 3) as u32, class, filter, scatter: sc, tcw: p.tcw & 0xFFFF_FFFF })
     }
 
     /// At (x, y): whether a lower mip level than the top is read, and texels a pixel's
@@ -438,6 +459,8 @@ impl Sampler {
         };
         let f = len(ux, vx).max(len(uy, vy));
         let drop = if k > 0.0 { (mip_drop(k, 1.0 / z.abs(), self.maxl) + self.coarser).min(self.maxl) } else { 0 };
+        // Super-sampling reads a level finer, its samples half a pixel apart.
+        let (drop, f) = if self.ss { (drop.saturating_sub(1), f / 2.0) } else { (drop, f) };
         let f = f / (1u64 << drop) as f64;
         (drop > 0, if f > 0.0 && f.is_finite() { f.log2() } else { -10.0 }, drop)
     }
@@ -458,6 +481,8 @@ impl Sampler {
             tr,
             lf: lf.1 as f32,
             px: px as f32,
+            ss: self.ss,
+            pal32: false,
             scatter: self.scatter,
             lsize: bytes.log2() as f32,
         }
@@ -522,6 +547,9 @@ pub struct TileFeatures {
     pub tr_entries: u32,
     pub tr_layers: u32,
     pub tr_layers_vis: u32,
+    /// Translucent polygons presorted (`ISP_FEED_CFG` bit 0 or the region's Pre Sort): the
+    /// ISP takes each once, in order, instead of once a layer (`tr_presort`).
+    pub presort: bool,
     /// The rows with a pixel of each triangle (the ISP works a row of a triangle at a time).
     pub isp_rows: u32,
     /// The rows modifier volumes' triangles' boxes reach.
@@ -684,8 +712,8 @@ pub fn earliest(tiles: usize) -> u64 {
 const TEX_COST: [[[[f64; KNOTS.len()]; 2]; 2]; CLASSES] = [
     // tw16
     [
-        [[0.0000, 0.0000, 0.0000, 0.0000, 0.0384, 0.2188, 0.8231, 2.1457, 3.5979, 4.5831, 5.3079, 5.9760], [0.0000, 0.1614, 0.4474, 0.9000, 1.5447, 2.3863, 3.4183, 4.6232, 5.9713, 7.4229, 8.9352, 10.4705]], // point: top, lower
-        [[0.0000, 0.0000, 0.0000, 0.0122, 0.6529, 0.3938, 2.3482, 1.3452, 3.3649, 4.8958, 7.1007, 7.0498], [0.3431, 1.2007, 2.0444, 2.8133, 3.3796, 3.5524, 3.0972, 1.0816, 0.2798, 1.2957, 2.9913, 4.9232]], // bilinear: top, lower
+        [[0.0000, 0.0000, 0.0000, 0.0000, 0.0384, 0.2188, 0.8231, 2.1457, 3.5979, 4.5831, 5.3079, 5.9760], [0.0122, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.0956, 0.2116, 1.1222, 2.9905, 5.3549, 7.8358]], // point: top, lower
+        [[0.0000, 0.0000, 0.0000, 0.0122, 0.6529, 0.3938, 2.3482, 1.3452, 3.3649, 4.8958, 7.1007, 7.0498], [0.3791, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 2.7138, 0.0000, 0.0000, 0.0000, 0.0000, 0.6527]], // bilinear: top, lower
     ],
     // lin16
     [
@@ -753,6 +781,9 @@ pub static COSTS: Costs = Costs {
     isp_hide: 1e9,
     mem_stage: 0.0,
     fixed: FIXED,
+    ss_px: SS_PX,
+    presort_tr: PRESORT_TR,
+    pal32_px: PAL32_PX,
     size: [1.0; SIZE_KNOTS.len()],
     tex_cold: 55.6,
 };
@@ -782,19 +813,21 @@ pub fn price_tile(t: &TileFeatures, table: &Costs) -> Tile {
             }
             tile.tsp += table.tsp_trmod * t.mod_entries[1] as f64;
             tile.isp += table.isp_entry * t.isp_entries as f64 + table.isp_edge * t.isp_edges as f64;
-            tile.tsp += table.tr_poly * t.tile.tr as f64 + table.tr_row * t.tr_rows as f64 + table.tr_pixel * t.tr_px;
+            let tr_tsp = table.tr_poly * t.tile.tr as f64 + table.tr_row * t.tr_rows as f64 + table.tr_pixel * t.tr_px;
+            tile.tsp += if t.presort { table.presort_tr * tr_tsp } else { tr_tsp };
             tile.tsp += table.run_scale * run_cost(&t.runs, table) + table.tsp_vis_entry * t.vis_entries.saturating_sub(1) as f64;
             tile.tsp += tri_setup(t, table);
-            tile.isp += table.isp_sort * t.tr_entries as f64 * t.tr_layers_vis as f64;
+            let sort_layers = if t.presort { 1 } else { t.tr_layers_vis } as f64;
+            tile.isp += table.isp_sort * t.tr_entries as f64 * sort_layers;
             if t.tile.pt > 0 {
                 tile.isp += table.isp_pt;
             }
             tile.isp += table.isp_row * t.isp_rows as f64 + table.mod_row * t.mod_rows as f64;
-            tile.isp += (table.isp_sort_row * t.tr_tri_rows as f64 + table.isp_sort_mod * t.mod_entries[1] as f64) * t.tr_layers_vis as f64;
+            tile.isp += (table.isp_sort_row * t.tr_tri_rows as f64 + table.isp_sort_mod * t.mod_entries[1] as f64) * sort_layers;
             tile.isp += table.isp_tile - ISP_TILE;
             for u in &t.tex {
                 let (ts, m) = table.price(u);
-                tile.tsp += ts;
+                tile.tsp += ts + if u.ss { table.ss_px[(u.key >> 1 & 1) as usize] * u.px as f64 } else { 0.0 } + if u.pal32 { table.pal32_px * u.px as f64 } else { 0.0 };
                 tile.mem += m;
             }
             tile
@@ -827,6 +860,13 @@ pub fn features(vram: &Vram, regs: RegDump<'_>) -> Features {
             hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
         })
     };
+    let mut tiles = tiles;
+    // A paletted texel's colour from an ARGB8888 palette ([`Costs::pal32_px`]).
+    if regs.get(r::PAL_RAM_CTRL) & 3 == 3 {
+        for u in tiles.iter_mut().flat_map(|t| t.tex.iter_mut()) {
+            u.pal32 = matches!(u.key >> 2, 2 | 3);
+        }
+    }
     let display_line = ((regs.get(r::FB_R_SIZE) & 0x3FF) + 1) * 4;
     Features { tiles, display_line }
 }

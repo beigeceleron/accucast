@@ -3206,7 +3206,7 @@ static int timing_only;
 /* "@render": time each scene's render instead (hil_time_render), 8 runs each, to
    render_cycles.txt. */
 static int render_timing;
-static char timing_buf[96 * 1024];
+static char timing_buf[256 * 1024];
 static int timing_len;
 
 /* Registers scenes set that pvr_init() does not, and that stay as they are for every
@@ -3280,6 +3280,9 @@ static int run_scene_inner(const scene_t *s) {
     }
     else {
         hil_render_frames(s->draw, 3);
+        /* (Before the timed renders as well as the capture's.) */
+        if(s->post)
+            s->post();
         if(render_timing)
             timing_len = hil_time_render(timing_buf, timing_len, sizeof(timing_buf), s->name, 8);
         else if(timing_only && timing_len < (int)sizeof(timing_buf) - 256) {
@@ -3289,7 +3292,7 @@ static int run_scene_inner(const scene_t *s) {
                                        (unsigned)hil_draw_cycles[i]);
         }
     }
-    if(s->post)
+    if(s->rtt && s->post)
         s->post();
     int r = timing_only ? 0 : hil_capture_scene(s->name);
     hdr_or_mode1 = hdr_or_mode2 = 0;

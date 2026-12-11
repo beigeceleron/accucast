@@ -28,7 +28,11 @@ const NK: usize = KNOTS.len();
 /// triangle and four modifier terms, the translucent modifier's TSP, and the geometry's
 /// eight (`Costs::isp_entry` .. `overlap`).
 const NT: usize = CLASSES * 2 * 2 * NK + 2 * 2 * NK;
-const NP: usize = NT + 32 + SIZES + 8;
+const NP: usize = NT + 32 + SIZES + 8 + 4;
+/// `Costs::ss_px` (two), `presort_tr` and `pal32_px`, the last four.
+const SSPX: usize = NP - 4;
+const PRESORT: usize = NP - 2;
+const PAL32: usize = NP - 1;
 /// The run costs (`Costs::run_cost`, then `run_slack`), after the sizes.
 const RUN0: usize = NT + 32 + SIZES;
 /// `Costs::isp_ahead` (tiles; rounded when used).
@@ -79,6 +83,9 @@ fn to_vec(t: &Costs) -> Vec<f64> {
     v.extend_from_slice(&t.size);
     v.extend_from_slice(&t.run_cost);
     v.push(t.run_slack);
+    v.extend_from_slice(&t.ss_px);
+    v.push(t.presort_tr);
+    v.push(t.pal32_px);
     v
 }
 
@@ -147,6 +154,9 @@ fn costs_of(v: &[f64]) -> Costs {
     t.size.copy_from_slice(&v[SIZE0..SIZE0 + SIZES]);
     t.run_cost.copy_from_slice(&v[RUN0..RUN0 + 7]);
     t.run_slack = v[RUN0 + 7];
+    t.ss_px = [v[SSPX], v[SSPX + 1]];
+    t.presort_tr = v[PRESORT];
+    t.pal32_px = v[PAL32];
     t
 }
 
@@ -310,6 +320,8 @@ fn main() -> anyhow::Result<()> {
     let anchor_weight: f64 = args.windows(2).find(|w| w[0] == "--anchor-weight").map_or(10.0, |w| w[1].parse().unwrap());
     // Rounds 3 on (one effect each, whole frames).
     let synth_weight: f64 = args.windows(2).find(|w| w[0] == "--synth-weight").map_or(1.0, |w| w[1].parse().unwrap());
+    // pvr_suite's scenes (hil/hw/pvr_render_times_*.txt).
+    let suite_weight: f64 = args.windows(2).find(|w| w[0] == "--suite-weight").map_or(1.0, |w| w[1].parse().unwrap());
     let iters: usize = args.windows(2).find(|w| w[0] == "--iters").map_or(25, |w| w[1].parse().unwrap());
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let data = std::fs::read_to_string(root.join("hil/out/texfit/data.txt"))?;
@@ -375,7 +387,15 @@ fn main() -> anyhow::Result<()> {
         keys.sort_unstable();
         keys.dedup();
         let tr = feats.tiles.iter().any(|t| t.tex.iter().any(|u| u.tr));
-        let weight = if tag.starts_with("r1:") || tag.starts_with("r2:") { anchor_weight } else if tag.starts_with('r') { synth_weight } else { game_weight };
+        let weight = if tag.starts_with("r1:") || tag.starts_with("r2:") {
+            anchor_weight
+        } else if tag.starts_with("suite:") {
+            suite_weight
+        } else if tag.starts_with('r') {
+            synth_weight
+        } else {
+            game_weight
+        };
         ms.push(M { tag: tag.to_string(), console, f: std::rc::Rc::new(feats), tile: None, isp_alone: false, in_frame: false, alone: false, keys, tr, fit: !hold.iter().any(|h| tag.starts_with(h.as_str())), weight });
     }
     println!("{} measurements, {} frames", ms.len(), frames.len());
@@ -400,12 +420,29 @@ fn main() -> anyhow::Result<()> {
             // (The texture-size factors together.)
             "size" => Ok((SIZE0..SIZE0 + SIZES).collect::<Vec<_>>()),
             "runs" => Ok((RUN0..RUN0 + 8).collect::<Vec<_>>()),
+            // Everything but the terms added with pvr_suite's timings (ss_px, presort_tr,
+            // pal32_px): fit those alone against the table as it is.
+            "old" => Ok((0..SSPX).collect::<Vec<_>>()),
             n => NAMES.iter().position(|m| *m == n).map(|j| vec![NT + j]).ok_or_else(|| anyhow::anyhow!("--fix: no term {}", n)),
         })
         .collect::<anyhow::Result<Vec<_>>>()?
         .into_iter()
         .flatten()
         .collect();
+    // `--free c,f,l`: a table curve (class, filtered, lower level) fitted although `--fix
+    // old` holds the rest.
+    let fixed: Vec<usize> = {
+        let free: Vec<usize> = args
+            .windows(2)
+            .filter(|w| w[0] == "--free")
+            .flat_map(|w| {
+                let v: Vec<usize> = w[1].split(',').map(|x| x.parse().unwrap()).collect();
+                let at = ((v[0] * 2 + v[1]) * 2 + v[2]) * NK;
+                at..at + NK
+            })
+            .collect();
+        fixed.into_iter().filter(|j| !free.contains(j)).collect()
+    };
     let mut t = t0.clone();
     report(&ms, &Tab::cold(COSTS.clone()), "the table now");
     let fit: Vec<usize> = (0..ms.len()).filter(|&i| ms[i].fit).collect();
@@ -536,7 +573,7 @@ fn main() -> anyhow::Result<()> {
     );
     println!("tex_cold (a textured entry's texture new to the tile) {:.1}", t[WARM]);
     println!("size {:.3?} isp_ahead {:.1} mem_stage {} fixed {:.0} isp_hide {:.0}", &t[SIZE0..SIZE0 + SIZES], t[AHEAD], t[AHEAD + 1], t[AHEAD + 2], t[AHEAD + 3]);
-    println!("run_cost {:.3?} run_slack {:.2}", &t[RUN0..RUN0 + 7], t[RUN0 + 7]);
+    println!("run_cost {:.3?} run_slack {:.2} ss_px {:.2?} presort_tr {:.4} pal32_px {:.3}", &t[RUN0..RUN0 + 7], t[RUN0 + 7], &t[SSPX..SSPX + 2], t[PRESORT], t[PAL32]);
     println!("tri_setup {:.2} tri_rows {:.2} tri_free {:.1} mix2 {:.3}", t[AHEAD + 4], t[AHEAD + 5], t[AHEAD + 6], t[AHEAD + 7]);
     println!("#[rustfmt::skip]\nconst TEX_COST: [[[[f64; KNOTS.len()]; 2]; 2]; CLASSES] = [");
     for (c, name) in tab.cost.iter().zip(timing::CLASS_NAMES) {

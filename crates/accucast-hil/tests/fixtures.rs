@@ -128,11 +128,23 @@ fn exact_fixtures_stay_exact() {
         let vram = render(&r, &fx);
         let layout = FbLayout::from_write_regs(fx.regs());
         let d = diff::diff_framebuffer(&layout, &fx.vram_post, &vram, 8).unwrap();
-        if !d.is_identical() {
+        if !d.is_identical() && !within_console_variation(&fx, &layout, &vram) {
             failures.push(format!("{}: {d}", fx.meta.name));
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Every pixel of the render is one the console produced in some run of the scene (the
+/// fixture's capture or a repeat): exact as far as the console repeats itself.
+fn within_console_variation(fx: &Fixture, layout: &FbLayout, vram: &[u8]) -> bool {
+    if fx.repeats.is_empty() {
+        return false;
+    }
+    let (hw, vk) = (layout.decode_rgba8(&fx.vram_post).unwrap(), layout.decode_rgba8(vram).unwrap());
+    let mut samples: Vec<&[u8]> = vec![&hw];
+    samples.extend(fx.repeats.iter().map(|r| &r[..]));
+    diff::variation(&samples, &vk).within()
 }
 
 /// `tr_accum` cannot be bit-exact (two hardware captures of it differ in

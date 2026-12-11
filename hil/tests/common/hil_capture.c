@@ -291,10 +291,12 @@ int hil_capture_scene(const char *name) {
 /* Re-run the scene's render `reps` times with interrupts off, as hil_capture_scene does,
  * timing it: CPU cycles (performance counter 1, KOS's clock: elapsed-time mode) from the
  * STARTRENDER write to each render-done bit of ISTNRM (bit 0 video, 1 ISP, 2 TSP), polled
- * about every 30 cycles. One line per run is appended to out:
- *   HIL: render <scene> <rep> video=<c> isp=<c> tsp=<c>
+ * about every 30 cycles; then HIL_TIME_OFF_REPS runs more with the display's framebuffer
+ * reads off (FB_R_CTRL bit 0). One line per run is appended to out:
+ *   HIL: render <scene> <rep> video=<c> isp=<c> tsp=<c> disp=<0|1> line=<SPG line at the start>
  * (0 for a bit not seen: the wait ends 10 ms after TSP's, or at about four seconds).
  * Returns the new length. */
+#define HIL_TIME_OFF_REPS 4
 static uint64_t pc1_now(void) {
     uint32_t h1, l, h2;
     do {
@@ -306,10 +308,18 @@ static uint64_t pc1_now(void) {
 }
 
 int hil_time_render(char *out, int len, int cap, const char *name, int reps) {
-    for(int rep = 0; rep < reps; rep++) {
+    /* `reps` runs as the display is, then HIL_TIME_OFF_REPS with the display's framebuffer
+       reads off (FB_R_CTRL bit 0 clear: no contention, the same to a few cycles). */
+    volatile uint32_t *fb_r_ctrl = (volatile uint32_t *)0xA05F8044;
+    uint32_t ctrl0 = *fb_r_ctrl;
+    for(int rep = 0; rep < reps + HIL_TIME_OFF_REPS; rep++) {
         uint32_t t[3] = { 0, 0, 0 };
+        int disp = rep < reps;
+        if(!disp)
+            *fb_r_ctrl = ctrl0 & ~1u;
         int old = irq_disable();
         SB_ISTNRM = ISTNRM_RENDER_DONE_MASK;
+        uint32_t line = *(volatile uint32_t *)0xA05F810C & 0x3FF; /* SPG_STATUS */
         uint64_t t0 = pc1_now();
         PVR_REG(0x014) = 0xFFFFFFFFu;                    /* STARTRENDER */
         uint32_t seen = 0;
@@ -327,9 +337,10 @@ int hil_time_render(char *out, int len, int cap, const char *name, int reps) {
         }
         SB_ISTNRM = ISTNRM_RENDER_DONE_MASK;
         irq_restore(old);
+        *fb_r_ctrl = ctrl0;
         if(len < cap - 128)
-            len += snprintf(out + len, cap - len, "HIL: render %s %d video=%lu isp=%lu tsp=%lu\n", name, rep,
-                            (unsigned long)t[0], (unsigned long)t[1], (unsigned long)t[2]);
+            len += snprintf(out + len, cap - len, "HIL: render %s %d video=%lu isp=%lu tsp=%lu disp=%d line=%lu\n", name, rep,
+                            (unsigned long)t[0], (unsigned long)t[1], (unsigned long)t[2], disp, (unsigned long)line);
     }
     return len;
 }

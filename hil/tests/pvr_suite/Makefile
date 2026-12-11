@@ -16,8 +16,9 @@ clean: rm-elf
 rm-elf:
 	-rm -f $(TARGET)
 
-# HIL_OUT_DIR is baked in, so always rebuild the capture helper.
-hil_capture.o: FORCE
+# HIL_OUT_DIR is baked in (the capture helper's dumps, main.c's scenes.txt), so always
+# rebuild those.
+hil_capture.o main.o: FORCE
 FORCE:
 
 $(TARGET): $(OBJS)

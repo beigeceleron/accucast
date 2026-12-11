@@ -66,6 +66,44 @@ impl PixelDiff {
     }
 }
 
+/// A render against the console's own variation: `samples` are the console's
+/// framebuffers for the same render in several runs (RGBA8, the first the fixture's).
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Variation {
+    /// Runs compared.
+    pub samples: usize,
+    /// Pixels where the console's runs disagree among themselves.
+    pub unstable: usize,
+    /// Pixels where the render matches none of the runs.
+    pub outside: usize,
+    /// Of those, pixels where every run agreed (the render is wrong where the console
+    /// repeats itself).
+    pub stable_outside: usize,
+}
+
+impl Variation {
+    /// Every pixel is one the console produced in some run.
+    pub fn within(&self) -> bool {
+        self.outside == 0
+    }
+}
+
+/// Compare `actual` (RGBA8) with the console's runs `samples` pixel by pixel.
+pub fn variation(samples: &[&[u8]], actual: &[u8]) -> Variation {
+    let mut v = Variation { samples: samples.len(), ..Default::default() };
+    for (i, pa) in actual.chunks_exact(4).enumerate() {
+        let at = |s: &[u8]| -> [u8; 4] { s[i * 4..i * 4 + 4].try_into().unwrap() };
+        let first = at(samples[0]);
+        let stable = samples.iter().all(|s| at(s) == first);
+        v.unstable += usize::from(!stable);
+        if !samples.iter().any(|s| at(s) == pa) {
+            v.outside += 1;
+            v.stable_outside += usize::from(stable);
+        }
+    }
+    v
+}
+
 /// Compare the framebuffer described by `layout` in two VRAM images.
 pub fn diff_framebuffer(layout: &FbLayout, expected_vram: &[u8], actual_vram: &[u8], max_report: usize) -> anyhow::Result<PixelDiff> {
     let e = layout.decode_rgba8(expected_vram)?;

@@ -42,6 +42,10 @@ pub struct Fixture {
     /// The TA parameter stream the CPU sent (`ta_stream.bin`, captured by newer
     /// suite builds; see `hil/tests/common/hil_ta_log.h`), as 32-bit words.
     pub ta_stream: Option<Vec<u32>>,
+    /// The framebuffer as the console rendered it in other runs (`repeat_<k>.rgba.zst`,
+    /// decoded RGBA8 in the write layout, from `capture --repeat`): what the console's
+    /// own run-to-run variation is. Empty when the scene was captured once.
+    pub repeats: Vec<Vec<u8>>,
 }
 
 const FILES: [&str; 3] = ["pvr_regs.bin", "vram_pre.bin", "vram_post.bin"];
@@ -77,6 +81,12 @@ impl Fixture {
                     .map(|c| u32::from_le_bytes(c.try_into().unwrap()))
                     .collect()
             }),
+            repeats: (2..)
+                .map_while(|k| {
+                    let p = dir.join(format!("repeat_{k}.rgba.zst"));
+                    fs::read(&p).ok().and_then(|raw| zstd::decode_all(&raw[..]).ok())
+                })
+                .collect(),
             dir,
             meta,
         };
@@ -112,6 +122,22 @@ impl Fixture {
 
     pub fn regs(&self) -> RegDump<'_> {
         RegDump(&self.pvr_regs)
+    }
+
+    /// Store another run's framebuffer (`raw_dir`'s `<prefix>.vram_post.bin`) as the
+    /// fixture's next repeat. The run must have sent the TA the same stream (when both
+    /// have one), so that it is the same render. Returns the repeat's number.
+    pub fn add_repeat(&self, raw_dir: &Path, prefix: &str) -> Result<usize> {
+        let name = |base: &str| if prefix.is_empty() { base.to_string() } else { format!("{prefix}.{base}") };
+        if let (Some(mine), Ok(theirs)) = (&self.ta_stream, read_maybe_zst(raw_dir, &name(OPTIONAL[0]))) {
+            let theirs: Vec<u32> = theirs.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect();
+            ensure!(*mine == theirs, "{}: the run sent the TA another stream ({} words against {})", self.meta.name, theirs.len(), mine.len());
+        }
+        let post = read_maybe_zst(raw_dir, &name(FILES[2]))?;
+        let rgba = crate::fb::FbLayout::from_write_regs(self.regs()).decode_rgba8(&post)?;
+        let k = self.repeats.len() + 2;
+        fs::write(self.dir.join(format!("repeat_{k}.rgba.zst")), zstd::encode_all(&rgba[..], 19)?)?;
+        Ok(k)
     }
 
     /// Store a raw capture directory as a compressed fixture. `prefix` selects

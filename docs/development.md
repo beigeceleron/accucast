@@ -124,6 +124,29 @@ the software-double build of the shader (to check that path). Fixtures that are
 already bit-exact are listed in `EXACT` in `crates/accucast-hil/tests/fixtures.rs`,
 and `cargo test` fails if any of them regress.
 
+The scoreboard also scores against the console's own repeatability:
+
+- **Pixels.** `capture pvr_suite --each --repeat` runs the scenes again (another
+  boot) and keeps each run's framebuffer as `repeat_<k>.rgba.zst` in the fixture
+  instead of replacing it (after checking the run sent the TA the same stream). A
+  fixture with repeats prints how many pixels the console's runs disagree on
+  (`unstable`) and how many of the render's match none of them (`outside`, and of
+  those where every run agreed); the summary counts the fixtures bit-exact against
+  the capture and those within the console's own variation (every pixel one the
+  console produced in some run). `exact_fixtures_stay_exact` accepts the latter.
+- **Render time.** `hil/tools/render_times.sh hil/hw/pvr_render_times_<n>.txt` times
+  every scene on the console in one upload (`hil_time_render`: 8 renders with the
+  display on, then 4 with its reads off, each with its start line); run it several
+  times. The scoreboard prices each fixture with the render-time model
+  (`accucast_pvr::timing`, display off) and prints it beside the console's range over
+  every display-off run, with how far outside it is; the summary gives how many are
+  inside the range, within 1% of it, and the RMS. Display off the console repeats
+  itself to 0.03% (median; 0.36% the widest, the Y scaler's scenes).
+  `hil/tools/texfit_data.py` adds these scenes to the time model's fit (`suite:`
+  tags; `examples/texfit --suite-weight`, `--fix old` to fit only the newest terms,
+  `--free c,f,l` to free one table curve); `examples/fixturetime` prints a fixture's
+  priced work beside the console's.
+
 `tr_accum` is not deterministic on hardware: two captures of it differ in
 about 9,300 pixels, in the last rows of tiles that read the secondary
 accumulation buffer. The renderer models the repeatable part (the chip

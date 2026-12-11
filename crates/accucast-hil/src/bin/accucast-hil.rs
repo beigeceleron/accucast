@@ -49,6 +49,14 @@ enum Cmd {
         /// the occasional console/file packet, which hangs the target).
         #[arg(long, default_value_t = 2)]
         retries: u32,
+        /// Keep the run as another sample of each existing fixture (repeat_<k>.rgba.zst,
+        /// the console's run-to-run variation) instead of replacing the fixture.
+        #[arg(long)]
+        repeat: bool,
+        /// Reboot dcload before each scene (when every first upload of a run fails
+        /// until a reset).
+        #[arg(long)]
+        reset_each: bool,
     },
     /// Compress a raw capture directory into a fixture.
     Import {
@@ -98,12 +106,70 @@ enum Cmd {
 enum RenderResult {
     /// The renderer refused the fixture.
     Error(String),
-    Scored { line: String, identical: bool },
+    Scored { line: String, identical: bool, within: bool, repeated: bool, time: Option<TimeScore> },
+}
+
+/// The render-time model against the console for one fixture (display off).
+#[derive(Clone, Copy)]
+struct TimeScore {
+    model: u64,
+    lo: u64,
+    hi: u64,
+}
+
+impl TimeScore {
+    /// How far the model is outside the console's range, as a fraction of it (0 inside).
+    fn err(&self) -> f64 {
+        let m = self.model as f64;
+        if m < self.lo as f64 {
+            m / self.lo as f64 - 1.0
+        } else if m > self.hi as f64 {
+            m / self.hi as f64 - 1.0
+        } else {
+            0.0
+        }
+    }
+}
+
+/// The console's render times by scene, display off (TSP done, CPU cycles), from
+/// `hil/hw/pvr_render_times_*.txt` (`hil/tools/render_times.sh`): the lowest and the
+/// highest over every run.
+fn console_render_times() -> std::collections::HashMap<String, (u64, u64)> {
+    let mut m: std::collections::HashMap<String, (u64, u64)> = Default::default();
+    let Ok(rd) = std::fs::read_dir(repo_root().join("hil/hw")) else { return m };
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if !(name.starts_with("pvr_render_times_") && name.ends_with(".txt")) {
+            continue;
+        }
+        for l in std::fs::read_to_string(e.path()).unwrap_or_default().lines() {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            if f.len() < 9 || f[0] != "HIL:" || f[1] != "render" || f[7] != "disp=0" {
+                continue;
+            }
+            let Some(t) = f[6].strip_prefix("tsp=").and_then(|v| v.parse::<u64>().ok()) else { continue };
+            if t == 0 {
+                continue;
+            }
+            let r = m.entry(f[2].to_string()).or_insert((t, t));
+            r.0 = r.0.min(t);
+            r.1 = r.1.max(t);
+        }
+    }
+    m
 }
 
 /// Render one fixture with the Vulkan renderer, compare it against hardware and
 /// optionally write <out>/<name>.{vk,hw,diff}.png.
-fn render_one(r: &accucast_pvr::render::Renderer, dir: &Path, out: &Path, png: bool, stats: bool, repeat: usize) -> Result<RenderResult> {
+fn render_one(
+    r: &accucast_pvr::render::Renderer,
+    dir: &Path,
+    out: &Path,
+    png: bool,
+    stats: bool,
+    repeat: usize,
+    times: &std::collections::HashMap<String, (u64, u64)>,
+) -> Result<RenderResult> {
     let fx = Fixture::load(dir)?;
     let name = &fx.meta.name;
     let mut vram = fx.vram_pre.clone();
@@ -124,6 +190,17 @@ fn render_one(r: &accucast_pvr::render::Renderer, dir: &Path, out: &Path, png: b
     let d = diff::diff_framebuffer(&layout, &fx.vram_post, &vram, 4)?;
     let px = layout.width * layout.height;
     let tag = if fx.meta.is_nondeterministic() { " (hw nondeterministic)" } else { "" };
+    // Against every run the console made of it (the fixture's and its repeats).
+    let (hw, vk) = (layout.decode_rgba8(&fx.vram_post)?, layout.decode_rgba8(&vram)?);
+    let mut samples: Vec<&[u8]> = vec![&hw];
+    samples.extend(fx.repeats.iter().filter(|r| r.len() == hw.len()).map(|r| &r[..]));
+    let var = diff::variation(&samples, &vk);
+    // The render-time model, display off, against the console's range.
+    let time = times.get(name.as_str()).and_then(|&(lo, hi)| {
+        let v = accucast_core::vram::Vram::from_dump64(&fx.vram_pre)?;
+        let w = accucast_pvr::timing::work(&v, fx.regs());
+        Some(TimeScore { model: accucast_pvr::timing::done_at(&w, 0, |_| false)[2], lo, hi })
+    });
     let mut line = format!(
         "{name:24} {:7} / {px} px differ ({:5.1}% match, max delta {:3})  dE00 max {:5.2} mean {:.4} >1 {:6} >2.3 {:6}{tag}",
         d.differing,
@@ -134,6 +211,19 @@ fn render_one(r: &accucast_pvr::render::Renderer, dir: &Path, out: &Path, png: b
         d.de_over_1,
         d.de_over_2_3,
     );
+    if var.samples > 1 {
+        line += &format!(
+            "  runs {} unstable {:6} outside {:6} (stable {:6}){}",
+            var.samples,
+            var.unstable,
+            var.outside,
+            var.stable_outside,
+            if d.is_identical() { "" } else if var.within() { " WITHIN CONSOLE VARIATION" } else { "" }
+        );
+    }
+    if let Some(t) = time {
+        line += &format!("  time {:9} console {:9}..{:9} {:+6.2}%", t.model, t.lo, t.hi, 100.0 * t.err());
+    }
     if stats {
         let ms = |t: std::time::Duration| t.as_secs_f64() * 1e3;
         line += &format!(
@@ -161,7 +251,7 @@ fn render_one(r: &accucast_pvr::render::Renderer, dir: &Path, out: &Path, png: b
         write_png(&out.join(format!("{name}.diff.png")), w, h, &diff::diff_image(&layout, &fx.vram_post, &vram)?)?;
         write_png(&out.join(format!("{name}.de.png")), w, h, &diff::delta_e_image(&layout, &fx.vram_post, &vram)?)?;
     }
-    Ok(RenderResult::Scored { line, identical: d.is_identical() })
+    Ok(RenderResult::Scored { line, identical: d.is_identical(), within: var.within(), repeated: var.samples > 1, time })
 }
 
 fn repo_root() -> PathBuf {
@@ -182,7 +272,7 @@ fn main() -> Result<()> {
         Cmd::Run { elf, timeout } => {
             DcTool::locate(cli.ip)?.run_elf(&elf, Duration::from_secs(timeout))?;
         }
-        Cmd::Capture { name, description, timeout, each, only, scene_timeout, retries } => {
+        Cmd::Capture { name, description, timeout, each, only, scene_timeout, retries, repeat, reset_each } => {
             let root = repo_root();
             let test_dir = root.join("hil/tests").join(&name);
             let out_dir = root.join("hil/out").join(&name);
@@ -238,6 +328,10 @@ fn main() -> Result<()> {
                     println!("=== [{}/{}] {scene}", i + 1, names.len());
                     std::fs::write(&sel, format!("{scene}\n"))?;
                     let mut ok = false;
+                    if reset_each {
+                        accucast_hil::dctool::send_reboot(&tool.ip)?;
+                        std::thread::sleep(Duration::from_secs(4));
+                    }
                     for attempt in 0..=retries {
                         if attempt > 0 {
                             println!("--- retry {attempt}/{retries}: {scene}");
@@ -292,6 +386,13 @@ fn main() -> Result<()> {
                     .map(str::to_string)
                     .unwrap_or_else(|| description.clone());
                 let fixture_dir = root.join("fixtures").join(&fx_name);
+                if repeat {
+                    match Fixture::load(&fixture_dir).and_then(|fx| fx.add_repeat(&out_dir, prefix)) {
+                        Ok(k) => println!("{fx_name}: repeat {k} stored"),
+                        Err(e) => println!("{fx_name}: repeat not stored: {e:#}"),
+                    }
+                    continue;
+                }
                 // Keep hand-written findings across re-captures.
                 let notes = std::fs::read(fixture_dir.join("meta.json"))
                     .ok()
@@ -346,18 +447,37 @@ fn main() -> Result<()> {
             std::fs::create_dir_all(&out)?;
             let r = accucast_pvr::render::Renderer::new()?;
             println!("device: {}", r.gpu.name);
-            let (mut exact, mut total) = (0, 0);
+            let times = console_render_times();
+            let (mut exact, mut total, mut within, mut repeated) = (0, 0, 0, 0);
+            let mut errs: Vec<f64> = Vec::new();
             for dir in &dirs {
-                match render_one(&r, dir, &out, !no_png, stats, repeat.max(1))? {
+                match render_one(&r, dir, &out, !no_png, stats, repeat.max(1), &times)? {
                     RenderResult::Error(line) => println!("{line}"),
-                    RenderResult::Scored { line, identical } => {
+                    RenderResult::Scored { line, identical, within: w, repeated: rep, time } => {
                         println!("{line}");
                         total += 1;
                         exact += usize::from(identical);
+                        within += usize::from(!identical && w);
+                        repeated += usize::from(rep);
+                        errs.extend(time.map(|t| t.err()));
                     }
                 }
             }
-            println!("{exact} / {total} fixtures bit-exact");
+            println!(
+                "{exact} / {total} fixtures bit-exact against the capture; {} within the console's own variation \
+                 ({within} more: every pixel one the console produced in some run; {repeated} fixtures have repeat runs)",
+                exact + within
+            );
+            if !errs.is_empty() {
+                let inside = errs.iter().filter(|e| **e == 0.0).count();
+                let within1 = errs.iter().filter(|e| e.abs() <= 0.01).count();
+                let rms = (errs.iter().map(|e| e * e).sum::<f64>() / errs.len() as f64).sqrt();
+                println!(
+                    "render time (display off): {inside} / {} inside the console's range, {within1} within 1% of it, RMS outside {:.2}%",
+                    errs.len(),
+                    100.0 * rms
+                );
+            }
         }
         Cmd::Diff { fixture, actual_vram, png } => {
             let fx = Fixture::load(&fixture)?;
