@@ -157,6 +157,82 @@ static void run_case(int ci, const struct ycase *c) {
     fflush(stdout);
 }
 
+/* Performance counter 1 (KOS runs it as its clock, in elapsed-time mode: CPU cycles). */
+static uint64_t pc1_now(void) {
+    uint32_t h1, l, h2;
+    do {
+        h1 = *(volatile uint32_t *)0xFF100004;
+        l = *(volatile uint32_t *)0xFF100008;
+        h2 = *(volatile uint32_t *)0xFF100004;
+    } while(h1 != h2);
+    return ((uint64_t)(h1 & 0xFFFF) << 32) | l;
+}
+
+/* A part of a block (5 x 32 bytes), then SOFTRESET with `bits` pulsed, then a whole block,
+   into a 1x1 YUV420 texture: whether the reset drops the part, and the count. */
+static void reset_case(const char *name, uint32_t bits, uint32_t base, uint32_t seed) {
+    for(int i = 0; i < 512 / 2 + 512; i++)
+        TEX64(base)[i] = 0xEEEE;
+    lcg = seed;
+    int old = irq_disable();
+    PVR(TA_YUV_TEX_CTRL) = 0;
+    PVR(TA_YUV_TEX_BASE) = base;
+    (void)PVR(TA_YUV_TEX_BASE);
+    ISTNRM = YUV_BIT;
+    fill(160);
+    sq_cpy((void *)0x10800000, buf, 160);
+    uint32_t before = PVR(TA_YUV_TEX_CNT);
+    PVR(0x008) = bits;
+    (void)PVR(0x008);
+    PVR(0x008) = 0;
+    (void)PVR(0x008);
+    uint32_t after = PVR(TA_YUV_TEX_CNT);
+    uint32_t ctrl = PVR(TA_YUV_TEX_CTRL), bse = PVR(TA_YUV_TEX_BASE);
+    fill(384);
+    sq_cpy((void *)0x10800000, buf, 384);
+    for(volatile int d = 0; d < 2000; d++) {}
+    uint32_t end = PVR(TA_YUV_TEX_CNT), irq = (ISTNRM & YUV_BIT) ? 1 : 0;
+    ISTNRM = YUV_BIT;
+    irq_restore(old);
+    printf("YUV %s cnt before=%lu after_reset=%lu after_block=%lu irq=%lu ctrl=%08lx base=%08lx\n", name,
+           (unsigned long)before, (unsigned long)after, (unsigned long)end, (unsigned long)irq, (unsigned long)ctrl,
+           (unsigned long)bse);
+    printf("YUV %s crc 0 %08lx\n", name, (unsigned long)~crc16s(0xFFFFFFFFu, TEX64(base), 256));
+    printf("YUV %s guard %08lx\n", name, (unsigned long)~crc16s(0xFFFFFFFFu, TEX64(base + 512), 512));
+}
+
+static uint32_t big[64 * 96] __attribute__((aligned(32)));
+
+/* 64 YUV420 blocks (an 8x8 texture) in one CH2-DMA, interrupts off: the cycles from the
+   start to the DMA's end (ISTNRM bit 19) and to the converter's (bit 6). Timing only. */
+static void timing_case(void) {
+    lcg = 0xC0FFEEu;
+    for(int i = 0; i < 64 * 96; i++)
+        big[i] = next_word();
+    dcache_wback_range((uintptr_t)big, sizeof big);
+    PVR(TA_YUV_TEX_CTRL) = 0x0707;
+    PVR(TA_YUV_TEX_BASE) = 0x300000;
+    (void)PVR(TA_YUV_TEX_BASE);
+    int old = irq_disable();
+    ISTNRM = YUV_BIT;
+    uint32_t c0 = PVR(TA_YUV_TEX_CNT);
+    uint64_t t0 = pc1_now(), t_dma = 0, t_yuv = 0;
+    pvr_dma_transfer(big, 0, sizeof big, PVR_DMA_YUV, 0, NULL, NULL);
+    for(int n = 0; n < 2000000 && !(t_dma && t_yuv); n++) {
+        uint32_t st = ISTNRM;
+        uint64_t t = pc1_now();
+        if(!t_dma && (st & (1u << 19)))
+            t_dma = t - t0;
+        if(!t_yuv && (st & YUV_BIT))
+            t_yuv = t - t0;
+    }
+    uint32_t c1 = PVR(TA_YUV_TEX_CNT);
+    ISTNRM = YUV_BIT;
+    irq_restore(old);
+    printf("YUV dma_8x8 cnt=%lu\n", (unsigned long)((c1 - c0) & 0x1FFF));
+    printf("YUVT dma_8x8 cycles dma_end=%lu yuv_end=%lu\n", (unsigned long)t_dma, (unsigned long)t_yuv);
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -165,6 +241,9 @@ int main(int argc, char **argv) {
     printf("YUV start\n");
     for(int i = 0; i < (int)(sizeof cases / sizeof cases[0]); i++)
         run_case(i, &cases[i]);
+    reset_case("reset_ta", 1, 0x290000, 0xABCDEF01u);
+    reset_case("reset_isptsp", 2, 0x2A0000, 0x13572468u);
+    timing_case();
     printf("YUV done\nT done\n");
     return 0;
 }

@@ -148,9 +148,11 @@ pub struct System {
 /// counts every macroblock stored. Unlike the manual says, writing `TA_YUV_TEX_BASE`
 /// restarts nothing: a part-received macroblock is kept, the position within the
 /// texture goes on (only the address it counts from changes) and the count is not
-/// cleared. What does reset them is not measured. All measured with
-/// `hil/tests/yuv_suite` (`hil/hw/yuv_suite.txt`); the conversion's own time is not
-/// modelled.
+/// cleared. A TA soft reset (`SOFTRESET` bit 0) clears all three; the ISP/TSP's (bit 1)
+/// none. All measured with `hil/tests/yuv_suite` (`hil/hw/yuv_suite.txt`). Time: on the
+/// console 64 macroblocks by CH2-DMA end 25,138 CPU cycles after the start, the
+/// converter's interrupt 84 cycles after the DMA's; here a block is converted the moment
+/// its last bytes arrive.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Default)]
 pub struct Yuv {
     /// Bytes of the macroblock being received.
@@ -484,6 +486,9 @@ impl System {
             r::SOFTRESET if v & 1 != 0 => {
                 self.ta = None;
                 self.dc.ta_poly.clear();
+                // The YUV converter too: its part block, position and count.
+                self.yuv = Yuv::default();
+                self.set_reg(r::TA_YUV_TEX_CNT, 0);
             }
             _ => {}
         }

@@ -89,4 +89,12 @@ YUV 420_dma_2x2 crc 1 da5a7755
 YUV 420_dma_2x2 crc 2 9bf6ca2e
 YUV 420_dma_2x2 crc 3 f0d95683
 YUV 420_dma_2x2 guard 2504c1b6
+YUV reset_ta cnt before=28 after_reset=0 after_block=1 irq=1 ctrl=00000000 base=00290000
+YUV reset_ta crc 0 29d2b8a8
+YUV reset_ta guard 2504c1b6
+YUV reset_isptsp cnt before=1 after_reset=1 after_block=2 irq=1 ctrl=00000000 base=002a0000
+YUV reset_isptsp crc 0 2fbd6dbe
+YUV reset_isptsp guard 2504c1b6
+YUV dma_8x8 cnt=64
+YUVT dma_8x8 cycles dma_end=25138 yuv_end=25222
 YUV done

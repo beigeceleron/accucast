@@ -4,7 +4,8 @@
 //! macroblock and of a guard after the output), `TA_YUV_TEX_CNT` and the end interrupt
 //! after each macroblock, for YUV420 and YUV422, one texture and 16x16 textures, a width
 //! that is not a power of two, a base written again mid-block (which on the console
-//! restarts nothing, unlike the manual says), wrapping, and CH2-DMA. The `YUVT`
+//! restarts nothing, unlike the manual says), wrapping, CH2-DMA, and the TA's and the
+//! ISP/TSP's soft resets (the TA's clears the converter). The `YUVT`
 //! lines (how soon the interrupt came) are timing and are not compared.
 //!
 //! The ELF is a build product (`make -C hil/tests/yuv_suite` with the KOS toolchain);
