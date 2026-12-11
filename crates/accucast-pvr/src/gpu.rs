@@ -221,13 +221,18 @@ impl Gpu {
 
     /// Copy bytes `at..at + size` of `src` to the same place in `dst`, and wait.
     pub fn copy_range(&self, src: &Buffer, dst: &Buffer, at: usize, size: usize) -> Result<()> {
+        self.copy_to(src, dst, at, at, size)
+    }
+
+    /// Copy `size` bytes from `src` at `from` to `dst` at `to`, and wait for it.
+    pub fn copy_to(&self, src: &Buffer, dst: &Buffer, from: usize, to: usize, size: usize) -> Result<()> {
         let d = &self.device;
         unsafe {
             let cb = d.allocate_command_buffers(
                 &vk::CommandBufferAllocateInfo::default().command_pool(self.pool).level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(1),
             )?[0];
             d.begin_command_buffer(cb, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))?;
-            d.cmd_copy_buffer(cb, src.buf, dst.buf, &[vk::BufferCopy::default().src_offset(at as u64).dst_offset(at as u64).size(size as u64)]);
+            d.cmd_copy_buffer(cb, src.buf, dst.buf, &[vk::BufferCopy::default().src_offset(from as u64).dst_offset(to as u64).size(size as u64)]);
             d.end_command_buffer(cb)?;
             let fence = d.create_fence(&vk::FenceCreateInfo::default(), None)?;
             let cbs = [cb];

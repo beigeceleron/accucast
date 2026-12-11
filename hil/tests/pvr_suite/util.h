@@ -26,6 +26,9 @@ float frand(float lo, float hi);
 pvr_poly_cxt_t cx_col(pvr_list_t list);
 pvr_poly_cxt_t cx_txr(pvr_list_t list, int fmt, int w, int h, pvr_ptr_t tex,
                       pvr_filter_mode_t filter);
+/* Bits ORed into every header send_cxt sends (ISP/TSP word, TSP word):
+   scenes set them to reach bits KOS has no field for; cleared before each scene. */
+extern uint32_t hdr_or_mode1, hdr_or_mode2;
 void send_cxt(const pvr_poly_cxt_t *cxt);
 void send_hdr(const pvr_poly_hdr_t *hdr);
 

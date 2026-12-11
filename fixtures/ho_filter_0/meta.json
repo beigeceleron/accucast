@@ -1,0 +1,7 @@
+{
+  "name": "ho_filter_0",
+  "description": "tex_filter with HALF_OFFSET 0",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-12-11T05:40:40Z",
+  "hw_rerender_matches": true
+}

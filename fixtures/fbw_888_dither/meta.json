@@ -1,0 +1,7 @@
+{
+  "name": "fbw_888_dither",
+  "description": "FB_W_CTRL packed 888 with the dither bit set",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-12-11T05:40:40Z",
+  "hw_rerender_matches": true
+}

@@ -1,0 +1,8 @@
+{
+  "name": "region_multipass",
+  "description": "Two passes per tile in rows 0-4 (opaque unflushed, then translucent with depth kept/cleared), rows 10-14 undrawn",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-12-11T05:40:40Z",
+  "hw_rerender_matches": false,
+  "notes": "Deterministic: the scene edits the region array (the scene's post hook) after KOS's frames and before the capture's re-render, so the re-render differs from KOS's last frame on purpose (rerender_match false)."
+}

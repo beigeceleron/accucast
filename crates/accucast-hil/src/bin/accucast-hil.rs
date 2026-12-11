@@ -214,21 +214,25 @@ fn main() -> Result<()> {
             let _ = std::fs::remove_file(&sel);
             let mut failed_scenes = Vec::new();
             let log = if each || !only.is_empty() {
-                std::fs::write(&sel, "@list\n")?;
-                let listing = tool.run_elf(&elf, Duration::from_secs(60))?;
-                let mut names: Vec<String> = listing
-                    .lines()
-                    .filter_map(|l| l.strip_prefix("HIL: scene_name "))
-                    .map(|s| s.trim().to_string())
-                    .collect();
-                if !only.is_empty() {
-                    for o in &only {
-                        if !names.contains(o) {
-                            bail!("unknown scene {o}");
-                        }
-                    }
-                    names.retain(|n| only.contains(n));
-                }
+                // With --only the names are taken as given (a scene that does not exist
+                // reports no result). Otherwise the program lists its scenes, into
+                // scene_names.txt (pvr_suite: a long listing on the dcload console
+                // stalls it) or as "HIL: scene_name" lines.
+                let names: Vec<String> = if !only.is_empty() {
+                    only.clone()
+                } else {
+                    std::fs::write(&sel, "@list\n")?;
+                    let list_file = out_dir.join("scene_names.txt");
+                    let _ = std::fs::remove_file(&list_file);
+                    let listing = tool.run_elf(&elf, Duration::from_secs(60))?;
+                    let text = std::fs::read_to_string(&list_file).unwrap_or_default();
+                    text.lines()
+                        .map(str::to_string)
+                        .chain(listing.lines().filter_map(|l| l.strip_prefix("HIL: scene_name ")).map(str::to_string))
+                        .map(|s| s.trim().to_string())
+                        .filter(|s| !s.is_empty())
+                        .collect()
+                };
                 let mut all = String::new();
                 for (i, scene) in names.iter().enumerate() {
                     println!("=== [{}/{}] {scene}", i + 1, names.len());

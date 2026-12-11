@@ -1,0 +1,7 @@
+{
+  "name": "yscale_555",
+  "description": "Y scaler 0x555: x0.75",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-12-11T05:40:40Z",
+  "hw_rerender_matches": true
+}

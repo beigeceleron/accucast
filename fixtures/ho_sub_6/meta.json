@@ -1,0 +1,7 @@
+{
+  "name": "ho_sub_6",
+  "description": "subpixel with HALF_OFFSET 6 (FPU pixel offset off)",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-12-11T05:40:40Z",
+  "hw_rerender_matches": true
+}

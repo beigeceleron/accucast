@@ -90,6 +90,8 @@ layout(push_constant) uniform Push { uint chain_base; uint chain_count; uint seq
 #define F_FOG_CLAMP_MIN 25
 #define F_CHEAP_SHADOW 26
 #define F_ORIGINS 27
+#define F_YS_AT 28 // the Y scaler's line buffer in scratch (fbw::YScale), and
+#define F_YS_W 29 // its width (0: no Y scaler, the framebuffer is written here)
 #define FOG_TABLE_AT 32
 #define PALETTE_AT 160
 #define RECIP_AT 1184
@@ -1116,7 +1118,6 @@ void write_pixel(uint tx, uint ty, uint row, uint lrow, uint col) {
     uint cols = hs ? TILE / 2u : TILE;
     if (col >= cols) return;
     uint x = tx * cols + col, y = ty * TILE + row;
-    if (x < frame[F_XCLIP0] || x > frame[F_XCLIP1] || y < frame[F_YCLIP0] || y > frame[F_YCLIP1]) return;
     uint c;
     if (!hs) c = s_color[lrow * TILE + col];
     else {
@@ -1124,6 +1125,11 @@ void write_pixel(uint tx, uint ty, uint row, uint lrow, uint col) {
         c = 0u;
         for (uint i = 0u; i < 4u; i++) c |= ((ch(a, i) + ch(b, i)) >> 1) << (i * 8u);
     }
+    if (frame[F_YS_W] != 0u) {
+        scratch[frame[F_YS_AT] + y * frame[F_YS_W] + x] = c;
+        return;
+    }
+    if (x < frame[F_XCLIP0] || x > frame[F_XCLIP1] || y < frame[F_YCLIP0] || y > frame[F_YCLIP1]) return;
     uint px = fb_pack(c, x, y);
     uint mode = frame[F_FB_MODE];
     uint bpp = mode == 4u ? 3u : (mode == 5u || mode == 6u) ? 4u : 2u;

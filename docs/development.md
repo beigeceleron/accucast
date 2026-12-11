@@ -46,7 +46,7 @@ This builds `hil/tests/tri_textured`, uploads it, and writes raw dumps to
 
 ### PVR fixture suite
 
-`hil/tests/pvr_suite` holds 80 scenes (78 captured; `uv_recip_hi` and `uv_prod`, the stage probes for the reciprocal's last mantissas and the multiply stage, are waiting for a capture), each captured as its own fixture.
+`hil/tests/pvr_suite` holds 127 scenes, each captured as its own fixture (all but `region_noflush_last`, whose render never ends).
 They cover:
 
 - **Geometry:** shading, sub-pixel/fill rules, tile edges, strips,
@@ -73,6 +73,18 @@ They cover:
 - **Fog:** table, linear, vertex.
 - **Output:** RGB555/565/888/0888 framebuffers, 320x240, FSAA, user
   clip, render-to-texture.
+- **Write-back and render settings KOS leaves fixed:** the Y scaler and flicker
+  filter (`yscale_*`: SCALER_CTL scale factors 0x300-0x800, Y_COEFF weights,
+  flicker-free type B fields), FB_W_CTRL packing (`fbw_*`: 4444, 1555 alpha
+  thresholds, K bits, 8888, dither on and off), HALF_OFFSET (`ho_*`), Dcalc
+  Ctrl and super-sample texture (`dcalc_*`, `ss_*`), and the region array's
+  Z Clear, Flush Accumulate, Pre Sort and multipass (`region_*`, which edit the
+  array through the scene's `post` hook before the capture's re-render). With
+  Flush Accumulate set on the last region entry the render never ends on the
+  console (`region_noflush_last` reports a render-done timeout).
+
+The program writes its scene list to `scene_names.txt` in the output directory
+(`@list`): printed, a list this long stalls the dcload console.
 
 ```sh
 cargo run -p accucast-hil -- capture pvr_suite --each            # all scenes

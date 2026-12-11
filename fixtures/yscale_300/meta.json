@@ -1,0 +1,7 @@
+{
+  "name": "yscale_300",
+  "description": "Y scaler 0x300: x1.33, scaled up past FB_Y_CLIP",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-12-11T05:40:40Z",
+  "hw_rerender_matches": true
+}

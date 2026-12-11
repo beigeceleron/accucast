@@ -40,6 +40,8 @@ pub struct Renderer {
     /// frame and grown when a frame needs more.
     bufs: std::cell::RefCell<Vec<Option<Buffer>>>,
     back: std::cell::RefCell<Option<Buffer>>,
+    /// Readback for the Y scaler's line buffer.
+    lines_back: std::cell::RefCell<Option<Buffer>>,
     pub gpu: Gpu,
 }
 
@@ -146,7 +148,7 @@ impl Renderer {
         let build = std::thread::Builder::new()
             .name("pvr soft build".into())
             .spawn(move || Ok((b.build(shaders::RENDER_SOFT, NBUF as u32, 12, simd)?, b.build(shaders::ISP_SOFT, 2, 4, None)?)))?;
-        Ok(Self { kernel, soft: std::cell::RefCell::new(Soft::Building(build)), isp_in: std::cell::RefCell::new(None), kept: std::cell::Cell::new(false), bufs: std::cell::RefCell::new((0..NBUF).map(|_| None).collect()), back: std::cell::RefCell::new(None), gpu })
+        Ok(Self { kernel, soft: std::cell::RefCell::new(Soft::Building(build)), isp_in: std::cell::RefCell::new(None), kept: std::cell::Cell::new(false), bufs: std::cell::RefCell::new((0..NBUF).map(|_| None).collect()), back: std::cell::RefCell::new(None), lines_back: std::cell::RefCell::new(None), gpu })
     }
 
     /// Render into `vram` (8 MB, the 64-bit path's layout) with the PVR registers `regs`.
@@ -286,8 +288,24 @@ impl Renderer {
         }
         let back = back.as_ref().unwrap();
         let (a, b) = fb_span(regs);
-        g.copy_range(cache[0].as_ref().unwrap(), back, a, b - a)?;
-        vram[a..b].copy_from_slice(&back.bytes()[a..b]);
+        if let Some((at, w, h)) = p.ys {
+            // The Y scaler: the shader left the lines in scratch (fbw::YScale).
+            let n = w * h * 4;
+            let mut lb = self.lines_back.borrow_mut();
+            if lb.as_ref().is_none_or(|l| l.size < n) {
+                *lb = Some(g.readback(n.next_power_of_two())?);
+            }
+            let lb = lb.as_ref().unwrap();
+            g.copy_to(cache[7].as_ref().unwrap(), lb, at * 4, 0, n)?;
+            let lines: Vec<u32> = lb.bytes()[..n].chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
+            let t = crate::fbw::Target::from_regs(regs);
+            t.write_scaled(&crate::fbw::YScale::from_regs(regs), vram, &lines, w, h);
+            // The device's copy of VRAM, as the next frame expects it.
+            cache[0].as_mut().unwrap().write(a, &vram[a..b]);
+        } else {
+            g.copy_range(cache[0].as_ref().unwrap(), back, a, b - a)?;
+            vram[a..b].copy_from_slice(&back.bytes()[a..b]);
+        }
         let stats = Stats {
             polys: p.polys.len() / prep::POLY_BYTES,
             entries: p.lists.len(),

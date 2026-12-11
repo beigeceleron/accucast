@@ -1,0 +1,7 @@
+{
+  "name": "yscale_400_c",
+  "description": "Y scale 1 (0x400) with Y_COEFF 0x8040: filtered or not",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-12-11T05:40:40Z",
+  "hw_rerender_matches": true
+}

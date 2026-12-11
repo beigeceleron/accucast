@@ -80,6 +80,9 @@ pub struct Prepared {
     pub origins: usize,
     /// Words of per-chain scratch (autosort span masks: 32 per translucent polygon).
     pub scratch_words: usize,
+    /// With the Y scaler on ([`fbw::YScale`]): where the line buffer starts in the
+    /// scratch words, and its width and height in pixels.
+    pub ys: Option<(usize, usize, usize)>,
     /// Shading planes outside fx.rs's bounds (evaluated in software doubles).
     pub soft_planes: usize,
     /// Polygons whose edges, and list entries whose depth, are in software doubles.
@@ -607,6 +610,14 @@ fn prepare_with(sc: &mut Scratch, vram: &Vram, regs: RegDump<'_>) -> Prepared {
         }
     }
     out.scratch_words = scratch;
+    out.ys = None;
+    if fbw::YScale::from_regs(regs).active() {
+        let cols = if regs.get(r::SCALER_CTL) & 0x1_0000 != 0 { 16 } else { 32 };
+        let (mx, my) = regions.iter().fold((0, 0), |(a, b), r| (a.max(r.tile_x), b.max(r.tile_y)));
+        let (w, h) = ((mx as usize + 1) * cols, (my as usize + 1) * 32);
+        out.ys = Some((scratch, w, h));
+        out.scratch_words = scratch + w * h;
+    }
     let (uniques, entry_region, entry_shades) = (&uniques[..], &entry_region[..], &entry_shades[..]);
 
     let t1 = std::time::Instant::now();
@@ -807,6 +818,8 @@ fn prepare_with(sc: &mut Scratch, vram: &Vram, regs: RegDump<'_>) -> Prepared {
         fog(r::FOG_CLAMP_MIN),
         cfg.cheap_shadow.is_some() as u32,
         out.origins as u32,
+        out.ys.map_or(0, |y| y.0 as u32),
+        out.ys.map_or(0, |y| y.1 as u32),
     ];
     f[..head.len()].copy_from_slice(&head);
     for i in 0..128 {

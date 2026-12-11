@@ -33,9 +33,13 @@ pvr_poly_cxt_t cx_txr(pvr_list_t list, int fmt, int w, int h, pvr_ptr_t tex,
     return c;
 }
 
+uint32_t hdr_or_mode1, hdr_or_mode2;
+
 void send_cxt(const pvr_poly_cxt_t *cxt) {
     pvr_poly_hdr_t h;
     pvr_poly_compile(&h, cxt);
+    h.mode1 |= hdr_or_mode1;
+    h.mode2 |= hdr_or_mode2;
     pvr_prim(&h, sizeof(h));
 }
 

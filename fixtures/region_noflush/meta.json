@@ -1,0 +1,8 @@
+{
+  "name": "region_noflush",
+  "description": "Reference scene, Flush Accumulate set (not written) on checker tiles",
+  "source": "hil/tests/pvr_suite",
+  "captured": "2026-12-11T05:47:09Z",
+  "hw_rerender_matches": false,
+  "notes": "Deterministic: the scene edits the region array (the scene's post hook) after KOS's frames and before the capture's re-render, so the re-render differs from KOS's last frame on purpose (rerender_match false)."
+}

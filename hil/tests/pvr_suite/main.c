@@ -22,6 +22,8 @@ typedef struct {
     void (*setup)(void);
     void (*draw)(void);
     int rtt;
+    /* Run after KOS's frames, before the capture's re-render (0: none). */
+    void (*post)(void);
 } scene_t;
 
 /* ---- init parameter sets -------------------------------------------- */
@@ -2839,6 +2841,219 @@ static void setup_rtt(void) {
 
 /* ===================================================================== */
 
+/* ===================================================================== */
+/* Write-back and render settings KOS leaves at one value                */
+/* ===================================================================== */
+
+/* ---- Y scaler ------------------------------------------------------------
+   SCALER_CTL's vertical scale factor (6.10, the picture is scaled by 1/factor),
+   Y_COEFF's three-line filter (used when scaling down), and the interlace / field
+   select bits (flicker-free type B: only one field's lines are written). The
+   picture is one flat quad per line, so every line has its own colour:
+     x   0-159: the line number (R = y & 255, G = (y >> 8) << 7, B = 0x40)
+     x 160-319: alternate lines black and white
+     x 320-479: a random colour per line
+     x 480-639: one white line in eight, the rest black (the filter's taps)
+   into an undithered 32-bit framebuffer. */
+static uint32_t yscale_ctl, yscale_coeff;
+
+static void draw_yscale(void) {
+    pvr_list_begin(PVR_LIST_OP_POLY);
+    pvr_poly_cxt_t c = cx_col(PVR_LIST_OP_POLY);
+    c.gen.shading = PVR_SHADE_FLAT;
+    send_cxt(&c);
+    rng_seed(0x5953434C);
+    for(int y = 0; y < 480; y++) {
+        float y0 = (float)y, y1 = (float)(y + 1);
+        quad(0, y0, 160, y1, 0.5f, 0, 0, 0, 0, 0xFF000040 | (uint32_t)(y & 255) << 16 | (uint32_t)(y >> 8) << 15, 0);
+        quad(160, y0, 320, y1, 0.5f, 0, 0, 0, 0, (y & 1) ? 0xFFFFFFFF : 0xFF000000, 0);
+        quad(320, y0, 480, y1, 0.5f, 0, 0, 0, 0, 0xFF000000 | (rng() & 0xFFFFFF), 0);
+        quad(480, y0, 640, y1, 0.5f, 0, 0, 0, 0, (y & 7) ? 0xFF000000 : 0xFFFFFFFF, 0);
+    }
+    pvr_list_finish();
+}
+
+static void yscale_apply(void) {
+    PVR_REG_W(0x118, yscale_coeff);
+    PVR_REG_W(0x0F4, yscale_ctl);
+}
+#define YSCALE_SETUP(name, ctl, coeff) \
+    static void setup_##name(void) { yscale_ctl = (ctl); yscale_coeff = (coeff); yscale_apply(); }
+YSCALE_SETUP(yscale_401, 0x0401, 0x8040)            /* KOS's flicker filter (interlaced TV) */
+YSCALE_SETUP(yscale_401_c, 0x0401, 0xA030)          /* other weights, summing to 0x100 */
+YSCALE_SETUP(yscale_401_hi, 0x0401, 0xFFFF)         /* weights summing past 1 */
+YSCALE_SETUP(yscale_400_c, 0x0400, 0x8040)          /* scale 1: the manual says no filter */
+YSCALE_SETUP(yscale_800, 0x0800, 0x8040)            /* half height */
+YSCALE_SETUP(yscale_555, 0x0555, 0x8040)            /* x0.75 */
+YSCALE_SETUP(yscale_300, 0x0300, 0x8040)            /* x1.33: scaled up, cut at FB_Y_CLIP */
+YSCALE_SETUP(yscale_field1, 0x20800, 0x8040)        /* type B, field 1 */
+YSCALE_SETUP(yscale_field2, 0x60800, 0x8040)        /* type B, field 2 */
+
+/* ---- framebuffer write packing -----------------------------------------
+   FB_W_CTRL's pack modes, dither, K value and alpha threshold. Translucent with
+   ONE/ZERO blending so the source alpha reaches the tile buffer:
+     rows 0-239: 256 stripes 2 px wide (x 0-511), alpha = i, colour (i, 255-i, 37i);
+                 x 512-639 a grey ramp down the screen at alpha 0x80
+     rows 240-479: a gouraud quad, alpha 0..255 across, colours at the corners. */
+static uint32_t fbw_ctrl;
+
+static void setup_fbw(void) { PVR_REG_W(0x048, fbw_ctrl); }
+
+static void draw_fbw(void) {
+    pvr_list_begin(PVR_LIST_OP_POLY);
+    pvr_poly_cxt_t c = cx_col(PVR_LIST_OP_POLY);
+    send_cxt(&c);
+    quad4(0, 0, 640, 480, 0.01f, 0xFF204060, 0xFF204060, 0xFF204060, 0xFF204060);
+    pvr_list_finish();
+    pvr_list_begin(PVR_LIST_TR_POLY);
+    c = cx_col(PVR_LIST_TR_POLY);
+    c.blend.src = PVR_BLEND_ONE;
+    c.blend.dst = PVR_BLEND_ZERO;
+    c.gen.shading = PVR_SHADE_FLAT;
+    send_cxt(&c);
+    for(uint32_t i = 0; i < 256; i++)
+        quad((float)(2 * i), 0, (float)(2 * i + 2), 240, 0.5f, 0, 0, 0, 0,
+             i << 24 | i << 16 | (255 - i) << 8 | ((i * 37) & 255), 0);
+    c.gen.shading = PVR_SHADE_GOURAUD;
+    send_cxt(&c);
+    quad4(512, 0, 640, 240, 0.5f, 0x80000000, 0x80000000, 0x80FFFFFF, 0x80FFFFFF);
+    quad4(0, 240, 640, 480, 0.5f, 0x00FF0000, 0xFF00FF00, 0x000000FF, 0xFFFFFFFF);
+    pvr_list_finish();
+}
+#define FBW_SETUP(name, ctrl) \
+    static void setup_##name(void) { fbw_ctrl = (ctrl); setup_fbw(); }
+FBW_SETUP(fbw_565_nodither, 0x00000001)
+FBW_SETUP(fbw_0555_k, 0x00800008)                   /* KRGB0555, K bit from kval bit 7 */
+FBW_SETUP(fbw_1555_a80, 0x00008003)                 /* ARGB1555, alpha threshold 0x80 */
+FBW_SETUP(fbw_1555_a3f, 0x00003F0B)                 /* threshold 0x3F, dithered */
+FBW_SETUP(fbw_4444, 0x00000002)
+FBW_SETUP(fbw_4444_dither, 0x0000000A)
+FBW_SETUP(fbw_8888, 0x00000006)
+FBW_SETUP(fbw_0888_k, 0x005A0005)                   /* KRGB0888, K = 0x5A */
+FBW_SETUP(fbw_888_dither, 0x0000000C)               /* packed 24-bit with the dither bit */
+
+/* ---- HALF_OFFSET ---------------------------------------------------------
+   KOS sets 7: bit 0 the FPU's pixel half offset, bit 1 the TSP's, bit 2 the
+   texel sample position. uv_grid's texel boundaries sit on pixel centres, so
+   half a pixel either way shows; subpixel shows the rasteriser's. */
+static uint32_t half_offset;
+#define HO_SETUP(name, v, base) \
+    static void setup_##name(void) { base(); half_offset = (v); PVR_REG_W(0x080, half_offset); }
+HO_SETUP(ho_grid_0, 0, setup_uv_probe)
+HO_SETUP(ho_grid_6, 6, setup_uv_probe)
+HO_SETUP(ho_grid_5, 5, setup_uv_probe)
+HO_SETUP(ho_grid_3, 3, setup_uv_probe)
+HO_SETUP(ho_sub_6, 6, no_setup)
+HO_SETUP(ho_filter_0, 0, setup_tex_filter)
+
+/* ---- D-calc and super-sampling ---------------------------------------------
+   ISP/TSP word bit 20 (Dcalc Ctrl: D from the first vertex's terms) and TSP word
+   bit 12 (super-sample texture), which KOS has no field for. */
+static void setup_dcalc(void) { setup_mip_probe(); hdr_or_mode1 = 1u << 20; }
+static void setup_ss_mip(void) { setup_mip_probe(); hdr_or_mode2 = 1u << 12; }
+static void setup_ss_grid(void) { setup_uv_probe(); hdr_or_mode2 = 1u << 12; }
+static void setup_ss_filter(void) { setup_tex_filter(); hdr_or_mode2 = 1u << 12; }
+
+/* ---- region array control bits -------------------------------------------
+   The type-2 region array's per-tile Z Clear (bit 30: 1 keeps the depth), Pre
+   Sort (29) and Flush Accumulate (28: 1 does not write the tile out), and
+   multipass (several entries for one tile). Set after KOS's frames, in the array
+   the capture's re-render reads (REGION_BASE). */
+#define RA_WORDS 6
+static volatile uint32_t *ra_base(void) {
+    return (volatile uint32_t *)(0xA5000000u + (PVR_REG_R(0x02C) & 0x7FFFFCu));
+}
+static int ra_count(void) {
+    volatile uint32_t *ra = ra_base();
+    int n = 0;
+    while(!(ra[n * RA_WORDS] & 0x80000000u) && n < 4096)
+        n++;
+    return n + 1;
+}
+static void ra_checker(uint32_t bit) {
+    volatile uint32_t *ra = ra_base();
+    int n = ra_count();
+    /* Not the last entry: with Flush Accumulate set there, the render never ends (no
+       render-done interrupt; region_noflush_last). */
+    for(int i = 0; i < n - 1; i++) {
+        uint32_t ctl = ra[i * RA_WORDS];
+        uint32_t tx = (ctl >> 2) & 63, ty = (ctl >> 8) & 63;
+        if((tx ^ ty) & 1)
+            ra[i * RA_WORDS] = ctl | bit;
+    }
+}
+static void post_noflush(void) { ra_checker(1u << 28); }
+static void post_nozclear(void) { ra_checker(1u << 30); }
+static void post_presort(void) { ra_checker(1u << 29); }
+/* Flush Accumulate on the last entry only: does the render end? The capture waits for
+   render-done (TSP) and reports a timeout if it does not. */
+static void post_noflush_last(void) {
+    volatile uint32_t *ra = ra_base();
+    ra[(ra_count() - 1) * RA_WORDS] |= 1u << 28;
+}
+
+/* Tiles in rows 0-4 are drawn twice: first the opaque and punch-through lists,
+   not written out; then the translucent lists, the depth kept in columns 0-9 and
+   cleared in 10-19. Rows 5-9 are drawn once as KOS set them; rows 10-14 not at
+   all (the capture zeroes the framebuffer first). */
+static uint32_t ra_copy[301 * RA_WORDS];
+static void post_multipass(void) {
+    volatile uint32_t *ra = ra_base();
+    int n = ra_count();
+    /* KOS's array starts with an init entry (tile 0,0, not written out, no lists),
+       kept as it is; the 300 tiles follow. */
+    if(n != 301) {
+        printf("HIL: error: multipass: %d regions\n", n);
+        return;
+    }
+    for(int i = 0; i < n * RA_WORDS; i++)
+        ra_copy[i] = ra[i];
+    int o = 1;
+    for(int pass = 0; pass < 2; pass++)
+        for(int i = 1; i < n; i++) {
+            const uint32_t *e = &ra_copy[i * RA_WORDS];
+            uint32_t ctl = e[0] & ~0xF0000000u;
+            uint32_t tx = (ctl >> 2) & 63, ty = (ctl >> 8) & 63;
+            if(pass == 0 && ty < 5) {
+                uint32_t a[RA_WORDS] = { ctl | 1u << 28, e[1], e[2], 0x80000000u, 0x80000000u, e[5] };
+                uint32_t b[RA_WORDS] = { ctl | (tx < 10 ? 1u << 30 : 0), 0x80000000u, 0x80000000u, e[3], e[4], 0x80000000u };
+                for(int k = 0; k < RA_WORDS; k++) ra[o * RA_WORDS + k] = a[k];
+                o++;
+                for(int k = 0; k < RA_WORDS; k++) ra[o * RA_WORDS + k] = b[k];
+                o++;
+            }
+            else if(pass == 1 && ty >= 5 && ty < 10) {
+                for(int k = 0; k < RA_WORDS; k++) ra[o * RA_WORDS + k] = k ? e[k] : ctl;
+                o++;
+            }
+        }
+    ra[(o - 1) * RA_WORDS] |= 0x80000000u;
+}
+
+/* Opaque, translucent partly behind an opaque quad, in the top five tile rows
+   (and below, for the rows drawn once). */
+static void draw_multipass(void) {
+    pvr_list_begin(PVR_LIST_OP_POLY);
+    pvr_poly_cxt_t c = cx_col(PVR_LIST_OP_POLY);
+    send_cxt(&c);
+    quad4(0, 0, 640, 480, 0.01f, 0xFF000040, 0xFF400000, 0xFF004000, 0xFF404040);
+    tri(20, 300, 120, 10, 220, 300, 0.5f, 0xFFFF0000, 0xFF00FF00, 0xFF0000FF);
+    c = cx_txr(PVR_LIST_OP_POLY, PVR_TXRFMT_RGB565 | PVR_TXRFMT_TWIDDLED, 64, 64,
+               T[0], PVR_FILTER_BILINEAR);
+    send_cxt(&c);
+    quad(260, 30, 620, 140, 0.6f, 0.0f, 0.0f, 3.0f, 1.0f, 0xFFFFFFFF, 0);
+    pvr_list_finish();
+    pvr_list_begin(PVR_LIST_TR_POLY);
+    c = cx_col(PVR_LIST_TR_POLY);
+    send_cxt(&c);
+    quad4(60, 20, 580, 300, 0.4f, 0x80FFFFFF, 0x40FF0000, 0xC000FF00, 0x200000FF);
+    quad4(300, 100, 640, 160, 0.8f, 0x60FFFF00, 0x60FFFF00, 0x60FF00FF, 0x60FF00FF);
+    pvr_list_finish();
+}
+static void setup_multipass(void) { T[0] = tex16(64, 64, 1, pat_565_checker); }
+
+/* ===================================================================== */
+
 static const scene_t scenes[] = {
     /* geometry / ISP */
     { "shading", "Gouraud vs flat shading, strips, extreme colour ramps", DM_640x480, PM_RGB565, &P_OP_TR, no_setup, draw_shading, 0 },
@@ -2938,6 +3153,46 @@ static const scene_t scenes[] = {
     { "opb_overflow_slow", "opb_overflow with 0.5 ms after each quad from the first that runs out", DM_640x480, PM_RGB565, &P_OPB_OVERFLOW, setup_opb_overflow_slow, draw_opb_overflow, 0 },
     { "user_clip", "User tile clip inside/outside/disabled", DM_640x480, PM_RGB565, &P_OP_TR, no_setup, draw_user_clip, 0 },
     { "rtt", "Reference scene rendered to a 1024x512 texture", DM_640x480, PM_RGB565, &P_OP_TR, setup_rtt, draw_reference_wrap, 1 },
+    /* write-back: Y scaler */
+    { "yscale_401", "Y scaler 0x401 with KOS's Y_COEFF 0x8040 (the TV flicker filter): coded, alternating, random and 1-in-8 lines", DM_640x480, PM_RGB0888, &P_OP_TR, setup_yscale_401, draw_yscale, 0 },
+    { "yscale_401_c", "Y scaler 0x401, Y_COEFF 0xA030", DM_640x480, PM_RGB0888, &P_OP_TR, setup_yscale_401_c, draw_yscale, 0 },
+    { "yscale_401_hi", "Y scaler 0x401, Y_COEFF 0xFFFF (weights past 1)", DM_640x480, PM_RGB0888, &P_OP_TR, setup_yscale_401_hi, draw_yscale, 0 },
+    { "yscale_400_c", "Y scale 1 (0x400) with Y_COEFF 0x8040: filtered or not", DM_640x480, PM_RGB0888, &P_OP_TR, setup_yscale_400_c, draw_yscale, 0 },
+    { "yscale_800", "Y scaler 0x800: half height", DM_640x480, PM_RGB0888, &P_OP_TR, setup_yscale_800, draw_yscale, 0 },
+    { "yscale_555", "Y scaler 0x555: x0.75", DM_640x480, PM_RGB0888, &P_OP_TR, setup_yscale_555, draw_yscale, 0 },
+    { "yscale_300", "Y scaler 0x300: x1.33, scaled up past FB_Y_CLIP", DM_640x480, PM_RGB0888, &P_OP_TR, setup_yscale_300, draw_yscale, 0 },
+    { "yscale_field1", "Flicker-free type B: 0x800, interlace, field 1", DM_640x480, PM_RGB0888, &P_OP_TR, setup_yscale_field1, draw_yscale, 0 },
+    { "yscale_field2", "Flicker-free type B: 0x800, interlace, field 2", DM_640x480, PM_RGB0888, &P_OP_TR, setup_yscale_field2, draw_yscale, 0 },
+    /* write-back: FB_W_CTRL packing */
+    { "fbw_565_nodither", "FB_W_CTRL 565 undithered: alpha stripes and colour ramps", DM_640x480, PM_RGB565, &P_OP_TR, setup_fbw_565_nodither, draw_fbw, 0 },
+    { "fbw_0555_k", "FB_W_CTRL KRGB0555 dithered, kval 0x80", DM_640x480, PM_RGB565, &P_OP_TR, setup_fbw_0555_k, draw_fbw, 0 },
+    { "fbw_1555_a80", "FB_W_CTRL ARGB1555 undithered, alpha threshold 0x80", DM_640x480, PM_RGB565, &P_OP_TR, setup_fbw_1555_a80, draw_fbw, 0 },
+    { "fbw_1555_a3f", "FB_W_CTRL ARGB1555 dithered, alpha threshold 0x3F", DM_640x480, PM_RGB565, &P_OP_TR, setup_fbw_1555_a3f, draw_fbw, 0 },
+    { "fbw_4444", "FB_W_CTRL ARGB4444 undithered", DM_640x480, PM_RGB565, &P_OP_TR, setup_fbw_4444, draw_fbw, 0 },
+    { "fbw_4444_dither", "FB_W_CTRL ARGB4444 dithered", DM_640x480, PM_RGB565, &P_OP_TR, setup_fbw_4444_dither, draw_fbw, 0 },
+    { "fbw_8888", "FB_W_CTRL ARGB8888", DM_640x480, PM_RGB0888, &P_OP_TR, setup_fbw_8888, draw_fbw, 0 },
+    { "fbw_0888_k", "FB_W_CTRL KRGB0888, K 0x5A", DM_640x480, PM_RGB0888, &P_OP_TR, setup_fbw_0888_k, draw_fbw, 0 },
+    { "fbw_888_dither", "FB_W_CTRL packed 888 with the dither bit set", DM_640x480, PM_RGB888P, &P_OP_TR, setup_fbw_888_dither, draw_fbw, 0 },
+    /* HALF_OFFSET */
+    { "ho_grid_0", "uv_grid with HALF_OFFSET 0", DM_640x480, PM_RGB0888, &P_OP_TR, setup_ho_grid_0, draw_uv_grid, 0 },
+    { "ho_grid_6", "uv_grid with HALF_OFFSET 6 (FPU pixel offset off)", DM_640x480, PM_RGB0888, &P_OP_TR, setup_ho_grid_6, draw_uv_grid, 0 },
+    { "ho_grid_5", "uv_grid with HALF_OFFSET 5 (TSP pixel offset off)", DM_640x480, PM_RGB0888, &P_OP_TR, setup_ho_grid_5, draw_uv_grid, 0 },
+    { "ho_grid_3", "uv_grid with HALF_OFFSET 3 (texel sample position off)", DM_640x480, PM_RGB0888, &P_OP_TR, setup_ho_grid_3, draw_uv_grid, 0 },
+    { "ho_sub_6", "subpixel with HALF_OFFSET 6 (FPU pixel offset off)", DM_640x480, PM_RGB565, &P_OP_TR, setup_ho_sub_6, draw_subpixel, 0 },
+    { "ho_filter_0", "tex_filter with HALF_OFFSET 0", DM_640x480, PM_RGB565, &P_OP_TR, setup_ho_filter_0, draw_tex_filter, 0 },
+    /* D-calc, super-sampling */
+    { "dcalc_affine", "mip_affine with Dcalc Ctrl set (ISP/TSP word bit 20)", DM_640x480, PM_RGB565, &P_OP_TR, setup_dcalc, draw_mip_affine, 0 },
+    { "dcalc_persp", "mip_persp with Dcalc Ctrl set", DM_640x480, PM_RGB565, &P_OP_TR, setup_dcalc, draw_mip_persp, 0 },
+    { "ss_affine", "mip_affine with super-sample texture (TSP word bit 12)", DM_640x480, PM_RGB565, &P_OP_TR, setup_ss_mip, draw_mip_affine, 0 },
+    { "ss_persp", "mip_persp with super-sample texture", DM_640x480, PM_RGB565, &P_OP_TR, setup_ss_mip, draw_mip_persp, 0 },
+    { "ss_grid", "uv_grid point sampled with super-sample texture, 32-bit FB", DM_640x480, PM_RGB0888, &P_OP_TR, setup_ss_grid, draw_uv_grid, 0 },
+    { "ss_filter", "tex_filter with super-sample texture", DM_640x480, PM_RGB565, &P_OP_TR, setup_ss_filter, draw_tex_filter, 0 },
+    /* region array bits */
+    { "region_noflush", "Reference scene, Flush Accumulate set (not written) on checker tiles", DM_640x480, PM_RGB565, &P_OP_TR, setup_reference, draw_reference_wrap, 0, post_noflush },
+    { "region_noflush_last", "Reference scene, Flush Accumulate set on the last entry only (on hardware the render never ends?)", DM_640x480, PM_RGB565, &P_OP_TR, setup_reference, draw_reference_wrap, 0, post_noflush_last },
+    { "region_nozclear", "Reference scene, Z Clear set (depth kept) on checker tiles", DM_640x480, PM_RGB565, &P_OP_TR, setup_reference, draw_reference_wrap, 0, post_nozclear },
+    { "region_presort", "tr_autosort with the region Pre Sort bit on checker tiles", DM_640x480, PM_RGB565, &P_OP_TR, no_setup, draw_tr_sort_wrap, 0, post_presort },
+    { "region_multipass", "Two passes per tile in rows 0-4 (opaque unflushed, then translucent with depth kept/cleared), rows 10-14 undrawn", DM_640x480, PM_RGB565, &P_OP_TR, setup_multipass, draw_multipass, 0, post_multipass },
 };
 
 /* "@time" in scenes.txt (or "@render", below): run the scenes for the CPU cycles their draws take only, with no
@@ -2960,9 +3215,10 @@ static int run_scene_inner(const scene_t *s);
 
 static const uint32_t kept_regs[][2] = {
     { 0x074, 1 }, { 0x078, 1 }, { 0x088, 1 }, { 0x0B0, 4 }, { 0x0C0, 1 }, { 0x108, 1 },
-    { 0x11C, 1 }, { 0x200, 128 }, { 0x1000, 1024 },
+    { 0x11C, 1 }, { 0x200, 128 }, { 0x1000, 1024 }, { 0x048, 1 }, { 0x080, 1 }, { 0x0F4, 1 },
+    { 0x118, 1 },
 };
-static uint32_t kept[1 + 1 + 1 + 4 + 1 + 1 + 1 + 128 + 1024];
+static uint32_t kept[1 + 1 + 1 + 4 + 1 + 1 + 1 + 128 + 1024 + 4];
 
 static void keep_regs(int restore) {
     unsigned k = 0;
@@ -2999,6 +3255,7 @@ static int run_scene_inner(const scene_t *s) {
         printf("HIL: step pvr_init\n");
     hil_ta_set_lists(s->params);
     pvr_set_bg_color(0.1f, 0.2f, 0.3f);
+    hdr_or_mode1 = hdr_or_mode2 = 0;
     s->setup();
     if(!timing_only)
         printf("HIL: step setup\n");
@@ -3029,7 +3286,10 @@ static int run_scene_inner(const scene_t *s) {
                                        (unsigned)hil_draw_cycles[i]);
         }
     }
+    if(s->post)
+        s->post();
     int r = timing_only ? 0 : hil_capture_scene(s->name);
+    hdr_or_mode1 = hdr_or_mode2 = 0;
     pvr_shutdown();
     return r;
 }
@@ -3070,8 +3330,18 @@ int main(int argc, char **argv) {
     int n = sizeof(scenes) / sizeof(scenes[0]);
     int have_sel = load_selection();
     if(have_sel && selected("@list")) {
-        for(int i = 0; i < n; i++)
-            printf("HIL: scene_name %s\n", scenes[i].name);
+        /* To a file: a long listing on the dcload console stalls it. */
+        char path[512];
+        snprintf(path, sizeof(path), "/pc%s/scene_names.txt", HIL_OUT_DIR);
+        file_t f = fs_open(path, O_WRONLY | O_CREAT | O_TRUNC);
+        for(int i = 0; i < n && f >= 0; i++) {
+            char line[96];
+            int len = snprintf(line, sizeof(line), "%s\n", scenes[i].name);
+            fs_write(f, line, len);
+        }
+        if(f >= 0)
+            fs_close(f);
+        printf("HIL: listed %d\n", n);
         printf("HIL: done\n");
         return 0;
     }

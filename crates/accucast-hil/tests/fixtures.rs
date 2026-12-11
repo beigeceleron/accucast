@@ -100,6 +100,19 @@ const EXACT: &[&str] = &[
     "z_ruler",
     "z_ruler_gt",
     "z_slope",
+    "fbw_4444",
+    "fbw_565_nodither",
+    "ho_sub_6",
+    "region_multipass",
+    "region_noflush",
+    "yscale_300",
+    "yscale_400_c",
+    "yscale_401",
+    "yscale_401_c",
+    "yscale_401_hi",
+    "yscale_555",
+    "yscale_800",
+    "yscale_field1",
 ];
 
 #[test]

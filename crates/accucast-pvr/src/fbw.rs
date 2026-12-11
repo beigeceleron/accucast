@@ -112,3 +112,106 @@ impl Target {
         }
     }
 }
+
+/// The Y scaler (`SCALER_CTL` bits 15:0, 17, 18 and `Y_COEFF`), which works on whole
+/// lines as tiles are written out, so the renderer leaves it to the CPU: with it on,
+/// the shader puts each finished pixel (after the X scaler) in a line buffer instead of
+/// the framebuffer, and [`YScale::write`] makes the framebuffer's lines from those.
+///
+/// Measured (`pvr_suite` `yscale_*`): output line `k` sits at `p = k * factor` (6.10
+/// fixed point) source lines; between source lines `i = p >> 10` and `i + 1` it takes
+/// `F(i) + (((F(i + 1) - F(i)) * q) >> 4)`, `q` the fraction's top four bits, rounded
+/// down. When scaling down (factor above 0x400) each source line is first filtered with
+/// its neighbours (the edge lines repeated): each of `c02 * L(i-1)`, `c1 * L(i)` and `c02 *
+/// L(i+1)` loses its low four bits, the sum four more, and the result wraps at 8 bits
+/// (`Y_COEFF` 0xFFFF: weights past 1 wrap rather than saturate); the coefficients are
+/// `Y_COEFF`'s. Channels are 8-bit, alpha included. Lines are made while `i + 1` is a
+/// source line (0x401 makes 479 of 480, 0x800 240). With `interlace` (flicker-free type
+/// B) field 2 starts one source line down (`p` + 0x400) and field 1 at 0; both are
+/// written as consecutive lines. (Measured at factor 0x800 only, where one source line
+/// is also half the factor.) Scaling up (factor 0x300) interpolates the same way,
+/// unfiltered.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct YScale {
+    pub factor: u32,
+    pub interlace: bool,
+    pub field: u32,
+    pub c1: u32,
+    pub c02: u32,
+}
+
+impl YScale {
+    pub fn from_regs(regs: RegDump<'_>) -> Self {
+        let s = regs.get(r::SCALER_CTL);
+        let c = regs.get(r::Y_COEFF);
+        Self { factor: s & 0xFFFF, interlace: s & 1 << 17 != 0, field: (s >> 18) & 1, c1: (c >> 8) & 0xFF, c02: c & 0xFF }
+    }
+
+    /// Whether the framebuffer's lines differ from the render's.
+    pub fn active(&self) -> bool {
+        self.factor != 0x400 || self.interlace
+    }
+
+    fn filter(&self, a: u32, b: u32, c: u32) -> u32 {
+        let mut o = 0;
+        for i in 0..4 {
+            let ch = |v: u32| (v >> (i * 8)) & 0xFF;
+            let f = if self.factor > 0x400 {
+                ((self.c02 * ch(a) >> 4) + (self.c1 * ch(b) >> 4) + (self.c02 * ch(c) >> 4)) >> 4 & 0xFF
+            } else {
+                ch(b)
+            };
+            o |= f << (i * 8);
+        }
+        o
+    }
+
+    /// The framebuffer's line `k`, or None past the last: from `lines` (`w` by `h`).
+    fn line(&self, lines: &[u32], w: usize, h: usize, k: u32, out: &mut [u32]) -> bool {
+        let p = k as u64 * self.factor as u64 + if self.interlace && self.field != 0 { 0x400 } else { 0 };
+        let i = (p >> 10) as usize;
+        if i + 1 >= h {
+            return false;
+        }
+        let q = ((p >> 6) & 15) as i32;
+        let row = |j: usize| &lines[j.min(h - 1) * w..j.min(h - 1) * w + w];
+        let (u, a, b, c) = (row(i.saturating_sub(1)), row(i), row(i + 1), row(i + 2));
+        for x in 0..w {
+            let f0 = self.filter(u[x], a[x], b[x]);
+            let f1 = self.filter(a[x], b[x], c[x]);
+            let mut o = 0;
+            for ch in 0..4 {
+                let (v0, v1) = (((f0 >> (ch * 8)) & 0xFF) as i32, ((f1 >> (ch * 8)) & 0xFF) as i32);
+                o |= ((v0 + (((v1 - v0) * q) >> 4)) as u32) << (ch * 8);
+            }
+            out[x] = o;
+        }
+        true
+    }
+}
+
+impl Target {
+    /// Write the framebuffer from the line buffer through the Y scaler (see [`YScale`]):
+    /// `lines` is `w` by `h` pixels, `vram` the 64-bit layout.
+    pub fn write_scaled(&self, ys: &YScale, vram: &mut [u8], lines: &[u32], w: usize, h: usize) {
+        let bpp = self.mode.bytes_per_pixel();
+        let mut out = vec![0u32; w];
+        for k in 0..=self.y_clip.1 {
+            if !ys.line(lines, w, h, k, &mut out) {
+                break;
+            }
+            if k < self.y_clip.0 {
+                continue;
+            }
+            for x in self.x_clip.0..=self.x_clip.1.min(w as u32 - 1) {
+                let px = self.pack(out[x as usize], x, k);
+                let o = self.base + k * self.stride + x * bpp;
+                for b in 0..bpp {
+                    let a = (o + b) & VRAM_MASK;
+                    let p = if self.path64 { a } else { map32(a) };
+                    vram[p as usize] = (px >> (b * 8)) as u8;
+                }
+            }
+        }
+    }
+}
