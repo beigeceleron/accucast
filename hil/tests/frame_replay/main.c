@@ -162,6 +162,12 @@ static void timed_tiles(void) {
 #endif
     for(int e = 0; e < regions; e++) {
         uint32_t c = saved[e][0];
+#ifdef PROGRESS
+        if(e % 10 == 0) {
+            printf("t %d\n", e);
+            fflush(stdout);
+        }
+#endif
         for(int n = 1; n <= TILE_REPS; n += TILE_REPS - 1) {
             only(e, n);
             time_one(0, GAME_LINE, 0);

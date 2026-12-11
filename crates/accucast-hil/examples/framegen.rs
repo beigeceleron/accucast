@@ -18,6 +18,14 @@
 //! matching textures to use (default all, in turn); `uv=fixed` maps every polygon from
 //! its texture's corner (the same texels each time; default: a random place). A modifier volume is a closed box,
 //! twelve triangles, `size` across.
+//! `shape=grid` is a regular grid instead of `count` polygons at random places: cells
+//! `gw` x `gh` pixels from the tile's corner (`gxf`, `gyf`: less that fraction of a
+//! cell), `cols` x `rows` of them (default, and at most, the tile filled), the whole grid
+//! `reps` times over; `cell=strip|quad|tri` (a two-triangle strip, a quad array's quad,
+//! the cell's upper right half); `depth=0..7` and `gouraud=0|1` set the depth mode and
+//! shading, `bypass=0|1` the ISP word's cache-bypass bit, `col=vary` gives each polygon its own colour (default white). Its polygons
+//! all have the layer's first header, never culled; `z` as
+//! above (front and back over the layer's polygons in order) or a fixed value.
 //! `tiles=a..b` puts a layer in tiles a to b-1 only (several sweeps in one render).
 //! A value varies over the tiles (in region order, tile i): `a..b` linear from the first
 //! tile to the last; `a,b,c` in turn (i mod 3); `a,b,c@k` in turn every k tiles (i/k mod
@@ -147,10 +155,18 @@ fn class_of(t: &Texture) -> &'static str {
 
 fn main() -> anyhow::Result<()> {
     let a: Vec<String> = std::env::args().collect();
-    anyhow::ensure!(a.len() == 4, "usage: framegen <template dir/frame_N> <recipe> <out dir/frame_N>");
+    anyhow::ensure!(a.len() >= 4, "usage: framegen <template dir/frame_N> <recipe> <out dir/frame_N> [param=ADDR] [lists=ADDR]");
+    // Where the parameters and the object lists go, if not where the template's are
+    // (PARAM_BASE moved there, the background plane's parameters with it): which of the
+    // two VRAM chips each is on changes what a render costs.
+    let place = |key: &str| -> anyhow::Result<Option<u32>> {
+        a[4..].iter().find_map(|x| x.strip_prefix(key)).map(|v| Ok(u32::from_str_radix(v.trim_start_matches("0x"), 16)?)).transpose()
+    };
+    let (param_at, lists_at) = (place("param=")?, place("lists=")?);
     let mut vram = Vram::from_dump64(&std::fs::read(format!("{}.vram", a[1]))?).ok_or_else(|| anyhow::anyhow!("VRAM dump size"))?;
-    let regs = std::fs::read(format!("{}.regs", a[1]))?;
+    let mut regs = std::fs::read(format!("{}.regs", a[1]))?;
     let cfg = accucast_pvr::Config::from_regs(RegDump(&regs));
+    let pbase = param_at.unwrap_or(cfg.param_base);
     let two_vol = cfg.cheap_shadow.is_none();
 
     // The recipe.
@@ -167,7 +183,7 @@ fn main() -> anyhow::Result<()> {
         for kv in it {
             let (k, v) = kv.split_once('=').ok_or_else(|| anyhow::anyhow!("{kv}: key=value"))?;
             match Val::parse(v) {
-                Ok(x) if !["tex", "shape", "z", "list", "tiles", "uv"].contains(&k) => vals.push((k.to_string(), x)),
+                Ok(x) if !["tex", "shape", "z", "list", "tiles", "uv", "cell", "col"].contains(&k) => vals.push((k.to_string(), x)),
                 _ => {
                     words.insert(k.to_string(), v.to_string());
                 }
@@ -251,14 +267,28 @@ fn main() -> anyhow::Result<()> {
         used.mark32(rg.get(r) & 0x7F_FFFC, fw.max(640) * fh.max(480) * 4);
     }
     used.mark32(cfg.region_base, (regions.len() * region_words * 4) as u32);
-    let mut param = cfg.param_base;
+    // The background plane's parameters are the template's: kept (they sit apart from
+    // the polygons', before KOS's region array).
+    used.mark32(cfg.param_base + ((cfg.bg_tag >> 3) & 0x1F_FFFF) * 4, 128);
+    // (And at the same offset from a new base.)
+    if pbase != cfg.param_base {
+        let off = ((cfg.bg_tag >> 3) & 0x1F_FFFF) * 4;
+        for k in 0..32 {
+            let w = vram.read32_32((cfg.param_base + off + 4 * k) & 0x7F_FFFC);
+            vram.write32_32((pbase + off + 4 * k) & 0x7F_FFFC, w);
+        }
+        used.mark32(pbase + off, 128);
+        regs[0x20..0x24].copy_from_slice(&pbase.to_le_bytes());
+    }
+    let mut param = pbase;
+    eprintln!("free: {} KB from PARAM_BASE", used.0[(pbase / 4) as usize..].iter().filter(|u| !**u).count() * 4 / 1024);
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
     let mut table = String::new();
     // Each tile's lists: (list, entry word) in order.
     let mut new_lists: Vec<[Vec<u32>; 5]> = vec![Default::default(); n];
     // Parameters: the next free run from PARAM_BASE (within the 21-bit word offset).
     let mut write = |vram: &mut Vram, at: &mut u32, words: &[u32]| -> anyhow::Result<u32> {
-        let start = used.alloc(at, words.len() as u32, cfg.param_base + 0x7F_FFFC)?;
+        let start = used.alloc(at, words.len() as u32, pbase + 0x7F_FFFC)?;
         for (i, &w) in words.iter().enumerate() {
             vram.write32_32(start + 4 * i as u32, w);
         }
@@ -301,7 +331,7 @@ fn main() -> anyhow::Result<()> {
                                 w.extend([(x as f32).to_bits(), (y as f32).to_bits(), (z as f32).to_bits()]);
                             }
                             let at = write(&mut vram, &mut param, &w)?;
-                            new_lists[ti][list].push(0x8000_0000 | ((at - cfg.param_base) >> 2) & 0x1F_FFFF);
+                            new_lists[ti][list].push(0x8000_0000 | ((at - pbase) >> 2) & 0x1F_FFFF);
                         }
                     }
                 }
@@ -347,9 +377,104 @@ fn main() -> anyhow::Result<()> {
             let tpp = layer.num("tpp", ti, n, 0.0);
             let shape = layer.words.get("shape").map_or("quad", String::as_str);
             let zmode = layer.words.get("z").map_or("random", String::as_str);
+            // One polygon's parameters written, its object-list entry (`kind`: "tri",
+            // "quad" (a quad array's), or a strip of its vertices less two triangles).
+            // (`col=vary`: each polygon its own colour instead of white.)
+            let vary = layer.words.get("col").map(String::as_str) == Some("vary");
+            let mut serial = 0u32;
+            let mut emit = |vram: &mut Vram, param: &mut u32, h: Header, kind: &str, z: f64, verts: &[(f64, f64, f64, f64)]| -> anyhow::Result<u32> {
+                serial += 1;
+                let colour = if vary { 0xFF00_0000 | (0x20_3040u32.wrapping_add(0x1F_2D3Bu32.wrapping_mul(serial)) & 0xFF_FFFF) } else { 0xFFFF_FFFF };
+                let isp = IspWord(h.words[0]);
+                let skip = vertex_words(isp) - 3;
+                let mut w = vec![h.words[0], h.words[1], h.words[2]];
+                for &(x, y, u, v) in verts {
+                    w.extend([(x as f32).to_bits(), (y as f32).to_bits(), (z as f32).to_bits()]);
+                    if isp.texture() {
+                        if isp.uv16() {
+                            w.push(((u as f32).to_bits() & 0xFFFF_0000) | (v as f32).to_bits() >> 16);
+                        } else {
+                            w.extend([(u as f32).to_bits(), (v as f32).to_bits()]);
+                        }
+                    }
+                    w.push(colour);
+                    if isp.texture() && isp.offset() {
+                        w.push(0);
+                    }
+                }
+                let at = write(vram, param, &w)?;
+                let off = ((at - pbase) >> 2) & 0x1F_FFFF;
+                Ok(match kind {
+                    "tri" => 0x8000_0000 | skip << 21 | off,
+                    "quad" => 0xA000_0000 | skip << 21 | off,
+                    _ => {
+                        let k = verts.len() - 2;
+                        let mask = (0x3Fu32 << (6 - k)) & 0x3F;
+                        mask << 25 | skip << 21 | off
+                    }
+                })
+            };
+            if shape == "grid" {
+                // Cells gw x gh from the tile's corner (less gxf, gyf of a cell), `cols` x
+                // `rows` of them (default and at most: the tile filled), `reps` times over.
+                let (gw, gh) = (layer.num("gw", ti, n, size), layer.num("gh", ti, n, size));
+                let (gxf, gyf) = (layer.num("gxf", ti, n, 0.0), layer.num("gyf", ti, n, 0.0));
+                let full = |g: f64, f: f64| ((32.0 + f * g) / g).ceil();
+                let cols = layer.num("cols", ti, n, 1e9).min(full(gw, gxf)) as usize;
+                let rows = layer.num("rows", ti, n, 1e9).min(full(gh, gyf)) as usize;
+                let reps = layer.num("reps", ti, n, 1.0).round() as usize;
+                let cell = layer.words.get("cell").map_or("strip", String::as_str);
+                // The first header, never culled; `depth` (0-7) and `gouraud` (0/1) set
+                // its depth mode and shading.
+                let mut h = pool[0];
+                h.words[0] &= !(3 << 27);
+                let depth = layer.num("depth", ti, n, -1.0);
+                if depth >= 0.0 {
+                    h.words[0] = h.words[0] & !(7 << 29) | (depth as u32 & 7) << 29;
+                }
+                let gouraud = layer.num("gouraud", ti, n, -1.0);
+                if gouraud >= 0.0 {
+                    h.words[0] = h.words[0] & !(1 << 23) | (gouraud as u32 & 1) << 23;
+                }
+                // (`bypass=0|1`: the ISP word's cache-bypass bit, 21.)
+                let bypass = layer.num("bypass", ti, n, -1.0);
+                if bypass >= 0.0 {
+                    h.words[0] = h.words[0] & !(1 << 21) | (bypass as u32 & 1) << 21;
+                }
+                if ti == 0 {
+                    eprintln!("grid header {:08x} {:08x} {:08x}", h.words[0], h.words[1], h.words[2]);
+                }
+                let total = reps * rows * cols;
+                let mut k = 0;
+                for _ in 0..reps {
+                    for r in 0..rows {
+                        for c in 0..cols {
+                            k += 1;
+                            let z = match zmode {
+                                "random" => 0.1 + 0.9 * rng.next(),
+                                "front" => 0.1 + 0.8 * k as f64 / (total + 1) as f64,
+                                "back" => 0.9 - 0.8 * k as f64 / (total + 1) as f64,
+                                v => v.parse()?,
+                            };
+                            let (x0, y0) = (bx + (c as f64 - gxf) * gw, by + (r as f64 - gyf) * gh);
+                            let (du, dv) = (gw * 2f64.powf(tpp) / h.tw.max(1) as f64, gh * 2f64.powf(tpp) / h.th.max(1) as f64);
+                            let at = |fx: f64, fy: f64| (x0 + fx * gw, y0 + fy * gh, fx * du, fy * dv);
+                            let verts: Vec<(f64, f64, f64, f64)> = match cell {
+                                "tri" => vec![at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0)],
+                                "quad" => vec![at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0), at(0.0, 1.0)],
+                                // (The strip's order as below: wound as the quad is.)
+                                "strip" => vec![at(0.0, 1.0), at(0.0, 0.0), at(1.0, 1.0), at(1.0, 0.0)],
+                                _ => anyhow::bail!("cell {cell}"),
+                            };
+                            let entry = emit(&mut vram, &mut param, h, cell, z, &verts)?;
+                            new_lists[ti][list].push(entry);
+                        }
+                    }
+                }
+                continue;
+            }
             for k in 0..count {
                 let h = pool[(ti * 7 + k) % pool.len()];
-                let isp = IspWord(h.words[0]);
                 let z = match zmode {
                     "random" => 0.1 + 0.9 * rng.next(),
                     "front" => 0.1 + 0.9 * (k + 1) as f64 / (count + 1) as f64,
@@ -385,33 +510,8 @@ fn main() -> anyhow::Result<()> {
                     }
                     _ => anyhow::bail!("shape {shape}"),
                 };
-                let skip = vertex_words(isp) - 3;
-                let mut w = vec![h.words[0], h.words[1], h.words[2]];
-                for &(x, y, u, v) in &verts {
-                    w.extend([(x as f32).to_bits(), (y as f32).to_bits(), (z as f32).to_bits()]);
-                    if isp.texture() {
-                        if isp.uv16() {
-                            w.push(((u as f32).to_bits() & 0xFFFF_0000) | (v as f32).to_bits() >> 16);
-                        } else {
-                            w.extend([(u as f32).to_bits(), (v as f32).to_bits()]);
-                        }
-                    }
-                    w.push(0xFFFF_FFFF);
-                    if isp.texture() && isp.offset() {
-                        w.push(0);
-                    }
-                }
-                let at = write(&mut vram, &mut param, &w)?;
-                let off = ((at - cfg.param_base) >> 2) & 0x1F_FFFF;
-                let entry = match shape {
-                    "tri" => 0x8000_0000 | skip << 21 | off,
-                    "quad" => 0xA000_0000 | skip << 21 | off,
-                    _ => {
-                        let k = verts.len() - 2;
-                        let mask = (0x3Fu32 << (6 - k)) & 0x3F;
-                        mask << 25 | skip << 21 | off
-                    }
-                };
+                let kind = if shape.starts_with("strip") { "strip" } else { shape };
+                let entry = emit(&mut vram, &mut param, h, kind, z, &verts)?;
                 new_lists[ti][list].push(entry);
             }
         }
@@ -420,7 +520,7 @@ fn main() -> anyhow::Result<()> {
 
     // The object lists, and the region array pointing at them.
     let mut ptrs = vec![[0x8000_0000u32; 5]; n];
-    let mut ol_at = olmin.min(0x70_0000);
+    let mut ol_at = lists_at.unwrap_or(olmin.min(0x70_0000));
     for (ti, lists) in new_lists.iter().enumerate() {
         for l in 0..5 {
             if lists[l].is_empty() {

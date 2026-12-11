@@ -1,0 +1,17 @@
+# Translucent untextured grids over an opaque backdrop (trstripe_w*, fbw_*: what narrow
+# translucent polygons cost).
+op shape=grid gw=32 gh=32 tex=none depth=7 gouraud=0 z=0.1
+# 0-71: cell width x height in one, two and four layers.
+tr tiles=0..24    shape=grid cell=strip gw=1,2,4,8,16,32 gh=32,16,8,4@6 tex=none depth=4 gouraud=0 z=0.5
+tr tiles=24..48   shape=grid cell=strip gw=1,2,4,8,16,32 gh=32,16,8,4@6 reps=2 tex=none depth=4 gouraud=0 z=front
+tr tiles=48..72   shape=grid cell=strip gw=1,2,4,8,16,32 gh=32,16,8,4@6 reps=4 tex=none depth=4 gouraud=0 z=front
+# 72-119: quad arrays, half cells.
+tr tiles=72..96   shape=grid cell=quad  gw=1,2,4,8,16,32 gh=32,16,8,4@6 tex=none depth=4 gouraud=0 z=0.5
+tr tiles=96..120  shape=grid cell=tri   gw=1,2,4,8,16,32 gh=32,16,8,4@6 tex=none depth=4 gouraud=0 z=0.5
+# 120-127: cells one and two rows tall.
+tr tiles=120..128 shape=grid cell=strip gw=32,16,8,4 gh=1,2@4 tex=none depth=4 gouraud=0 z=0.5
+# 128-247: full-height stripes, the tile part filled (columns of them); then full-width rows.
+tr tiles=128..188 shape=grid cell=strip gh=32 gw=1,2,3,4,6,8 cols=1,2,3,4,6,8,12,16,24,32@6 tex=none depth=4 gouraud=0 z=0.5
+tr tiles=188..248 shape=grid cell=strip gw=32 gh=1,2,3,4,6,8 rows=1,2,3,4,6,8,12,16,24,32@6 tex=none depth=4 gouraud=0 z=0.5
+# 248-295: full-height stripes many layers deep. 296-299: the backdrop alone.
+tr tiles=248..296 shape=grid cell=strip gh=32 gw=1,2,4,8,16,32 reps=1,2,3,4,6,8,12,16@6 tex=none depth=4 gouraud=0 z=front

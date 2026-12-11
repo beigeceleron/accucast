@@ -81,13 +81,8 @@ They cover:
   windings (`cull_sprites`), and `cull_many*` (culled triangles cost no render time).
 - **Render-time sweeps:** `thin_h*` (opaque quads 1-16 rows tall), `trstripe_w*`
   (translucent stripes 1-32 px wide) and `hidden_n*` (1-64 copies hidden behind a
-  triangle), one cost each (`thin_h6` has times but no fixture). On the console a
-  triangle's setup is hidden by its pixels as well as its rows (1-row quads cost ~17
-  a triangle, 3 rows and up next to nothing), narrow translucent stripes cost ~12 a
-  stripe a row, and an ISP entry costs the larger of its own cost and its rows'.
-  `Costs::tri_px` and `isp_overlap` model the first and third but are left at 0: a
-  fit with them (suite 16% -> 10%, DOA2 4.9% -> 4.6%) moved round 1 past
-  render_time's 0.3% and rounds 9-12 (small quads) 1.5 points the wrong way.
+  triangle), one cost each (`thin_h6` has times but no fixture). They are what the
+  per-tile experiments below were made to explain.
 - **Write-back and render settings KOS leaves fixed:** the Y scaler and flicker
   filter (`yscale_*`: SCALER_CTL scale factors 0x300-0x800, Y_COEFF weights,
   flicker-free type B fields), FB_W_CTRL packing (`fbw_*`: 4444, 1555 alpha
@@ -158,9 +153,43 @@ The scoreboard also scores against the console's own repeatability:
   inside the range, within 1% of it, and the RMS. Display off the console repeats
   itself to 0.03% (median; 0.36% the widest, the Y scaler's scenes).
   `hil/tools/texfit_data.py` adds these scenes to the time model's fit (`suite:`
-  tags; `examples/texfit --suite-weight`, `--fix old` to fit only the newest terms,
-  `--free c,f,l` to free one table curve); `examples/fixturetime` prints a fixture's
+  tags; `examples/texfit --suite-weight`); `examples/fixturetime` prints a fixture's
   priced work beside the console's.
+
+### Render time, tile by tile
+
+A whole frame's time says little about why: `hil/tests/frame_replay` replays a
+render on the console and times each region-array entry alone and eight times
+over (its steady time, exact to about ten cycles), and `examples/framegen` makes
+renders in which every tile is its own experiment (`hil/gen`: the recipes, the
+frames measured and how to run them; the console's records are in `hil/hw/gen`).
+What the console does, and `accucast_pvr::timing` models:
+
+- **The TSP is a two-stage pipeline.** Every primitive that shows (a triangle; a
+  quad array's quad is one) is set up in 78 cycles, whatever its size, shading or
+  depth mode, and then its pixels are shaded; the setups run up to 32 vertices'
+  worth ahead of the pixels. A tile of few primitives costs its pixels (2082 for
+  1024), one of many small ones 78 each, and small ones after long work (the
+  background, an opaque pass before translucent polygons) 78 each less what the
+  queue held (`timing::tsp_pipe`).
+- **The ISP's opaque work** is the longer of its fetches (33 a primitive, 5 an
+  entry) and its rows (2 for each row of the tile a primitive's box reaches),
+  hidden or not.
+- **Where the parameters are in VRAM matters.** VRAM is two SDRAM chips; when a
+  render's parameters are on the chip its framebuffer is written to, their reads
+  add to the opaque pass (the same tile of 8x8 quads: 2500 cycles on different
+  chips, 2990 in the other half of the framebuffer's chip, 3270 in its half).
+  KOS and Jet Grind Radio keep them apart; Dead or Alive 2 mostly does not
+  (`timing::mem_class`). The polygon header's bits change nothing.
+- **Not understood:** primitives one or two pixels wide and many rows tall (strips
+  cost more than quads with the same pixels), and the ISP's auto-sort of many
+  small translucent polygons.
+
+Fitting: `hil/tools/texfit_data.py` gathers every measurement, `examples/texfit`
+fits the costs (`--only`, `--fix`, `--free` by term or group, `--lab-weight` for
+the generated tiles), `hil/tools/texfit_apply.py` copies a fit into
+`timing::COSTS`. The geometry terms are fitted first, on the untextured
+measurements alone, then the texture tables with those held.
 
 `tr_accum` is not deterministic on hardware: two captures of it differ in
 about 9,300 pixels, in the last rows of tiles that read the secondary

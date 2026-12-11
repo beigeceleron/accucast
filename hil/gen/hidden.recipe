@@ -1,0 +1,29 @@
+# Opaque untextured grids stacked (hidden_n*, z_flat: what the ISP's hidden and
+# overdrawn entries cost). Depth GREATER (4); a cover is a full-tile quad in front.
+# 0-35: a cover, then `reps` grids of two-triangle strips behind it: every pixel fails.
+op tiles=0..36    shape=grid gw=32 gh=32 tex=none depth=7 gouraud=0 z=0.9
+op tiles=0..36    shape=grid cell=strip size=32,16,8@6 reps=1,2,4,8,16,32 tex=none depth=4 gouraud=0 z=0.5
+# 36-53: no cover, back to front (every pixel of every grid passes); 54-71: front to back
+# (the first grid passes, the rest fail).
+op tiles=36..54   shape=grid cell=strip size=32,16,8@6 reps=1,2,4,8,16,32 tex=none depth=4 gouraud=0 z=front
+op tiles=54..72   shape=grid cell=strip size=32,16,8@6 reps=1,2,4,8,16,32 tex=none depth=4 gouraud=0 z=back
+# 72-107: hidden behind a cover again: single triangles, quad arrays.
+op tiles=72..108  shape=grid gw=32 gh=32 tex=none depth=7 gouraud=0 z=0.9
+op tiles=72..90   shape=grid cell=tri  size=32,16,8@6 reps=1,2,4,8,16,32 tex=none depth=4 gouraud=0 z=0.5
+op tiles=90..108  shape=grid cell=quad size=32,16,8@6 reps=1,2,4,8,16,32 tex=none depth=4 gouraud=0 z=0.5
+# 108-179: hidden strips few rows tall (full width), then few pixels wide (full height).
+op tiles=108..180 shape=grid gw=32 gh=32 tex=none depth=7 gouraud=0 z=0.9
+op tiles=108..144 shape=grid cell=strip gw=32 gh=2,4,8@6 reps=1,2,4,8,16,32 tex=none depth=4 gouraud=0 z=0.5
+op tiles=144..180 shape=grid cell=strip gh=32 gw=2,4,8@6 reps=1,2,4,8,16,32 tex=none depth=4 gouraud=0 z=0.5
+# 180-219: deep stacks of full-tile strips and triangles; 4x4 cells a few deep.
+op tiles=180..220 shape=grid gw=32 gh=32 tex=none depth=7 gouraud=0 z=0.9
+op tiles=180..196 shape=grid cell=strip size=32 reps=40,48,64,80,96,128,160,256 tex=none depth=4 gouraud=0 z=0.5
+op tiles=196..212 shape=grid cell=tri   size=32 reps=40,48,64,80,96,128,160,256 tex=none depth=4 gouraud=0 z=0.5
+op tiles=212..220 shape=grid cell=strip size=4 reps=1,2,3,4,5,6,7,8 tex=none depth=4 gouraud=0 z=0.5
+# 220-255: a cover over the tile's left half, then grids front to back.
+op tiles=220..256 shape=grid gw=16 gh=32 cols=1 tex=none depth=7 gouraud=0 z=0.95
+op tiles=220..256 shape=grid cell=strip size=32,16,8@6 reps=1,2,4,8,16,32 tex=none depth=4 gouraud=0 z=back
+# 256-291: grids at random depths (each passes where it is in front of the rest).
+op tiles=256..292 shape=grid cell=strip size=32,16,8@6 reps=1,2,4,8,16,32 tex=none depth=4 gouraud=0 z=random
+# 292-299: the cover alone.
+op tiles=292..300 shape=grid gw=32 gh=32 tex=none depth=7 gouraud=0 z=0.9

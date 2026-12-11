@@ -138,7 +138,13 @@ fn reaches_inside(p: &Shape, bx: f64, by: f64) -> bool {
     x1 > bx && x0 < bx + 32.0 && y1 > by && y0 < by + 32.0
 }
 
-/// The pixels a surface must show to cost its setup (`Costs::tsp_vis_entry`): a 1x1
+/// An entry's vertices: a strip's triangles and two, a quad's four.
+fn entry_verts(shapes: &[Shape], tri_shapes: &[u32]) -> u8 {
+    let quad = tri_shapes.len() == 1 && shapes[tri_shapes[0] as usize].nverts == 4;
+    if quad { 4 } else { (tri_shapes.len() + 2).min(255) as u8 }
+}
+
+/// The pixels a surface must show to count as one that shows (`vis_entries`): a 1x1
 /// dot a tile costs nothing (round 2's op_dots_1).
 const VIS_PIXELS: u32 = 4;
 
@@ -153,7 +159,10 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
     let mut index: std::collections::HashMap<objlist::Source, u32, FastHash> = Default::default();
     let mut shapes: Vec<Shape> = Vec::new();
     let mut scatter: std::collections::HashMap<u32, f32, FastHash> = Default::default();
-    let bg = cfg.background(vram).verts[0].z as f64;
+    let bg_poly = cfg.background(vram);
+    let bg = bg_poly.verts[0].z as f64;
+    // (The background plane textured: its pixels' samples as an entry's.)
+    let bg_samp = Shape::of(&bg_poly, vram, &mut scatter, cfg).samp;
     let mut entries_of: Vec<(u32, Vec<u32>)> = Vec::new();
     // The textures the tile before used, and this one's.
     let (mut prev_tex, mut cur_tex): (Vec<u32>, Vec<u32>) = (Vec::new(), Vec::new());
@@ -197,6 +206,10 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         // strip's apart: the console's tags are by triangle).
         let mut tri_owner = [[0u32; 32]; 32];
         let mut tri_no = 0u32;
+        // Each primitive's entry (its owner number; the background's 0).
+        let mut prim_entry: Vec<u16> = vec![0];
+        // Each opaque or punch-through entry's vertices (the background's 3).
+        let mut op_verts: Vec<u8> = vec![3];
         // Each opaque or punch-through entry's first shape (NO_TEX: punch-through's), its
         // owner number its place plus one.
         let mut op_shapes: Vec<u32> = Vec::new();
@@ -223,13 +236,17 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                 }
             });
             for (_, tri_shapes) in &entries_of {
-                if tri_shapes.iter().any(|&i| reaches_inside(&shapes[i as usize], bx, by)) {
+                let inside = tri_shapes.iter().any(|&i| reaches_inside(&shapes[i as usize], bx, by));
+                if inside {
                     f.isp_entries += 1;
                 } else {
                     f.isp_edges += 1;
                 }
                 if l == LIST_TR {
                     f.tr_entries += 1;
+                    f.tr_isp_entries += inside as u32;
+                    f.tr_extra_tris += tri_shapes.len() as u32 - 1;
+                    let mut vis_prims = 0u16;
                     let (mut all, mut vis) = ([0u32; 32], [0u32; 32]);
                     // (An entry's rows once: a strip or a quad is one polygon to the ISP;
                     // round 1's layers, two-triangle strips, cost 126.6 a layer.)
@@ -237,20 +254,20 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                     for &si in tri_shapes {
                         let p = &shapes[si as usize];
                         let (ts, n) = shape_tris(p);
+                        let mut shows = false;
                         for tri in &ts[..n] {
                             raster(*tri, bx, by, h, |r, c, z| {
                                 rows |= 1 << r;
                                 all[r] |= 1 << c;
                                 if depth_passes(p.depth, z, zb[r * 32 + c]) {
                                     vis[r] |= 1 << c;
+                                    shows = true;
                                 }
                             });
                         }
+                        vis_prims += shows as u16;
                     }
                     f.isp_rows += rows.count_ones();
-                    if rows != 0 {
-                        f.entry_rows[rows.count_ones() as usize - 1] += 1;
-                    }
                     f.tr_tri_rows += rows.count_ones();
                     let mut px = 0u32;
                     for r in 0..32 {
@@ -271,6 +288,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                         continue;
                     }
                     t.tr += 1;
+                    f.vis_tr.push(VisEntry { prims: vis_prims, px: px.min(u16::MAX as u32) as u16, verts: entry_verts(&shapes, tri_shapes) });
                     f.tr_rows += vis.iter().filter(|&&m| m != 0).count() as u32;
                     f.tr_px += px as f64;
                     let p = &shapes[tri_shapes[0] as usize];
@@ -288,11 +306,35 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                 let me = op_shapes.len() as u16;
                 let mut covered = 0u32;
                 let mut rows = 0u32;
+                op_verts.push(entry_verts(&shapes, tri_shapes));
+                if inside {
+                    f.op_entries += 1;
+                    f.op_prims += tri_shapes.len() as u32;
+                    f.op_verts += entry_verts(&shapes, tri_shapes) as u32;
+                } else {
+                    f.op_edge_prims += tri_shapes.len() as u32;
+                }
                 for &si in tri_shapes {
                     let p = &shapes[si as usize];
                     let (ts, n) = shape_tris(p);
+                    // (A primitive one tag: a triangle, or a quad array's quad whole.)
+                    tri_no += 1;
+                    prim_entry.push(me);
+                    // The ISP's rows: the tile's that the primitive's box reaches, pixels
+                    // of it there or not (pvr_timing's op_layers: a full-screen quad's
+                    // two triangles cost every tile 32 rows each).
+                    if n > 0 {
+                        let nv = p.nverts.clamp(3, 4);
+                        let ys = p.xy[..nv].iter().map(|q| q.1 - by - h);
+                        let (y0, y1) = (ys.clone().fold(f64::MAX, f64::min), ys.fold(f64::MIN, f64::max));
+                        let xs = p.xy[..nv].iter().map(|q| q.0 - bx);
+                        let (x0, x1) = (xs.clone().fold(f64::MAX, f64::min), xs.fold(f64::MIN, f64::max));
+                        let (r0, r1) = (y0.ceil().max(0.0), y1.floor().min(31.0));
+                        if x1 > 0.0 && x0 < 32.0 && r1 >= r0 {
+                            f.op_prim_rows += (r1 - r0 + 1.0) as u32;
+                        }
+                    }
                     for tri in &ts[..n] {
-                        tri_no += 1;
                         raster(*tri, bx, by, h, |r, c, z| {
                             rows |= 1 << r;
                             let at = r * 32 + c;
@@ -308,9 +350,6 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                     }
                 }
                 f.isp_rows += rows.count_ones();
-                if rows != 0 {
-                    f.entry_rows[rows.count_ones() as usize - 1] += 1;
-                }
                 if l == LIST_PT {
                     pt_layers += 1;
                     pt_cover = pt_cover.max(covered.min(1024) as f64 / 1024.0);
@@ -324,41 +363,66 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         for (r, row) in owner.iter().enumerate() {
             for (c, &o) in row.iter().enumerate() {
                 shows[o as usize] += 1;
-                if o != 0 {
-                    let b = &mut blocks[o as usize][r / 8 * 4 + c / 8];
-                    *b = (b.0 + 1, b.1 + c as u32, b.2 + r as u32);
-                }
+                let b = &mut blocks[o as usize][r / 8 * 4 + c / 8];
+                *b = (b.0 + 1, b.1 + c as u32, b.2 + r as u32);
             }
         }
-        f.runs = run_counts(&owner);
-        // The triangles that show (the background as one), by how many rows they show
-        // in, and the pixel pairs (aligned, across) that show two.
+        // (`ACCUCAST_TAG_DUMP=file`: each tile's maps appended, for analysis: "x y", then a
+        // row a line, each pixel "entry.triangle" as numbered here, 0 the background.)
+        if let Ok(path) = std::env::var("ACCUCAST_TAG_DUMP") {
+            use std::io::Write as _;
+            let mut text = format!("{} {}\n", reg.tile_x, reg.tile_y);
+            for r in 0..32 {
+                let row: Vec<String> = (0..32).map(|c| format!("{}.{}", owner[r][c], tri_owner[r][c])).collect();
+                text += &row.join(" ");
+                text.push('\n');
+            }
+            if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                let _ = file.write_all(text.as_bytes());
+            }
+        }
+        f.runs = run_counts(&tri_owner);
+        // The primitives that show (the background one), each visible entry's pixels a
+        // primitive, and the pixel pairs (aligned, across) that show two.
         {
-            let mut rows_of = vec![0u8; tri_no as usize + 1];
             let mut px_of = vec![0u32; tri_no as usize + 1];
-            let mut last = vec![u8::MAX; tri_no as usize + 1];
-            for (r, row) in tri_owner.iter().enumerate() {
+            for row in tri_owner.iter() {
                 for (c, &o) in row.iter().enumerate() {
                     px_of[o as usize] += 1;
-                    if last[o as usize] != r as u8 {
-                        last[o as usize] = r as u8;
-                        rows_of[o as usize] += 1;
-                    }
                     if c & 1 == 1 && row[c - 1] != o {
                         f.mix2 += 1;
                     }
                 }
             }
-            for (&n, &px) in rows_of.iter().zip(&px_of) {
-                if n > 0 {
-                    f.vis_tri_rows[n as usize - 1] += 1;
-                    f.vis_tri_px[n as usize - 1] += px;
+            let mut of_entry = vec![(0u32, 0u32); op_shapes.len() + 1];
+            for (&e, &px) in prim_entry.iter().zip(&px_of) {
+                if px > 0 {
+                    of_entry[e as usize].0 += 1;
+                    of_entry[e as usize].1 += px;
+                }
+            }
+            // (In the order the rows meet them.)
+            for row in tri_owner.iter() {
+                for &o in row.iter() {
+                    let e = prim_entry[o as usize] as usize;
+                    let (prims, px) = std::mem::take(&mut of_entry[e]);
+                    if prims > 0 {
+                        f.vis_op.push(VisEntry { prims: prims as u16, px: px as u16, verts: op_verts[e] });
+                    }
                 }
             }
         }
-        // The background, where it shows, is a surface too (`Costs::tsp_vis_entry` is
-        // charged past a tile's first).
+        // The background, where it shows, is a surface too.
         f.vis_entries += (shows[0] >= VIS_PIXELS) as u32;
+        if let (Some(s), true) = (&bg_samp, shows[0] > 0) {
+            f.tex_entries += 1;
+            f.tex_new += !prev_tex.contains(&s.tcw) as u32;
+            cur_tex.push(s.tcw);
+            for &(n, sc, sr) in blocks[0].iter().filter(|b| b.0 > 0) {
+                let (x, y) = (bx + sc as f64 / n as f64 + h, by + sr as f64 / n as f64 + h);
+                f.tex.push(s.uses(s.at(x, y), n as f64, false));
+            }
+        }
         for (k, &si) in op_shapes.iter().enumerate() {
             if shows[k + 1] == 0 || si == NO_TEX {
                 continue;

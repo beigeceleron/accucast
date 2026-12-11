@@ -1,0 +1,12 @@
+# Opaque untextured grids, each tile its own cell size (thin_h*: what a triangle's setup
+# costs by its rows and pixels). Depth always passes; flat.
+# 0-143: cell height x width, as two-triangle strips, quad arrays, half cells.
+op tiles=0..48    shape=grid cell=strip gh=1,2,3,4,6,8,16,32 gw=32,16,8,4,2,1@8 tex=none depth=7 gouraud=0 z=0.5
+op tiles=48..96   shape=grid cell=quad  gh=1,2,3,4,6,8,16,32 gw=32,16,8,4,2,1@8 tex=none depth=7 gouraud=0 z=0.5
+op tiles=96..144  shape=grid cell=tri   gh=1,2,3,4,6,8,16,32 gw=32,16,8,4,2,1@8 tex=none depth=7 gouraud=0 z=0.5
+# 144-263: the tile part filled: rows of cells (clipped to the tile), cells 32, 16, 8 wide.
+op tiles=144..184 shape=grid cell=strip gw=32 gh=1,2,3,4 rows=1,2,3,4,6,8,12,16,24,32@4 tex=none depth=7 gouraud=0 z=0.5
+op tiles=184..224 shape=grid cell=strip gw=16 gh=1,2,3,4 rows=1,2,3,4,6,8,12,16,24,32@4 tex=none depth=7 gouraud=0 z=0.5
+op tiles=224..264 shape=grid cell=strip gw=8  gh=1,2,3,4 rows=1,2,3,4,6,8,12,16,24,32@4 tex=none depth=7 gouraud=0 z=0.5
+# 264-299: grids half a cell off the tile's corner (cells cut by the tile's edge).
+op tiles=264..300 shape=grid cell=strip gh=1,2,4,8,16,32 gw=32,8,2@6 gxf=0.5 gyf=0,0.5@18 tex=none depth=7 gouraud=0 z=0.5

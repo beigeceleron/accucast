@@ -18,11 +18,9 @@ use std::path::Path;
 
 /// Scenes the model is known to miss, and why (`accucast_pvr::timing`'s NOT list).
 const UNMODELLED: &[(&str, &str)] = &[
-    ("op_grid_16", "aligned 16x16 quads: 2.5% under (runs of 16)"),
-    ("op_dots_16", "sixteen tiny polygons a tile: 16% under"),
-    ("op_dots_4", "four tiny polygons a tile: 0.8% over"),
-    ("op_grid_8", "the frame right, ISP done 3.8% early: how far the ISP runs ahead of small polygons"),
-    ("op_grid_32", "small polygons: how far the ISP gets ahead"),
+    ("op_grid_16", "the frame right, ISP done 3.4% early: how far the ISP runs ahead of small polygons"),
+    ("op_grid_8", "the frame right, ISP done 4.0% early: the same"),
+    ("op_dots_4", "four tiny polygons a tile: 0.45% under"),
     ("tr_layers_1_888", "24-bit: the display's reads slow a TSP-bound render a little (display on)"),
     ("tex_size_32_bil", "the texture cache"),
     ("tex_size_1024_bil", "the texture cache"),

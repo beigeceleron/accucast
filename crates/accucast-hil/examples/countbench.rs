@@ -37,7 +37,7 @@ fn main() -> anyhow::Result<()> {
         }
         println!("(entries, extra tris): tiles {h:?}");
         if let Some(t) = f.tiles.get(40) {
-            println!("mix2 {} rows {:?}", t.mix2, t.vis_tri_rows);
+            println!("mix2 {} visible entries {} opaque, {} translucent", t.mix2, t.vis_op.len(), t.vis_tr.len());
         }
         for t in f.tiles.iter().skip(40).take(3) {
             let w = accucast_pvr::timing::price_tile(t, &accucast_pvr::timing::COSTS);

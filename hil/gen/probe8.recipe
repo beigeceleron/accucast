@@ -1,0 +1,8 @@
+# 8x8 opaque quads filling each tile, as pvr_timing's op_grid_8 (its frame the template:
+# 2488 a tile there), one thing changed at a time: shading, depth mode, the cache-bypass
+# bit, colours, a quad array instead of a strip.
+op tiles=0..48    shape=grid cell=strip size=8 tex=none z=1.0
+op tiles=48..96   shape=grid cell=strip size=8 tex=none z=1.0 gouraud=1,0 depth=4,7@2 bypass=1,0@4
+op tiles=96..144  shape=grid cell=strip size=8 tex=none z=1.0 gouraud=1,0 depth=4,7@2 bypass=1,0@4 col=vary
+op tiles=144..192 shape=grid cell=quad  size=8 tex=none z=1.0 gouraud=1,0 depth=4,7@2 bypass=1,0@4 col=vary
+op tiles=192..300 shape=grid cell=strip size=8,4,16,2@8 tex=none z=1.0 gouraud=1,0 depth=4,7@2 bypass=1,0@4 col=vary

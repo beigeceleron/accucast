@@ -12,11 +12,27 @@
 //! Each measurement is priced by the model's own code (`timing::features`, `price`,
 //! `done_at`), the display off. The fit is Levenberg-Marquardt on log(model / console) over
 //! every knot of the table and the translucent pass's hide, with second differences along
-//! each curve and a weak pull to the table it starts from as priors. `--hold PREFIX`
-//! (repeatable) leaves out tags starting so from the fit but reports them. Prints each
-//! group's error before and after, the worst measurements, and the table as Rust.
+//! each curve and a weak pull to the table it starts from as priors. Prints each group's
+//! error before and after, the worst measurements, the scalar terms (also to
+//! `hil/out/texfit/scalars.txt`) and the table as Rust: `hil/tools/texfit_apply.py`
+//! copies both into `timing::COSTS` (then `examples/memshare` for the memory's shares).
 //!
-//!   cargo run --release -p accucast-hil --example texfit -- [--hold jgr] [--iters 30]
+//!   cargo run --release -p accucast-hil --example texfit -- [options] [--iters 30]
+//!
+//! - `--only PREFIX`, `--skip PREFIX` (`=tag` exactly): the measurements used; `--hold
+//!   PREFIX` leaves tags out of the fit but reports them.
+//! - `--fix NAME`, `--free NAME`: a scalar term ([`SCALARS`]), a group (`size`, `runs`,
+//!   `bus_vis`, `all`) or, to free, a table curve by `class,filtered,lower`; `--set
+//!   NAME=VALUE` a starting value.
+//! - `--anchor-weight` (rounds 1-2), `--synth-weight` (the other rounds),
+//!   `--game-weight` (replayed frames), `--tile-weight` and `--lab-weight` (tiles' steady
+//!   times: games', and the generated grids' from `hil/gen`'s frame 9 on),
+//!   `--frame-tile-weight`, `--suite-weight` (pvr_suite's scenes).
+//!
+//! The order that works: the geometry terms on the untextured measurements alone (the
+//! generated grids and rounds 1-5 and 9-12: `--only`, `--fix all`, the terms freed);
+//! then the tables with those held; then everything together, each stage from the one
+//! before applied.
 use accucast_core::pvr_regs::{self as r, RegDump};
 use accucast_core::vram::Vram;
 use accucast_pvr::timing::{self, CLASSES, Features, KNOTS, COSTS, Costs};
@@ -24,29 +40,88 @@ use std::collections::HashMap;
 use std::path::Path;
 
 const NK: usize = KNOTS.len();
-/// The table's knots, VQ's scatter curves, then the hide, the textured entry's, the ISP's
-/// triangle and four modifier terms, the translucent modifier's TSP, and the geometry's
-/// eight (`Costs::isp_entry` .. `overlap`).
+/// The table's knots and VQ's scatter curves; the scalar terms ([`SCALARS`]) follow.
 const NT: usize = CLASSES * 2 * 2 * NK + 2 * 2 * NK;
-const NP: usize = NT + 32 + SIZES + 8 + 6;
-/// `Costs::ss_px` (two), `presort_tr`, `pal32_px`, `tri_px` and `isp_overlap`, the last
-/// six.
-const SSPX: usize = NP - 6;
-const PRESORT: usize = NP - 4;
-const PAL32: usize = NP - 3;
-const TRIPX: usize = NP - 2;
-const OVLP: usize = NP - 1;
-/// The run costs (`Costs::run_cost`, then `run_slack`), after the sizes.
-const RUN0: usize = NT + 32 + SIZES;
-/// `Costs::isp_ahead` (tiles; rounded when used).
-const AHEAD: usize = NT + 24;
-/// The cold-texture term's place (`Costs::tex_cold`).
-const WARM: usize = NT + 23;
-/// The texture-size factors (`Costs::size`), the last, held in 0..2.
+/// The scalar terms (`Costs`' fields), by name, after the table's curves.
+type Acc = fn(&mut Costs) -> &mut f64;
+const SCALARS: &[(&str, Acc)] = &[
+    ("tr_hide", |c| &mut c.tr_hide),
+    ("tex_entry", |c| &mut c.tex_entry),
+    ("isp_tri", |c| &mut c.isp_tri),
+    ("isp_mod_entry_op", |c| &mut c.isp_mod_entry[0]),
+    ("isp_mod_entry_tr", |c| &mut c.isp_mod_entry[1]),
+    ("isp_mod_tri_op", |c| &mut c.isp_mod_tri[0]),
+    ("isp_mod_tri_tr", |c| &mut c.isp_mod_tri[1]),
+    ("tsp_trmod", |c| &mut c.tsp_trmod),
+    ("isp_entry", |c| &mut c.isp_entry),
+    ("isp_edge", |c| &mut c.isp_edge),
+    ("tr_poly", |c| &mut c.tr_poly),
+    ("tr_row", |c| &mut c.tr_row),
+    ("tr_pixel", |c| &mut c.tr_pixel),
+    ("run_scale", |c| &mut c.run_scale),
+    ("overlap", |c| &mut c.overlap),
+    ("isp_sort", |c| &mut c.isp_sort),
+    ("isp_pt", |c| &mut c.isp_pt),
+    ("isp_row", |c| &mut c.isp_row),
+    ("mod_row", |c| &mut c.mod_row),
+    ("isp_sort_row", |c| &mut c.isp_sort_row),
+    ("isp_sort_mod", |c| &mut c.isp_sort_mod),
+    ("isp_tile", |c| &mut c.isp_tile),
+    ("tex_cold", |c| &mut c.tex_cold),
+    ("isp_ahead", |c| &mut c.isp_ahead),
+    ("mem_stage", |c| &mut c.mem_stage),
+    ("fixed", |c| &mut c.fixed),
+    ("isp_hide", |c| &mut c.isp_hide),
+    ("mix2", |c| &mut c.mix2),
+    ("ss_point", |c| &mut c.ss_px[0]),
+    ("ss_bilinear", |c| &mut c.ss_px[1]),
+    ("presort_tr", |c| &mut c.presort_tr),
+    ("pal32_px", |c| &mut c.pal32_px),
+    ("isp_fetch", |c| &mut c.isp_fetch),
+    ("isp_fetch_free", |c| &mut c.isp_fetch_free),
+    ("isp_op_entry", |c| &mut c.isp_op_entry),
+    ("isp_prim_row", |c| &mut c.isp_prim_row),
+    ("tri_floor", |c| &mut c.tri_floor),
+    ("bus_isp", |c| &mut c.bus_isp),
+    ("bus_free", |c| &mut c.bus_free),
+    ("half_frac", |c| &mut c.half_frac),
+    ("bus_vis_0", |c| &mut c.bus_vis[0]),
+    ("bus_vis_1", |c| &mut c.bus_vis[1]),
+    ("bus_vis_2", |c| &mut c.bus_vis[2]),
+    ("bus_vis_3", |c| &mut c.bus_vis[3]),
+    ("bus_vis_4", |c| &mut c.bus_vis[4]),
+    ("bus_vis_5", |c| &mut c.bus_vis[5]),
+    ("bus_vis_6", |c| &mut c.bus_vis[6]),
+    ("bus_vis_7", |c| &mut c.bus_vis[7]),
+    ("bus_vis_8", |c| &mut c.bus_vis[8]),
+    ("bus_vis_9", |c| &mut c.bus_vis[9]),
+    ("bus_vis_10", |c| &mut c.bus_vis[10]),
+    ("bus_vis_11", |c| &mut c.bus_vis[11]),
+];
+const NS: usize = SCALARS.len();
+const NP: usize = NT + NS + SIZES + 8;
+/// The texture-size factors (`Costs::size`), held in 0..2.
 const SIZES: usize = timing::SIZE_KNOTS.len();
-const SIZE0: usize = NT + 32;
-/// The overlap's place (held in 0..1).
-const OVERLAP: usize = NT + 15;
+const SIZE0: usize = NT + NS;
+/// The run costs (`Costs::run_cost`, then `run_slack`), the last.
+const RUN0: usize = SIZE0 + SIZES;
+
+/// A scalar term's place.
+fn scalar(name: &str) -> Option<usize> {
+    SCALARS.iter().position(|(n, _)| *n == name).map(|j| NT + j)
+}
+
+/// The terms a name stands for: a scalar, or a group (`size`, `runs`, `entry_cost`,
+/// `all`).
+fn terms(name: &str) -> anyhow::Result<Vec<usize>> {
+    Ok(match name {
+        "size" => (SIZE0..SIZE0 + SIZES).collect(),
+        "runs" => (RUN0..RUN0 + 8).collect(),
+        "bus_vis" => (0..timing::PPP_BINS).map(|k| scalar(&format!("bus_vis_{k}")).unwrap()).collect(),
+        "all" | "old" => (0..NP).collect(),
+        n => vec![scalar(n).ok_or_else(|| anyhow::anyhow!("no term {n}"))?],
+    })
+}
 
 struct M {
     tag: String,
@@ -81,16 +156,13 @@ fn to_vec(t: &Costs) -> Vec<f64> {
             v.extend_from_slice(s);
         }
     }
-    v.extend([t.tr_hide, t.tex_entry, t.isp_tri, t.isp_mod_entry[0], t.isp_mod_entry[1], t.isp_mod_tri[0], t.isp_mod_tri[1], t.tsp_trmod]);
-    v.extend([t.isp_entry, t.isp_edge, t.tr_poly, t.tr_row, t.tr_pixel, t.run_scale, t.tsp_vis_entry, t.overlap, t.isp_sort, t.isp_pt, t.isp_row, t.mod_row, t.isp_sort_row, t.isp_sort_mod, t.isp_tile, t.tex_cold, t.isp_ahead, t.mem_stage, t.fixed, t.isp_hide, t.tri_setup, t.tri_rows, t.tri_free, t.mix2]);
+    let mut c = t.clone();
+    for (_, acc) in SCALARS {
+        v.push(*acc(&mut c));
+    }
     v.extend_from_slice(&t.size);
     v.extend_from_slice(&t.run_cost);
     v.push(t.run_slack);
-    v.extend_from_slice(&t.ss_px);
-    v.push(t.presort_tr);
-    v.push(t.pal32_px);
-    v.push(t.tri_px);
-    v.push(t.isp_overlap);
     v
 }
 
@@ -146,24 +218,12 @@ fn costs_of(v: &[f64]) -> Costs {
             }
         }
     }
-    [t.tr_hide, t.tex_entry, t.isp_tri, t.isp_mod_entry[0], t.isp_mod_entry[1], t.isp_mod_tri[0], t.isp_mod_tri[1], t.tsp_trmod] = [v[i], v[i + 1], v[i + 2], v[i + 3], v[i + 4], v[i + 5], v[i + 6], v[i + 7]];
-    let i = i + 8;
-    [t.isp_entry, t.isp_edge, t.tr_poly, t.tr_row, t.tr_pixel, t.run_scale, t.tsp_vis_entry, t.overlap, t.isp_sort, t.isp_pt, t.isp_row] =
-        [v[i], v[i + 1], v[i + 2], v[i + 3], v[i + 4], v[i + 5], v[i + 6], v[i + 7], v[i + 8], v[i + 9], v[i + 10]];
-    [t.mod_row, t.isp_sort_row, t.isp_sort_mod, t.isp_tile, t.tex_cold] = [v[i + 11], v[i + 12], v[i + 13], v[i + 14], v[i + 15]];
-    t.isp_ahead = v[AHEAD];
-    t.mem_stage = v[AHEAD + 1];
-    t.fixed = v[AHEAD + 2];
-    t.isp_hide = v[AHEAD + 3];
-    [t.tri_setup, t.tri_rows, t.tri_free, t.mix2] = [v[AHEAD + 4], v[AHEAD + 5], v[AHEAD + 6], v[AHEAD + 7]];
+    for (k, (_, acc)) in SCALARS.iter().enumerate() {
+        *acc(&mut t) = v[NT + k];
+    }
     t.size.copy_from_slice(&v[SIZE0..SIZE0 + SIZES]);
     t.run_cost.copy_from_slice(&v[RUN0..RUN0 + 7]);
     t.run_slack = v[RUN0 + 7];
-    t.ss_px = [v[SSPX], v[SSPX + 1]];
-    t.presort_tr = v[PRESORT];
-    t.pal32_px = v[PAL32];
-    t.tri_px = v[TRIPX];
-    t.isp_overlap = v[OVLP];
     t
 }
 
@@ -322,6 +382,7 @@ fn main() -> anyhow::Result<()> {
     let hold: Vec<String> = args.windows(2).filter(|w| w[0] == "--hold").map(|w| w[1].clone()).collect();
     // Measurements left out altogether (tags containing these), and the weight of games'.
     let skip: Vec<String> = args.windows(2).filter(|w| w[0] == "--skip").map(|w| w[1].clone()).collect();
+    let only: Vec<String> = args.windows(2).filter(|w| w[0] == "--only").map(|w| w[1].clone()).collect();
     let game_weight: f64 = args.windows(2).find(|w| w[0] == "--game-weight").map_or(3.0, |w| w[1].parse().unwrap());
     // Rounds 1 and 2 (one cost at a time, the model's foundation) held hardest.
     let anchor_weight: f64 = args.windows(2).find(|w| w[0] == "--anchor-weight").map_or(10.0, |w| w[1].parse().unwrap());
@@ -336,6 +397,10 @@ fn main() -> anyhow::Result<()> {
     // Each frame's features unmasked, and its tiles' places by (x, y).
     let mut whole: HashMap<String, (std::rc::Rc<Features>, HashMap<(u32, u32), usize>)> = HashMap::new();
     let tile_weight: f64 = args.windows(2).find(|w| w[0] == "--tile-weight").map_or(0.2, |w| w[1].parse().unwrap());
+    // The generated renders with a regular grid a tile (`hil/gen`'s frames 9 on: one
+    // effect each, exact to a few cycles): their tiles' steady times.
+    let lab_weight: f64 = args.windows(2).find(|w| w[0] == "--lab-weight").map_or(tile_weight, |w| w[1].parse().unwrap());
+    let lab = |tag: &str| tag.strip_prefix("tgen:").and_then(|t| t.split(':').next()).and_then(|n| n.parse::<u32>().ok()).is_some_and(|n| n >= 9);
     let frame_tile_weight: f64 = args.windows(2).find(|w| w[0] == "--frame-tile-weight").map_or(0.2, |w| w[1].parse().unwrap());
     let mut ms = Vec::new();
     for l in data.lines() {
@@ -344,6 +409,10 @@ fn main() -> anyhow::Result<()> {
             continue;
         }
         let (prefix, console, tag) = (f[0], f[2].parse::<f64>()?, f[3]);
+        // (`--only PREFIX`, any number: just the measurements so tagged.)
+        if !only.is_empty() && !only.iter().any(|o| tag.starts_with(o.as_str())) {
+            continue;
+        }
         let isp_alone = f[1].starts_with("isp:");
         let in_frame = f[1].starts_with("frame:");
         let alone = f[1].starts_with("alone:");
@@ -380,7 +449,7 @@ fn main() -> anyhow::Result<()> {
             keys.sort_unstable();
             keys.dedup();
             let tr = of.iter().any(|t| t.tex.iter().any(|u| u.tr));
-            ms.push(M { tag: tag.to_string(), console, f: feats.clone(), tile: Some(i), isp_alone, in_frame, alone, keys, tr, fit: !hold.iter().any(|h| tag.starts_with(h.as_str())), weight: if in_frame || alone { frame_tile_weight } else { tile_weight } });
+            ms.push(M { tag: tag.to_string(), console, f: feats.clone(), tile: Some(i), isp_alone, in_frame, alone, keys, tr, fit: !hold.iter().any(|h| tag.starts_with(h.as_str())), weight: if in_frame || alone { frame_tile_weight } else if lab(tag) { lab_weight } else { tile_weight } });
             continue;
         }
         let feats = if mask == 0 {
@@ -406,62 +475,34 @@ fn main() -> anyhow::Result<()> {
         ms.push(M { tag: tag.to_string(), console, f: std::rc::Rc::new(feats), tile: None, isp_alone: false, in_frame: false, alone: false, keys, tr, fit: !hold.iter().any(|h| tag.starts_with(h.as_str())), weight });
     }
     println!("{} measurements, {} frames", ms.len(), frames.len());
-    // Starting values (`--set name=value`) for the terms past the table.
-    const NAMES: [&str; 32] = [
-        "tr_hide", "tex_entry", "isp_tri", "isp_mod_entry_op", "isp_mod_entry_tr", "isp_mod_tri_op", "isp_mod_tri_tr", "tsp_trmod", "isp_entry",
-        "isp_edge", "tr_poly", "tr_row", "tr_pixel", "run_scale", "tsp_vis_entry", "overlap", "isp_sort", "isp_pt", "isp_row",
-        "mod_row", "isp_sort_row", "isp_sort_mod", "isp_tile", "tex_cold", "isp_ahead", "mem_stage", "fixed", "isp_hide", "tri_setup", "tri_rows", "tri_free", "mix2",
-    ];
+    // Starting values (`--set name=value`) for the scalar terms.
     let mut t0 = to_vec(&COSTS);
     for w in args.windows(2).filter(|w| w[0] == "--set") {
         let (k, v) = w[1].split_once('=').ok_or_else(|| anyhow::anyhow!("--set name=value"))?;
-        let j = match k {
-            "tri_px" => TRIPX,
-            "isp_overlap" => OVLP,
-            _ => NT + NAMES.iter().position(|n| *n == k).ok_or_else(|| anyhow::anyhow!("--set: no term {k}"))?,
-        };
+        let j = scalar(k).ok_or_else(|| anyhow::anyhow!("--set: no term {k}"))?;
         t0[j] = v.parse()?;
     }
     report(&ms, &from_vec(&t0), "the starting values");
-    // Terms held at their starting values (`--fix name`).
-    let fixed: Vec<usize> = args
-        .windows(2)
-        .filter(|w| w[0] == "--fix")
-        .map(|w| match w[1].as_str() {
-            // (The texture-size factors together.)
-            "size" => Ok((SIZE0..SIZE0 + SIZES).collect::<Vec<_>>()),
-            "runs" => Ok((RUN0..RUN0 + 8).collect::<Vec<_>>()),
-            // Everything but the terms added with pvr_suite's timings (ss_px, presort_tr,
-            // pal32_px): fit those alone against the table as it is.
-            "old" => Ok((0..SSPX).collect::<Vec<_>>()),
-            n => NAMES.iter().position(|m| *m == n).map(|j| vec![NT + j]).ok_or_else(|| anyhow::anyhow!("--fix: no term {}", n)),
-        })
-        .collect::<anyhow::Result<Vec<_>>>()?
-        .into_iter()
-        .flatten()
-        .collect();
-    // `--free c,f,l`: a table curve (class, filtered, lower level) fitted although `--fix
-    // old` holds the rest.
-    let fixed: Vec<usize> = {
-        let free: Vec<usize> = args
-            .windows(2)
-            .filter(|w| w[0] == "--free")
-            .flat_map(|w| -> Vec<usize> {
-                // A term by name, or a table curve by class,filtered,lower.
-                if let Some(j) = NAMES.iter().position(|n| *n == w[1]) {
-                    return vec![NT + j];
-                }
-                match w[1].as_str() {
-                    "tri_px" => return vec![TRIPX],
-                    _ => {}
-                }
-                let v: Vec<usize> = w[1].split(',').map(|x| x.parse().unwrap()).collect();
+    // Terms held at their starting values (`--fix name`, a group's name, or `all`), less
+    // those freed again (`--free name`, a group, or a table curve by
+    // class,filtered,lower).
+    let mut fixed: Vec<usize> = Vec::new();
+    for w in args.windows(2).filter(|w| w[0] == "--fix") {
+        fixed.extend(terms(&w[1])?);
+    }
+    for w in args.windows(2).filter(|w| w[0] == "--free") {
+        let free: Vec<usize> = match terms(&w[1]) {
+            Ok(v) => v,
+            Err(_) => {
+                let v: Vec<usize> = w[1].split(',').map(|x| x.parse()).collect::<Result<_, _>>().map_err(|_| anyhow::anyhow!("--free: no term {}", w[1]))?;
+                anyhow::ensure!(v.len() == 3, "--free class,filtered,lower");
                 let at = ((v[0] * 2 + v[1]) * 2 + v[2]) * NK;
                 (at..at + NK).collect()
-            })
-            .collect();
-        fixed.into_iter().filter(|j| !free.contains(j)).collect()
-    };
+            }
+        };
+        fixed.retain(|j| !free.contains(j));
+    }
+    let (overlap, half_frac) = (scalar("overlap").unwrap(), scalar("half_frac").unwrap());
     let mut t = t0.clone();
     report(&ms, &Tab::cold(COSTS.clone()), "the table now");
     let fit: Vec<usize> = (0..ms.len()).filter(|&i| ms[i].fit).collect();
@@ -553,7 +594,7 @@ fn main() -> anyhow::Result<()> {
                 .iter()
                 .zip(&step)
                 .enumerate()
-                .map(|(j, (x, d))| if j == NT { (x + d).clamp(0.0, 4.0) } else if j == OVERLAP || j == OVLP { (x + d).clamp(0.0, 1.0) } else if (SIZE0..RUN0).contains(&j) { (x + d).clamp(0.0, 2.0) } else { (x + d).max(0.0) })
+                .map(|(j, (x, d))| if j == NT { (x + d).clamp(0.0, 4.0) } else if j == overlap || j == half_frac { (x + d).clamp(0.0, 1.0) } else if (SIZE0..RUN0).contains(&j) { (x + d).clamp(0.0, 2.0) } else { (x + d).max(0.0) })
                 .collect();
             let cn = cost_of(&tn);
             if cn < cost {
@@ -584,16 +625,15 @@ fn main() -> anyhow::Result<()> {
     for (e, tag, v, c) in worst.iter().take(20) {
         println!("  {tag:28} model {v:9.0} console {c:9.0} {:+6.1}%", e * 100.0);
     }
-    println!("tr_hide {:.4} tex_entry {:.2} isp_tri {:.2} isp_mod_entry {:.2?} isp_mod_tri {:.2?} tsp_trmod {:.2}", tab.tr_hide, tab.tex_entry, tab.isp_tri, tab.isp_mod_entry, tab.isp_mod_tri, tab.tsp_trmod);
-    println!(
-        "isp_entry {:.2} isp_edge {:.2} tr_poly {:.2} tr_row {:.3} tr_pixel {:.3} run_scale {:.3} tsp_vis_entry {:.2} overlap {:.3} isp_sort {:.2} isp_pt {:.0} isp_row {:.2} mod_row {:.2} isp_sort_row {:.3} isp_sort_mod {:.2} isp_tile {:.0}",
-        tab.isp_entry, tab.isp_edge, tab.tr_poly, tab.tr_row, tab.tr_pixel, tab.run_scale, tab.tsp_vis_entry, tab.overlap, tab.isp_sort, tab.isp_pt, tab.isp_row,
-        tab.mod_row, tab.isp_sort_row, tab.isp_sort_mod, tab.isp_tile
-    );
-    println!("tex_cold (a textured entry's texture new to the tile) {:.1}", t[WARM]);
-    println!("size {:.3?} isp_ahead {:.1} mem_stage {} fixed {:.0} isp_hide {:.0}", &t[SIZE0..SIZE0 + SIZES], t[AHEAD], t[AHEAD + 1], t[AHEAD + 2], t[AHEAD + 3]);
-    println!("run_cost {:.3?} run_slack {:.2} ss_px {:.2?} presort_tr {:.4} pal32_px {:.3} tri_px {:.5} isp_overlap {:.4}", &t[RUN0..RUN0 + 7], t[RUN0 + 7], &t[SSPX..SSPX + 2], t[PRESORT], t[PAL32], t[TRIPX], t[OVLP]);
-    println!("tri_setup {:.2} tri_rows {:.2} tri_free {:.1} mix2 {:.3}", t[AHEAD + 4], t[AHEAD + 5], t[AHEAD + 6], t[AHEAD + 7]);
+    // The scalar terms, as `Costs`' fields are named (`hil/out/texfit/scalars.txt`:
+    // name value, for copying into `timing::COSTS`).
+    let mut scalars = String::new();
+    for (k, (name, _)) in SCALARS.iter().enumerate() {
+        scalars += &format!("{name} {:.4}\n", t[NT + k]);
+    }
+    scalars += &format!("size {:?}\nrun_cost {:?}\nrun_slack {:.3}\n", &t[SIZE0..SIZE0 + SIZES], &t[RUN0..RUN0 + 7], t[RUN0 + 7]);
+    std::fs::write(root.join("hil/out/texfit/scalars.txt"), &scalars)?;
+    print!("{scalars}");
     println!("#[rustfmt::skip]\nconst TEX_COST: [[[[f64; KNOTS.len()]; 2]; 2]; CLASSES] = [");
     for (c, name) in tab.cost.iter().zip(timing::CLASS_NAMES) {
         println!("    // {name}\n    [");
