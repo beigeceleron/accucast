@@ -160,22 +160,38 @@ pub struct Yuv {
     done: u32,
     /// Macroblocks stored in all (`TA_YUV_TEX_CNT`, 13 bits).
     count: u32,
-    /// The first cycle the converter takes another 32-byte line.
+    /// The cycle the converter's engine is done with all it has been given.
     free: u64,
+    /// When the engine is done with each line still in its input FIFO, oldest first.
+    queued: std::collections::VecDeque<u64>,
+    /// The line just asked for is a DMA's first and found the engine idle: it pays the
+    /// start-up (set when the bus is asked).
+    #[serde(skip)]
+    idle: bool,
+    /// A CH2-DMA into the converter is running (its lines are written as it starts).
+    #[serde(skip)]
+    dma: bool,
 }
 
-/// The converter's time, fitted to `yuv_suite`'s CH2-DMA cases (1, 8 and 64 YUV420
-/// blocks, 64 YUV422; the console's runs of one case differ by up to 300 cycles):
-/// a 32-byte line in 8 cycles, so the DMA's own pace (8 a line, a gap every 8 lines) sets
-/// the input's; each block's output then holds the input for 177; a block begun from idle
-/// starts 340 later; the end interrupt comes 38 after the last block's output. 64 blocks:
-/// 24,551 cycles to the DMA's end (console 24,476-24,628), the interrupt 203 after it
-/// (console 202); YUV422 27,971 (27,704-27,938); one block 1,533 (1,556); eight blocks
-/// 4,122 (3,680-3,974).
-const YUV_LINE: u64 = 8;
-const YUV_BLOCK: u64 = 177;
-const YUV_START: u64 = 340;
-const YUV_IRQ: u64 = 38;
+
+
+/// The converter's time, fitted to `yuv_suite`'s timing cases through the emulator's own
+/// run of it: CH2-DMAs and store-queue copies of 1, 8 and 64 YUV420 blocks and 64 YUV422
+/// blocks (the console's runs of one case differ by up to 300 cycles). Lines go into a
+/// FIFO of [`YUV_FIFO`] lines; the engine takes each in [`YUV_LINE`] cycles, then holds
+/// for [`YUV_BLOCK`] writing a finished block out while the FIFO goes on filling; a DMA
+/// starts [`YUV_START`] late; the end interrupt comes [`YUV_IRQ`] after the last block's
+/// output. So slow input (the store queues, about 28 a line) hides the output, and fast
+/// input (CH2-DMA) waits for the engine. Every case within 2.4%: 64 blocks by DMA 24,049
+/// cycles to the DMA's end (console 24,557), the interrupt 204 after it (204); by store
+/// queue 22,610 (22,553), +49 (+46); YUV422 by DMA 28,089 (27,780), by store queue
+/// 30,580 (30,898); one block 1,482 (1,510) and 1,298 (1,272); eight 4,054 (3,858) and
+/// 3,166 (3,195).
+const YUV_LINE: u64 = 10;
+const YUV_BLOCK: u64 = 173;
+const YUV_FIFO: usize = 5;
+const YUV_START: u64 = 355;
+const YUV_IRQ: u64 = 18;
 
 /// `ISTNRM` bit of the YUV converter's end (TAYUVINT).
 const YUV_DONE_BIT: u32 = 6;
@@ -314,9 +330,11 @@ impl System {
     fn drain_yuv(&mut self, t: u64) {
         let (k_line, k_out, k_irq, k_start) = (YUV_LINE, YUV_BLOCK, YUV_IRQ, YUV_START);
         let words = std::mem::take(&mut self.dc.ta_yuv);
-        // From idle, with no block begun, the converter takes a while to start.
-        let start = if t > self.yuv.free && self.yuv.buf.is_empty() { k_start } else { 0 };
+        // A DMA's first line from idle: the start-up.
+        let start = if std::mem::take(&mut self.yuv.idle) { k_start } else { 0 };
+        // The engine takes the line once it is done with what came before.
         self.yuv.free = t.max(self.yuv.free) + start + k_line * (words.len() as u64).div_ceil(8);
+        self.yuv.queued.push_back(self.yuv.free);
         self.yuv.buf.extend(words.iter().flat_map(|w| w.to_le_bytes()));
         let ctrl = self.reg(r::TA_YUV_TEX_CTRL);
         let (us, vs) = ((ctrl & 0x3F) + 1, ((ctrl >> 8) & 0x3F) + 1);
@@ -351,7 +369,7 @@ impl System {
             }
             self.yuv.done += 1;
             self.yuv.count = (self.yuv.count + 1) & 0x1FFF;
-            // Writing the block out holds the input back.
+            // Writing the block out holds the engine (the FIFO goes on taking lines).
             self.yuv.free += k_out;
             if self.yuv.done == us * vs {
                 self.yuv.done = 0;
@@ -546,9 +564,14 @@ impl PhysMem for System {
         self.dc.locked_up()
     }
     fn take_dreq(&mut self) -> Option<accucast_core::sh4::dmac::Ch2Request> {
-        self.dc.take_dreq()
+        let r = self.dc.take_dreq();
+        if let Some(q) = &r {
+            self.yuv.dma = in_yuv_fifo(q.dest & 0x1FFF_FFFF);
+        }
+        r
     }
     fn dreq_done(&mut self, req: accucast_core::sh4::dmac::Ch2Request, n: u32) {
+        self.yuv.dma = false;
         self.dc.dreq_done(req, n)
     }
     fn read8(&mut self, a: u32) -> u8 {
@@ -565,7 +588,15 @@ impl PhysMem for System {
             return self.ta_clock.ready(at);
         }
         if write && in_yuv_fifo(p & 0x1FFF_FFFF) {
-            return at.max(self.yuv.free);
+            let y = &mut self.yuv;
+            // The start-up is a DMA's, once, on its first line.
+            y.idle = std::mem::take(&mut y.dma) && at > y.free;
+            // A line goes into the FIFO once it has room: the engine is done with all but
+            // the last `fifo - 1` lines.
+            while y.queued.front().is_some_and(|&d| d <= at) {
+                y.queued.pop_front();
+            }
+            return if y.queued.len() < YUV_FIFO { at } else { y.queued[y.queued.len() - YUV_FIFO] };
         }
         self.dc.bus_ready(p, n, write, at)
     }

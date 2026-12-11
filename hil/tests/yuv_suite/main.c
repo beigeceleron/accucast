@@ -240,6 +240,40 @@ static void timing_case(const char *name, int yuv422, int us, int vs) {
     printf("YUVT %s cycles dma_end=%lu yuv_end=%lu\n", name, (unsigned long)t_dma, (unsigned long)t_yuv);
 }
 
+/* The same through the store queues: the cycles from just before sq_cpy to its return
+   and to the converter's interrupt. Timing only. */
+static void sq_timing_case(const char *name, int yuv422, int us, int vs) {
+    int blocks = us * vs, size = blocks * (yuv422 ? 512 : 384);
+    lcg = 0xFACADEu + (uint32_t)size;
+    for(int i = 0; i < size / 4; i++)
+        big[i] = next_word();
+    dcache_wback_range((uintptr_t)big, size);
+    PVR(0x008) = 1;
+    (void)PVR(0x008);
+    PVR(0x008) = 0;
+    (void)PVR(0x008);
+    PVR(TA_YUV_TEX_CTRL) = (yuv422 ? 1u << 24 : 0) | (uint32_t)(vs - 1) << 8 | (uint32_t)(us - 1);
+    PVR(TA_YUV_TEX_BASE) = 0x300000;
+    (void)PVR(TA_YUV_TEX_BASE);
+    int old = irq_disable();
+    ISTNRM = YUV_BIT;
+    uint32_t c0 = PVR(TA_YUV_TEX_CNT);
+    uint64_t t0 = pc1_now();
+    sq_cpy((void *)0x10800000, big, size);
+    uint64_t t_sq = pc1_now() - t0, t_yuv = 0;
+    for(int n = 0; n < 2000000 && !t_yuv; n++) {
+        uint32_t st = ISTNRM;
+        uint64_t t = pc1_now();
+        if(st & YUV_BIT)
+            t_yuv = t - t0;
+    }
+    uint32_t c1 = PVR(TA_YUV_TEX_CNT);
+    ISTNRM = YUV_BIT;
+    irq_restore(old);
+    printf("YUV %s cnt=%lu\n", name, (unsigned long)((c1 - c0) & 0x1FFF));
+    printf("YUVT %s cycles sq_end=%lu yuv_end=%lu\n", name, (unsigned long)t_sq, (unsigned long)t_yuv);
+}
+
 int main(int argc, char **argv) {
     (void)argc;
     (void)argv;
@@ -255,6 +289,11 @@ int main(int argc, char **argv) {
     timing_case("dma_4x2", 0, 4, 2);
     timing_case("dma422_8x8", 1, 8, 8);
     timing_case("dma_8x8_again", 0, 8, 8);
+    sq_timing_case("sq_1x1", 0, 1, 1);
+    sq_timing_case("sq_4x2", 0, 4, 2);
+    sq_timing_case("sq_8x8", 0, 8, 8);
+    sq_timing_case("sq422_8x8", 1, 8, 8);
+    sq_timing_case("sq_8x8_again", 0, 8, 8);
     printf("YUV done\nT done\n");
     return 0;
 }
