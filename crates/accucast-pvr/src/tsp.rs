@@ -60,23 +60,37 @@ impl Shade {
     }
 
     /// The per-polygon part of the TSP's mip level: K, the larger
-    /// texel-space length at the plane origin times the D adjust.
+    /// texel-space length times the D adjust ([`mip_k`]).
     pub fn mip_k(&self, t: &Texture) -> f64 {
-        let (z, u, v) = (&self.hz, &self.hu, &self.hv);
-        let (su, sv) = (t.w as f64, t.h as f64);
-        let ux = (u.a * z.c - z.a * u.c) * su;
-        let uy = (u.b * z.c - z.b * u.c) * su;
-        let vx = (v.a * z.c - z.a * v.c) * sv;
-        let vy = (v.b * z.c - z.b * v.c) * sv;
-        let len = |p: f64, q: f64| {
-            let (p, q) = (p.abs(), q.abs());
-            // sqrt(2) - 1 rounded up to 12 bits (mip_stage admits 0.41422..0.41455).
-            let kk = 1697.0 / 4096.0;
-            p.max(q) + kk * p.min(q)
-        };
-        // D adjust (TSP bits 11:8) multiplies D in quarter steps: 4 = 1.0.
-        len(ux, vx).max(len(uy, vy)) * ((self.p.tsp.0 >> 8) & 15) as f64 / 4.0
+        let dcalc = self.p.isp.0 & (1 << 20) != 0;
+        mip_k(&self.hz, &self.hu, &self.hv, t.w as f64, t.h as f64, self.p.tsp.0, dcalc.then(|| (self.p.verts[0].x as f64, self.p.verts[0].y as f64)))
     }
+}
+
+/// K: the larger texel-space length of the u/w, v/w and 1/w planes' derivatives
+/// (`a*r - p*c` over the screen; the 1/w^2 comes per pixel), times the D adjust. With
+/// Dcalc Ctrl (ISP/TSP word bit 20) the derivatives are taken at the polygon's first
+/// vertex `at` (`a*(pX'+qY'+r) - p*(aX'+bY'+c)`, manual 3.4.7.1) instead of at the
+/// screen origin, where the planes are anchored: `dcalc_persp` on the console, with the
+/// first vertex as the polygon holds it (a strip's odd triangle: strip vertex t+1; t
+/// measured far worse).
+pub fn mip_k(z: &Plane, u: &Plane, v: &Plane, su: f64, sv: f64, tsp: u32, at: Option<(f64, f64)>) -> f64 {
+    let (zc, uc, vc) = match at {
+        Some((x, y)) => (z.eval(x, y), u.eval(x, y), v.eval(x, y)),
+        None => (z.c, u.c, v.c),
+    };
+    let ux = (u.a * zc - z.a * uc) * su;
+    let uy = (u.b * zc - z.b * uc) * su;
+    let vx = (v.a * zc - z.a * vc) * sv;
+    let vy = (v.b * zc - z.b * vc) * sv;
+    let len = |p: f64, q: f64| {
+        let (p, q) = (p.abs(), q.abs());
+        // sqrt(2) - 1 rounded up to 12 bits (mip_stage admits 0.41422..0.41455).
+        let kk = 1697.0 / 4096.0;
+        p.max(q) + kk * p.min(q)
+    };
+    // D adjust (TSP bits 11:8) multiplies D in quarter steps: 4 = 1.0.
+    len(ux, vx).max(len(uy, vy)) * ((tsp >> 8) & 15) as f64 / 4.0
 }
 
 /// The bump unit's sine of the elevation S, in 1/256 (measured, `bump_trig`).

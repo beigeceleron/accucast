@@ -87,7 +87,8 @@ They cover:
   TSP's pixel position apart from the ISP's bit 0, and bit 2 moves only filtered
   samples; super-sampling takes four samples (the pixel's point, half a pixel
   right, down and both) from the next finer mip level and averages them rounding
-  down. Not modelled: Dcalc Ctrl (`dcalc_persp`), and a tile with Z Clear off
+  down; Dcalc Ctrl takes the mip level's derivatives at the polygon's first
+  vertex instead of at the screen origin. Not modelled: a tile with Z Clear off
   and no earlier pass (`region_nozclear`, black on the console).
 
 The program writes its scene list to `scene_names.txt` in the output directory

@@ -318,6 +318,8 @@ struct Sampler {
     verts: [crate::param::Vertex; 4],
     tsp: u32,
     mips: bool,
+    /// Dcalc Ctrl: K at the first vertex (`tsp::mip_k`).
+    dcalc: bool,
     planes: std::cell::OnceCell<Planes>,
     su: f64,
     sv: f64,
@@ -365,20 +367,6 @@ fn vq_scatter(vram: &Vram, t: &Texture) -> f32 {
 /// alike, 144 worse; 128 is half the codebook, 1 KB).
 const VQ_CACHE: f32 = 128.0;
 
-/// The per-polygon part of the TSP's mip level (`Shade::mip_k`'s): the larger
-/// texel-space length at the plane origin times the D adjust.
-fn mip_k(z: &Plane, u: &Plane, v: &Plane, su: f64, sv: f64, tsp: u32) -> f64 {
-    let ux = (u.a * z.c - z.a * u.c) * su;
-    let uy = (u.b * z.c - z.b * u.c) * su;
-    let vx = (v.a * z.c - z.a * v.c) * sv;
-    let vy = (v.b * z.c - z.b * v.c) * sv;
-    let len = |p: f64, q: f64| {
-        let (p, q) = (p.abs(), q.abs());
-        p.max(q) + 1697.0 / 4096.0 * p.min(q)
-    };
-    len(ux, vx).max(len(uy, vy)) * ((tsp >> 8) & 15) as f64 / 4.0
-}
-
 /// A sampler's planes (1/w, u/w, v/w) and K, with the D adjust (0: no mipmaps).
 struct Planes {
     hz: Plane,
@@ -399,7 +387,8 @@ impl Sampler {
             // At the TSP's precision (a texture's level turns on its rounding where D is a
             // power of two: round 7's 2 and 4 texels a pixel).
             let [hz, hu, hv] = Shade::tex_planes(&self.verts);
-            let k = if self.mips { mip_k(&hz, &hu, &hv, self.su, self.sv, self.tsp) } else { 0.0 };
+            let at = self.dcalc.then(|| (self.verts[0].x as f64, self.verts[0].y as f64));
+            let k = if self.mips { crate::tsp::mip_k(&hz, &hu, &hv, self.su, self.sv, self.tsp, at) } else { 0.0 };
             Planes { hz, hu, hv, k: if k > 0.0 && k.is_finite() { k } else { 0.0 } }
         })
     }
@@ -424,7 +413,7 @@ impl Sampler {
         };
         let filter = (p.tsp.0 >> 13) & 3;
         let sc = if class == 4 { *scatter.entry(p.tcw & 0x3FFF_FFFF).or_insert_with(|| vq_scatter(vram, &t)) } else { 0.0 };
-        Some(Sampler { verts: p.verts, tsp: p.tsp.0, mips: t.has_mips(), planes: std::cell::OnceCell::new(), su: t.w as f64, sv: t.h as f64, maxl: t.w.trailing_zeros(), coarser: (filter == 3) as u32, class, filter, scatter: sc, tcw: p.tcw & 0xFFFF_FFFF })
+        Some(Sampler { verts: p.verts, tsp: p.tsp.0, mips: t.has_mips(), dcalc: p.isp.0 & (1 << 20) != 0, planes: std::cell::OnceCell::new(), su: t.w as f64, sv: t.h as f64, maxl: t.w.trailing_zeros(), coarser: (filter == 3) as u32, class, filter, scatter: sc, tcw: p.tcw & 0xFFFF_FFFF })
     }
 
     /// At (x, y): whether a lower mip level than the top is read, and texels a pixel's
