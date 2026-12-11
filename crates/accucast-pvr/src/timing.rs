@@ -858,12 +858,18 @@ pub static COSTS: Costs = Costs {
 
 /// Count the work of the render the registers and VRAM describe.
 pub fn work(vram: &Vram, regs: RegDump<'_>) -> Work {
-    price(&features(vram, regs), &COSTS)
+    // (Priced in the count's threads: the pipeline's simulation is not free.)
+    let (tiles, display_line) = counted(vram, regs, |t| price_tile(&t, &COSTS));
+    work_of(tiles, display_line, &COSTS)
+}
+
+fn work_of(tiles: Vec<Tile>, display_line: u32, table: &Costs) -> Work {
+    Work { tiles, display_line, overlap: table.overlap, isp_hide: table.isp_hide, isp_ahead: table.isp_ahead, mem_stage: table.mem_stage > 0.5, fixed: table.fixed }
 }
 
 /// [`Features`] priced with `table`.
 pub fn price(f: &Features, table: &Costs) -> Work {
-    Work { tiles: f.tiles.iter().map(|t| price_tile(t, table)).collect(), display_line: f.display_line, overlap: table.overlap, isp_hide: table.isp_hide, isp_ahead: table.isp_ahead, mem_stage: table.mem_stage > 0.5, fixed: table.fixed }
+    work_of(f.tiles.iter().map(|t| price_tile(t, table)).collect(), f.display_line, table)
 }
 
 /// A tile's work at `table`'s costs.
@@ -939,37 +945,42 @@ pub fn tsp_pipe(vis_op: &[VisEntry], op: f64, vis_tr: &[VisEntry], tr: f64, setu
     }
     let px = |v: &[VisEntry]| v.iter().map(|e| e.px as f64).sum::<f64>().max(1.0);
     let (rate_op, rate_tr) = (op / px(vis_op), tr / px(vis_tr));
-    // Each primitive's pixel work and vertices, in order.
-    fn items(v: &[VisEntry], rate: f64) -> impl Iterator<Item = (f64, u32)> + '_ {
-        v.iter().flat_map(move |e| {
-            let quad = e.verts == 4 && e.prims == 1;
-            (0..e.prims).map(move |k| (rate * e.px as f64 / e.prims.max(1) as f64, if quad { 4 } else if k == 0 { 3 } else { 1 }))
-        })
-    }
     // (Work with no primitive to carry it: after the rest.)
     let loose = if n_op == 0 { op } else { 0.0 } + if n_tr == 0 { tr } else { 0.0 };
     // The primitives set up and not yet started (their pixels' start, their vertices),
-    // oldest first.
-    let mut held: std::collections::VecDeque<(f64, u32)> = Default::default();
+    // oldest first: a ring (each holds a vertex or more, so no more than TSP_FIFO).
+    const RING: usize = TSP_FIFO as usize;
+    let mut held = [(0.0f64, 0u32); RING];
+    let (mut head, mut len) = (0usize, 0usize);
     let mut held_verts = 0u32;
     let (mut ready, mut end) = (0.0f64, 0.0f64);
     let mut ends = [0.0f64; 3];
     for e in ends.iter_mut() {
-        for (w, verts) in items(vis_op, rate_op).chain(items(vis_tr, rate_tr)) {
-            // Set up once the setup before is done and the FIFO has room (enough of
-            // those before have started their pixels); shaded once set up and the
-            // pixels before are done.
-            let mut gate = 0.0f64;
-            while held_verts + verts > TSP_FIFO {
-                let Some((start, v)) = held.pop_front() else { break };
-                gate = start;
-                held_verts -= v;
+        for (v, rate) in [(vis_op, rate_op), (vis_tr, rate_tr)] {
+            for entry in v {
+                let quad = entry.verts == 4 && entry.prims == 1;
+                let w = rate * entry.px as f64 / entry.prims.max(1) as f64;
+                for k in 0..entry.prims {
+                    let verts = if quad { 4 } else if k == 0 { 3 } else { 1 };
+                    // Set up once the setup before is done and the FIFO has room
+                    // (enough of those before have started their pixels); shaded once
+                    // set up and the pixels before are done.
+                    let mut gate = 0.0f64;
+                    while held_verts + verts > TSP_FIFO && len > 0 {
+                        let (start, n) = held[head];
+                        head = (head + 1) % RING;
+                        len -= 1;
+                        gate = start;
+                        held_verts -= n;
+                    }
+                    ready = (ready + setup).max(gate);
+                    let start = ready.max(end);
+                    held[(head + len) % RING] = (start, verts);
+                    len += 1;
+                    held_verts += verts;
+                    end = start + w;
+                }
             }
-            ready = (ready + setup).max(gate);
-            let start = ready.max(end);
-            held.push_back((start, verts));
-            held_verts += verts;
-            end = start + w;
         }
         end += loose;
         *e = end;
@@ -980,6 +991,12 @@ pub fn tsp_pipe(vis_op: &[VisEntry], op: f64, vis_tr: &[VisEntry], tr: f64, setu
 /// The work of each tile of the render the registers and VRAM describe, before texturing,
 /// and the pixels it textures.
 pub fn features(vram: &Vram, regs: RegDump<'_>) -> Features {
+    let (tiles, display_line) = counted(vram, regs, |t| t);
+    Features { tiles, display_line }
+}
+
+/// Each tile's features through `each`, and the display's line length in bytes.
+fn counted<T: Send>(vram: &Vram, regs: RegDump<'_>, each: impl Fn(TileFeatures) -> T + Sync) -> (Vec<T>, u32) {
     let cfg = Config::from_regs(regs);
     let write = match regs.get(r::FB_W_CTRL) & 7 {
         0..=3 => WRITE_16,
@@ -990,32 +1007,37 @@ pub fn features(vram: &Vram, regs: RegDump<'_>) -> Features {
     // KOS's first region: nothing in it and nothing written (its cost is in FIXED).
     let regions: Vec<objlist::Region> =
         objlist::regions(vram, cfg.region_base, cfg.region_type2).into_iter().filter(|r| r.flush || r.lists.iter().any(|l| l.is_some())).collect();
+    // A paletted texel's colour from an ARGB8888 palette ([`Costs::pal32_px`]).
+    let pal32 = regs.get(r::PAL_RAM_CTRL) & 3 == 3;
+    // Where the parameters are against the framebuffer written ([`mem_class`]).
+    let class = mem_class(regs.get(r::PARAM_BASE), regs.get(r::FB_W_SOF1));
+    let run_of = |c: &[objlist::Region]| -> Vec<T> {
+        tiles_of(vram, &cfg, c, write, h, two_vol)
+            .into_iter()
+            .map(|mut t| {
+                if pal32 {
+                    for u in t.tex.iter_mut() {
+                        u.pal32 = matches!(u.key >> 2, 2 | 3);
+                    }
+                }
+                t.mem_class = class;
+                each(t)
+            })
+            .collect()
+    };
     // The tiles in runs, a thread each (the console's thread may be waiting for the count):
     // each run its own polygons' shapes (those across a run's edge twice).
     let threads = COUNT_THREADS.min(std::thread::available_parallelism().map_or(1, |n| n.get())).max(1);
     let run = regions.len().div_ceil(threads).max(32);
     let tiles = if regions.len() <= run {
-        tiles_of(vram, &cfg, &regions, write, h, two_vol)
+        run_of(&regions)
     } else {
         std::thread::scope(|sc| {
-            let hs: Vec<_> = regions.chunks(run).map(|c| sc.spawn(|| tiles_of(vram, &cfg, c, write, h, two_vol))).collect();
+            let hs: Vec<_> = regions.chunks(run).map(|c| sc.spawn(|| run_of(c))).collect();
             hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
         })
     };
-    let mut tiles = tiles;
-    // A paletted texel's colour from an ARGB8888 palette ([`Costs::pal32_px`]).
-    if regs.get(r::PAL_RAM_CTRL) & 3 == 3 {
-        for u in tiles.iter_mut().flat_map(|t| t.tex.iter_mut()) {
-            u.pal32 = matches!(u.key >> 2, 2 | 3);
-        }
-    }
-    // Where the parameters are against the framebuffer written ([`mem_class`]).
-    let class = mem_class(regs.get(r::PARAM_BASE), regs.get(r::FB_W_SOF1));
-    for t in tiles.iter_mut() {
-        t.mem_class = class;
-    }
-    let display_line = ((regs.get(r::FB_R_SIZE) & 0x3FF) + 1) * 4;
-    Features { tiles, display_line }
+    (tiles, ((regs.get(r::FB_R_SIZE) & 0x3FF) + 1) * 4)
 }
 
 /// How a render's parameter reads and its framebuffer writes meet in VRAM, two 4 MB

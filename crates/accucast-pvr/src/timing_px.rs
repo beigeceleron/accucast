@@ -369,7 +369,8 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         }
         // (`ACCUCAST_TAG_DUMP=file`: each tile's maps appended, for analysis: "x y", then a
         // row a line, each pixel "entry.triangle" as numbered here, 0 the background.)
-        if let Ok(path) = std::env::var("ACCUCAST_TAG_DUMP") {
+        static TAG_DUMP: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+        if let Some(path) = TAG_DUMP.get_or_init(|| std::env::var("ACCUCAST_TAG_DUMP").ok()) {
             use std::io::Write as _;
             let mut text = format!("{} {}\n", reg.tile_x, reg.tile_y);
             for r in 0..32 {
@@ -381,34 +382,38 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                 let _ = file.write_all(text.as_bytes());
             }
         }
-        f.runs = run_counts(&tri_owner);
         // The primitives that show (the background one), each visible entry's pixels a
-        // primitive, and the pixel pairs (aligned, across) that show two.
-        {
+        // primitive, in the order the rows meet them, and the pixel pairs (aligned,
+        // across) that show two.
+        if tri_no == 0 {
+            // (Only the background.)
+            f.vis_op.push(VisEntry { prims: 1, px: 1024, verts: op_verts[0] });
+        } else {
+            f.runs = run_counts(&tri_owner);
             let mut px_of = vec![0u32; tri_no as usize + 1];
+            let mut order: Vec<u32> = Vec::new();
             for row in tri_owner.iter() {
                 for (c, &o) in row.iter().enumerate() {
-                    px_of[o as usize] += 1;
+                    let n = &mut px_of[o as usize];
+                    if *n == 0 {
+                        order.push(o);
+                    }
+                    *n += 1;
                     if c & 1 == 1 && row[c - 1] != o {
                         f.mix2 += 1;
                     }
                 }
             }
             let mut of_entry = vec![(0u32, 0u32); op_shapes.len() + 1];
-            for (&e, &px) in prim_entry.iter().zip(&px_of) {
-                if px > 0 {
-                    of_entry[e as usize].0 += 1;
-                    of_entry[e as usize].1 += px;
-                }
+            for &o in &order {
+                let e = &mut of_entry[prim_entry[o as usize] as usize];
+                *e = (e.0 + 1, e.1 + px_of[o as usize]);
             }
-            // (In the order the rows meet them.)
-            for row in tri_owner.iter() {
-                for &o in row.iter() {
-                    let e = prim_entry[o as usize] as usize;
-                    let (prims, px) = std::mem::take(&mut of_entry[e]);
-                    if prims > 0 {
-                        f.vis_op.push(VisEntry { prims: prims as u16, px: px as u16, verts: op_verts[e] });
-                    }
+            for &o in &order {
+                let e = prim_entry[o as usize] as usize;
+                let (prims, px) = std::mem::take(&mut of_entry[e]);
+                if prims > 0 {
+                    f.vis_op.push(VisEntry { prims: prims as u16, px: px as u16, verts: op_verts[e] });
                 }
             }
         }
