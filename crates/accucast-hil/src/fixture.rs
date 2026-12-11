@@ -125,13 +125,25 @@ impl Fixture {
     }
 
     /// Store another run's framebuffer (`raw_dir`'s `<prefix>.vram_post.bin`) as the
-    /// fixture's next repeat. The run must have sent the TA the same stream (when both
-    /// have one), so that it is the same render. Returns the repeat's number.
+    /// fixture's next repeat. It must be the same render: the run's TA stream, through
+    /// the TA model, must build the parameters and object lists the fixture's console
+    /// did (the streams themselves differ in words the TA ignores, such as unused
+    /// header words holding whatever was on the stack). Returns the repeat's number.
     pub fn add_repeat(&self, raw_dir: &Path, prefix: &str) -> Result<usize> {
         let name = |base: &str| if prefix.is_empty() { base.to_string() } else { format!("{prefix}.{base}") };
-        if let (Some(mine), Ok(theirs)) = (&self.ta_stream, read_maybe_zst(raw_dir, &name(OPTIONAL[0]))) {
+        if self.ta_stream.is_some() {
+            let theirs = read_maybe_zst(raw_dir, &name(OPTIONAL[0])).context("the run's TA stream")?;
             let theirs: Vec<u32> = theirs.chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect();
-            ensure!(*mine == theirs, "{}: the run sent the TA another stream ({} words against {})", self.meta.name, theirs.len(), mine.len());
+            let root = self.dir.parent().context("the fixtures' directory")?;
+            let r = crate::tareplay::replay_stream(&self.meta.name, root, theirs)?;
+            ensure!(
+                r.param_diff == 0 && r.ol_diff == 0 && r.ignored == 0,
+                "{}: the run's TA stream builds other lists (param diff {}, ol diff {}, ignored {})",
+                self.meta.name,
+                r.param_diff,
+                r.ol_diff,
+                r.ignored
+            );
         }
         let post = read_maybe_zst(raw_dir, &name(FILES[2]))?;
         let rgba = crate::fb::FbLayout::from_write_regs(self.regs()).decode_rgba8(&post)?;

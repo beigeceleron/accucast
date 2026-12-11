@@ -58,6 +58,13 @@ enum Cmd {
         #[arg(long)]
         reset_each: bool,
     },
+    /// Store scenes already captured in hil/out/<name> (a `capture --repeat` run's
+    /// dumps) as repeats of their fixtures.
+    AddRepeats {
+        name: String,
+        #[arg(long, value_delimiter = ',')]
+        only: Vec<String>,
+    },
     /// Compress a raw capture directory into a fixture.
     Import {
         raw_dir: PathBuf,
@@ -425,6 +432,16 @@ fn main() -> Result<()> {
             }
             if !failed_scenes.is_empty() {
                 println!("scenes that did not complete: {}", failed_scenes.join(", "));
+            }
+        }
+        Cmd::AddRepeats { name, only } => {
+            let root = repo_root();
+            let out_dir = root.join("hil/out").join(&name);
+            for scene in &only {
+                match Fixture::load(root.join("fixtures").join(scene)).and_then(|fx| fx.add_repeat(&out_dir, scene)) {
+                    Ok(k) => println!("{scene}: repeat {k} stored"),
+                    Err(e) => println!("{scene}: repeat not stored: {e:#}"),
+                }
             }
         }
         Cmd::Import { raw_dir, fixture_dir, description } => {
