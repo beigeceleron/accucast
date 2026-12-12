@@ -21,6 +21,7 @@ const UNMODELLED: &[(&str, &str)] = &[
     ("op_grid_16", "the frame right, ISP done 3.4% early: how far the ISP runs ahead of small polygons"),
     ("op_grid_8", "the frame right, ISP done 4.0% early: the same"),
     ("op_dots_4", "four tiny polygons a tile: 0.45% under"),
+    ("op_dots_16", "sixteen: 0.31% over (a setup the background does not hide costs ~73 in a tile with one, 78.0 in a tile without)"),
     ("tr_layers_1_888", "24-bit: the display's reads slow a TSP-bound render a little (display on)"),
     ("tex_size_32_bil", "the texture cache"),
     ("tex_size_1024_bil", "the texture cache"),

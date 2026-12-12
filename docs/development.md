@@ -183,13 +183,22 @@ What the console does, and `accucast_pvr::timing` models:
   opaque pass before translucent polygons) 78 each less what the queue held
   (`timing::tsp_pipe`, `ParamCache`).
 - **A span sorter sits between the ISP and the TSP** (`SPAN_SORT_CFG`, 0x101 in
-  KOS and the games seen). It regroups each row's spans by primitive, so the TSP
-  meets a primitive once a row group and the cache holds. A span costs about 8
-  cycles at the least (a lone stripe a pixel wide: 256 for its 32 rows). The
-  sorter reaches 16 primitives in a row: each one past that costs about 8 more a
-  row, and past the 24th 8 more again. With the sorter off, spans arrive in
-  raster order: up to 15 stripes and the background in a row cost 20 a span, and
-  one more makes every span a 78-cycle setup (the cache is 16 entries).
+  KOS and the games seen). It regroups a tile's spans by primitive, over the whole
+  tile: a quad that shows in rows 0 and 30 only is one group, set up once. The ISP
+  hands over one span a clock (2 cycles) once it has done the tile, into a buffer
+  of about 480 spans; with more, the ISP waits for the TSP. With the sorter off,
+  spans arrive in raster order: up to 15 stripes and the background in a row cost
+  20 a span, and one more makes every span a 78-cycle setup (the cache is 16
+  entries).
+- **What a span costs depends on how many primitives share its row.** A span
+  costs about 8 cycles at the least (a lone stripe a pixel wide: 256 for its 32
+  rows). Quads a pixel wide and 16 or 32 rows tall cost 8.0 cycles a span among 9
+  in a row, 9.5 among 17, 10.7 among 25 and 13.4 among 32, and about 20 more a
+  quad; where they are in the row, their order in the list, and whether they are
+  cached make no difference, and it is primitives that count, not runs
+  (`timing::crowding`; why is not known). A primitive of up to 4 rows costs
+  exactly its setup, 78.0 cycles, however crowded its rows: its spans are shaded
+  while the next primitive is set up (`hil/gen/sorter.recipe`).
 - **The ISP's opaque work** is the longer of its fetches (33 a primitive, 5 an
   entry) and its rows (2 for each row of the tile a primitive's box reaches),
   hidden or not.
@@ -216,10 +225,16 @@ What the console does, and `accucast_pvr::timing` models:
 - **Lab tiles need the bypass bit.** A generated polygon without it stays in the
   TSP's cache over the eight repeats that give a tile's steady time, and a tile
   of up to 16 primitives then looks cheaper than it is in a frame.
-- **Not understood:** how the span sorter works (its dense rows are two measured
-  steps; tiles of many primitives in few rows cost up to 30% more than the
-  model has); the other `SPAN_SORT_CFG` modes are measured (`hil/hw/gen` frames
-  22-24) and not modelled.
+- **Not understood:** why crowded rows cost more. Where a band of more than 16
+  quads sits in the tile matters (`hil/gen/sorter2.recipe`): with the bypass bit
+  it costs more at the top of the tile, about 50 cycles for each quad past the
+  16th (to ~480), less 65 for each row of background above it; without the bit
+  it costs more at the bottom, about 78 for each quad past the 16th, less 65 for
+  each row of background below. The band's height changes neither. So the rows
+  of background above a band are shaded before it and those below after it,
+  though a primitive's own rows stay together. A strip's triangles of 4 rows
+  cost more than quads of 4 rows. The other `SPAN_SORT_CFG` modes are measured
+  (`hil/hw/gen` frames 22-24) and not modelled.
 
 ### Render time and the video mode
 

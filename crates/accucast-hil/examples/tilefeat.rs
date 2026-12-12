@@ -26,7 +26,7 @@ fn main() -> anyhow::Result<()> {
     for ((reg, t), tf) in regions.iter().zip(&w.tiles).zip(&f.tiles) {
         let tex_px: f32 = tf.tex.iter().map(|u| u.px).sum();
         println!(
-            "{} {} isp={:.0} tsp={:.0} mem={:.0} tex_px={tex_px:.0} isp_entries={} isp_edges={} extra_tris={} isp_rows={} vis_entries={} runs={} op_prims={} op_entries={} op_edge_prims={} op_prim_rows={} vis_op={} vis_tr={} op_verts={} mix2={} mem_class={} tr_entries={} tr_layers={} tr_layers_vis={} tr_rows={} tr_px={:.0} tr_tri_rows={} passes={} op_dense={} tr_dense={} tr_runs={}",
+            "{} {} isp={:.0} tsp={:.0} mem={:.0} tex_px={tex_px:.0} isp_entries={} isp_edges={} extra_tris={} isp_rows={} vis_entries={} runs={} op_prims={} op_entries={} op_edge_prims={} op_prim_rows={} vis_op={} vis_tr={} op_verts={} mix2={} mem_class={} tr_entries={} tr_layers={} tr_layers_vis={} tr_rows={} tr_px={:.0} tr_tri_rows={} passes={} spans={} crowd={:.1}/{:.1} tr_runs={}",
             reg.tile_x,
             reg.tile_y,
             t.isp,
@@ -54,8 +54,9 @@ fn main() -> anyhow::Result<()> {
             tf.tr_px,
             tf.tr_tri_rows,
             t.tr,
-            list(&tf.op_dense),
-            list(&tf.tr_dense),
+            tf.spans,
+            tf.vis_op.iter().map(|e| e.crowd).sum::<f32>(),
+            tf.vis_tr.iter().map(|e| e.crowd).sum::<f32>(),
             list(&tf.tr_runs),
         );
     }

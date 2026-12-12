@@ -166,8 +166,22 @@ const VIS_PIXELS: u32 = 4;
 /// pixels tested against it (a pass, rows and pixels counted only where they pass; the
 /// layers before the test for the ISP's sort). An entry costs the ISP its full rate
 /// unless its polygon only reaches the tile's edge.
+/// An entry that shows in a tile: its primitives, pixels and which, its spans and their
+/// crowding ([`VisEntry`]'s).
+#[derive(Clone, Copy, Default)]
+struct Shown {
+    prims: u32,
+    px: u32,
+    mask: u16,
+    runs: [u16; 7],
+    crowd: f32,
+}
+
 fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f64, h: f64, two_vol: bool) -> Vec<TileFeatures> {
     let mut tiles = Vec::with_capacity(regions.len());
+    let crowd_of: [f32; 33] = std::array::from_fn(|m| crowding(m as u32));
+    // (A tile's primitives' pixels, the order the rows meet them, the entries that show.)
+    let (mut px_of, mut order, mut of_entry): (Vec<u32>, Vec<u32>, Vec<Shown>) = (Vec::new(), Vec::new(), Vec::new());
     let mut index: std::collections::HashMap<objlist::Source, u32, FastHash> = Default::default();
     let mut shapes: Vec<Shape> = Vec::new();
     let mut scatter: std::collections::HashMap<u32, f32, FastHash> = Default::default();
@@ -228,6 +242,8 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         // has met.
         let mut tr_row_spans = [0u16; 32];
         let mut tr_seen = 0u32;
+        // Each translucent primitive that shows: its entry's place in `vis_tr`, its rows.
+        let mut tr_span_rows: Vec<(u32, u32)> = Vec::new();
         // Each opaque or punch-through entry's first shape (NO_TEX: punch-through's), its
         // owner number its place plus one.
         let mut op_shapes: Vec<u32> = Vec::new();
@@ -264,6 +280,8 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                     f.tr_entries += 1;
                     let (mut vis_prims, mut vis_mask) = (0u16, 0u16);
                     let (mut all, mut vis) = ([0u32; 32], [0u32; 32]);
+                    let mut entry_runs = [0u16; 7];
+                    let rows_from = tr_span_rows.len();
                     // (An entry's rows once: a strip or a quad is one polygon to the ISP;
                     // round 1's layers, two-triangle strips, cost 126.6 a layer.)
                     let mut rows = 0u32;
@@ -305,10 +323,12 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                             }
                             tr_seen += 1;
                         }
+                        tr_span_rows.push((0, span_rows));
                         let mut m = span_rows;
                         while m != 0 {
                             let r = m.trailing_zeros() as usize;
                             f.tr_runs[run_class(span[r] as u32)] += 1;
+                            entry_runs[run_class(span[r] as u32)] += 1;
                             tr_row_spans[r] = tr_row_spans[r].saturating_add(1);
                             m &= m - 1;
                         }
@@ -331,9 +351,13 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                         }
                     }
                     if px == 0 {
+                        tr_span_rows.truncate(rows_from);
                         continue;
                     }
                     t.tr += 1;
+                    for e in &mut tr_span_rows[rows_from..] {
+                        e.0 = f.vis_tr.len() as u32;
+                    }
                     f.vis_tr.push(VisEntry {
                         prims: vis_prims,
                         px: px.min(u16::MAX as u32) as u16,
@@ -341,6 +365,8 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                         key: *addr,
                         mask: vis_mask,
                         bypass: shapes[tri_shapes[0] as usize].bypass,
+                        runs: entry_runs,
+                        crowd: 0.0,
                     });
                     f.tr_rows += vis.iter().filter(|&&m| m != 0).count() as u32;
                     f.tr_px += px as f64;
@@ -433,14 +459,20 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         // across) that show two.
         if tri_no == 0 {
             // (Only the background.)
-            f.vis_op.push(VisEntry { prims: 1, px: 1024, verts: op_verts[0], key: BG_KEY, mask: 1, bypass: false });
+            f.vis_op.push(VisEntry { prims: 1, px: 1024, verts: op_verts[0], key: BG_KEY, mask: 1, ..Default::default() });
+            f.spans += 32;
         } else {
             f.runs = run_counts(&tri_owner);
             // (Each primitive's pixels; each row's runs, the background's apart.)
-            let mut px_of = vec![0u32; tri_no as usize + 1];
-            let mut order: Vec<u32> = Vec::new();
+            px_of.clear();
+            px_of.resize(tri_no as usize + 1, 0);
+            order.clear();
+            of_entry.clear();
+            of_entry.resize(op_shapes.len() + 1, Shown::default());
             for row in tri_owner.iter() {
-                let (mut runs, mut bg_runs) = (0u32, 0u32);
+                // (The row's runs: where each starts and whose it is.)
+                let mut starts = [(0u8, 0u32); 32];
+                let (mut runs, mut bg_runs) = (0usize, 0u32);
                 for (c, &o) in row.iter().enumerate() {
                     let n = &mut px_of[o as usize];
                     if *n == 0 {
@@ -448,26 +480,48 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                     }
                     *n += 1;
                     if c == 0 || row[c - 1] != o {
+                        starts[runs] = (c as u8, o);
                         runs += 1;
                         bg_runs += (o == 0) as u32;
                         f.mix2 += (c & 1) as u32;
                     }
                 }
+                f.spans += runs as u32;
+                if runs == 1 {
+                    continue;
+                }
                 // The row's primitives (one a run but the background, and what covers
-                // another's middle), for the span sorter's reach.
-                dense_row(&mut f.op_dense, runs - bg_runs.saturating_sub(1));
+                // another's middle) crowd each of its spans.
+                let crowd = crowd_of[(runs as u32 - bg_runs.saturating_sub(1)).min(32) as usize];
+                for k in 0..runs {
+                    let (start, o) = starts[k];
+                    let end = if k + 1 < runs { starts[k + 1].0 } else { 32 };
+                    let e = &mut of_entry[prim_entry[o as usize] as usize];
+                    e.runs[run_class((end - start) as u32)] += 1;
+                    e.crowd += crowd;
+                }
             }
-            let mut of_entry = vec![(0u32, 0u32, 0u16); op_shapes.len() + 1];
             for &o in &order {
                 let at = prim_entry[o as usize] as usize;
                 let e = &mut of_entry[at];
-                *e = (e.0 + 1, e.1 + px_of[o as usize], e.2 | 1 << (o - op_key[at].2).min(15));
+                e.prims += 1;
+                e.px += px_of[o as usize];
+                e.mask |= 1 << (o - op_key[at].2).min(15);
             }
             for &o in &order {
                 let e = prim_entry[o as usize] as usize;
-                let (prims, px, mask) = std::mem::take(&mut of_entry[e]);
-                if prims > 0 {
-                    f.vis_op.push(VisEntry { prims: prims as u16, px: px as u16, verts: op_verts[e], key: op_key[e].0, mask, bypass: op_key[e].1 });
+                let shown = std::mem::take(&mut of_entry[e]);
+                if shown.prims > 0 {
+                    f.vis_op.push(VisEntry {
+                        prims: shown.prims as u16,
+                        px: shown.px as u16,
+                        verts: op_verts[e],
+                        key: op_key[e].0,
+                        mask: shown.mask,
+                        bypass: op_key[e].1,
+                        runs: shown.runs,
+                        crowd: shown.crowd,
+                    });
                 }
             }
         }
@@ -498,14 +552,17 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         }
         f.tr_layers = layers.iter().copied().max().unwrap_or(0) as u32;
         f.tr_layers_vis = layers_vis.iter().copied().max().unwrap_or(0) as u32;
-        // The sorter's dense rows are a layer's (stripes a pixel wide cost each layer of
-        // them the same, `hil/gen/trsort.recipe`).
+        // A translucent span's row is as crowded as a layer of it (stripes a pixel wide
+        // cost each layer of them the same, `hil/gen/trsort.recipe`).
         let deep = f.tr_layers_vis.max(1);
-        for &n in &tr_row_spans {
-            let mut d = [0u32; 2];
-            dense_row(&mut d, (n as u32).div_ceil(deep));
-            f.tr_dense[0] += d[0] * deep;
-            f.tr_dense[1] += d[1] * deep;
+        let tr_crowd: [f32; 32] = std::array::from_fn(|r| crowd_of[((tr_row_spans[r] as u32).div_ceil(deep) + 1).min(32) as usize]);
+        for &(e, rows) in &tr_span_rows {
+            let mut m = rows;
+            while m != 0 {
+                f.vis_tr[e as usize].crowd += tr_crowd[m.trailing_zeros() as usize];
+                m &= m - 1;
+            }
+            f.spans += rows.count_ones();
         }
         f.presort = cfg.presort || reg.presort;
         t.tsp += PT_LAYERS[pt_layers.min(3) as usize] * pt_cover;

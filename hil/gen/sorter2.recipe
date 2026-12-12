@@ -1,0 +1,25 @@
+# The span sorter, second sheet: where a band of quads (a pixel wide, 8 rows unless said)
+# sits in the tile, and what is around it. Opaque, untextured, the bypass bit set.
+# 0-35: a band of 20, 24, 28 quads at rows 0 to 24.
+op tiles=0..36    shape=grid cell=quad gw=1 gh=8 rows=1 cols=20,24,28@12 yo=0,1,2,4,6,8,12,16,20,22,23,24 tex=none depth=7 gouraud=0 bypass=1 z=0.5
+# 36-47: the same with the quads at the right of the tile (the background first in a row).
+op tiles=36..48   shape=grid cell=quad gw=1 gh=8 rows=1 cols=20,24,28@4 xo=12,8,4@4 yo=0,4,12,24 tex=none depth=7 gouraud=0 bypass=1 z=0.5
+# 48-55: over a full-tile quad (cached, then bypassed) in place of the background: 24 and
+# 32 quads, at rows 0 and 8.
+op tiles=48..56   shape=grid gw=32 gh=32 rows=1 cols=1 tex=none depth=7 gouraud=0 bypass=0,1@2 z=0.2
+op tiles=48..56   shape=grid cell=quad gw=1 gh=8 rows=1 cols=24,32 yo=0,8@4 tex=none depth=7 gouraud=0 bypass=1 z=0.5
+# 57-62: two bands of 16, 24, 32 quads: at rows 0 and 16, then 0 and 8.
+op tiles=57..63   shape=grid cell=quad gw=1 gh=8 rows=1 cols=16,24,32 tex=none depth=7 gouraud=0 bypass=1 z=0.5
+op tiles=57..63   shape=grid cell=quad gw=1 gh=8 rows=1 cols=16,24,32 yo=16,8@3 tex=none depth=7 gouraud=0 bypass=1 z=0.5
+# 65-74: strips 8 rows tall (two triangles of 4 rows) at row 8; the same rows as two
+# bands of quads 4 rows tall.
+op tiles=65..70   shape=grid cell=strip gw=1 gh=8 rows=1 yo=8 cols=16,20,24,28,32 tex=none depth=7 gouraud=0 bypass=1 z=0.5
+op tiles=70..75   shape=grid cell=quad gw=1 gh=4 rows=1 yo=8 cols=16,20,24,28,32 tex=none depth=7 gouraud=0 bypass=1 z=0.5
+op tiles=70..75   shape=grid cell=quad gw=1 gh=4 rows=1 yo=12 cols=16,20,24,28,32 tex=none depth=7 gouraud=0 bypass=1 z=0.5
+# 80-159: a band of h rows (4 to 16) of 16 to 32 quads, at row 8, then at row 0.
+op tiles=80..160  shape=grid cell=quad gw=1 rows=1 gh=4,5,6,7,8,10,12,16 cols=16,20,24,28,32@8 yo=8,0@40 tex=none depth=7 gouraud=0 bypass=1 z=0.5
+# 160-169: at row 8 and the right of the tile: 8 and 16 rows.
+op tiles=160..170 shape=grid cell=quad gw=1 rows=1 gh=8,16@5 cols=16,20,24,28,32 xo=16,12,8,4,0 yo=8 tex=none depth=7 gouraud=0 bypass=1 z=0.5
+# 170-184: a band 16 rows tall of 20, 24, 28 quads at rows 0 to 16.
+op tiles=170..185 shape=grid cell=quad gw=1 gh=16 rows=1 cols=20,24,28@5 yo=0,4,8,12,16 tex=none depth=7 gouraud=0 bypass=1 z=0.5
+# 296-299: the background alone.

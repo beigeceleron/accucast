@@ -31,12 +31,14 @@ The frames measured (the console's records and each tile's parameters: `hil/hw/g
 | 26 | the same | narrow_bypass | narrow with the cache-bypass bit on every polygon, as the TA sets it |
 | 25, 27, 28 | none | none | pvr_timing round 9's cells_16x2, tris_16x4 and cells_16x6 as they are (`hil/out/synth/r9/frame_30`, `118`, `74`), tile by tile |
 | 29 | pvr_timing tr_layers_1 (r1 336) | trsort | different chips |
+| 30, 31 | the same | sorter, sorter_cached | different chips; the bypass bit set, and clear |
+| 32, 33 | the same | sorter2, sorter2_cached | the same: where a band of quads sits in the tile |
 
 What they showed is in `accucast_pvr::timing`'s notes: where the parameters are against
 the framebuffer changes a tile's time (`timing::mem_class`); the TSP sets a primitive
 up in 78 cycles unless its parameters are among the last 16 it set up, and polygons
-with the bypass bit every time (`timing::ParamCache`, `tsp_pipe`); the span sorter
-falls behind in rows of more than 16 primitives; the ISP's opaque work is the longer of
+with the bypass bit every time (`timing::ParamCache`, `tsp_pipe`); a span costs more
+the more primitives share its row (`timing::crowding`); the ISP's opaque work is the longer of
 33 a primitive and 2 a row of each, and its translucent auto-sort a pass over the
 polygons that show for every two layers of them (`price_tile_after`).
 
