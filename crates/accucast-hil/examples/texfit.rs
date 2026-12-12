@@ -80,6 +80,7 @@ const SCALARS: &[(&str, Acc)] = &[
     ("isp_op_entry", |c| &mut c.isp_op_entry),
     ("isp_prim_row", |c| &mut c.isp_prim_row),
     ("tri_floor", |c| &mut c.tri_floor),
+    ("tex_setup", |c| &mut c.tex_setup),
     ("bus_isp", |c| &mut c.bus_isp),
     ("bus_free", |c| &mut c.bus_free),
     ("half_frac", |c| &mut c.half_frac),

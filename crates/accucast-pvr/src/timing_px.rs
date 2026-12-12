@@ -237,7 +237,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         // Each opaque or punch-through entry's vertices (the background's 3), its
         // parameters' address and cache-bypass bit, and its first primitive's tag.
         let mut op_verts: Vec<u8> = vec![3];
-        let mut op_key: Vec<(u32, bool, u32)> = vec![(BG_KEY, false, 0)];
+        let mut op_key: Vec<(u32, bool, u32, bool)> = vec![(BG_KEY, false, 0, bg_samp.is_some())];
         // The translucent primitives' visible spans in each row, and how many the ISP
         // has met.
         let mut tr_row_spans = [0u16; 32];
@@ -365,6 +365,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                         key: *addr,
                         mask: vis_mask,
                         bypass: shapes[tri_shapes[0] as usize].bypass,
+                        tex: shapes[tri_shapes[0] as usize].samp.is_some(),
                         runs: entry_runs,
                         crowd: 0.0,
                     });
@@ -386,7 +387,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                 let mut covered = 0u32;
                 let mut rows = 0u32;
                 op_verts.push(entry_verts(&shapes, tri_shapes));
-                op_key.push((*addr, shapes[tri_shapes[0] as usize].bypass, tri_no + 1));
+                op_key.push((*addr, shapes[tri_shapes[0] as usize].bypass, tri_no + 1, shapes[tri_shapes[0] as usize].samp.is_some()));
                 if inside {
                     f.op_entries += 1;
                     f.op_prims += tri_shapes.len() as u32;
@@ -459,7 +460,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         // across) that show two.
         if tri_no == 0 {
             // (Only the background.)
-            f.vis_op.push(VisEntry { prims: 1, px: 1024, verts: op_verts[0], key: BG_KEY, mask: 1, ..Default::default() });
+            f.vis_op.push(VisEntry { prims: 1, px: 1024, verts: op_verts[0], key: BG_KEY, mask: 1, tex: bg_samp.is_some(), ..Default::default() });
             f.spans += 32;
         } else {
             f.runs = run_counts(&tri_owner);
@@ -519,6 +520,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                         key: op_key[e].0,
                         mask: shown.mask,
                         bypass: op_key[e].1,
+                        tex: op_key[e].3,
                         runs: shown.runs,
                         crowd: shown.crowd,
                     });

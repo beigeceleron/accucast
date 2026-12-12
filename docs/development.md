@@ -222,6 +222,22 @@ What the console does, and `accucast_pvr::timing` models:
   takes beyond that is added to the tile. So sixteen full-tile layers cost the
   TSP's time alone (2,085 each), and layers of small cells or stripes cost nearly
   the ISP's passes and the TSP's work added (`hil/gen/trsort.recipe`).
+- **A textured primitive's setup is 96 cycles** (48 pixel clocks; 78 untextured),
+  whatever its filter, shading mode, offset colour, fog or UV size, cached or not
+  (`hil/gen/texsetup.recipe`: whole-tile grids of 32 to 256 quads cost exactly
+  that each).
+- **The TSP caches 64 words of texture, from tile to tile** (`texcache.recipe`).
+  A word is 64 bits: a 2x2 block of a twiddled 16-bit texture. A tile that reads
+  no more than 64 different words costs what it would untextured, however many
+  primitives read them; past 64, each word read again costs 2 to 6 cycles (about
+  2, and 18 when the SDRAM row changes: 256 words). The model does not simulate
+  this yet: its cost a textured pixel and 59 a textured primitive stand in for
+  it, and are wrong for tiles whose primitives share texels.
+- **The SDRAM's banks show tile by tile** (`texpos.recipe`). Each chip pair has
+  two banks (2 MB each on the 32-bit path) with one row open each. Parameters in
+  the object lists' bank slow the ISP (~17 cycles a quad when a tile repeats);
+  parameters in the bank of a texture's words cost a textured tile 130-230
+  cycles; the model has neither, only `PARAM_BASE` against the framebuffer.
 - **Lab tiles need the bypass bit.** A generated polygon without it stays in the
   TSP's cache over the eight repeats that give a tile's steady time, and a tile
   of up to 16 primitives then looks cheaper than it is in a frame.

@@ -1,0 +1,74 @@
+# The TSP's setup by shading mode: whole-tile grids of quads (32x1, 16x1, 8x1, 4x1, 4x4,
+# 2x2, 8x8, 32x32: 32 to 256 quads, then 16 and 1 for the pixels' own cost), the bypass
+# bit set, a row of eight tiles a header. Textured ones magnified to one texel a tile
+# (tpp=-5) unless said. Template: pvr_timing's tex_565_tw (hil/out/synth/r1/frame_413).
+# 0-7: untextured flat (the control: 78.0 a quad).
+op tiles=0..8 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=none gouraud=0 bypass=1
+# 8-15: untextured Gouraud.
+op tiles=8..16 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=none gouraud=1 bypass=1
+# 16-23: textured flat.
+op tiles=16..24 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 bypass=1 tpp=-5
+# 24-31: textured Gouraud.
+op tiles=24..32 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=1 offset=0 bypass=1 tpp=-5
+# 32-39: textured flat with an offset colour.
+op tiles=32..40 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=1 bypass=1 tpp=-5
+# 40-47: textured Gouraud with an offset colour.
+op tiles=40..48 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=1 offset=1 bypass=1 tpp=-5
+# 48-55: bilinear.
+op tiles=48..56 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 filter=1 bypass=1 tpp=-5
+# 56-63: bilinear, Gouraud, offset.
+op tiles=56..64 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=1 offset=1 filter=1 bypass=1 tpp=-5
+# 64-71: trilinear (pass A).
+op tiles=64..72 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 filter=2 bypass=1 tpp=-5
+# 72-79: decal.
+op tiles=72..80 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 shade=0 bypass=1 tpp=-5
+# 80-87: modulate.
+op tiles=80..88 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 shade=1 bypass=1 tpp=-5
+# 88-95: decal alpha.
+op tiles=88..96 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 shade=2 bypass=1 tpp=-5
+# 96-103: modulate alpha.
+op tiles=96..104 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 shade=3 bypass=1 tpp=-5
+# 104-111: 16-bit UV.
+op tiles=104..112 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 uv16=1 bypass=1 tpp=-5
+# 112-119: fog from the table.
+op tiles=112..120 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 fog=0 bypass=1 tpp=-5
+# 120-127: fog a vertex.
+op tiles=120..128 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 fog=1 bypass=1 tpp=-5
+# 128-135: no fog.
+op tiles=128..136 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 fog=2 bypass=1 tpp=-5
+# 136-143: fog from the table, mode 2.
+op tiles=136..144 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 fog=3 bypass=1 tpp=-5
+# 144-151: a texel a pixel, point.
+op tiles=144..152 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 tpp=0 bypass=1
+# 152-159: a texel a pixel, bilinear.
+op tiles=152..160 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 tpp=0 filter=1 bypass=1
+# 160-167: textured flat, cached.
+op tiles=160..168 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 bypass=0 tpp=-5
+# 168-175: untextured flat, cached.
+op tiles=168..176 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=none gouraud=0 bypass=0
+# 176-183: untextured with the offset bit.
+op tiles=176..184 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=none gouraud=0 offset=1 bypass=1
+# 184-191: everything: bilinear, Gouraud, offset, modulate alpha, alpha.
+op tiles=184..192 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=1 offset=1 filter=1 shade=3 alpha=1 bypass=1 tpp=-5
+# 192-199: vertex alpha used.
+op tiles=192..200 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 alpha=1 bypass=1 tpp=-5
+# 200-207: texture alpha ignored.
+op tiles=200..208 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 texalpha=1 bypass=1 tpp=-5
+# 208-215: UV clamped.
+op tiles=208..216 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 clampuv=3 bypass=1 tpp=-5
+# 216-223: UV flipped.
+op tiles=216..224 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 flipuv=3 bypass=1 tpp=-5
+# 224-231: untextured, modulate alpha and table fog.
+op tiles=224..232 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=none gouraud=0 shade=3 fog=0 bypass=1
+# 232-239: a texel a pixel, Gouraud, offset.
+op tiles=232..240 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=1 offset=1 tpp=0 bypass=1
+# 240-255: two-triangle strips (8x2, 4x4, 8x4, 16x4, 4x2, 2x2, 8x8, 32x32): untextured, textured.
+op tiles=240..248 shape=grid cell=strip gw=8,4,8,16,4,2,8,32 gh=2,4,4,4,2,2,8,32 depth=7 z=0.5 bypass=1 tex=none gouraud=0
+op tiles=248..256 shape=grid cell=strip gw=8,4,8,16,4,2,8,32 gh=2,4,4,4,2,2,8,32 depth=7 z=0.5 bypass=1 tex=tw16/point gouraud=0 offset=0 tpp=-5
+# 256-287: larger quads (16x16, 16x8, 8x4, 16x4, 32x8, 32x4, 16x2, 32x2), where the pixels
+# hide some of the setups: untextured; textured; Gouraud with offset; bilinear.
+op tiles=256..264 shape=grid cell=quad gw=16,16,8,16,32,32,16,32 gh=16,8,4,4,8,4,2,2 depth=7 z=0.5 bypass=1 tex=none gouraud=0
+op tiles=264..272 shape=grid cell=quad gw=16,16,8,16,32,32,16,32 gh=16,8,4,4,8,4,2,2 depth=7 z=0.5 bypass=1 tex=tw16/point gouraud=0 offset=0 tpp=-5
+op tiles=272..280 shape=grid cell=quad gw=16,16,8,16,32,32,16,32 gh=16,8,4,4,8,4,2,2 depth=7 z=0.5 bypass=1 tex=tw16/point gouraud=1 offset=1 tpp=-5
+op tiles=280..288 shape=grid cell=quad gw=16,16,8,16,32,32,16,32 gh=16,8,4,4,8,4,2,2 depth=7 z=0.5 bypass=1 tex=tw16/point gouraud=0 offset=0 filter=1 tpp=-5
+# 288-299: the background alone.

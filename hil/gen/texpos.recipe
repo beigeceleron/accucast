@@ -1,0 +1,5 @@
+# Where a textured tile is: the same eight whole-tile grids of textured quads (32x1, 16x1,
+# 8x1, 4x1, 4x4, 2x2, 8x8, 32x32; flat, point, one texel a tile, the bypass bit set) in
+# every tile. Template: pvr_timing's tex_565_tw (hil/out/synth/r1/frame_413).
+op tiles=0..296 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 tpp=-5 bypass=1
+# 296-299: the background alone.

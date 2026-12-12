@@ -49,6 +49,13 @@ for r in range(1, 13):
 TILE_DIRS = {'doa2': ['hil/out/doa2/frames', 'hil/out/doa2/frames2'], 'jgr': ['hil/out/jgr/frames'],
              'doa2t8': ['hil/out/texfit/patched/doa2t8'], 'jgrt8': ['hil/out/texfit/patched/jgrt8'],
              'gen': ['hil/out/gen']}
+# Generated frames' tiles the model is not of (tile numbers in region order). 34: the
+# textured tiles whose parameters share an SDRAM bank with the texture (the first 2 MB;
+# ~130-230 cycles a tile more), and those whose quads all read the same texels at one
+# a pixel (the texture table prices pixels, not distinct texels). 35, 36: the same tile
+# with its parameters across the banks and chips. 37: the texture cache's sheet.
+GEN_OUT = {34: set(range(16, 75)) | set(range(144, 151)) | set(range(152, 159)) | set(range(232, 239)),
+           35: range(300), 36: range(300), 37: range(300)}
 # Each tile's cost inside its frame: the frame's first k region entries (P records:
 # P <k> <video> <isp> <tsp>) less its first k-1 (the first tile has none before it).
 for hwf in sorted(glob.glob('hil/out/frame_replay/px_*_hw.txt')):
@@ -84,9 +91,12 @@ for hwf in sorted(glob.glob('hil/out/frame_replay/tl_*_hw.txt')) + sorted(glob.g
         if int.from_bytes(rf.read(4), 'little') != 0x101:
             continue
     reps, isp = {}, {}
+    out_of_fit = GEN_OUT.get(int(n), ()) if game == 'gen' else ()
     for l in open(hwf, errors='replace'):
         f = l.split()
         if len(f) != 8 or f[0] != 'T' or not all(x.isdigit() for x in f[1:]):
+            continue
+        if int(f[1]) - 1 in out_of_fit:
             continue
         reps.setdefault((int(f[2]), int(f[3])), {})[int(f[4])] = int(f[7])
         if f[4] == '1' and int(f[6]) > 0:

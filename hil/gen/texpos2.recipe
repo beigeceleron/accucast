@@ -1,0 +1,4 @@
+# texpos with the first 40 tiles untextured: the same tiles with their parameters
+# elsewhere.
+op tiles=0..40 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=none gouraud=0 bypass=1
+op tiles=40..296 shape=grid cell=quad gw=32,16,8,4,4,2,8,32 gh=1,1,1,1,4,2,8,32 depth=7 z=0.5 tex=tw16/point gouraud=0 offset=0 tpp=-5 bypass=1

@@ -33,12 +33,16 @@ The frames measured (the console's records and each tile's parameters: `hil/hw/g
 | 29 | pvr_timing tr_layers_1 (r1 336) | trsort | different chips |
 | 30, 31 | the same | sorter, sorter_cached | different chips; the bypass bit set, and clear |
 | 32, 33 | the same | sorter2, sorter2_cached | the same: where a band of quads sits in the tile |
+| 34 | pvr_timing tex_565_tw (r1 413) | texsetup | the TSP's setup by shading mode; parameters 0x12C000 on, object lists after them |
+| 35, 36 | the same | texpos, texpos2 | one textured tile everywhere, its parameters across the SDRAM banks and chips: not in the fit |
+| 37 | the same | texcache | `param=0x200000 lists=0x300000`: what a tile costs by the texels it reads; not in the fit yet |
 
 What they showed is in `accucast_pvr::timing`'s notes: where the parameters are against
 the framebuffer changes a tile's time (`timing::mem_class`); the TSP sets a primitive
 up in 78 cycles unless its parameters are among the last 16 it set up, and polygons
 with the bypass bit every time (`timing::ParamCache`, `tsp_pipe`); a span costs more
-the more primitives share its row (`timing::crowding`); the ISP's opaque work is the longer of
+the more primitives share its row (`timing::crowding`); a textured primitive's setup is
+96 whatever its filter, shading, offset colour or fog (`texsetup.recipe`); the ISP's opaque work is the longer of
 33 a primitive and 2 a row of each, and its translucent auto-sort a pass over the
 polygons that show for every two layers of them (`price_tile_after`).
 
@@ -47,3 +51,26 @@ polygons that show for every two layers of them (`price_tile_after`).
 primitives over the eight repeats: sixteen 2x2 cells then cost 1,167 cycles over the
 background where the same tile costs 1,757 with the bit, and 1,807 in pvr_timing's own
 render.
+
+**Where the parameters are matters tile by tile** (frames 34 to 36). VRAM's SDRAM chips
+keep one row open in each of two banks (the halves of a chip pair: 2 MB on the 32-bit
+path), and the ISP and the TSP read the object lists, the parameters and the textures
+through them at once:
+- parameters in the bank of the object lists: the ISP of a tile repeated takes ~17 cycles
+  a quad longer (frame 34: 2,402 against 1,850 for 32 quads), the tile no longer;
+- parameters in the bank of the texture's words (a texture is on both chip pairs, at half
+  its address in each): a textured tile of many quads ~130-230 cycles longer, whatever
+  the number of quads (frame 35's tiles 0-73; one quad over the tile: nothing);
+- parameters on the framebuffer's chip pair: as `timing::mem_class` has it for
+  `PARAM_BASE` (frame 35's tiles from 262: 20-60 cycles a quad).
+The model prices the last by `PARAM_BASE` alone and the first two not at all: keep a
+lab frame's parameters and lists where frame 34's are, or say where they are.
+
+**The TSP's texture cache** (frame 37): a tile whose pixels read no more than 64
+different 64-bit words of texture (a twiddled 16-bit texture's 2x2 blocks) costs what the
+same tile untextured does, tile after tile: 64 words stay cached, across tiles. Past 64
+each word read again costs 2 to 6 cycles (about 2 a word and 18 a change of SDRAM row,
+256 words, on the one-quad tiles; `texcache.recipe`'s header has the layout). The model
+does not have this yet: it prices a textured pixel by its texels a pixel
+(`Costs::price`) and a textured primitive that shows 59 (`Costs::tex_entry`), which
+tiles of quads that read the same texels (frame 34's first rows) do not cost.

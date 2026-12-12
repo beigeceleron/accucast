@@ -24,7 +24,9 @@
 //! - **TSP:** behind the ISP the span sorter regroups a tile's spans by primitive (a
 //!   quad that shows in rows 0 and 30 only is still set up once:
 //!   `hil/gen/sorter.recipe`), and the TSP sets a primitive up, 78.0 cycles whatever
-//!   it is (`hil/gen/thin.recipe`; a quad array's quad one primitive), only when its
+//!   its size (`hil/gen/thin.recipe`; a quad array's quad one primitive) and 96.0 a
+//!   textured one, whatever its filter, shading mode, offset colour, fog or UV size
+//!   (`hil/gen/texsetup.recipe`: 39 and 48 pixel clocks), only when its
 //!   parameters are not in its cache of the last 16 ([`ParamCache`];
 //!   `hil/gen/narrow.recipe` with the sorter off: 15 stripes and the background in a
 //!   row cost 20 a span, 16 cost a setup each). The TA marks a polygon inside one tile
@@ -58,8 +60,13 @@
 //!   the TSP's own mip level ([`Sampler`]: D = K w^2, `mip_from`'s rounding) and the texels
 //!   a pixel there; the cost a pixel a curve by format class, filter, top or lower level;
 //!   VQ more as its indices scatter past a 128-entry codebook cache ([`vq_scatter`]); a
-//!   textured entry 59 (a tile alone costs ~450 more than repeated, its textures' first
-//!   reads cold, `hil/gen/warm.recipe`: `Costs::tex_cold`, which the fit leaves at 0).
+//!   textured primitive that shows 59 (a tile alone costs ~450 more than repeated, its
+//!   textures' first reads cold, `hil/gen/warm.recipe`: `Costs::tex_cold`, which the fit
+//!   leaves at 0). All of that stands in for the TSP's texture cache, which the model
+//!   does not have: 64 words of 64 bits (a twiddled 16-bit texture's 2x2 blocks) that
+//!   stay cached from tile to tile, a word read again past them 2 to 6 cycles
+//!   (`hil/gen/texcache.recipe`; tiles of quads that read the same few texels cost
+//!   nothing for them, and the model charges each quad).
 //! - **Memory:** the write-out, 1705 at 16 bits a pixel and 2711 at 24 or 32; the texture
 //!   reads (a share of their TSP cost by format class, [`Costs::mem`], and 73 an entry);
 //!   punch-through's.
@@ -79,7 +86,7 @@
 //! console (`hil/tests/frame_replay`; frames from the discs stay out of git) as whole
 //! frames, their tiles' steady times and the ISP's time for each tile alone (TILES),
 //! generated renders (`examples/framegen`, `hil/gen`: a regular grid a tile, one
-//! effect each, on both memory placements) and pvr_suite's scenes: ~55,000
+//! effect each, on both memory placements) and pvr_suite's scenes: ~56,000
 //! measurements; the geometry terms first on the untextured ones, then the texture
 //! tables, then all together. Rounds 1-2 within 0.5% but what `tests/render_time.rs`
 //! lists; the generated grids' tiles 0.3-8%; games' whole frames: Dead or Alive 2 4.5%
@@ -94,6 +101,9 @@
 //! more than quads of 4 rows; a setup the background's pixels do not hide costs ~73 in a
 //! tile with a background and 78.0 in one without (single-row quads; pvr_timing's
 //! op_dots_4 and op_dots_16 are 0.4% under and 0.3% over for it);
+//! where each tile's parameters are against its object lists and its textures (the
+//! SDRAM's banks, `hil/gen/README.md`: 130-230 cycles a textured tile, the ISP's time a
+//! quad; [`mem_class`] has `PARAM_BASE` against the framebuffer only);
 //! `SPAN_SORT_CFG` other than games' 0x101 is not modelled (with the sorter off spans
 //! reach the TSP in raster order and the cache thrashes); why a later translucent
 //! pass holds the TSP up by 1,500 to 4,500 cycles less than it takes (one figure here);
@@ -124,14 +134,14 @@ const TSP_OPAQUE: f64 = 2082.0;
 /// What a run of `L` pixels of one surface in an opaque tile's row costs, by L: 1, 2, 3,
 /// 4-5, 6-8, 9-16, 17-31 (a row that is one run costs nothing more); the first 12 of a
 /// tile are absorbed (rounds 3-4: partial and small opaque quads; 18 cycles a tile RMS).
-const RUN_COST: [f64; 7] = [6.5587, 3.9073, 0.9343, 0.4687, 0.0, 0.5453, 0.9966];
+const RUN_COST: [f64; 7] = [6.5601, 3.9228, 0.9458, 0.4739, 0.0, 0.553, 1.0065];
 /// [`Costs::ss_px`] (fitted, `ss_*`).
-const SS_PX: [f64; 2] = [5.8658, 13.5557];
+const SS_PX: [f64; 2] = [5.8671, 13.5637];
 /// [`Costs::presort_tr`] (fitted).
 const PRESORT_TR: f64 = 0.6898;
 /// [`Costs::pal32_px`] (fitted).
-const PAL32_PX: f64 = 1.8826;
-const RUN_SLACK: f64 = 76.245;
+const PAL32_PX: f64 = 1.8837;
+const RUN_SLACK: f64 = 77.118;
 const PT_LAYERS: [f64; 4] = [0.0, 2980.0, 5067.0, 5245.0];
 /// The memory's part of them (from the display-on times, where the memory is the bottleneck).
 const PT_MEM: [f64; 4] = [0.0, 2249.0, 3933.0, 4048.0];
@@ -313,6 +323,9 @@ pub struct Costs {
     /// The TSP's setup of a primitive that shows, opaque or translucent ([`tsp_pipe`];
     /// `hil/gen/thin.recipe`, `trgrid.recipe`).
     pub tri_floor: f64,
+    /// The same of a textured primitive (`hil/gen/texsetup.recipe`: 96.0 whatever the
+    /// filter, the shading, the offset colour, the fog or the UV's size).
+    pub tex_setup: f64,
     /// With the parameters on the framebuffer's chip ([`mem_class`] 2: its same half),
     /// what their reads add to the opaque pass's pixel work: `bus_isp` each vertex of
     /// an entry the ISP fetches, `bus_vis` each vertex of an entry that shows, by its
@@ -618,7 +631,8 @@ fn mip_drop(k: f64, w: f64, maxl: u32) -> u32 {
 
 /// An entry that shows in a tile: its primitives that show a pixel, its pixels there, its
 /// vertices; its parameters' address (the background's [`BG_KEY`]), which of its
-/// primitives show (bit k its kth; the 16th on share the last), and its cache-bypass bit;
+/// primitives show (bit k its kth; the 16th on share the last), its cache-bypass bit and
+/// whether it is textured;
 /// its spans by length ([`run_class`]: those in rows of more than one primitive), and
 /// their rows' crowding summed ([`crowding`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -629,6 +643,7 @@ pub struct VisEntry {
     pub key: u32,
     pub mask: u16,
     pub bypass: bool,
+    pub tex: bool,
     pub runs: [u16; 7],
     pub crowd: f32,
 }
@@ -904,78 +919,79 @@ pub fn earliest(tiles: usize) -> u64 {
 const TEX_COST: [[[[f64; KNOTS.len()]; 2]; 2]; CLASSES] = [
     // tw16
     [
-        [[0.0000, 0.0000, 0.0000, 0.0000, 0.0335, 0.0000, 0.8039, 1.7429, 3.3431, 2.1484, 5.0369, 2.8663], [0.0470, 0.0205, 0.0000, 0.0000, 0.0000, 0.0000, 0.7359, 1.1148, 0.4601, 0.0261, 0.0000, 0.0000]], // point: top, lower
-        [[0.0000, 0.0000, 0.0000, 0.0000, 0.5082, 0.0000, 2.2902, 0.0000, 2.6638, 4.4924, 9.2140, 1.9527], [0.2401, 0.1343, 0.0410, 0.0000, 0.0000, 0.3818, 3.2536, 0.0000, 0.0000, 0.4851, 1.7101, 5.4314]], // bilinear: top, lower
+        [[0.0000, 0.0000, 0.0000, 0.0000, 0.0421, 0.0000, 0.8074, 1.7862, 3.3417, 2.1466, 5.0302, 2.8557], [0.0528, 0.0208, 0.0000, 0.0000, 0.0000, 0.0207, 0.7636, 1.1346, 0.4979, 0.0496, 0.0000, 0.0000]], // point: top, lower
+        [[0.0000, 0.0000, 0.0000, 0.0007, 0.5439, 0.0000, 2.2905, 0.0000, 2.6647, 4.4843, 9.1856, 1.9493], [0.2991, 0.1525, 0.0334, 0.0000, 0.0000, 0.3754, 3.2471, 0.0052, 0.0000, 0.4974, 1.7306, 5.4485]], // bilinear: top, lower
     ],
     // lin16
     [
-        [[0.0000, 0.0000, 0.0066, 0.0495, 0.1550, 0.3454, 0.6210, 0.9813, 1.4039, 1.8670, 2.3518, 2.8443], [0.3184, 0.9139, 1.5110, 2.1123, 2.7204, 3.3376, 3.9653, 4.6034, 5.2506, 5.9047, 6.5629, 7.2228]], // point: top, lower
-        [[0.0000, 0.5794, 1.1949, 1.8708, 2.6275, 2.5888, 2.1072, 3.9908, 7.6713, 12.6308, 18.4330, 24.5853], [5.8780, 5.9273, 5.9777, 6.0312, 6.0897, 6.1548, 6.2276, 6.3079, 6.3948, 6.4868, 6.5818, 6.6780]], // bilinear: top, lower
+        [[0.0000, 0.0000, 0.0117, 0.0617, 0.1670, 0.3569, 0.6251, 0.9812, 1.4012, 1.8610, 2.3392, 2.8214], [0.3137, 0.9118, 1.5107, 2.1129, 2.7215, 3.3390, 3.9666, 4.6045, 5.2512, 5.9043, 6.5608, 7.2181]], // point: top, lower
+        [[0.0000, 0.5745, 1.1924, 1.8717, 2.6353, 2.6003, 2.1073, 3.9565, 7.6600, 12.7360, 18.6725, 24.9184], [5.8746, 5.9257, 5.9775, 6.0316, 6.0905, 6.1558, 6.2285, 6.3087, 6.3953, 6.4865, 6.5803, 6.6746]], // bilinear: top, lower
     ],
     // pal8
     [
-        [[0.0000, 0.0050, 0.0192, 0.0512, 0.1126, 0.2193, 0.3831, 0.5998, 0.8582, 1.1464, 1.4516, 1.7629], [0.0000, 0.2953, 0.6112, 0.9588, 1.3411, 1.7564, 2.2014, 2.6721, 3.1632, 3.6688, 4.1827, 4.6998]], // point: top, lower
-        [[0.0030, 0.0010, 0.0000, 0.0000, 0.0811, 0.2538, 0.5160, 0.8610, 1.2486, 1.6380, 2.0289, 2.4203], [0.0000, 0.3127, 0.6444, 1.0052, 1.3979, 1.8211, 2.2716, 2.7456, 3.2385, 3.7447, 4.2586, 4.7753]], // bilinear: top, lower
+        [[0.0000, 0.0017, 0.0223, 0.0697, 0.1470, 0.2508, 0.3878, 0.5947, 0.8527, 1.1410, 1.4426, 1.7468], [0.0000, 0.2964, 0.6161, 0.9646, 1.3452, 1.7585, 2.2025, 2.6728, 3.1634, 3.6675, 4.1783, 4.6907]], // point: top, lower
+        [[0.0038, 0.0005, 0.0000, 0.0000, 0.0791, 0.2549, 0.5203, 0.8647, 1.2512, 1.6391, 2.0283, 2.4179], [0.0000, 0.3138, 0.6489, 1.0106, 1.4017, 1.8230, 2.2726, 2.7463, 3.2387, 3.7435, 4.2545, 4.7670]], // bilinear: top, lower
     ],
     // pal4
     [
-        [[0.4433, 0.3713, 0.2967, 0.2171, 0.1380, 0.0746, 0.0390, 0.0142, 0.0018, 0.0002, 0.0053, 0.0128], [0.0000, 0.0679, 0.1405, 0.2203, 0.3079, 0.4031, 0.5049, 0.6127, 0.7250, 0.8407, 0.9582, 1.0764]], // point: top, lower
-        [[0.0072, 0.0032, 0.0000, 0.0000, 0.0312, 0.1130, 0.2267, 0.3340, 0.4440, 0.5688, 0.7015, 0.8369], [0.0000, 0.0892, 0.1811, 0.2771, 0.3776, 0.4824, 0.5910, 0.7029, 0.8175, 0.9339, 1.0514, 1.1694]], // bilinear: top, lower
+        [[0.4329, 0.3657, 0.3013, 0.2447, 0.1915, 0.1254, 0.0445, 0.0078, 0.0000, 0.0000, 0.0032, 0.0073], [0.0000, 0.0682, 0.1416, 0.2216, 0.3089, 0.4035, 0.5052, 0.6128, 0.7251, 0.8404, 0.9572, 1.0744]], // point: top, lower
+        [[0.0055, 0.0013, 0.0000, 0.0000, 0.0518, 0.1343, 0.2230, 0.3238, 0.4368, 0.5642, 0.6973, 0.8313], [0.0000, 0.0894, 0.1817, 0.2779, 0.3781, 0.4827, 0.5911, 0.7030, 0.8175, 0.9337, 1.0508, 1.1682]], // bilinear: top, lower
     ],
     // vq
     [
-        [[2.5189, 1.8917, 1.2612, 0.6279, 0.0007, 0.0000, 0.0000, 1.1055, 2.9555, 5.1998, 8.0018, 11.1741], [0.0725, 0.0788, 0.0840, 0.0851, 0.0788, 0.0632, 0.0405, 0.0163, 0.0000, 0.0097, 0.0564, 0.1190]], // point: top, lower
-        [[2.5568, 1.3049, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.5709, 0.2856, 3.8494, 5.3652, 6.1299], [0.0661, 0.0300, 0.0018, 0.0000, 0.0934, 1.3997, 0.0000, 0.1408, 0.1656, 1.3684, 1.2990, 0.4453]], // bilinear: top, lower
+        [[2.5189, 1.8900, 1.2624, 0.6355, 0.0022, 0.0000, 0.0000, 1.0987, 2.9486, 5.2656, 8.0899, 11.2359], [0.0762, 0.0805, 0.0842, 0.0856, 0.0814, 0.0669, 0.0390, 0.0063, 0.0000, 0.0007, 0.0397, 0.0876]], // point: top, lower
+        [[2.5825, 1.2374, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.5891, 0.2890, 3.8794, 5.3370, 6.1491], [0.0426, 0.0184, 0.0001, 0.0000, 0.1153, 1.4295, 0.0000, 0.1932, 0.2021, 1.4770, 1.4245, 0.5739]], // bilinear: top, lower
     ],
 ];
 
 /// VQ's more at scattered indices ([`Costs::vq_scatter`]).
 #[rustfmt::skip]
 const VQ_SCATTER: [[[f64; KNOTS.len()]; 2]; 2] = [
-    [[0.4773, 0.3861, 0.2993, 0.2208, 0.1436, 0.5248, 0.8853, 0.7492, 0.4241, 0.2141, 0.0866, 0.0000], [0.6655, 1.1956, 1.7150, 2.2048, 2.6443, 3.0163, 3.3065, 3.4945, 3.5426, 3.5377, 3.5066, 3.4641]], // point: top, lower
-    [[0.0475, 0.0006, 0.0000, 0.0000, 0.5094, 0.0000, 1.9837, 3.0373, 3.4330, 0.7038, 1.5364, 0.3346], [10.3088, 8.2526, 6.1194, 3.8394, 1.5696, 0.0000, 0.0000, 4.7900, 6.1890, 2.2753, 0.4831, 0.0000]], // bilinear: top, lower
+    [[0.4667, 0.3832, 0.3033, 0.2294, 0.1463, 0.5258, 0.8870, 0.7513, 0.4252, 0.2099, 0.0751, 0.0000], [0.6973, 1.2106, 1.7184, 2.2031, 2.6428, 3.0169, 3.3085, 3.4993, 3.5506, 3.5493, 3.5246, 3.4947]], // point: top, lower
+    [[0.0770, 0.0004, 0.0000, 0.0000, 0.5426, 0.0000, 2.0115, 3.0207, 3.4282, 0.6743, 1.5396, 0.3030], [10.3793, 8.2282, 6.0636, 3.8578, 1.6578, 0.0000, 0.0000, 4.7768, 6.1542, 2.1229, 0.2411, 0.0000]], // bilinear: top, lower
 ];
 
 /// The texture costs the count uses (`examples/texfit` fits them: see its notes).
 pub static COSTS: Costs = Costs {
     cost: TEX_COST,
     vq_scatter: VQ_SCATTER,
-    mem: [0.849, 0.946, 0.703, 2.642, 0.886],
+    mem: [0.843, 0.938, 0.693, 2.308, 0.882],
     mem_entry: 73.1,
-    tr_hide: 2.267,
-    tex_entry: 65.6574,
-    isp_mod_entry: [13.6897, 0.0],
-    isp_mod_tri: [9.0033, 0.0],
-    tsp_trmod: 16.6466,
-    isp_edge: 18.4087,
-    tr_poly: 6.6319,
+    tr_hide: 2.2874,
+    tex_entry: 59.0554,
+    isp_mod_entry: [13.6331, 0.0],
+    isp_mod_tri: [8.9372, 0.0],
+    tsp_trmod: 16.6683,
+    isp_edge: 18.8977,
+    tr_poly: 6.5605,
     tr_row: 0.0,
-    tr_pixel: 1.9829,
+    tr_pixel: 1.9827,
     run_scale: 1.0,
     overlap: 0.000,
-    isp_pt: 4578.1589,
-    mod_row: 1.1656,
-    isp_sort_mod: 23.6343,
-    tr_base: 104.5861,
-    tr_pass: 252.6526,
-    tr_slack: 3510.3235,
+    isp_pt: 4578.6904,
+    mod_row: 1.1723,
+    isp_sort_mod: 24.1756,
+    tr_base: 77.9074,
+    tr_pass: 255.624,
+    tr_slack: 3511.1941,
     isp_tile: 185.9428,
     isp_ahead: 0.0,
-    mix2: 0.5772,
-    isp_fetch: 33.189,
-    isp_fetch_free: 111.7151,
-    isp_op_entry: 0.0,
-    isp_prim_row: 1.9641,
+    mix2: 0.5875,
+    isp_fetch: 33.2965,
+    isp_fetch_free: 148.8929,
+    isp_op_entry: 0.098,
+    isp_prim_row: 1.964,
     tri_floor: 78.0,
-    bus_isp: 7.9531,
-    bus_vis: [8.5072, 0.0, 0.0, 2.9573, 6.3151, 7.4725, 10.0351, 6.8522, 7.9887, 0.2491, 0.0, 2.0478],
-    bus_free: 230.8616,
-    half_frac: 0.6746,
-    crowd: 3.8844,
-    group: 0.262,
-    group_crowd: 33.6612,
-    isp_span: 2.9145,
-    tr_run: 1.0722,
+    tex_setup: 96.0,
+    bus_isp: 7.9982,
+    bus_vis: [8.2544, 0.0, 0.0, 2.9421, 6.3176, 7.4133, 9.9849, 6.7222, 7.8739, 0.1081, 0.0, 2.1581],
+    bus_free: 222.9474,
+    half_frac: 0.6716,
+    crowd: 3.8717,
+    group: 0.2316,
+    group_crowd: 33.7913,
+    isp_span: 3.0153,
+    tr_run: 1.0716,
     run_cost: RUN_COST,
     run_slack: RUN_SLACK,
     isp_hide: 1e9,
@@ -984,7 +1000,7 @@ pub static COSTS: Costs = Costs {
     ss_px: SS_PX,
     presort_tr: PRESORT_TR,
     pal32_px: PAL32_PX,
-    size: [0.0, 1.0, 1.0242, 0.6863, 1.025, 1.3446, 1.0255, 1.0267],
+    size: [0.0, 1.0, 1.0277, 0.6885, 1.0276, 1.3492, 1.0289, 1.0297],
     tex_cold: 0.0,
 };
 
@@ -1115,8 +1131,8 @@ pub fn price_tile_after(t: &TileFeatures, table: &Costs, cache: Option<&mut Para
         Pass { vis: &t.vis_tr, work: tr, run_cost: tr_cost, crowd: table.crowd, group: [table.group, table.group_crowd] },
     ];
     tile.tsp = match cache {
-        Some(c) => tsp_pipe(&passes, table.tri_floor, c, false),
-        None => tsp_pipe(&passes, table.tri_floor, &mut ParamCache::default(), true),
+        Some(c) => tsp_pipe(&passes, [table.tri_floor, table.tex_setup], c, false),
+        None => tsp_pipe(&passes, [table.tri_floor, table.tex_setup], &mut ParamCache::default(), true),
     } + waits;
     tile
 }
@@ -1139,8 +1155,9 @@ pub struct Pass<'a> {
 
 /// A tile's TSP time, its opaque and translucent passes'. The span sorter hands
 /// the TSP a primitive's spans together, the primitives in the order the rows meet them
-/// (a strip's triangles together). The TSP sets a primitive up (`setup` cycles, 78:
-/// `hil/gen/thin.recipe`, whatever its size) unless it is in the parameter cache
+/// (a strip's triangles together). The TSP sets a primitive up (`setup` cycles: 78,
+/// `hil/gen/thin.recipe`, whatever its size; 96 a textured one,
+/// `hil/gen/texsetup.recipe`) unless it is in the parameter cache
 /// ([`ParamCache`]; a primitive with the bypass bit never is), and then shades its
 /// pixels, the setups ahead of the pixels by up to [`TSP_AHEAD`] primitives. So a tile
 /// of many small primitives takes `setup` each, one of few its pixel work, and small
@@ -1150,11 +1167,11 @@ pub struct Pass<'a> {
 /// the cache holds what the time before left. Otherwise in a render, after the tiles
 /// that left `cache`: the tile once from that cache, the pipeline as full as the same
 /// tile before it would leave it.
-pub fn tsp_pipe(passes: &[Pass; 2], setup: f64, cache: &mut ParamCache, steady: bool) -> f64 {
+pub fn tsp_pipe(passes: &[Pass; 2], setup: [f64; 2], cache: &mut ParamCache, steady: bool) -> f64 {
     let prims = |v: &[VisEntry]| v.iter().map(|e| e.prims as usize).sum::<usize>();
     let span_work = |p: &Pass| p.vis.iter().map(|e| e.span_work(&p.run_cost, p.crowd)).sum::<f64>();
     // (Nothing to set up ahead of: the work alone.)
-    if passes.iter().all(|p| prims(p.vis) == 0) || setup <= 0.0 {
+    if passes.iter().all(|p| prims(p.vis) == 0) || setup[0] <= 0.0 {
         return passes.iter().map(|p| p.work + span_work(p)).sum();
     }
     let px = |v: &[VisEntry]| v.iter().map(|e| e.px as f64).sum::<f64>().max(1.0);
@@ -1198,7 +1215,7 @@ pub fn tsp_pipe(passes: &[Pass; 2], setup: f64, cache: &mut ParamCache, steady: 
                         // pixels before are done.
                         let ahead = TSP_AHEAD[entry.bypass as usize];
                         let gate = if setups >= ahead { started[(setups - ahead) % 16] } else { 0.0 };
-                        ready = ready.max(gate) + setup;
+                        ready = ready.max(gate) + setup[entry.tex as usize];
                         let start = ready.max(end);
                         started[setups % 16] = start;
                         setups += 1;

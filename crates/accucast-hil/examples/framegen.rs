@@ -25,7 +25,12 @@
 //! `xo`, `yo` move the grid that many pixels, `order=rev|shuffle` sends the cells last
 //! to first or in a random order; `cell=strip|quad|tri` (a two-triangle strip, a quad
 //! array's quad, the cell's upper right half); `depth=0..7` and `gouraud=0|1` set the depth mode and
-//! shading, `bypass=0|1` the ISP word's cache-bypass bit, `col=vary` gives each polygon its own colour (default white). Its polygons
+//! shading, `bypass=0|1` the ISP word's cache-bypass bit, `texture`, `offset`, `uv16`
+//! (the ISP word's bits) and `filter`, `shade`, `fog`, `alpha`, `texalpha`, `clampuv`,
+//! `flipuv`, `ss`, `mipd` (the TSP word's fields) those; `du`, `dv` texels a pixel each
+//! way (in place of `tpp`), `u0`, `v0` the texel at a cell's corner, `ustep`, `vstep`
+//! more each cell on, over again every `uvk` cells; `tex=any` any textured header of
+//! the template's; `col=vary` gives each polygon its own colour (default white). Its polygons
 //! all have the layer's first header, never culled; `z` as
 //! above (front and back over the layer's polygons in order, between `z0` and `z1`:
 //! default 0.1 and 0.9) or a fixed value.
@@ -348,7 +353,10 @@ fn main() -> anyhow::Result<()> {
             // The header: the template's polygons in this list with this texture class
             // and filter (in turn), or untextured.
             let tex = layer.words.get("tex").map_or("none", String::as_str);
-            let pool: Vec<Header> = if tex == "none" {
+            let pool: Vec<Header> = if tex == "any" {
+                // (Any of the template's textured ones.)
+                heads[list].iter().filter(|h| IspWord(h.words[0]).texture()).copied().collect()
+            } else if tex == "none" {
                 // The template's untextured ones, or its first with the texture (and offset
                 // colour) bits cleared.
                 let plain: Vec<Header> = heads[list].iter().filter(|h| !IspWord(h.words[0]).texture()).copied().collect();
@@ -449,6 +457,29 @@ fn main() -> anyhow::Result<()> {
                 if bypass >= 0.0 {
                     h.words[0] = h.words[0] & !(1 << 21) | (bypass as u32 & 1) << 21;
                 }
+                // (The header's other fields by name: the ISP word's `texture`, `offset`,
+                // `uv16`; the TSP word's `filter`, `shade`, `fog`, `alpha`, `texalpha`,
+                // `clampuv`, `flipuv`, `ss`, `mipd`.)
+                for (key, word, shift, bits) in [
+                    ("texture", 0, 25, 1),
+                    ("offset", 0, 24, 1),
+                    ("uv16", 0, 22, 1),
+                    ("filter", 1, 13, 2),
+                    ("shade", 1, 6, 2),
+                    ("fog", 1, 22, 2),
+                    ("alpha", 1, 20, 1),
+                    ("texalpha", 1, 19, 1),
+                    ("clampuv", 1, 15, 2),
+                    ("flipuv", 1, 17, 2),
+                    ("ss", 1, 12, 1),
+                    ("mipd", 1, 8, 4),
+                ] {
+                    let v = layer.num(key, ti, n, -1.0);
+                    if v >= 0.0 {
+                        let mask = ((1u32 << bits) - 1) << shift;
+                        h.words[word] = h.words[word] & !mask | (v as u32) << shift & mask;
+                    }
+                }
                 if ti == 0 {
                     eprintln!("grid header {:08x} {:08x} {:08x}", h.words[0], h.words[1], h.words[2]);
                 }
@@ -478,8 +509,14 @@ fn main() -> anyhow::Result<()> {
                                 v => v.parse()?,
                             };
                             let (x0, y0) = (bx + xo + (c as f64 - gxf) * gw, by + yo + (r as f64 - gyf) * gh);
-                            let (du, dv) = (cw * 2f64.powf(tpp) / h.tw.max(1) as f64, ch * 2f64.powf(tpp) / h.th.max(1) as f64);
-                            let at = |fx: f64, fy: f64| (x0 + fx * cw, y0 + fy * ch, fx * du, fy * dv);
+                            // (`du`, `dv`: texels a pixel each way, in place of `tpp`'s; `u0`,
+                            // `v0`: the texel at the cell's corner, `ustep`, `vstep` more
+                            // each cell on, over again every `uvk` cells.)
+                            let (tw, th) = (h.tw.max(1) as f64, h.th.max(1) as f64);
+                            let (du, dv) = (cw * layer.num("du", ti, n, 2f64.powf(tpp)) / tw, ch * layer.num("dv", ti, n, 2f64.powf(tpp)) / th);
+                            let turn = ((k - 1) % (layer.num("uvk", ti, n, 1e9) as usize).max(1)) as f64;
+                            let (u0, v0) = ((layer.num("u0", ti, n, 0.0) + turn * layer.num("ustep", ti, n, 0.0)) / tw, (layer.num("v0", ti, n, 0.0) + turn * layer.num("vstep", ti, n, 0.0)) / th);
+                            let at = |fx: f64, fy: f64| (x0 + fx * cw, y0 + fy * ch, u0 + fx * du, v0 + fy * dv);
                             let verts: Vec<(f64, f64, f64, f64)> = match cell {
                                 "tri" => vec![at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0)],
                                 "quad" => vec![at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0), at(0.0, 1.0)],
