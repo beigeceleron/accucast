@@ -638,7 +638,9 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
             let hz = accucast_core::spg::CPU_HZ as f64;
             let end = (s * hz) as u64;
             let mut observe = observe;
-            let mut next = 5.0;
+            // Console seconds between host-time lines (`ACCUCAST_REPORT_EVERY`, default 5).
+            let every = std::env::var("ACCUCAST_REPORT_EVERY").ok().and_then(|v| v.parse::<f64>().ok()).filter(|v| *v > 0.0).unwrap_or(5.0);
+            let mut next = every;
             let mut last = HostUse::now(&mut m, t0);
             loop {
                 let stop = match &mut live {
@@ -675,7 +677,9 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
                     let now = HostUse::now(&mut m, t0);
                     now.report(&last);
                     last = now;
-                    next += 5.0;
+                    while next <= t {
+                        next += every;
+                    }
                 }
                 if stop != Stop::Limit || m.cycles >= end {
                     break stop;
@@ -1202,13 +1206,17 @@ struct HostUse {
     fpscr: u32,
     /// What the GD-ROM drive has done.
     drive: accucast_core::gdrom::DriveStats,
+    /// The fast core's blocks decoded and compiled.
+    decoded: u64,
+    compiled: u64,
 }
 
 impl HostUse {
     fn now(m: &mut Machine<System>, t0: std::time::Instant) -> Self {
         let (cycles, insns, quiet_runs, single_steps, fpscr) = (m.cycles, m.cpu.insns, m.quiet_runs, m.single_steps, m.cpu.fpscr);
+        let (decoded, compiled) = m.fast.as_ref().map_or((0, 0), |f| (f.stats.decoded, f.stats.compiled));
         let sys = m.mem();
-        HostUse { wall: t0.elapsed().as_secs_f64(), cycles, insns, render: sys.render_time(), renders: sys.renders, aica: sys.dc.aica.host_time(), quiet_runs, single_steps, fpscr, drive: sys.dc.gdrom.stats }
+        HostUse { wall: t0.elapsed().as_secs_f64(), cycles, insns, render: sys.render_time(), renders: sys.renders, aica: sys.dc.aica.host_time(), quiet_runs, single_steps, fpscr, drive: sys.dc.gdrom.stats, decoded, compiled }
     }
 
     /// One line (two with sound) on the time since `last`.
@@ -1223,7 +1231,7 @@ impl HostUse {
         let (sync, reply) = (s(a.sync_ns, b.sync_ns), s(a.reply_ns, b.reply_ns));
         let rest = wall - snap - wait - sync - reply;
         eprintln!(
-            "    {wall:6.1} s host for {:5.2} s console ({:4.1}x): render {:5.1} s ({} frames: copies {:.1}, waits {:.1} for {}; its thread {:.1} s: prep {:.1} upload {:.1} gpu {:.1} readback {:.1}), AICA waits {:5.1} s (sync {:.1} s in {} of {}, replies {:.1} s in {}), the rest {:5.1} s = {:.2} ns/cycle; {} quiet runs of {:.0} cycles, {} single steps, {:.2} cycles/instruction, FPSCR {:08x}; drive {} commands ({} reads of {} sectors), busy {:.0}%, {} register and {} data reads",
+            "    {wall:8.3} s host for {:5.2} s console ({:4.1}x): render {:7.3} s ({} frames: copies {:.3}, waits {:.3} for {}; its thread {:.3} s: prep {:.3} upload {:.3} gpu {:.3} readback {:.3}), AICA waits {:7.3} s (sync {:.3} s in {} of {}, replies {:.3} s in {}), the rest {:7.3} s = {:.2} ns/cycle; {} quiet runs of {:.0} cycles, {} single steps, {:.2} cycles/instruction, FPSCR {:08x}; drive {} commands ({} reads of {} sectors), busy {:.0}%, {} register and {} data reads; {} blocks decoded, {} compiled",
             cycles / accucast_core::spg::CPU_HZ as f64,
             wall * accucast_core::spg::CPU_HZ as f64 / cycles.max(1.0),
             snap + wait,
@@ -1255,6 +1263,8 @@ impl HostUse {
             (self.drive.busy - last.drive.busy) as f64 * 100.0 / cycles.max(1.0),
             self.drive.reg_reads - last.drive.reg_reads,
             self.drive.data_reads - last.drive.data_reads,
+            self.decoded - last.decoded,
+            self.compiled - last.compiled,
         );
         eprintln!("    AICA thread: {:5.1} s busy on {} messages ({:.0}% of the wall clock)", s(a.busy_ns, b.busy_ns), a.msgs - b.msgs, 100.0 * s(a.busy_ns, b.busy_ns) / wall.max(1e-9));
     }

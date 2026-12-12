@@ -316,6 +316,16 @@ happens, the KOS program waits forever, which is why `--each` retries.
 Neither uses the dcload console, so both work even when that path is
 broken.
 
+## Measuring the emulator's speed
+
+`accucast boot --seconds N` prints a line on where the host's time went every five console
+seconds, and one for the whole run: the render thread (waits for it, and its own stages),
+waits on the AICA's thread, the rest (the machine's thread: CPU, devices) in ns per guest
+cycle, the fast core's quiet runs, the GD-ROM drive's commands, sectors and busy share, and
+the blocks the fast core decoded and compiled. `ACCUCAST_REPORT_EVERY=0.1` makes it every
+0.1 console seconds instead, to see a hitch inside a second. Quote speeds on the
+x86-64-v3 build with the fast core, and give `--clock` so that runs repeat exactly.
+
 ## Tests
 
 ```sh
