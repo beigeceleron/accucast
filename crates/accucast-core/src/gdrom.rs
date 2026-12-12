@@ -331,6 +331,10 @@ const IDENTIFY: [u8; 80] = *b"\x20\x20\x20\0\0\0\0\0\0\0\0\0\0\0\0\0SE          
 /// [`Speed::Unlimited`]); this is the floor then, so that the drive is busy at all.
 const COMMAND_CYCLES: u64 = 4_000;
 
+/// GET_SCD's time to its data: the GDemu's 24.97 ms (`gd_time` spin). `[INFER]` for a real
+/// drive, whose subcode comes every 13.3 ms (SPI 8.2, CD_SCD).
+const SCD_CYCLES: u64 = 4_981_000;
+
 /// Milliseconds as CPU cycles at [`crate::spg::CPU_HZ`] (199,500 a millisecond, exactly).
 fn ms_to_cycles(ms: u32) -> u64 {
     ms as u64 * crate::spg::CPU_HZ / 1000
@@ -668,6 +672,9 @@ pub struct Gdrom {
     pub events: Vec<(u64, String)>,
     /// The cycle of the last access or advance.
     now: u64,
+    /// A packet's own answer time, where it has one (GET_SCD), in place of the profile's.
+    #[serde(default)]
+    answer_after: Option<u64>,
 }
 
 /// REQ_MODE's block as the drive returns it (GDemu's identification string).
@@ -701,6 +708,7 @@ impl Gdrom {
             history: Vec::new(),
             events: Vec::new(),
             now: 0,
+            answer_after: None,
         }
     }
 
@@ -806,6 +814,7 @@ impl Gdrom {
         self.status = BSY;
         self.phase = Phase::Busy;
         let (cycles, t) = self.profile.answer_time(&mut self.head, read);
+        let cycles = self.answer_after.take().unwrap_or(cycles);
         if let (Some(t), Some((fad, n))) = (t, read) {
             self.note(format!("read {fad}+{n}: {} ms ({} parts: transfer {}, readahead {}, seek {}{})",
                 t.ms, t.parts, t.transfer_ms, t.readahead_ms, t.seek_ms, if t.stalled { ", stalled" } else { "" }));
@@ -987,8 +996,57 @@ impl Gdrom {
                 _ => (None, Answer::Fail { key: 2, asc: 0x3A }),
             };
         };
+        // A command other than REQ_ERROR clears the sense data (SPI 8.2, REQ_ERROR; the GDemu
+        // returns key 0 after a success that followed a failure, `gd_time`). The error
+        // register keeps its value until a command fails.
+        if p[0] != 0x13 {
+            self.sense = (0, 0);
+        }
         match p[0] {
             0x00 => (None, Answer::Done),
+            // CD_SEEK (SPI 8.2): to a FAD (parameter type 1) or MSF (2), then PAUSE there;
+            // stop (3), to STANDBY at the home position, FAD 150; pause (4), where it is. As the
+            // GDemu does them (`gd_time` spin: done at once, REQ_STAT after stop `02 .. 00 00
+            // 96`). The seek's time on a real drive is not measured: here none, in every
+            // profile.
+            0x21 => {
+                let at = match p[1] & 7 {
+                    1 => Some(u32::from_be_bytes([0, p[2], p[3], p[4]])),
+                    2 => Some((p[2] as u32 * 60 + p[3] as u32) * 75 + p[4] as u32),
+                    3 => {
+                        self.state = state::STANDBY;
+                        self.pos = 150;
+                        None
+                    }
+                    4 => {
+                        self.state = state::PAUSE;
+                        None
+                    }
+                    _ => return (None, Answer::Fail { key: ILLEGAL, asc: 0x24 }),
+                };
+                if let Some(f) = at {
+                    if f < 150 || f >= disc.leadout.max(disc.tracks.iter().map(|t| t.fad + t.sectors()).max().unwrap_or(0)) {
+                        return (None, Answer::Fail { key: ILLEGAL, asc: 0x21 });
+                    }
+                    self.state = state::PAUSE;
+                    self.pos = f;
+                }
+                (None, Answer::Done)
+            }
+            // GET_SCD, subcode Q (data format 1), as the GDemu answers it (`gd_time` spin):
+            // reserved, audio status 15h (none), length 14, then Q for the head's position:
+            // control/ADR, track, index 1, the FAD within the track, 0, the FAD. 25 ms after
+            // the packet there (24.97 ms), in every profile. Other formats are not measured:
+            // refused.
+            0x40 if p[1] & 0xF == 1 => {
+                let t = disc.track_of(self.pos).or(disc.tracks.first());
+                let (ca, num, start) = t.map_or((0, 0, 0), |t| (t.ctrl_adr, t.number, t.fad));
+                let e = self.pos.saturating_sub(start).to_be_bytes();
+                let f = self.pos.to_be_bytes();
+                let v = vec![0, 0x15, 0, 14, ca, num, 1, e[1], e[2], e[3], 0, f[1], f[2], f[3]];
+                self.answer_after = Some(SCD_CYCLES);
+                (None, Answer::Data(alloc((p[3] as usize) << 8 | p[4] as usize, v)))
+            }
             // REQ_STAT
             0x10 => {
                 let t = disc.track_of(self.pos).or(disc.tracks.first());

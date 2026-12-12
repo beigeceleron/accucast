@@ -271,9 +271,9 @@ static void hexdump(const char *what, int n) {
     }
 }
 
-/* CD_READ's byte 1: user data (data select 2) of the type the area's sectors have, by FAD.
-   A Mode 2 sector's data alone may only be asked for as Mode 2 Form 1 (SPI 8.2: "it is not
-   possible to omit the subheader" otherwise; the GDemu refuses it, ILLEGAL REQUEST). */
+/* CD_READ's byte 1: user data (data select 2) of the type the area's sectors have (Mode 2
+   Form 1 for Mode 2 sectors, else any type), by FAD. SPI 8.2 says a Mode 2 sector's subheader
+   may not be left out; the GDemu reads the data alone either way, a real drive may not. */
 static uint8_t rsel = 0x20;
 
 static void read_pkt(uint8_t p[12], uint32_t fad, uint32_t n) {

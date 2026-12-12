@@ -31,16 +31,16 @@ with one.
 | `10` | REQ_STAT | Yes. Index (byte 4) is always 1, the retry count (byte 8) 0, the repeat count `F`. The FAD the spec gives for STANDBY/OPEN/NODISC (home, `96h`) is not used |
 | `11` | REQ_MODE | Yes (GDemu's block). The CD-ROM speed (byte 2) and standby time (bytes 4-5) change nothing |
 | `12` | SET_MODE | Yes, but it also overwrites the read-only bytes 10-31, which the spec excludes |
-| `13` | REQ_ERROR | Bytes 4-7 (the FAD of the error) are 0. The spec says the error information is cleared when another command is issued; here it lasts until the next failure (GDemu keeps the error *register* that way; its sense block is not measured) |
+| `13` | REQ_ERROR | Bytes 4-7 (the FAD of the error) are 0. Another command clears the sense data, as the spec says and the GDemu does (here since 2026-12-12); the error *register* keeps its value until a command fails (GDemu) |
 | `14` | GET_TOC | Yes |
 | `15` | REQ_SES | Yes |
 | `16` | CD_OPEN | **No** (ILLEGAL REQUEST, unsupported command) |
 | `20` | CD_PLAY | **No**: CD-DA playback (the drive's digital audio into the AICA) is not emulated at all |
-| `21` | CD_SEEK (to a FAD or MSF, stop to standby, pause) | **No** |
+| `21` | CD_SEEK (to a FAD or MSF, stop to standby, pause) | Since 2026-12-12, as the GDemu answers: at once, PAUSE at the place, or STANDBY at FAD 150 on stop. A real drive's seek time is not measured: none charged |
 | `22` | CD_SCAN | **No** |
 | `30` | CD_READ | Yes. The expected data type (byte 1 bits 3-1) is not checked. The spec's dummy bytes for Mode 2 (28 for Form 1, 4 for Form 2) are not added (not measured either way) |
 | `31` | CD_READ2 (read with a pre-read address) | **No** |
-| `40` | GET_SCD (subcode: Q, raw P-W, catalogue number, ISRC; audio status) | **No** |
+| `40` | GET_SCD (subcode: Q, raw P-W, catalogue number, ISRC; audio status) | Q only (format 1), since 2026-12-12, as the GDemu answers: 14 bytes after 25 ms, audio status `15h`, Q of the head's place. The other formats are refused |
 | `70`, `71` | The boot ROM's security commands (not in the spec) | GDemu's answers |
 
 Drive states (SPI section 6): after a read the drive is PAUSE, as measured. The pause-to-standby
@@ -73,10 +73,10 @@ data-port accesses, which settles what the emulator should charge.
 The disc is the dcload-ip CD-R: CD-ROM XA, two sessions, 300 readable sectors in each
 (FAD 150-449 and 11852-12151), Mode 2 Form 1.
 
-- **CD_READ of a Mode 2 sector's user data alone (data select `2`, any type) is refused**:
-  CHECK, sense key 5 (ILLEGAL REQUEST), as the spec's rule that a subheader may not be left
-  out says. With the expected type Mode 2 Form 1 (byte 1 `0x28`) it reads. accucast reads it
-  either way (to fix). A raw read (data select `F`) reads anything.
+- **Nothing is read in the gap between sessions** (FAD 450-11851 here), not even raw: CHECK,
+  sense key 5 (ILLEGAL REQUEST). The test's first run took that gap for data, as the TOC gives
+  track 1 as running to track 2. A Mode 2 sector's user data read as "any type" (byte 1
+  `0x20`) and as Mode 2 Form 1 (`0x28`) both work.
 - **It ignores the byte count limit**: data come 8,192 bytes (four sectors) a DRQ even with a
   2,048-byte limit.
 - **Reads stream.** The first DRQ comes 0.67 ms after the packet for one sector, then about
@@ -92,7 +92,9 @@ The disc is the dcload-ip CD-R: CD-ROM XA, two sessions, 300 readable sectors in
   wait before it changes nothing. A read of the sector after the last one read takes 0.35 ms
   (read ahead).
 - **CD_SEEK works** (to a FAD, pause, stop) at once, and the drive state follows; **GET_SCD**
-  answers after 25 ms; **CD_READ2 is refused**. accucast refuses all three.
+  answers after 25 ms; **CD_READ2 is refused**. accucast now does the first two the same way.
+- **REQ_ERROR after a success** gives sense key 0: the sense data are cleared by the next
+  command. accucast kept them until the next failure (fixed).
 - Command overhead: TEST_UNIT completes in 10 µs, REQ_STAT has data in 13 µs, GET_TOC in
   39 µs (accucast: 20 µs for all, from its 4,000-cycle floor).
 
