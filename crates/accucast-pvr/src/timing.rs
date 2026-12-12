@@ -63,10 +63,11 @@
 //!   textured primitive that shows 59 (a tile alone costs ~450 more than repeated, its
 //!   textures' first reads cold, `hil/gen/warm.recipe`: `Costs::tex_cold`, which the fit
 //!   leaves at 0). All of that stands in for the TSP's texture cache, which the model
-//!   does not have: 64 words of 64 bits (a twiddled 16-bit texture's 2x2 blocks) that
-//!   stay cached from tile to tile, a word read again past them 2 to 6 cycles
-//!   (`hil/gen/texcache.recipe`; tiles of quads that read the same few texels cost
-//!   nothing for them, and the model charges each quad).
+//!   does not have: the last 64 words of 64 bits read (a twiddled 16-bit texture's 2x2
+//!   blocks), kept from tile to tile, a sample that misses 2 cycles and 15-19 more
+//!   when the SDRAM row changes (`hil/gen/texcache.recipe`, `examples/texcache`;
+//!   tiles of quads that read the same few texels cost nothing for them, and the
+//!   model charges each quad).
 //! - **Memory:** the write-out, 1705 at 16 bits a pixel and 2711 at 24 or 32; the texture
 //!   reads (a share of their TSP cost by format class, [`Costs::mem`], and 73 an entry);
 //!   punch-through's.

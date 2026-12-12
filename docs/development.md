@@ -226,13 +226,20 @@ What the console does, and `accucast_pvr::timing` models:
   whatever its filter, shading mode, offset colour, fog or UV size, cached or not
   (`hil/gen/texsetup.recipe`: whole-tile grids of 32 to 256 quads cost exactly
   that each).
-- **The TSP caches 64 words of texture, from tile to tile** (`texcache.recipe`).
-  A word is 64 bits: a 2x2 block of a twiddled 16-bit texture. A tile that reads
-  no more than 64 different words costs what it would untextured, however many
-  primitives read them; past 64, each word read again costs 2 to 6 cycles (about
-  2, and 18 when the SDRAM row changes: 256 words). The model does not simulate
-  this yet: its cost a textured pixel and 59 a textured primitive stand in for
-  it, and are wrong for tiles whose primitives share texels.
+- **The TSP caches the last 64 words of texture it read, from tile to tile**
+  (`texcache.recipe`, `texcache2.recipe`; `examples/texcache` runs a model of
+  the cache against them). A word is 64 bits, 16 from each of VRAM's four SDRAM
+  chips: a 2x2 block of a twiddled 16-bit texture, 8 texels of an 8-bit one. A
+  tile that reads no more than 64 different words costs what it would
+  untextured, however many primitives read them. Past that a sample that misses
+  costs about 2 cycles, and 15-19 more when the SDRAM row changes (256 words).
+  A bilinear sample's four texels are on four chips and are read at once: it
+  costs the same whether they are in one word or four, and the chips cache
+  separately. Point sampling is worked out for twiddled and non-twiddled
+  16-bit, 8-bit and 4-bit textures; bilinear for twiddled 16-bit only; VQ and
+  mipmaps not yet. The render-time model does not simulate the cache: its cost
+  a textured pixel and 59 a textured primitive stand in for it, and are wrong
+  for tiles whose primitives share texels.
 - **The SDRAM's banks show tile by tile** (`texpos.recipe`). Each chip pair has
   two banks (2 MB each on the 32-bit path) with one row open each. Parameters in
   the object lists' bank slow the ISP (~17 cycles a quad when a tile repeats);

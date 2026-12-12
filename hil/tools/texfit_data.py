@@ -53,9 +53,9 @@ TILE_DIRS = {'doa2': ['hil/out/doa2/frames', 'hil/out/doa2/frames2'], 'jgr': ['h
 # textured tiles whose parameters share an SDRAM bank with the texture (the first 2 MB;
 # ~130-230 cycles a tile more), and those whose quads all read the same texels at one
 # a pixel (the texture table prices pixels, not distinct texels). 35, 36: the same tile
-# with its parameters across the banks and chips. 37: the texture cache's sheet.
+# with its parameters across the banks and chips. 37-46: the texture cache's sheets.
 GEN_OUT = {34: set(range(16, 75)) | set(range(144, 151)) | set(range(152, 159)) | set(range(232, 239)),
-           35: range(300), 36: range(300), 37: range(300)}
+           35: range(300), 36: range(300), **{n: range(300) for n in range(37, 47)}}
 # Each tile's cost inside its frame: the frame's first k region entries (P records:
 # P <k> <video> <isp> <tsp>) less its first k-1 (the first tile has none before it).
 for hwf in sorted(glob.glob('hil/out/frame_replay/px_*_hw.txt')):

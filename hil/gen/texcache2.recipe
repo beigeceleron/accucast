@@ -1,0 +1,105 @@
+# The texture cache, second sheet: a bilinear sample's words, the cache's size to a word,
+# what a miss costs alone, in a run and with a change of SDRAM row. Whole-tile polygons
+# unless said, the bypass bit set, any textured template (256x256 twiddled 16-bit here:
+# a 64-bit word is a 2x2 block of texels at even coordinates). Sample points are pixel
+# centres: a bilinear sample at u reads texels floor(u - 0.5) and the next.
+# 0-15: one quad, bilinear, du and dv 2 or 4 texels a pixel, each sample's two texels in
+# one word (A) or across two (S), in u and in v: du 2,4 x dv 2,4 x u A,S x v A,S.
+op tiles=0..1 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=2 dv=2 u0=8 v0=8
+op tiles=1..2 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=4 dv=2 u0=7 v0=8
+op tiles=2..3 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=2 dv=4 u0=8 v0=7
+op tiles=3..4 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=4 dv=4 u0=7 v0=7
+op tiles=4..5 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=2 dv=2 u0=9 v0=8
+op tiles=5..6 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=4 dv=2 u0=8 v0=8
+op tiles=6..7 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=2 dv=4 u0=9 v0=7
+op tiles=7..8 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=4 dv=4 u0=8 v0=7
+op tiles=8..9 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=2 dv=2 u0=8 v0=9
+op tiles=9..10 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=4 dv=2 u0=7 v0=9
+op tiles=10..11 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=2 dv=4 u0=8 v0=8
+op tiles=11..12 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=4 dv=4 u0=7 v0=8
+op tiles=12..13 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=2 dv=2 u0=9 v0=9
+op tiles=13..14 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=4 dv=2 u0=8 v0=9
+op tiles=14..15 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=2 dv=4 u0=9 v0=8
+op tiles=15..16 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=4 dv=4 u0=8 v0=8
+# 16-19: the same four (du, dv), point (texel 8.25 at the corner).
+op tiles=16..17 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=2 dv=2 u0=8.25 v0=8.25
+op tiles=17..18 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=4 dv=2 u0=8.25 v0=8.25
+op tiles=18..19 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=2 dv=4 u0=8.25 v0=8.25
+op tiles=19..20 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=4 dv=4 u0=8.25 v0=8.25
+# 20-26: sixteen quads 32x2, each a row of 9 words (du 0.5), K rows in turn (16 texels
+# apart), K = 2..8: point. 27-33: bilinear, a sample's texels in one row of words.
+# 34-37: bilinear, across two rows (18 words a quad), K = 2..5.
+op tiles=20..21 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=0 du=0.5 dv=0 u0=8.25 v0=8.25 vstep=16 uvk=2
+op tiles=21..22 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=0 du=0.5 dv=0 u0=8.25 v0=8.25 vstep=16 uvk=3
+op tiles=22..23 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=0 du=0.5 dv=0 u0=8.25 v0=8.25 vstep=16 uvk=4
+op tiles=23..24 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=0 du=0.5 dv=0 u0=8.25 v0=8.25 vstep=16 uvk=5
+op tiles=24..25 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=0 du=0.5 dv=0 u0=8.25 v0=8.25 vstep=16 uvk=6
+op tiles=25..26 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=0 du=0.5 dv=0 u0=8.25 v0=8.25 vstep=16 uvk=7
+op tiles=26..27 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=0 du=0.5 dv=0 u0=8.25 v0=8.25 vstep=16 uvk=8
+op tiles=27..28 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=1 du=0.5 dv=0 u0=8.25 v0=8.5 vstep=16 uvk=2
+op tiles=28..29 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=1 du=0.5 dv=0 u0=8.25 v0=8.5 vstep=16 uvk=3
+op tiles=29..30 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=1 du=0.5 dv=0 u0=8.25 v0=8.5 vstep=16 uvk=4
+op tiles=30..31 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=1 du=0.5 dv=0 u0=8.25 v0=8.5 vstep=16 uvk=5
+op tiles=31..32 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=1 du=0.5 dv=0 u0=8.25 v0=8.5 vstep=16 uvk=6
+op tiles=32..33 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=1 du=0.5 dv=0 u0=8.25 v0=8.5 vstep=16 uvk=7
+op tiles=33..34 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=1 du=0.5 dv=0 u0=8.25 v0=8.5 vstep=16 uvk=8
+op tiles=34..35 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=1 du=0.5 dv=0 u0=8.25 v0=9.5 vstep=16 uvk=2
+op tiles=35..36 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=1 du=0.5 dv=0 u0=8.25 v0=9.5 vstep=16 uvk=3
+op tiles=36..37 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=1 du=0.5 dv=0 u0=8.25 v0=9.5 vstep=16 uvk=4
+op tiles=37..38 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=1 du=0.5 dv=0 u0=8.25 v0=9.5 vstep=16 uvk=5
+# 38-45: rows of 5 words (du 0.25), K = 11..14 (55 to 70 words): point, bilinear.
+op tiles=38..39 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=0 du=0.25 dv=0 u0=8.25 v0=8.25 vstep=16 uvk=11
+op tiles=39..40 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=0 du=0.25 dv=0 u0=8.25 v0=8.25 vstep=16 uvk=12
+op tiles=40..41 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=0 du=0.25 dv=0 u0=8.25 v0=8.25 vstep=16 uvk=13
+op tiles=41..42 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=0 du=0.25 dv=0 u0=8.25 v0=8.25 vstep=16 uvk=14
+op tiles=42..43 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=1 du=0.25 dv=0 u0=8.25 v0=8.5 vstep=16 uvk=11
+op tiles=43..44 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=1 du=0.25 dv=0 u0=8.25 v0=8.5 vstep=16 uvk=12
+op tiles=44..45 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=1 du=0.25 dv=0 u0=8.25 v0=8.5 vstep=16 uvk=13
+op tiles=45..46 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=2 filter=1 du=0.25 dv=0 u0=8.25 v0=8.5 vstep=16 uvk=14
+# 46-49: misses with no change of SDRAM row (texels 32..47 x 32..63 are in one): every
+# other row a quad 32 wide at du 0.5 (a miss every 4 pixels), 16 wide at du 1 (every
+# 2), 8 wide at du 2 and 4 wide at du 4 (runs of 8 and 4); dv 1.
+op tiles=46..47 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 cols=1 filter=0 du=0.5 dv=1 u0=32.25 v0=32.25
+op tiles=47..48 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=16 gh=32 cols=1 filter=0 du=1 dv=1 u0=32.25 v0=32.25
+op tiles=48..49 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=8 gh=32 cols=1 filter=0 du=2 dv=1 u0=32.25 v0=32.25
+op tiles=49..50 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=4 gh=32 cols=1 filter=0 du=4 dv=1 u0=32.25 v0=32.25
+# 50-51: a change of row every miss: du 32 (8 words a row of pixels, each in another
+# 32x32 block), dv 2, then dv 1.
+op tiles=50..51 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=32 dv=2 u0=8.25 v0=8.25
+op tiles=51..52 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=32 dv=1 u0=8.25 v0=8.25
+# 52-75: runs of misses how far apart: one quad, du 1, 2, 4 (16 misses a row of words
+# every other pixel, 32 in a run), dv 2, 1, 0.667, 0.5, 0.333, 0.25, 0.125, 0.0625 (a
+# new row of words every 1, 2, 3, 4, 6, 8, 16, 32 rows of pixels).
+op tiles=52..53 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=1 dv=2 u0=8.25 v0=8.25
+op tiles=53..54 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=1 dv=1 u0=8.25 v0=8.25
+op tiles=54..55 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=1 dv=0.6667 u0=8.25 v0=8.25
+op tiles=55..56 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=1 dv=0.5 u0=8.25 v0=8.25
+op tiles=56..57 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=1 dv=0.3333 u0=8.25 v0=8.25
+op tiles=57..58 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=1 dv=0.25 u0=8.25 v0=8.25
+op tiles=58..59 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=1 dv=0.125 u0=8.25 v0=8.25
+op tiles=59..60 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=1 dv=0.0625 u0=8.25 v0=8.25
+op tiles=60..61 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=2 dv=2 u0=8.25 v0=8.25
+op tiles=61..62 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=2 dv=1 u0=8.25 v0=8.25
+op tiles=62..63 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=2 dv=0.6667 u0=8.25 v0=8.25
+op tiles=63..64 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=2 dv=0.5 u0=8.25 v0=8.25
+op tiles=64..65 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=2 dv=0.3333 u0=8.25 v0=8.25
+op tiles=65..66 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=2 dv=0.25 u0=8.25 v0=8.25
+op tiles=66..67 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=2 dv=0.125 u0=8.25 v0=8.25
+op tiles=67..68 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=2 dv=0.0625 u0=8.25 v0=8.25
+op tiles=68..69 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=4 dv=2 u0=8.25 v0=8.25
+op tiles=69..70 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=4 dv=1 u0=8.25 v0=8.25
+op tiles=70..71 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=4 dv=0.6667 u0=8.25 v0=8.25
+op tiles=71..72 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=4 dv=0.5 u0=8.25 v0=8.25
+op tiles=72..73 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=4 dv=0.3333 u0=8.25 v0=8.25
+op tiles=73..74 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=4 dv=0.25 u0=8.25 v0=8.25
+op tiles=74..75 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=4 dv=0.125 u0=8.25 v0=8.25
+op tiles=75..76 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=4 dv=0.0625 u0=8.25 v0=8.25
+# 76-81: bilinear, du 4 (its texels in one column of words), dv 1, 0.5, 0.25: the rows
+# of pixels alternate between one row of words and two; then point.
+op tiles=76..77 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=4 dv=1 u0=7 v0=8.25
+op tiles=77..78 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=4 dv=0.5 u0=7 v0=8.25
+op tiles=78..79 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=1 du=4 dv=0.25 u0=7 v0=8.25
+op tiles=79..80 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=4 dv=1 u0=8.25 v0=8.25
+op tiles=80..81 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=4 dv=0.5 u0=8.25 v0=8.25
+op tiles=81..82 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 gw=32 gh=32 filter=0 du=4 dv=0.25 u0=8.25 v0=8.25
+# 82-89: the background alone.

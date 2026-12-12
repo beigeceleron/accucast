@@ -35,7 +35,8 @@ The frames measured (the console's records and each tile's parameters: `hil/hw/g
 | 32, 33 | the same | sorter2, sorter2_cached | the same: where a band of quads sits in the tile |
 | 34 | pvr_timing tex_565_tw (r1 413) | texsetup | the TSP's setup by shading mode; parameters 0x12C000 on, object lists after them |
 | 35, 36 | the same | texpos, texpos2 | one textured tile everywhere, its parameters across the SDRAM banks and chips: not in the fit |
-| 37 | the same | texcache | `param=0x200000 lists=0x300000`: what a tile costs by the texels it reads; not in the fit yet |
+| 37, 38 | the same | texcache, texcache2 | `param=0x200000 lists=0x300000`: what a tile costs by the texels it reads; not in the fit |
+| 39-46 | pvr_timing tex_vq, tex_pal8, tex_pal4, tex_565_lin (r1 468, 446, 457, 424) | texcache, texcache2 each | the same sheets on a VQ, an 8-bit, a 4-bit and a non-twiddled texture |
 
 What they showed is in `accucast_pvr::timing`'s notes: where the parameters are against
 the framebuffer changes a tile's time (`timing::mem_class`); the TSP sets a primitive
@@ -66,11 +67,41 @@ through them at once:
 The model prices the last by `PARAM_BASE` alone and the first two not at all: keep a
 lab frame's parameters and lists where frame 34's are, or say where they are.
 
-**The TSP's texture cache** (frame 37): a tile whose pixels read no more than 64
-different 64-bit words of texture (a twiddled 16-bit texture's 2x2 blocks) costs what the
-same tile untextured does, tile after tile: 64 words stay cached, across tiles. Past 64
-each word read again costs 2 to 6 cycles (about 2 a word and 18 a change of SDRAM row,
-256 words, on the one-quad tiles; `texcache.recipe`'s header has the layout). The model
-does not have this yet: it prices a textured pixel by its texels a pixel
+**The TSP's texture cache** (frames 37 to 46; `examples/texcache` runs a model of it
+against them). What the sheets show:
+- VRAM's four SDRAM chips each hold 16 bits of a 64-bit word, and the TSP keeps the last
+  64 words read, from tile to tile (the same tile repeated costs nothing for texels it
+  read the time before). A tile whose samples stay within 64 words costs what it does
+  untextured, however many primitives read them. The cache is fully associative (no
+  layout of 64 words conflicts); the sheets cannot tell first-in-first-out from
+  least-recently-used.
+- A word is 4 texels of a 16-bit texture (a 2x2 block when twiddled, four in a row
+  when not), 8 of an 8-bit one, 16 of a 4-bit one. With point sampling the model has
+  every tile of the twiddled 16-bit, 8-bit, 4-bit and non-twiddled sheets right as free
+  or not (but 4 of the last), and its misses give the tile times to 55-90 cycles RMS
+  at 2.2 cycles a sample that misses and 15-19 more when the SDRAM row changes (256
+  words: 2 KB of texture). A miss alone, in a run or every other pixel costs the same
+  2 (frame 38's tiles 46-48, all in one row); a miss in another row each time 19.5
+  (tile 50).
+- Runs of misses apart from each other cost 15-30 cycles less a run than that (one
+  with 32 pixels of hits before it ~15, with more ~28): not in the tool's fit but as
+  a cheaper row change after a gap.
+- The sample point is the pixel's centre (the tiles at exactly 64 words say so, with
+  `HALF_OFFSET` 1).
+- Bilinear, twiddled 16-bit: the four texels of a sample are always on four chips,
+  and a sample costs the same whether they are in one word, two or four (frame 38's
+  tiles 0-15: 6,047 each way). The chips cache separately: sixteen quads that each
+  read two rows of words (texel rows 9 and 10) fit with 90 words where 72 in one row
+  of words do not (tiles 33-37), and a quad whose rows of pixels alternate between
+  one row of words and two misses on every row of pixels, twice the point-sampled
+  cost (tile 76). Along u a chip whose texel is cached reads along with its
+  neighbour that misses (one texel a pixel costs what point sampling does). With
+  that the model has every bilinear tile right as free or not; the times to 160
+  cycles RMS only (a chip idle for a row of pixels changes row for less; quads of
+  8x8 pixels that all miss cost 3.1 a sample, not 2).
+- Not worked out: bilinear on 8-bit, 4-bit and non-twiddled textures (which chips a
+  sample's texels are on differs), VQ (a sample reads an index word, then a codebook
+  word: the model has 13 of 190 point-sampled tiles wrong), mipmaps and trilinear.
+The model does not have the cache yet: it prices a textured pixel by its texels a pixel
 (`Costs::price`) and a textured primitive that shows 59 (`Costs::tex_entry`), which
 tiles of quads that read the same texels (frame 34's first rows) do not cost.
