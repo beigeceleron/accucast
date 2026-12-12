@@ -28,7 +28,9 @@ fn main() -> anyhow::Result<()> {
     let dump = |scene: &str| data.lines().find_map(|l| l.split_whitespace().collect::<Vec<_>>().as_slice().get(..4).filter(|f| f[3] == format!("r1:{scene}")).map(|f| f[0].to_string()));
     let mut mem = COSTS.mem;
     // A class's scene: the 16-bit twiddled, the non-twiddled, the palettes, VQ.
-    for (class, scene) in [(0, "tex_565_tw"), (1, "tex_565_lin"), (2, "tex_pal8"), (3, "tex_pal4"), (4, "tex_vq")] {
+    // (5: a filtered texture's, `Costs::mem_bil`.)
+    let mut mem_bil = COSTS.mem_bil;
+    for (class, scene) in [(0, "tex_565_tw"), (1, "tex_565_lin"), (2, "tex_pal8"), (3, "tex_pal4"), (4, "tex_vq"), (5, "tex_565_bil")] {
         let Some(prefix) = dump(scene) else {
             println!("{scene}: no dump listed");
             continue;
@@ -41,7 +43,7 @@ fn main() -> anyhow::Result<()> {
         let f = timing::features(&vram, RegDump(&regs));
         let model = |share: f64| {
             let mut c = COSTS.clone();
-            c.mem[class] = share;
+            if class == 5 { c.mem_bil = share } else { c.mem[class] = share }
             timing::done_at(&timing::price(&f, &c), 0, |_| true)[2] as f64
         };
         let (mut lo, mut hi) = (0.0, 8.0);
@@ -49,9 +51,11 @@ fn main() -> anyhow::Result<()> {
             let mid = (lo + hi) / 2.0;
             if model(mid) < want { lo = mid } else { hi = mid }
         }
-        println!("{scene}: console {want:.0}, share {:.3} -> {lo:.3} ({:+.2}% -> {:+.2}%)", COSTS.mem[class], (model(COSTS.mem[class]) / want - 1.0) * 100.0, (model(lo) / want - 1.0) * 100.0);
-        mem[class] = lo;
+        let now = if class == 5 { COSTS.mem_bil } else { COSTS.mem[class] };
+        println!("{scene}: console {want:.0}, share {now:.3} -> {lo:.3} ({:+.2}% -> {:+.2}%)", (model(now) / want - 1.0) * 100.0, (model(lo) / want - 1.0) * 100.0);
+        if class == 5 { mem_bil = lo } else { mem[class] = lo }
     }
     println!("    mem: [{}],", mem.iter().map(|x| format!("{x:.3}")).collect::<Vec<_>>().join(", "));
+    println!("    mem_bil: {mem_bil:.3},");
     Ok(())
 }

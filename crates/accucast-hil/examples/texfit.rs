@@ -81,6 +81,20 @@ const SCALARS: &[(&str, Acc)] = &[
     ("isp_prim_row", |c| &mut c.isp_prim_row),
     ("tri_floor", |c| &mut c.tri_floor),
     ("tex_setup", |c| &mut c.tex_setup),
+    ("tex_round_0", |c| &mut c.tex_round[0]),
+    ("tex_round_1", |c| &mut c.tex_round[1]),
+    ("tex_round_2", |c| &mut c.tex_round[2]),
+    ("tex_round_3", |c| &mut c.tex_round[3]),
+    ("tex_round_4", |c| &mut c.tex_round[4]),
+    ("tex_round_5", |c| &mut c.tex_round[5]),
+    ("tex_round_6", |c| &mut c.tex_round[6]),
+    ("tex_round_7", |c| &mut c.tex_round[7]),
+    ("tex_round_8", |c| &mut c.tex_round[8]),
+    ("tex_round_9", |c| &mut c.tex_round[9]),
+    ("tex_row", |c| &mut c.tex_row),
+    ("tex_prim", |c| &mut c.tex_prim),
+    ("tex_port", |c| &mut c.tex_port),
+    ("tex_old", |c| &mut c.tex_old),
     ("bus_isp", |c| &mut c.bus_isp),
     ("bus_free", |c| &mut c.bus_free),
     ("half_frac", |c| &mut c.half_frac),
@@ -453,7 +467,7 @@ fn main() -> anyhow::Result<()> {
             keys.sort_unstable();
             keys.dedup();
             let tr = of.iter().any(|t| t.tex.iter().any(|u| u.tr));
-            ms.push(M { tag: tag.to_string(), console, f: feats.clone(), tile: Some(i), isp_alone, in_frame, alone, keys, tr, fit: !hold.iter().any(|h| tag.starts_with(h.as_str())), weight: if in_frame || alone { frame_tile_weight } else if lab(tag) { lab_weight } else { tile_weight } });
+            ms.push(M { tag: tag.to_string(), console, f: feats.clone(), tile: Some(i), isp_alone, in_frame, alone, keys, tr, fit: !hold.iter().any(|h| h.strip_prefix('=').map_or(tag.starts_with(h.as_str()), |e| tag == e)), weight: if in_frame || alone { frame_tile_weight } else if lab(tag) { lab_weight } else { tile_weight } });
             continue;
         }
         let feats = if mask == 0 {
@@ -476,7 +490,7 @@ fn main() -> anyhow::Result<()> {
         } else {
             game_weight
         };
-        ms.push(M { tag: tag.to_string(), console, f: std::rc::Rc::new(feats), tile: None, isp_alone: false, in_frame: false, alone: false, keys, tr, fit: !hold.iter().any(|h| tag.starts_with(h.as_str())), weight });
+        ms.push(M { tag: tag.to_string(), console, f: std::rc::Rc::new(feats), tile: None, isp_alone: false, in_frame: false, alone: false, keys, tr, fit: !hold.iter().any(|h| h.strip_prefix('=').map_or(tag.starts_with(h.as_str()), |e| tag == e)), weight });
     }
     println!("{} measurements, {} frames", ms.len(), frames.len());
     // Starting values (`--set name=value`) for the scalar terms.

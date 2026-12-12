@@ -37,6 +37,7 @@ The frames measured (the console's records and each tile's parameters: `hil/hw/g
 | 35, 36 | the same | texpos, texpos2 | one textured tile everywhere, its parameters across the SDRAM banks and chips: not in the fit |
 | 37, 38 | the same | texcache, texcache2 | `param=0x200000 lists=0x300000`: what a tile costs by the texels it reads; not in the fit |
 | 39-46 | pvr_timing tex_vq, tex_pal8, tex_pal4, tex_565_lin (r1 468, 446, 457, 424) | texcache, texcache2 each | the same sheets on a VQ, an 8-bit, a 4-bit and a non-twiddled texture |
+| 47 | pvr_timing tr_b_64 (r6 316) | texcache_tr | frame 37's sheet in the translucent list, the background showing under it |
 
 What they showed is in `accucast_pvr::timing`'s notes: where the parameters are against
 the framebuffer changes a tile's time (`timing::mem_class`); the TSP sets a primitive
@@ -67,8 +68,9 @@ through them at once:
 The model prices the last by `PARAM_BASE` alone and the first two not at all: keep a
 lab frame's parameters and lists where frame 34's are, or say where they are.
 
-**The TSP's texture cache** (frames 37 to 46; `examples/texcache` runs a model of it
-against them). What the sheets show:
+**The TSP's texture cache** (frames 37 to 47; `examples/texcache` runs a model of it
+against them, and `timing::TexCache` is that model in the render-time count). What the
+sheets show:
 - VRAM's four SDRAM chips each hold 16 bits of a 64-bit word, and the TSP keeps the last
   64 words read, from tile to tile (the same tile repeated costs nothing for texels it
   read the time before). A tile whose samples stay within 64 words costs what it does
@@ -99,9 +101,27 @@ against them). What the sheets show:
   that the model has every bilinear tile right as free or not; the times to 160
   cycles RMS only (a chip idle for a row of pixels changes row for less; quads of
   8x8 pixels that all miss cost 3.1 a sample, not 2).
-- Not worked out: bilinear on 8-bit, 4-bit and non-twiddled textures (which chips a
-  sample's texels are on differs), VQ (a sample reads an index word, then a codebook
-  word: the model has 13 of 190 point-sampled tiles wrong), mipmaps and trilinear.
-The model does not have the cache yet: it prices a textured pixel by its texels a pixel
-(`Costs::price`) and a textured primitive that shows 59 (`Costs::tex_entry`), which
-tiles of quads that read the same texels (frame 34's first rows) do not cost.
+- VQ: a sample reads its index, then its codebook entry, through a cache of 64 words a
+  chip each and with a row of its own open for each (index and codebook reads in turn
+  cost no row changes).
+- A chip gives one word a clock, cached or not: a non-twiddled texture's bilinear
+  sample, two rows of texels on the same chips, costs a clock more however magnified.
+- Translucent (frame 47): a translucent pixel takes two clocks where an opaque one
+  takes one (an untextured whole-tile quad 2,070 cycles), and its reads stall it only
+  past the second. A tile whose every pixel misses costs 2.0 cycles a pixel less of its
+  reads than the same tile opaque (4,311 -> 2,323; 6,054 -> 4,051), one that misses on
+  every other pixel almost nothing (1,154 -> 203), a 1:1 bilinear one a fifth (2,222 ->
+  411). Pixels that read nothing leave about 20 cycles of that for later reads.
+- Not worked out: bilinear on 8-bit and 4-bit textures (which chips a sample's texels
+  are on differs: the model takes them as it finds them, and a tile's time comes out
+  wrong by alignment), how many row changes a bilinear tile makes (1:1 tiles come out
+  60 where the model has 80), mipmaps in the lab (the model reads the level the TSP
+  would; pvr_timing's round 7 and 8 scenes are 8-11% off), trilinear (taken as the two
+  levels read in turn, not measured).
+
+The render-time count runs every visible textured pixel through this cache
+(`timing_tex.rs`), in the order the TSP shades a tile: the opaque spans by primitive,
+then each translucent entry's. What it does not have costs `Costs::tex_round` a round
+(2.1 to 3.4 cycles by format and filter), `tex_row` 17.4 a row change (less what the
+pixels since the last read let open ahead: a tenth a pixel), `tex_port` 1.9 a chip's
+second word, and `tex_prim` 29 a primitive the TSP sets up that reads any.

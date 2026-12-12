@@ -1,0 +1,300 @@
+0 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=0 filter=0
+0 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=0 filter=0
+0 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=0 filter=0
+0 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=0 filter=0
+0 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=0 filter=0
+0 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=0 filter=0
+0 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=0 filter=0
+0 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=0 filter=0
+0 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=0 filter=0
+0 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=0.03125 filter=0
+0 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=0.03125 filter=0
+0 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=0.03125 filter=0
+0 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=0.03125 filter=0
+0 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=0.03125 filter=0
+0 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=0.03125 filter=0
+1 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=0.03125 filter=0
+1 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=0.03125 filter=0
+1 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=0.03125 filter=0
+1 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=0.0625 filter=0
+1 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=0.0625 filter=0
+1 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=0.0625 filter=0
+1 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=0.0625 filter=0
+1 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=0.0625 filter=0
+1 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=0.0625 filter=0
+1 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=0.0625 filter=0
+1 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=0.0625 filter=0
+1 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=0.0625 filter=0
+1 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=0.125 filter=0
+1 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=0.125 filter=0
+1 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=0.125 filter=0
+2 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=0.125 filter=0
+2 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=0.125 filter=0
+2 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=0.125 filter=0
+2 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=0.125 filter=0
+2 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=0.125 filter=0
+2 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=0.125 filter=0
+2 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=0.25 filter=0
+2 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=0.25 filter=0
+2 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=0.25 filter=0
+2 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=0.25 filter=0
+2 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=0.25 filter=0
+2 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=0.25 filter=0
+2 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=0.25 filter=0
+2 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=0.25 filter=0
+2 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=0.25 filter=0
+3 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=0.5 filter=0
+3 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=0.5 filter=0
+3 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=0.5 filter=0
+3 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=0.5 filter=0
+3 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=0.5 filter=0
+3 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=0.5 filter=0
+3 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=0.5 filter=0
+3 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=0.5 filter=0
+3 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=0.5 filter=0
+3 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=1 filter=0
+3 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=1 filter=0
+3 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=1 filter=0
+3 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=1 filter=0
+3 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=1 filter=0
+3 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=1 filter=0
+4 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=1 filter=0
+4 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=1 filter=0
+4 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=1 filter=0
+4 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=2 filter=0
+4 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=2 filter=0
+4 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=2 filter=0
+4 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=2 filter=0
+4 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=2 filter=0
+4 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=2 filter=0
+4 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=2 filter=0
+4 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=2 filter=0
+4 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=2 filter=0
+4 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=4 filter=0
+4 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=4 filter=0
+4 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=4 filter=0
+5 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=4 filter=0
+5 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=4 filter=0
+5 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=4 filter=0
+5 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=4 filter=0
+5 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=4 filter=0
+5 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=4 filter=0
+5 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=0 filter=1
+5 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=0 filter=1
+5 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=0 filter=1
+5 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=0 filter=1
+5 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=0 filter=1
+5 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=0 filter=1
+5 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=0 filter=1
+5 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=0 filter=1
+5 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=0 filter=1
+6 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=0.03125 filter=1
+6 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=0.03125 filter=1
+6 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=0.03125 filter=1
+6 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=0.03125 filter=1
+6 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=0.03125 filter=1
+6 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=0.03125 filter=1
+6 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=0.03125 filter=1
+6 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=0.03125 filter=1
+6 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=0.03125 filter=1
+6 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=0.0625 filter=1
+6 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=0.0625 filter=1
+6 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=0.0625 filter=1
+6 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=0.0625 filter=1
+6 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=0.0625 filter=1
+6 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=0.0625 filter=1
+7 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=0.0625 filter=1
+7 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=0.0625 filter=1
+7 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=0.0625 filter=1
+7 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=0.125 filter=1
+7 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=0.125 filter=1
+7 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=0.125 filter=1
+7 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=0.125 filter=1
+7 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=0.125 filter=1
+7 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=0.125 filter=1
+7 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=0.125 filter=1
+7 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=0.125 filter=1
+7 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=0.125 filter=1
+7 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=0.25 filter=1
+7 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=0.25 filter=1
+7 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=0.25 filter=1
+8 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=0.25 filter=1
+8 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=0.25 filter=1
+8 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=0.25 filter=1
+8 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=0.25 filter=1
+8 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=0.25 filter=1
+8 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=0.25 filter=1
+8 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=0.5 filter=1
+8 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=0.5 filter=1
+8 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=0.5 filter=1
+8 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=0.5 filter=1
+8 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=0.5 filter=1
+8 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=0.5 filter=1
+8 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=0.5 filter=1
+8 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=0.5 filter=1
+8 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=0.5 filter=1
+9 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=1 filter=1
+9 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=1 filter=1
+9 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=1 filter=1
+9 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=1 filter=1
+9 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=1 filter=1
+9 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=1 filter=1
+9 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=1 filter=1
+9 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=1 filter=1
+9 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=1 filter=1
+9 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=2 filter=1
+9 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=2 filter=1
+9 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=2 filter=1
+9 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=2 filter=1
+9 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=2 filter=1
+9 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=2 filter=1
+10 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=2 filter=1
+10 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=2 filter=1
+10 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=2 filter=1
+10 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0 dv=4 filter=1
+10 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.03125 dv=4 filter=1
+10 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.0625 dv=4 filter=1
+10 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.125 dv=4 filter=1
+10 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.25 dv=4 filter=1
+10 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0.5 dv=4 filter=1
+10 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=1 dv=4 filter=1
+10 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=2 dv=4 filter=1
+10 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=4 dv=4 filter=1
+10 12
+10 13
+10 14
+11 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.125 dv=0 vstep=16 uvk=1 filter=0
+11 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.25 dv=0 vstep=16 uvk=1 filter=0
+11 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.5 dv=0 vstep=16 uvk=1 filter=0
+11 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=1 dv=0 vstep=16 uvk=1 filter=0
+11 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=2 dv=0 vstep=16 uvk=1 filter=0
+11 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.125 dv=0 vstep=16 uvk=2 filter=0
+11 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.25 dv=0 vstep=16 uvk=2 filter=0
+11 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.5 dv=0 vstep=16 uvk=2 filter=0
+11 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=1 dv=0 vstep=16 uvk=2 filter=0
+11 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=2 dv=0 vstep=16 uvk=2 filter=0
+11 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.125 dv=0 vstep=16 uvk=4 filter=0
+11 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.25 dv=0 vstep=16 uvk=4 filter=0
+11 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.5 dv=0 vstep=16 uvk=4 filter=0
+11 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=1 dv=0 vstep=16 uvk=4 filter=0
+11 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=2 dv=0 vstep=16 uvk=4 filter=0
+12 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.125 dv=0 vstep=16 uvk=8 filter=0
+12 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.25 dv=0 vstep=16 uvk=8 filter=0
+12 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.5 dv=0 vstep=16 uvk=8 filter=0
+12 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=1 dv=0 vstep=16 uvk=8 filter=0
+12 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=2 dv=0 vstep=16 uvk=8 filter=0
+12 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.125 dv=0 vstep=16 uvk=16 filter=0
+12 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.25 dv=0 vstep=16 uvk=16 filter=0
+12 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.5 dv=0 vstep=16 uvk=16 filter=0
+12 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=1 dv=0 vstep=16 uvk=16 filter=0
+12 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=2 dv=0 vstep=16 uvk=16 filter=0
+12 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.125 dv=0 vstep=16 uvk=1 filter=1
+12 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.25 dv=0 vstep=16 uvk=1 filter=1
+12 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.5 dv=0 vstep=16 uvk=1 filter=1
+12 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=1 dv=0 vstep=16 uvk=1 filter=1
+12 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=2 dv=0 vstep=16 uvk=1 filter=1
+13 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.125 dv=0 vstep=16 uvk=2 filter=1
+13 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.25 dv=0 vstep=16 uvk=2 filter=1
+13 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.5 dv=0 vstep=16 uvk=2 filter=1
+13 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=1 dv=0 vstep=16 uvk=2 filter=1
+13 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=2 dv=0 vstep=16 uvk=2 filter=1
+13 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.125 dv=0 vstep=16 uvk=4 filter=1
+13 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.25 dv=0 vstep=16 uvk=4 filter=1
+13 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.5 dv=0 vstep=16 uvk=4 filter=1
+13 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=1 dv=0 vstep=16 uvk=4 filter=1
+13 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=2 dv=0 vstep=16 uvk=4 filter=1
+13 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.125 dv=0 vstep=16 uvk=8 filter=1
+13 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.25 dv=0 vstep=16 uvk=8 filter=1
+13 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.5 dv=0 vstep=16 uvk=8 filter=1
+13 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=1 dv=0 vstep=16 uvk=8 filter=1
+13 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=2 dv=0 vstep=16 uvk=8 filter=1
+14 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.125 dv=0 vstep=16 uvk=16 filter=1
+14 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.25 dv=0 vstep=16 uvk=16 filter=1
+14 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.5 dv=0 vstep=16 uvk=16 filter=1
+14 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=1 dv=0 vstep=16 uvk=16 filter=1
+14 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=2 dv=0 vstep=16 uvk=16 filter=1
+14 5
+14 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 ustep=0 filter=0
+14 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 ustep=1 filter=0
+14 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 ustep=2 filter=0
+14 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 ustep=4 filter=0
+14 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 ustep=8 filter=0
+14 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 ustep=16 filter=0
+14 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 vstep=0 filter=0
+14 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 vstep=1 filter=0
+14 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 vstep=2 filter=0
+15 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 vstep=4 filter=0
+15 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 vstep=8 filter=0
+15 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 vstep=16 filter=0
+15 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 ustep=0 filter=1
+15 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 ustep=1 filter=1
+15 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 ustep=2 filter=1
+15 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 ustep=4 filter=1
+15 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 ustep=8 filter=1
+15 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 ustep=16 filter=1
+15 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 vstep=0 filter=1
+15 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 vstep=1 filter=1
+15 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 vstep=2 filter=1
+15 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 vstep=4 filter=1
+15 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 vstep=8 filter=1
+15 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 vstep=16 filter=1
+16 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.125 dv=0.125 vstep=16 uvk=1 filter=0
+16 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.25 dv=0.25 vstep=16 uvk=1 filter=0
+16 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.5 dv=0.5 vstep=16 uvk=1 filter=0
+16 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=1 dv=1 vstep=16 uvk=1 filter=0
+16 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=2 dv=2 vstep=16 uvk=1 filter=0
+16 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.125 dv=0.125 vstep=16 uvk=2 filter=0
+16 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.25 dv=0.25 vstep=16 uvk=2 filter=0
+16 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.5 dv=0.5 vstep=16 uvk=2 filter=0
+16 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=1 dv=1 vstep=16 uvk=2 filter=0
+16 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=2 dv=2 vstep=16 uvk=2 filter=0
+16 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.125 dv=0.125 vstep=16 uvk=4 filter=0
+16 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.25 dv=0.25 vstep=16 uvk=4 filter=0
+16 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.5 dv=0.5 vstep=16 uvk=4 filter=0
+16 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=1 dv=1 vstep=16 uvk=4 filter=0
+16 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=2 dv=2 vstep=16 uvk=4 filter=0
+17 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.125 dv=0.125 vstep=16 uvk=8 filter=0
+17 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.25 dv=0.25 vstep=16 uvk=8 filter=0
+17 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.5 dv=0.5 vstep=16 uvk=8 filter=0
+17 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=1 dv=1 vstep=16 uvk=8 filter=0
+17 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=2 dv=2 vstep=16 uvk=8 filter=0
+17 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.125 dv=0.125 vstep=16 uvk=16 filter=0
+17 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.25 dv=0.25 vstep=16 uvk=16 filter=0
+17 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.5 dv=0.5 vstep=16 uvk=16 filter=0
+17 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=1 dv=1 vstep=16 uvk=16 filter=0
+17 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=2 dv=2 vstep=16 uvk=16 filter=0
+17 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.125 dv=0.125 vstep=16 uvk=1 filter=1
+17 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.25 dv=0.25 vstep=16 uvk=1 filter=1
+17 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.5 dv=0.5 vstep=16 uvk=1 filter=1
+17 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=1 dv=1 vstep=16 uvk=1 filter=1
+17 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=2 dv=2 vstep=16 uvk=1 filter=1
+18 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.125 dv=0.125 vstep=16 uvk=2 filter=1
+18 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.25 dv=0.25 vstep=16 uvk=2 filter=1
+18 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.5 dv=0.5 vstep=16 uvk=2 filter=1
+18 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=1 dv=1 vstep=16 uvk=2 filter=1
+18 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=2 dv=2 vstep=16 uvk=2 filter=1
+18 5 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.125 dv=0.125 vstep=16 uvk=4 filter=1
+18 6 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.25 dv=0.25 vstep=16 uvk=4 filter=1
+18 7 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.5 dv=0.5 vstep=16 uvk=4 filter=1
+18 8 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=1 dv=1 vstep=16 uvk=4 filter=1
+18 9 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=2 dv=2 vstep=16 uvk=4 filter=1
+18 10 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.125 dv=0.125 vstep=16 uvk=8 filter=1
+18 11 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.25 dv=0.25 vstep=16 uvk=8 filter=1
+18 12 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.5 dv=0.5 vstep=16 uvk=8 filter=1
+18 13 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=1 dv=1 vstep=16 uvk=8 filter=1
+18 14 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=2 dv=2 vstep=16 uvk=8 filter=1
+19 0 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.125 dv=0.125 vstep=16 uvk=16 filter=1
+19 1 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.25 dv=0.25 vstep=16 uvk=16 filter=1
+19 2 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.5 dv=0.5 vstep=16 uvk=16 filter=1
+19 3 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=1 dv=1 vstep=16 uvk=16 filter=1
+19 4 depth=7 bypass=1 gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=2 dv=2 vstep=16 uvk=16 filter=1
+19 5 depth=7 bypass=1 gouraud=0 offset=0 gw=32 gh=32
+19 6 depth=7 bypass=1 gouraud=0 offset=0 gw=32 gh=32
+19 7 depth=7 bypass=1 gouraud=0 offset=0 gw=32 gh=32
+19 8 depth=7 bypass=1 gouraud=0 offset=0 gw=32 gh=32
+19 9 depth=7 bypass=1 gouraud=0 offset=0 gw=32 gh=32
+19 10
+19 11
+19 12
+19 13
+19 14

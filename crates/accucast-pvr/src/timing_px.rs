@@ -4,8 +4,8 @@
 
 /// [`features`] for a run of tiles: rasterised per pixel ([`tile_pixels`], what
 /// [`COSTS`] is fitted to).
-fn tiles_of(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f64, h: f64, two_vol: bool) -> Vec<TileFeatures> {
-    tile_pixels(vram, cfg, regions, write, h, two_vol)
+fn tiles_of(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f64, h: f64, two_vol: bool, steady: bool) -> Vec<TileFeatures> {
+    tile_pixels(vram, cfg, regions, write, h, two_vol, steady)
 }
 
 /// The pixels of tile (`bx`, `by`) whose centres (`h` in) are inside triangle `v`, with
@@ -177,8 +177,17 @@ struct Shown {
     crowd: f32,
 }
 
-fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f64, h: f64, two_vol: bool) -> Vec<TileFeatures> {
+/// (`steady`: each entry's texel reads with the tile repeated too, for the tiles' steady
+/// times.)
+fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f64, h: f64, two_vol: bool, steady: bool) -> Vec<TileFeatures> {
     let mut tiles = Vec::with_capacity(regions.len());
+    // The TSP's texture cache from tile to tile, and each tile's runs of textured pixels
+    // in the order it shades them: the opaque pass's, the translucent ones'.
+    let mut tex_cache = TexCache::default();
+    let mut alone = TexCache::default();
+    let vram_bytes = vram.as_bytes();
+    let (mut spans, mut tr_spans): (Vec<TexSpan>, Vec<TexSpan>) = (Vec::new(), Vec::new());
+    let (mut rank, mut vis_at): (Vec<u32>, Vec<u16>) = (Vec::new(), Vec::new());
     let crowd_of: [f32; 33] = std::array::from_fn(|m| crowding(m as u32));
     // (A tile's primitives' pixels, the order the rows meet them, the entries that show.)
     let (mut px_of, mut order, mut of_entry): (Vec<u32>, Vec<u32>, Vec<Shown>) = (Vec::new(), Vec::new(), Vec::new());
@@ -234,10 +243,15 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         let mut tri_no = 0u32;
         // Each primitive's entry (its owner number; the background's 0).
         let mut prim_entry: Vec<u16> = vec![0];
+        // Each primitive's shape if it is textured (the background's and the rest
+        // `u32::MAX`).
+        let mut prim_shape: Vec<u32> = vec![u32::MAX];
+        spans.clear();
+        tr_spans.clear();
         // Each opaque or punch-through entry's vertices (the background's 3), its
         // parameters' address and cache-bypass bit, and its first primitive's tag.
         let mut op_verts: Vec<u8> = vec![3];
-        let mut op_key: Vec<(u32, bool, u32, bool)> = vec![(BG_KEY, false, 0, bg_samp.is_some())];
+        let mut op_key: Vec<(u32, bool, u32, bool, u8)> = vec![(BG_KEY, false, 0, bg_samp.is_some(), bg_samp.as_ref().map_or(0, |s| s.class << 1 | (s.filter != 0) as u8))];
         // The translucent primitives' visible spans in each row, and how many the ISP
         // has met.
         let mut tr_row_spans = [0u16; 32];
@@ -368,7 +382,21 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                         tex: shapes[tri_shapes[0] as usize].samp.is_some(),
                         runs: entry_runs,
                         crowd: 0.0,
+                        class: shapes[tri_shapes[0] as usize].samp.as_ref().map_or(0, |s| s.class << 1 | (s.filter != 0) as u8),
+                        ..Default::default()
                     });
+                    if shapes[tri_shapes[0] as usize].samp.is_some() {
+                        let ent = f.vis_tr.len() as u16 - 1;
+                        for (r, &m) in vis.iter().enumerate() {
+                            let mut m = m;
+                            while m != 0 {
+                                let c0 = m.trailing_zeros();
+                                let len = (m >> c0).trailing_ones();
+                                tr_spans.push(TexSpan { order: ent as u32, ent, shape: tri_shapes[0], row: r as u8, c0: c0 as u8, c1: (c0 + len - 1) as u8 });
+                                m &= !(((1u64 << len) - 1) << c0) as u32;
+                            }
+                        }
+                    }
                     f.tr_rows += vis.iter().filter(|&&m| m != 0).count() as u32;
                     f.tr_px += px as f64;
                     let p = &shapes[tri_shapes[0] as usize];
@@ -387,7 +415,8 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                 let mut covered = 0u32;
                 let mut rows = 0u32;
                 op_verts.push(entry_verts(&shapes, tri_shapes));
-                op_key.push((*addr, shapes[tri_shapes[0] as usize].bypass, tri_no + 1, shapes[tri_shapes[0] as usize].samp.is_some()));
+                let first = &shapes[tri_shapes[0] as usize];
+                op_key.push((*addr, first.bypass, tri_no + 1, first.samp.is_some(), first.samp.as_ref().map_or(0, |s| s.class << 1 | (s.filter != 0) as u8)));
                 if inside {
                     f.op_entries += 1;
                     f.op_prims += tri_shapes.len() as u32;
@@ -401,6 +430,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                     // (A primitive one tag: a triangle, or a quad array's quad whole.)
                     tri_no += 1;
                     prim_entry.push(me);
+                    prim_shape.push(if l != LIST_PT && p.samp.is_some() { si } else { u32::MAX });
                     // The ISP's rows: the tile's that the primitive's box reaches, pixels
                     // of it there or not (pvr_timing's op_layers: a full-screen quad's
                     // two triangles cost every tile 32 rows each).
@@ -460,8 +490,11 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         // across) that show two.
         if tri_no == 0 {
             // (Only the background.)
-            f.vis_op.push(VisEntry { prims: 1, px: 1024, verts: op_verts[0], key: BG_KEY, mask: 1, tex: bg_samp.is_some(), ..Default::default() });
+            f.vis_op.push(VisEntry { prims: 1, px: 1024, verts: op_verts[0], key: BG_KEY, mask: 1, tex: bg_samp.is_some(), class: op_key[0].4, ..Default::default() });
             f.spans += 32;
+            if bg_samp.is_some() {
+                spans.extend((0..32).map(|r| TexSpan { order: 0, ent: 0, shape: u32::MAX, row: r, c0: 0, c1: 31 }));
+            }
         } else {
             f.runs = run_counts(&tri_owner);
             // (Each primitive's pixels; each row's runs, the background's apart.)
@@ -470,7 +503,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
             order.clear();
             of_entry.clear();
             of_entry.resize(op_shapes.len() + 1, Shown::default());
-            for row in tri_owner.iter() {
+            for (r, row) in tri_owner.iter().enumerate() {
                 // (The row's runs: where each starts and whose it is.)
                 let mut starts = [(0u8, 0u32); 32];
                 let (mut runs, mut bg_runs) = (0usize, 0u32);
@@ -488,6 +521,13 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                     }
                 }
                 f.spans += runs as u32;
+                for k in 0..runs {
+                    let (start, o) = starts[k];
+                    if if o == 0 { bg_samp.is_some() } else { prim_shape[o as usize] != u32::MAX } {
+                        let end = if k + 1 < runs { starts[k + 1].0 } else { 32 };
+                        spans.push(TexSpan { order: o, ent: 0, shape: prim_shape[o as usize], row: r as u8, c0: start, c1: end - 1 });
+                    }
+                }
                 if runs == 1 {
                     continue;
                 }
@@ -509,10 +549,20 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                 e.px += px_of[o as usize];
                 e.mask |= 1 << (o - op_key[at].2).min(15);
             }
+            // (The order the TSP shades in: the entries as they show, each one's
+            // primitives as the rows meet them.)
+            rank.clear();
+            rank.resize(tri_no as usize + 1, 0);
+            for (i, &o) in order.iter().enumerate() {
+                rank[o as usize] = i as u32;
+            }
+            vis_at.clear();
+            vis_at.resize(op_shapes.len() + 1, 0);
             for &o in &order {
                 let e = prim_entry[o as usize] as usize;
                 let shown = std::mem::take(&mut of_entry[e]);
                 if shown.prims > 0 {
+                    vis_at[e] = f.vis_op.len() as u16;
                     f.vis_op.push(VisEntry {
                         prims: shown.prims as u16,
                         px: shown.px as u16,
@@ -523,7 +573,40 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                         tex: op_key[e].3,
                         runs: shown.runs,
                         crowd: shown.crowd,
+                        class: op_key[e].4,
+                        ..Default::default()
                     });
+                }
+            }
+            for sp in spans.iter_mut() {
+                let o = sp.order as usize;
+                sp.ent = vis_at[prim_entry[o] as usize];
+                sp.order = (sp.ent as u32) << 16 | rank[o];
+            }
+            spans.sort_by_key(|sp| sp.order);
+        }
+        // The texel reads the TSP's cache does not have, each entry's.
+        if !spans.is_empty() || !tr_spans.is_empty() {
+            let origin = (bx + h, by + h);
+            let bg_s = bg_samp.as_ref();
+            let (mut n_op, mut n_tr) = (vec![[0f32; 3]; f.vis_op.len()], vec![[0f32; 3]; f.vis_tr.len()]);
+            tex_spans(&spans, &shapes, bg_s, &mut tex_cache, vram_bytes, cfg.texel_center, origin, 0.0, &mut n_op);
+            tex_spans(&tr_spans, &shapes, bg_s, &mut tex_cache, vram_bytes, cfg.texel_center, origin, TR_SLACK, &mut n_tr);
+            for (e, n) in f.vis_op.iter_mut().zip(&n_op).chain(f.vis_tr.iter_mut().zip(&n_tr)) {
+                e.tex_n = *n;
+            }
+            if steady {
+                // (The tile after itself: once to fill the cache, once counted.)
+                alone.clear();
+                for counted in [false, true] {
+                    let (mut s_op, mut s_tr) = (vec![[0f32; 3]; f.vis_op.len()], vec![[0f32; 3]; f.vis_tr.len()]);
+                    tex_spans(&spans, &shapes, bg_s, &mut alone, vram_bytes, cfg.texel_center, origin, 0.0, &mut s_op);
+                    tex_spans(&tr_spans, &shapes, bg_s, &mut alone, vram_bytes, cfg.texel_center, origin, TR_SLACK, &mut s_tr);
+                    if counted {
+                        for (e, n) in f.vis_op.iter_mut().zip(&s_op).chain(f.vis_tr.iter_mut().zip(&s_tr)) {
+                            e.tex_s = *n;
+                        }
+                    }
                 }
             }
         }

@@ -51,11 +51,13 @@ TILE_DIRS = {'doa2': ['hil/out/doa2/frames', 'hil/out/doa2/frames2'], 'jgr': ['h
              'gen': ['hil/out/gen']}
 # Generated frames' tiles the model is not of (tile numbers in region order). 34: the
 # textured tiles whose parameters share an SDRAM bank with the texture (the first 2 MB;
-# ~130-230 cycles a tile more), and those whose quads all read the same texels at one
-# a pixel (the texture table prices pixels, not distinct texels). 35, 36: the same tile
-# with its parameters across the banks and chips. 37-46: the texture cache's sheets.
-GEN_OUT = {34: set(range(16, 75)) | set(range(144, 151)) | set(range(152, 159)) | set(range(232, 239)),
-           35: range(300), 36: range(300), **{n: range(300) for n in range(37, 47)}}
+# ~130-230 cycles a tile more). 35, 36: the same tile with its parameters across the
+# banks and chips. 41-46 (the texture cache's sheets on 8-bit, 4-bit and non-twiddled
+# textures): their bilinear tiles, whose reads the cache's model does not have right.
+SHEET1_BIL = set(range(81, 162)) | set(range(190, 215)) | set(range(228, 240)) | set(range(265, 290))
+SHEET2_BIL = set(range(0, 16)) | set(range(27, 38)) | set(range(42, 46)) | set(range(76, 79))
+GEN_OUT = {34: set(range(16, 75)), 35: range(300), 36: range(300),
+           41: SHEET1_BIL, 43: SHEET1_BIL, 45: SHEET1_BIL, 42: SHEET2_BIL, 44: SHEET2_BIL, 46: SHEET2_BIL}
 # Each tile's cost inside its frame: the frame's first k region entries (P records:
 # P <k> <video> <isp> <tsp>) less its first k-1 (the first tile has none before it).
 for hwf in sorted(glob.glob('hil/out/frame_replay/px_*_hw.txt')):

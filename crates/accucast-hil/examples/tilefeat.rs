@@ -2,7 +2,10 @@
 //! tile, for looking for structure against the console's per-tile times (`tilecmp`):
 //!   tilefeat <dir>/frame_N
 //! x y, then name=value (lists comma-separated): the model's isp, tsp and mem, and each
-//! count of `TileFeatures`.
+//! count of `TileFeatures`; tex_n and tex_s the texture cache's rounds/row changes in the
+//! render and with the tile repeated, port a chip's second words (repeated), texc the
+//! repeated rounds:rows:primitives by class and filter (opaque, then translucent).
+//! `TILE=x,y` lists that tile's visible entries on stderr.
 use accucast_core::pvr_regs::RegDump;
 use accucast_core::vram::Vram;
 
@@ -24,9 +27,15 @@ fn main() -> anyhow::Result<()> {
         .filter(|r| r.flush || r.lists.iter().any(|l| l.is_some()))
         .collect();
     for ((reg, t), tf) in regions.iter().zip(&w.tiles).zip(&f.tiles) {
+        // (TILE=x,y: that tile's visible entries, one a line.)
+        if std::env::var("TILE").is_ok_and(|v| v == format!("{},{}", reg.tile_x, reg.tile_y)) {
+            for (k, e) in tf.vis_op.iter().map(|e| ("op", e)).chain(tf.vis_tr.iter().map(|e| ("tr", e))) {
+                eprintln!("  {k} prims {} px {} tex {} class {} tex_n {:?} tex_s {:?} bypass {}", e.prims, e.px, e.tex, e.class, e.tex_n, e.tex_s, e.bypass);
+            }
+        }
         let tex_px: f32 = tf.tex.iter().map(|u| u.px).sum();
         println!(
-            "{} {} isp={:.0} tsp={:.0} mem={:.0} tex_px={tex_px:.0} isp_entries={} isp_edges={} extra_tris={} isp_rows={} vis_entries={} runs={} op_prims={} op_entries={} op_edge_prims={} op_prim_rows={} vis_op={} vis_tr={} op_verts={} mix2={} mem_class={} tr_entries={} tr_layers={} tr_layers_vis={} tr_rows={} tr_px={:.0} tr_tri_rows={} passes={} spans={} crowd={:.1}/{:.1} tr_runs={}",
+            "{} {} isp={:.0} tsp={:.0} mem={:.0} tex_px={tex_px:.0} isp_entries={} isp_edges={} extra_tris={} isp_rows={} vis_entries={} runs={} op_prims={} op_entries={} op_edge_prims={} op_prim_rows={} vis_op={} vis_tr={} op_verts={} mix2={} mem_class={} tr_entries={} tr_layers={} tr_layers_vis={} tr_rows={} tr_px={:.0} tr_tri_rows={} passes={} spans={} crowd={:.1}/{:.1} tr_runs={} tex_n={}/{} tex_s={}/{} port={} texc={}",
             reg.tile_x,
             reg.tile_y,
             t.isp,
@@ -58,6 +67,19 @@ fn main() -> anyhow::Result<()> {
             tf.vis_op.iter().map(|e| e.crowd).sum::<f32>(),
             tf.vis_tr.iter().map(|e| e.crowd).sum::<f32>(),
             list(&tf.tr_runs),
+            tf.vis_op.iter().chain(&tf.vis_tr).map(|e| e.tex_n[0]).sum::<f32>().round(),
+            tf.vis_op.iter().chain(&tf.vis_tr).map(|e| e.tex_n[1]).sum::<f32>().round(),
+            tf.vis_op.iter().chain(&tf.vis_tr).map(|e| e.tex_s[0]).sum::<f32>().round(),
+            tf.vis_op.iter().chain(&tf.vis_tr).map(|e| e.tex_s[1]).sum::<f32>().round(),
+            tf.vis_op.iter().chain(&tf.vis_tr).map(|e| e.tex_s[2]).sum::<f32>().round(),
+            // (steady rounds:rows:primitives that read, by class and filter; translucent ones after)
+            (0..20)
+                .map(|k| {
+                    let es = || if k < 10 { tf.vis_op.iter() } else { tf.vis_tr.iter() }.filter(move |e| e.class as usize == k % 10 && e.tex_s[0] > 0.0);
+                    format!("{}:{}:{}", es().map(|e| e.tex_s[0]).sum::<f32>().round(), es().map(|e| e.tex_s[1]).sum::<f32>().round(), es().map(|e| e.prims as u32).sum::<u32>())
+                })
+                .collect::<Vec<_>>()
+                .join(","),
         );
     }
     Ok(())

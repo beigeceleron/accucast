@@ -1,0 +1,26 @@
+# The texture cache under translucent polygons (texcache.recipe in the translucent list,
+# tiles 290-294 one untextured quad for the base): what a textured tile costs by the texels it reads. Whole-tile
+# polygons, the bypass bit set, the texel at a cell's corner (8.75, 8.75): a point sample
+# reads texel 8, a bilinear one texels 8 and 9, one 2x2 block. Any textured template
+# (pvr_timing's tex_565_tw, hil/out/synth/r1/frame_413, and its other formats').
+# 0-80: one quad, du and dv texels a pixel each 0 to 4 (1 to 128 texels across), point.
+# 81-161: the same, bilinear.
+tr tiles=0..81   shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0,0.03125,0.0625,0.125,0.25,0.5,1,2,4 dv=0,0.03125,0.0625,0.125,0.25,0.5,1,2,4@9 filter=0
+tr tiles=81..162 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=32 du=0,0.03125,0.0625,0.125,0.25,0.5,1,2,4 dv=0,0.03125,0.0625,0.125,0.25,0.5,1,2,4@9 filter=1
+# 162-186, 187-211: sixteen quads 32x2, each a row of N texels (4, 8, 16, 32, 64), the
+# rows K apart in turn (K = 1, 2, 4, 8, 16 different rows, 16 texels between them):
+# how many texels stay cached. Point, then bilinear.
+tr tiles=165..190 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.125,0.25,0.5,1,2 dv=0 vstep=16 uvk=4,8,16,1,2@5 filter=0
+tr tiles=190..215 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 u0=8.75 v0=8.75 gw=32 gh=2 du=0.125,0.25,0.5,1,2 dv=0 vstep=16 uvk=4,8,16,1,2@5 filter=1
+# 216-227, 228-239: sixteen quads 8x8, each one texel, the texels S apart (0, 1, 2, 4, 8,
+# 16) in u, then in v. Point, then bilinear.
+tr tiles=216..222 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 ustep=0,1,2,4,8,16 filter=0
+tr tiles=222..228 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 vstep=0,1,2,4,8,16 filter=0
+tr tiles=228..234 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 ustep=0,1,2,4,8,16 filter=1
+tr tiles=234..240 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0 dv=0 vstep=0,1,2,4,8,16 filter=1
+# 240-289: sixteen quads 8x8, each a block of N x N texels (1, 2, 4, 8, 16: du = dv = N/8),
+# the blocks K apart in turn (K = 1, 2, 4, 8, 16; 16 texels between them in v). Point, bilinear.
+tr tiles=240..265 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.125,0.25,0.5,1,2 dv=0.125,0.25,0.5,1,2 vstep=16 uvk=4,8,16,1,2@5 filter=0
+tr tiles=265..290 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=any gouraud=0 offset=0 u0=8.75 v0=8.75 gw=8 gh=8 du=0.125,0.25,0.5,1,2 dv=0.125,0.25,0.5,1,2 vstep=16 uvk=4,8,16,1,2@5 filter=1
+# 290-299: the background alone.
+tr tiles=290..295 shape=grid cell=quad depth=7 z=0.5 bypass=1 tex=none gouraud=0 offset=0 gw=32 gh=32
