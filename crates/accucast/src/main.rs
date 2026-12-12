@@ -1200,13 +1200,15 @@ struct HostUse {
     /// FPSCR as the report is made (the FPU's mode says which of the core's paths a game
     /// takes).
     fpscr: u32,
+    /// What the GD-ROM drive has done.
+    drive: accucast_core::gdrom::DriveStats,
 }
 
 impl HostUse {
     fn now(m: &mut Machine<System>, t0: std::time::Instant) -> Self {
         let (cycles, insns, quiet_runs, single_steps, fpscr) = (m.cycles, m.cpu.insns, m.quiet_runs, m.single_steps, m.cpu.fpscr);
         let sys = m.mem();
-        HostUse { wall: t0.elapsed().as_secs_f64(), cycles, insns, render: sys.render_time(), renders: sys.renders, aica: sys.dc.aica.host_time(), quiet_runs, single_steps, fpscr }
+        HostUse { wall: t0.elapsed().as_secs_f64(), cycles, insns, render: sys.render_time(), renders: sys.renders, aica: sys.dc.aica.host_time(), quiet_runs, single_steps, fpscr, drive: sys.dc.gdrom.stats }
     }
 
     /// One line (two with sound) on the time since `last`.
@@ -1221,7 +1223,7 @@ impl HostUse {
         let (sync, reply) = (s(a.sync_ns, b.sync_ns), s(a.reply_ns, b.reply_ns));
         let rest = wall - snap - wait - sync - reply;
         eprintln!(
-            "    {wall:6.1} s host for {:5.2} s console ({:4.1}x): render {:5.1} s ({} frames: copies {:.1}, waits {:.1} for {}; its thread {:.1} s: prep {:.1} upload {:.1} gpu {:.1} readback {:.1}), AICA waits {:5.1} s (sync {:.1} s in {} of {}, replies {:.1} s in {}), the rest {:5.1} s = {:.2} ns/cycle; {} quiet runs of {:.0} cycles, {} single steps, {:.2} cycles/instruction, FPSCR {:08x}",
+            "    {wall:6.1} s host for {:5.2} s console ({:4.1}x): render {:5.1} s ({} frames: copies {:.1}, waits {:.1} for {}; its thread {:.1} s: prep {:.1} upload {:.1} gpu {:.1} readback {:.1}), AICA waits {:5.1} s (sync {:.1} s in {} of {}, replies {:.1} s in {}), the rest {:5.1} s = {:.2} ns/cycle; {} quiet runs of {:.0} cycles, {} single steps, {:.2} cycles/instruction, FPSCR {:08x}; drive {} commands ({} reads of {} sectors), busy {:.0}%, {} register and {} data reads",
             cycles / accucast_core::spg::CPU_HZ as f64,
             wall * accucast_core::spg::CPU_HZ as f64 / cycles.max(1.0),
             snap + wait,
@@ -1247,6 +1249,12 @@ impl HostUse {
             self.single_steps - last.single_steps,
             cycles / (self.insns - last.insns).max(1) as f64,
             self.fpscr,
+            self.drive.commands - last.drive.commands,
+            self.drive.reads - last.drive.reads,
+            self.drive.sectors - last.drive.sectors,
+            (self.drive.busy - last.drive.busy) as f64 * 100.0 / cycles.max(1.0),
+            self.drive.reg_reads - last.drive.reg_reads,
+            self.drive.data_reads - last.drive.data_reads,
         );
         eprintln!("    AICA thread: {:5.1} s busy on {} messages ({:.0}% of the wall clock)", s(a.busy_ns, b.busy_ns), a.msgs - b.msgs, 100.0 * s(a.busy_ns, b.busy_ns) / wall.max(1e-9));
     }

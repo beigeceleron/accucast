@@ -818,6 +818,28 @@ pub struct Gdrom {
     /// The frame address after the last read, for one that continues it.
     #[serde(default)]
     last_end: Option<u32>,
+    /// What the drive has done, for measuring the emulator.
+    #[serde(skip)]
+    pub stats: DriveStats,
+    /// When the command in progress was sent.
+    #[serde(skip)]
+    started: Option<u64>,
+}
+
+/// Counts of what the drive has done (for measuring the emulator; `boot`'s host-time lines).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DriveStats {
+    /// Commands (ATA or packet) sent.
+    pub commands: u64,
+    /// CD_READs, and their sectors.
+    pub reads: u64,
+    pub sectors: u64,
+    /// CPU cycles from commands' sending to their completion.
+    pub busy: u64,
+    /// The CPU's reads of the drive's registers other than the data port, and of the data
+    /// port.
+    pub reg_reads: u64,
+    pub data_reads: u64,
 }
 
 /// REQ_MODE's block as the drive returns it (GDemu's identification string).
@@ -853,6 +875,8 @@ impl Gdrom {
             now: 0,
             answer_after: None,
             last_end: None,
+            stats: DriveStats::default(),
+            started: None,
         }
     }
 
@@ -880,6 +904,11 @@ impl Gdrom {
     }
 
     pub fn read(&mut self, off: u32) -> u16 {
+        if off == DATA {
+            self.stats.data_reads += 1;
+        } else {
+            self.stats.reg_reads += 1;
+        }
         match off {
             ALT => self.status as u16,
             STATUS => {
@@ -918,6 +947,8 @@ impl Gdrom {
 
     fn command(&mut self, c: u8, now: u64) {
         self.intrq = false;
+        self.stats.commands += 1;
+        self.started = Some(now);
         match c {
             0xA0 => {
                 self.status = (self.status & DRDY) | DSC | DRQ;
@@ -959,6 +990,8 @@ impl Gdrom {
         self.phase = Phase::Busy;
         if let Answer::Read { buf, lens } = a {
             let fad = read.map_or(0, |r| r.0);
+            self.stats.reads += 1;
+            self.stats.sectors += lens.len() as u64;
             let cont = self.last_end == Some(fad);
             self.last_end = Some(fad + lens.len() as u32);
             if lens.is_empty() {
@@ -1171,6 +1204,9 @@ impl Gdrom {
     }
 
     fn complete(&mut self) {
+        if let Some(t) = self.started.take() {
+            self.stats.busy += self.now.saturating_sub(t);
+        }
         self.note("complete".into());
         self.phase = Phase::Idle;
         self.status = DRDY | DSC;
