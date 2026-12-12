@@ -171,13 +171,25 @@ renders in which every tile is its own experiment (`hil/gen`: the recipes, the
 frames measured and how to run them; the console's records are in `hil/hw/gen`).
 What the console does, and `accucast_pvr::timing` models:
 
-- **The TSP is a two-stage pipeline.** Every primitive that shows (a triangle; a
-  quad array's quad is one) is set up in 78 cycles, whatever its size, shading or
-  depth mode, and then its pixels are shaded; the setups run up to 32 vertices'
-  worth ahead of the pixels. A tile of few primitives costs its pixels (2082 for
-  1024), one of many small ones 78 each, and small ones after long work (the
-  background, an opaque pass before translucent polygons) 78 each less what the
-  queue held (`timing::tsp_pipe`).
+- **The TSP sets up, then shades, and keeps what it set up.** A primitive that
+  shows (a triangle; a quad array's quad is one) is set up in 78 cycles, whatever
+  its size, shading or depth mode, and then its pixels are shaded. The TSP keeps
+  the parameters of the last 16 primitives it set up; a primitive met again (in
+  another row, or in the next tile) needs no setup. The TA marks a polygon that
+  lies inside one tile to bypass that cache (ISP word bit 21): it is set up every
+  time. Setups run ahead of the pixels: 16 primitives for cached ones, 8 for
+  bypassed. A tile of few primitives costs its pixels (2082 for 1024), one of
+  many small ones 78 each, and small ones after long work (the background, an
+  opaque pass before translucent polygons) 78 each less what the queue held
+  (`timing::tsp_pipe`, `ParamCache`).
+- **A span sorter sits between the ISP and the TSP** (`SPAN_SORT_CFG`, 0x101 in
+  KOS and the games seen). It regroups each row's spans by primitive, so the TSP
+  meets a primitive once a row group and the cache holds. A span costs about 8
+  cycles at the least (a lone stripe a pixel wide: 256 for its 32 rows). The
+  sorter reaches 16 primitives in a row: each one past that costs about 8 more a
+  row, and past the 24th 8 more again. With the sorter off, spans arrive in
+  raster order: up to 15 stripes and the background in a row cost 20 a span, and
+  one more makes every span a 78-cycle setup (the cache is 16 entries).
 - **The ISP's opaque work** is the longer of its fetches (33 a primitive, 5 an
   entry) and its rows (2 for each row of the tile a primitive's box reaches),
   hidden or not.
@@ -186,14 +198,28 @@ What the console does, and `accucast_pvr::timing` models:
   add to the opaque pass (the same tile of 8x8 quads: 2500 cycles on different
   chips, 2990 in the other half of the framebuffer's chip, 3270 in its half).
   KOS and Jet Grind Radio keep them apart; Dead or Alive 2 mostly does not
-  (`timing::mem_class`). The polygon header's bits change nothing.
+  (`timing::mem_class`). The polygons' shading and depth mode change nothing.
 - **Translucent primitives cost the TSP what opaque ones do**: the same 78 a
   primitive and the same span costs (a grid of translucent strips over a backdrop
   takes the backdrop's time more than the same grid opaque).
-- **Not understood:** primitives one or two pixels wide and many rows tall (a
-  triangle one pixel wide costs ~55 and 12.7 a row where the model has the
-  longer of 78 and its spans; yet sixteen small cells over a background show no
-  such cost), and the ISP's auto-sort of many small translucent polygons.
+- **The ISP sorts translucent polygons in passes, two layers a pass.** The first
+  pass costs what an opaque list does (fetches or rows, hidden or not, and 155
+  for having the list). Each two layers that show over some pixel take one more
+  pass: 220 cycles and the rows again of every primitive that shows anywhere.
+  Polygons hidden behind opaque surfaces add no pass and are skipped in later
+  ones, but the ISP remembers only the first ~176 primitives of a tile: the rest
+  are fetched again every pass. The TSP shades a pass while the ISP makes the
+  next, but has only about 3,500 cycles of work to go on with; what a later pass
+  takes beyond that is added to the tile. So sixteen full-tile layers cost the
+  TSP's time alone (2,085 each), and layers of small cells or stripes cost nearly
+  the ISP's passes and the TSP's work added (`hil/gen/trsort.recipe`).
+- **Lab tiles need the bypass bit.** A generated polygon without it stays in the
+  TSP's cache over the eight repeats that give a tile's steady time, and a tile
+  of up to 16 primitives then looks cheaper than it is in a frame.
+- **Not understood:** how the span sorter works (its dense rows are two measured
+  steps; tiles of many primitives in few rows cost up to 30% more than the
+  model has); the other `SPAN_SORT_CFG` modes are measured (`hil/hw/gen` frames
+  22-24) and not modelled.
 
 ### Render time and the video mode
 

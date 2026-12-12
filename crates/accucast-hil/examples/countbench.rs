@@ -45,6 +45,10 @@ fn main() -> anyhow::Result<()> {
         }
         return Ok(());
     }
+    // (The count prices in its threads: the same as its features priced in order.)
+    let (a, b) = (accucast_pvr::timing::work(&vram, RegDump(&regs)), accucast_pvr::timing::price(&accucast_pvr::timing::features(&vram, RegDump(&regs)), &accucast_pvr::timing::COSTS));
+    let differ = a.tiles.iter().zip(&b.tiles).filter(|(x, y)| (x.isp, x.tsp, x.mem) != (y.isp, y.tsp, y.mem)).count();
+    anyhow::ensure!(a.tiles.len() == b.tiles.len() && differ == 0, "{differ} tiles priced differently in the count's threads");
     let t = std::time::Instant::now();
     let mut s = 0.0;
     for _ in 0..reps {

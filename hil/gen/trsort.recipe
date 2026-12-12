@@ -1,0 +1,46 @@
+# Translucent polygons' auto-sort (what the ISP's passes cost): an opaque backdrop at
+# 0.5, translucent layers in front of it (they show) and behind it (they never do: the
+# ISP meets them each pass, the TSP not at all). Depth GREATER; bypass set, as the TA
+# sets it on a polygon in one tile.
+op shape=grid gw=32 gh=32 tex=none depth=7 gouraud=0 bypass=1 z=0.5
+# 0-15: only hidden layers, 1 to 64 full-tile strips; then 8x8 cells (16 strips a layer).
+tr tiles=0..8     shape=grid cell=strip gw=32 gh=32 reps=1,2,4,8,16,32,48,64 tex=none depth=4 gouraud=0 bypass=1 z=0.2
+tr tiles=8..16    shape=grid cell=strip gw=8 gh=8 reps=1,2,3,4,6,8,12,16 tex=none depth=4 gouraud=0 bypass=1 z=0.2
+# 16-39: visible full-tile layers back to front, front to back, at random depths.
+tr tiles=16..24   shape=grid cell=strip gw=32 gh=32 reps=1,2,3,4,6,8,12,16 tex=none depth=4 gouraud=0 bypass=1 z=front z0=0.6 z1=0.9
+tr tiles=24..32   shape=grid cell=strip gw=32 gh=32 reps=1,2,3,4,6,8,12,16 tex=none depth=4 gouraud=0 bypass=1 z=back z0=0.6 z1=0.9
+tr tiles=32..40   shape=grid cell=strip gw=32 gh=32 reps=1,2,3,4,6,8,12,16 tex=none depth=4 gouraud=0 bypass=1 z=random z0=0.6 z1=0.9
+# 40-71: L visible full-tile layers (1, 2, 4, 8) and K hidden ones (0, 2, 4, 8, 16, 32, 48, 64).
+tr tiles=40..72   shape=grid cell=strip gw=32 gh=32 reps=1,2,4,8@8 tex=none depth=4 gouraud=0 bypass=1 z=front z0=0.6 z1=0.9
+tr tiles=40..72   shape=grid cell=strip gw=32 gh=32 reps=0,2,4,8,16,32,48,64 tex=none depth=4 gouraud=0 bypass=1 z=0.2
+# 72-103: the same with the hidden ones as 8x8 cells (16 strips each).
+tr tiles=72..104  shape=grid cell=strip gw=32 gh=32 reps=1,2,4,8@8 tex=none depth=4 gouraud=0 bypass=1 z=front z0=0.6 z1=0.9
+tr tiles=72..104  shape=grid cell=strip gw=8 gh=8 reps=0,1,2,3,4,6,8,12 tex=none depth=4 gouraud=0 bypass=1 z=0.2
+# 104-135: visible layers of 8x8 cells, and of 4x4: 1 to 16 deep, back to front and at random.
+tr tiles=104..112 shape=grid cell=strip gw=8 gh=8 reps=1,2,3,4,6,8,12,16 tex=none depth=4 gouraud=0 bypass=1 z=front z0=0.6 z1=0.9
+tr tiles=112..120 shape=grid cell=strip gw=8 gh=8 reps=1,2,3,4,6,8,12,16 tex=none depth=4 gouraud=0 bypass=1 z=random z0=0.6 z1=0.9
+tr tiles=120..128 shape=grid cell=strip gw=4 gh=4 reps=1,2,3,4,5,6,7,8 tex=none depth=4 gouraud=0 bypass=1 z=front z0=0.6 z1=0.9
+tr tiles=128..136 shape=grid cell=quad gw=8 gh=8 reps=1,2,3,4,6,8,12,16 tex=none depth=4 gouraud=0 bypass=1 z=front z0=0.6 z1=0.9
+# 136-167: layers over part of the tile: the left 16 columns L deep with the right 16 one
+# deep; the top 8 rows L deep alone; 16 cells (every 8 pixels) 1x1 to 8x8, one and two deep.
+tr tiles=136..144 shape=grid cell=strip gw=16 gh=32 cols=1 reps=1,2,3,4,6,8,12,16 tex=none depth=4 gouraud=0 bypass=1 z=front z0=0.6 z1=0.9
+tr tiles=136..144 shape=grid cell=strip gw=16 gh=32 cols=1 xo=16 tex=none depth=4 gouraud=0 bypass=1 z=0.55
+tr tiles=144..152 shape=grid cell=strip gw=32 gh=8 rows=1 reps=1,2,3,4,6,8,12,16 tex=none depth=4 gouraud=0 bypass=1 z=front z0=0.6 z1=0.9
+tr tiles=152..160 shape=grid cell=strip gw=8 gh=8 cw=1,2,3,4,5,6,7,8 ch=1,2,3,4,5,6,7,8 tex=none depth=4 gouraud=0 bypass=1 z=0.7
+tr tiles=160..168 shape=grid cell=strip gw=8 gh=8 cw=1,2,3,4,5,6,7,8 ch=1,2,3,4,5,6,7,8 reps=2 tex=none depth=4 gouraud=0 bypass=1 z=front z0=0.6 z1=0.9
+# 168-199: stripes: full-height 1, 2, 4, 8 wide, 1 to 8 deep (back to front).
+tr tiles=168..200 shape=grid cell=strip gw=1,2,4,8@8 gh=32 reps=1,2,3,4,5,6,7,8 tex=none depth=4 gouraud=0 bypass=1 z=front z0=0.6 z1=0.9
+# 200-231: rows: full-width 1, 2, 4, 8 tall, 1 to 8 deep.
+tr tiles=200..232 shape=grid cell=strip gw=32 gh=1,2,4,8@8 reps=1,2,3,4,5,6,7,8 tex=none depth=4 gouraud=0 bypass=1 z=front z0=0.6 z1=0.9
+# 232-263: one visible layer in front of K layers that fail on the layer, not the backdrop
+# (drawn back to front they all show: here the nearest first, GREATER fails the rest).
+tr tiles=232..240 shape=grid cell=strip gw=32 gh=32 reps=1,2,3,4,6,8,12,16 tex=none depth=4 gouraud=0 bypass=1 z=back z0=0.6 z1=0.9
+# 240-255: quad arrays and lone triangles, full-tile layers.
+tr tiles=240..248 shape=grid cell=quad gw=32 gh=32 reps=1,2,3,4,6,8,12,16 tex=none depth=4 gouraud=0 bypass=1 z=front z0=0.6 z1=0.9
+tr tiles=248..256 shape=grid cell=tri  gw=32 gh=32 reps=1,2,3,4,6,8,12,16 tex=none depth=4 gouraud=0 bypass=1 z=front z0=0.6 z1=0.9
+# 256-287: without the bypass bit: full-tile layers, 8x8 cells, hidden layers, 16 small cells.
+tr tiles=256..264 shape=grid cell=strip gw=32 gh=32 reps=1,2,3,4,6,8,12,16 tex=none depth=4 gouraud=0 bypass=0 z=front z0=0.6 z1=0.9
+tr tiles=264..272 shape=grid cell=strip gw=8 gh=8 reps=1,2,3,4,6,8,12,16 tex=none depth=4 gouraud=0 bypass=0 z=front z0=0.6 z1=0.9
+tr tiles=272..280 shape=grid cell=strip gw=32 gh=32 reps=1,2,4,8,16,32,48,64 tex=none depth=4 gouraud=0 bypass=0 z=0.2
+tr tiles=280..288 shape=grid cell=strip gw=8 gh=8 cw=1,2,3,4,5,6,7,8 ch=1,2,3,4,5,6,7,8 tex=none depth=4 gouraud=0 bypass=0 z=0.7
+# 288-299: the backdrop alone.

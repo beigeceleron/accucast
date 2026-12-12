@@ -1,0 +1,44 @@
+# Opaque untextured primitives of short spans over the background (what a tile of narrow
+# primitives costs by how many are in a row, where, in what order, and how many show).
+# 0-63: full-height stripes a pixel wide, 1 to 32 of them from the left: strips, quads.
+op tiles=0..32    shape=grid cell=strip gw=1 gh=32 cols=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32 tex=none depth=7 gouraud=0 z=0.5
+op tiles=32..64   shape=grid cell=quad  gw=1 gh=32 cols=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32 tex=none depth=7 gouraud=0 z=0.5
+# 64-87: the stripes every second pixel (1-16), every fourth (1-8).
+op tiles=64..80   shape=grid cell=strip gw=2 cw=1 gh=32 cols=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16 tex=none depth=7 gouraud=0 z=0.5
+op tiles=80..88   shape=grid cell=strip gw=4 cw=1 gh=32 cols=1,2,3,4,5,6,7,8 tex=none depth=7 gouraud=0 z=0.5
+# 88-95: eight stripes together, further and further right.
+op tiles=88..96   shape=grid cell=strip gw=1 gh=32 cols=8 xo=0,3,4,8,12,16,20,24 tex=none depth=7 gouraud=0 z=0.5
+# 96-111: the stripes sent right to left, then in a random order.
+op tiles=96..104  shape=grid cell=strip gw=1 gh=32 cols=4,8,12,16,20,24,28,32 order=rev tex=none depth=7 gouraud=0 z=0.5
+op tiles=104..112 shape=grid cell=strip gw=1 gh=32 cols=4,8,12,16,20,24,28,32 order=shuffle tex=none depth=7 gouraud=0 z=0.5
+# 112-159: stripes in two bands of 16 rows; one band of 8 rows; four bands of 8.
+op tiles=112..128 shape=grid cell=strip gw=1 gh=16 cols=1,2,4,6,8,10,12,14,16,18,20,22,24,26,28,32 tex=none depth=7 gouraud=0 z=0.5
+op tiles=128..144 shape=grid cell=strip gw=1 gh=8 rows=1 cols=1,2,4,6,8,10,12,14,16,18,20,22,24,26,28,32 tex=none depth=7 gouraud=0 z=0.5
+op tiles=144..160 shape=grid cell=strip gw=1 gh=8 cols=1,2,4,6,8,10,12,14,16,18,20,22,24,26,28,32 tex=none depth=7 gouraud=0 z=0.5
+# 160-191: stripes two pixels wide: quads, strips.
+op tiles=160..176 shape=grid cell=quad  gw=2 gh=32 cols=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16 tex=none depth=7 gouraud=0 z=0.5
+op tiles=176..192 shape=grid cell=strip gw=2 gh=32 cols=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16 tex=none depth=7 gouraud=0 z=0.5
+# 192-215: sixteen cells a tile (every 8 pixels), 1x1 to 8x8: strips, quads, triangles.
+op tiles=192..200 shape=grid cell=strip gw=8 gh=8 cw=1,2,3,4,5,6,7,8 ch=1,2,3,4,5,6,7,8 tex=none depth=7 gouraud=0 z=0.5
+op tiles=200..208 shape=grid cell=quad  gw=8 gh=8 cw=1,2,3,4,5,6,7,8 ch=1,2,3,4,5,6,7,8 tex=none depth=7 gouraud=0 z=0.5
+op tiles=208..216 shape=grid cell=tri   gw=8 gh=8 cw=1,2,3,4,5,6,7,8 ch=1,2,3,4,5,6,7,8 tex=none depth=7 gouraud=0 z=0.5
+# 216-231: sixty-four cells (every 4 pixels) 1x1 to 4x4; four cells (every 16) 1x1 to 16x16.
+op tiles=216..220 shape=grid cell=strip gw=4 gh=4 cw=1,2,3,4 ch=1,2,3,4 tex=none depth=7 gouraud=0 z=0.5
+op tiles=220..224 shape=grid cell=quad  gw=4 gh=4 cw=1,2,3,4 ch=1,2,3,4 tex=none depth=7 gouraud=0 z=0.5
+op tiles=224..232 shape=grid cell=strip gw=16 gh=16 cw=1,2,3,4,6,8,12,16 ch=1,2,3,4,6,8,12,16 tex=none depth=7 gouraud=0 z=0.5
+# 232-239: 2x2 and 3x3 cells every 8 pixels, one to four rows of four.
+op tiles=232..236 shape=grid cell=strip gw=8 gh=8 cw=2 ch=2 rows=1,2,3,4 tex=none depth=7 gouraud=0 z=0.5
+op tiles=236..240 shape=grid cell=strip gw=8 gh=8 cw=3 ch=3 rows=1,2,3,4 tex=none depth=7 gouraud=0 z=0.5
+# 240-271: half-cell triangles a pixel wide; stripes four pixels wide, strips and quads.
+op tiles=240..256 shape=grid cell=tri   gw=1 gh=32 cols=1,2,4,6,8,10,12,14,16,18,20,22,24,26,28,32 tex=none depth=7 gouraud=0 z=0.5
+op tiles=256..264 shape=grid cell=strip gw=4 gh=32 cols=1,2,3,4,5,6,7,8 tex=none depth=7 gouraud=0 z=0.5
+op tiles=264..272 shape=grid cell=quad  gw=4 gh=32 cols=1,2,3,4,5,6,7,8 tex=none depth=7 gouraud=0 z=0.5
+# 272-287: 32 stripes behind a cover over the tile's left columns, then its top rows.
+op tiles=272..280 shape=grid gw=2,4,6,8,12,16,20,24 gh=32 cols=1 tex=none depth=7 gouraud=0 z=0.9
+op tiles=272..280 shape=grid cell=strip gw=1 gh=32 tex=none depth=4 gouraud=0 z=0.5
+op tiles=280..288 shape=grid gw=32 gh=2,4,6,8,12,16,20,24 rows=1 tex=none depth=7 gouraud=0 z=0.9
+op tiles=280..288 shape=grid cell=strip gw=1 gh=32 tex=none depth=4 gouraud=0 z=0.5
+# 288-295: eight stripes at the left and eight more starting further right.
+op tiles=288..296 shape=grid cell=strip gw=1 gh=32 cols=8 tex=none depth=7 gouraud=0 z=0.5
+op tiles=288..296 shape=grid cell=strip gw=1 gh=32 cols=8 xo=8,10,12,16,20,24,24,24 tex=none depth=7 gouraud=0 z=0.5
+# 296-299: the background alone.

@@ -138,6 +138,18 @@ fn reaches_inside(p: &Shape, bx: f64, by: f64) -> bool {
     x1 > bx && x0 < bx + 32.0 && y1 > by && y0 < by + 32.0
 }
 
+/// The rows of the tile at (`bx`, `by`) a primitive's box reaches (pixels of it there or
+/// not).
+fn box_rows(p: &Shape, bx: f64, by: f64, h: f64) -> u32 {
+    let nv = p.nverts.clamp(3, 4);
+    let ys = p.xy[..nv].iter().map(|q| q.1 - by - h);
+    let (y0, y1) = (ys.clone().fold(f64::MAX, f64::min), ys.fold(f64::MIN, f64::max));
+    let xs = p.xy[..nv].iter().map(|q| q.0 - bx);
+    let (x0, x1) = (xs.clone().fold(f64::MAX, f64::min), xs.fold(f64::MIN, f64::max));
+    let (r0, r1) = (y0.ceil().max(0.0), y1.floor().min(31.0));
+    if x1 > 0.0 && x0 < 32.0 && r1 >= r0 { (r1 - r0 + 1.0) as u32 } else { 0 }
+}
+
 /// An entry's vertices: a strip's triangles and two, a quad's four.
 fn entry_verts(shapes: &[Shape], tri_shapes: &[u32]) -> u8 {
     let quad = tri_shapes.len() == 1 && shapes[tri_shapes[0] as usize].nverts == 4;
@@ -208,8 +220,14 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         let mut tri_no = 0u32;
         // Each primitive's entry (its owner number; the background's 0).
         let mut prim_entry: Vec<u16> = vec![0];
-        // Each opaque or punch-through entry's vertices (the background's 3).
+        // Each opaque or punch-through entry's vertices (the background's 3), its
+        // parameters' address and cache-bypass bit, and its first primitive's tag.
         let mut op_verts: Vec<u8> = vec![3];
+        let mut op_key: Vec<(u32, bool, u32)> = vec![(BG_KEY, false, 0)];
+        // The translucent primitives' visible spans in each row, and how many the ISP
+        // has met.
+        let mut tr_row_spans = [0u16; 32];
+        let mut tr_seen = 0u32;
         // Each opaque or punch-through entry's first shape (NO_TEX: punch-through's), its
         // owner number its place plus one.
         let mut op_shapes: Vec<u32> = Vec::new();
@@ -235,7 +253,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                     }
                 }
             });
-            for (_, tri_shapes) in &entries_of {
+            for (addr, tri_shapes) in &entries_of {
                 let inside = tri_shapes.iter().any(|&i| reaches_inside(&shapes[i as usize], bx, by));
                 if inside {
                     f.isp_entries += 1;
@@ -244,14 +262,12 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                 }
                 if l == LIST_TR {
                     f.tr_entries += 1;
-                    f.tr_isp_entries += inside as u32;
-                    f.tr_extra_tris += tri_shapes.len() as u32 - 1;
-                    let mut vis_prims = 0u16;
+                    let (mut vis_prims, mut vis_mask) = (0u16, 0u16);
                     let (mut all, mut vis) = ([0u32; 32], [0u32; 32]);
                     // (An entry's rows once: a strip or a quad is one polygon to the ISP;
                     // round 1's layers, two-triangle strips, cost 126.6 a layer.)
                     let mut rows = 0u32;
-                    for &si in tri_shapes {
+                    for (k, &si) in tri_shapes.iter().enumerate() {
                         let p = &shapes[si as usize];
                         let (ts, n) = shape_tris(p);
                         // (The primitive's visible pixels in each row: its spans.)
@@ -261,23 +277,40 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                             raster(*tri, bx, by, h, |r, c, z| {
                                 rows |= 1 << r;
                                 all[r] |= 1 << c;
-                                if depth_passes(p.depth, z, zb[r * 32 + c]) {
+                                // (A pixel on the edge two of the entry's triangles
+                                // share is the first one's.)
+                                if depth_passes(p.depth, z, zb[r * 32 + c]) && vis[r] & (1 << c) == 0 {
                                     vis[r] |= 1 << c;
                                     span[r] += 1;
                                     span_rows |= 1 << r;
                                 }
                             });
                         }
-                        vis_prims += (span_rows != 0) as u16;
-                        let (mut m, mut ppx) = (span_rows, 0u32);
-                        while m != 0 {
-                            let k = span[m.trailing_zeros() as usize] as u32;
-                            f.tr_runs[run_class(k)] += 1;
-                            ppx += k;
-                            m &= m - 1;
+                        if span_rows != 0 {
+                            vis_prims += 1;
+                            vis_mask |= 1 << k.min(15);
                         }
-                        if let Some(c) = narrow_class(ppx, span_rows.count_ones()) {
-                            f.tr_narrow[c] += 1;
+                        // The ISP's rows of it (its box's, as an opaque primitive's): each
+                        // pass's, if it shows at all; beyond the ISP's own cache its
+                        // fetch each pass too.
+                        if inside {
+                            let box_rows = if n > 0 { box_rows(p, bx, by, h) } else { 0 };
+                            f.tr_prims += 1;
+                            f.tr_prim_rows += box_rows;
+                            if tr_seen >= ISP_CACHE {
+                                f.tr_uncached += 1;
+                                f.tr_uncached_rows += box_rows;
+                            } else if span_rows != 0 {
+                                f.tr_later_rows += box_rows;
+                            }
+                            tr_seen += 1;
+                        }
+                        let mut m = span_rows;
+                        while m != 0 {
+                            let r = m.trailing_zeros() as usize;
+                            f.tr_runs[run_class(span[r] as u32)] += 1;
+                            tr_row_spans[r] = tr_row_spans[r].saturating_add(1);
+                            m &= m - 1;
                         }
                     }
                     f.isp_rows += rows.count_ones();
@@ -301,7 +334,14 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                         continue;
                     }
                     t.tr += 1;
-                    f.vis_tr.push(VisEntry { prims: vis_prims, px: px.min(u16::MAX as u32) as u16, verts: entry_verts(&shapes, tri_shapes) });
+                    f.vis_tr.push(VisEntry {
+                        prims: vis_prims,
+                        px: px.min(u16::MAX as u32) as u16,
+                        verts: entry_verts(&shapes, tri_shapes),
+                        key: *addr,
+                        mask: vis_mask,
+                        bypass: shapes[tri_shapes[0] as usize].bypass,
+                    });
                     f.tr_rows += vis.iter().filter(|&&m| m != 0).count() as u32;
                     f.tr_px += px as f64;
                     let p = &shapes[tri_shapes[0] as usize];
@@ -320,6 +360,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                 let mut covered = 0u32;
                 let mut rows = 0u32;
                 op_verts.push(entry_verts(&shapes, tri_shapes));
+                op_key.push((*addr, shapes[tri_shapes[0] as usize].bypass, tri_no + 1));
                 if inside {
                     f.op_entries += 1;
                     f.op_prims += tri_shapes.len() as u32;
@@ -337,15 +378,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                     // of it there or not (pvr_timing's op_layers: a full-screen quad's
                     // two triangles cost every tile 32 rows each).
                     if n > 0 {
-                        let nv = p.nverts.clamp(3, 4);
-                        let ys = p.xy[..nv].iter().map(|q| q.1 - by - h);
-                        let (y0, y1) = (ys.clone().fold(f64::MAX, f64::min), ys.fold(f64::MIN, f64::max));
-                        let xs = p.xy[..nv].iter().map(|q| q.0 - bx);
-                        let (x0, x1) = (xs.clone().fold(f64::MAX, f64::min), xs.fold(f64::MIN, f64::max));
-                        let (r0, r1) = (y0.ceil().max(0.0), y1.floor().min(31.0));
-                        if x1 > 0.0 && x0 < 32.0 && r1 >= r0 {
-                            f.op_prim_rows += (r1 - r0 + 1.0) as u32;
-                        }
+                        f.op_prim_rows += box_rows(p, bx, by, h);
                     }
                     for tri in &ts[..n] {
                         raster(*tri, bx, by, h, |r, c, z| {
@@ -400,41 +433,41 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         // across) that show two.
         if tri_no == 0 {
             // (Only the background.)
-            f.vis_op.push(VisEntry { prims: 1, px: 1024, verts: op_verts[0] });
+            f.vis_op.push(VisEntry { prims: 1, px: 1024, verts: op_verts[0], key: BG_KEY, mask: 1, bypass: false });
         } else {
             f.runs = run_counts(&tri_owner);
-            // (Each primitive's pixels and spans.)
-            let mut px_of = vec![(0u32, 0u32); tri_no as usize + 1];
+            // (Each primitive's pixels; each row's runs, the background's apart.)
+            let mut px_of = vec![0u32; tri_no as usize + 1];
             let mut order: Vec<u32> = Vec::new();
             for row in tri_owner.iter() {
+                let (mut runs, mut bg_runs) = (0u32, 0u32);
                 for (c, &o) in row.iter().enumerate() {
                     let n = &mut px_of[o as usize];
-                    if n.0 == 0 {
+                    if *n == 0 {
                         order.push(o);
                     }
-                    let new = c == 0 || row[c - 1] != o;
-                    *n = (n.0 + 1, n.1 + new as u32);
-                    if c & 1 == 1 && new {
-                        f.mix2 += 1;
+                    *n += 1;
+                    if c == 0 || row[c - 1] != o {
+                        runs += 1;
+                        bg_runs += (o == 0) as u32;
+                        f.mix2 += (c & 1) as u32;
                     }
                 }
+                // The row's primitives (one a run but the background, and what covers
+                // another's middle), for the span sorter's reach.
+                dense_row(&mut f.op_dense, runs - bg_runs.saturating_sub(1));
             }
-            for &(px, spans) in &px_of[1..] {
-                if let Some(c) = narrow_class(px, spans) {
-                    f.op_narrow[c] += 1;
-                }
-            }
-            let px_of: Vec<u32> = px_of.into_iter().map(|n| n.0).collect();
-            let mut of_entry = vec![(0u32, 0u32); op_shapes.len() + 1];
+            let mut of_entry = vec![(0u32, 0u32, 0u16); op_shapes.len() + 1];
             for &o in &order {
-                let e = &mut of_entry[prim_entry[o as usize] as usize];
-                *e = (e.0 + 1, e.1 + px_of[o as usize]);
+                let at = prim_entry[o as usize] as usize;
+                let e = &mut of_entry[at];
+                *e = (e.0 + 1, e.1 + px_of[o as usize], e.2 | 1 << (o - op_key[at].2).min(15));
             }
             for &o in &order {
                 let e = prim_entry[o as usize] as usize;
-                let (prims, px) = std::mem::take(&mut of_entry[e]);
+                let (prims, px, mask) = std::mem::take(&mut of_entry[e]);
                 if prims > 0 {
-                    f.vis_op.push(VisEntry { prims: prims as u16, px: px as u16, verts: op_verts[e] });
+                    f.vis_op.push(VisEntry { prims: prims as u16, px: px as u16, verts: op_verts[e], key: op_key[e].0, mask, bypass: op_key[e].1 });
                 }
             }
         }
@@ -465,6 +498,15 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         }
         f.tr_layers = layers.iter().copied().max().unwrap_or(0) as u32;
         f.tr_layers_vis = layers_vis.iter().copied().max().unwrap_or(0) as u32;
+        // The sorter's dense rows are a layer's (stripes a pixel wide cost each layer of
+        // them the same, `hil/gen/trsort.recipe`).
+        let deep = f.tr_layers_vis.max(1);
+        for &n in &tr_row_spans {
+            let mut d = [0u32; 2];
+            dense_row(&mut d, (n as u32).div_ceil(deep));
+            f.tr_dense[0] += d[0] * deep;
+            f.tr_dense[1] += d[1] * deep;
+        }
         f.presort = cfg.presort || reg.presort;
         t.tsp += PT_LAYERS[pt_layers.min(3) as usize] * pt_cover;
         t.mem += PT_MEM[pt_layers.min(3) as usize] * pt_cover;

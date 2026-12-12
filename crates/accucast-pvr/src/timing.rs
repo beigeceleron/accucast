@@ -11,31 +11,43 @@
 //!   the tile a primitive's box reaches), hidden or not, whatever the size
 //!   (`hil/gen/hidden.recipe`: 68.0 a two-triangle strip of up to 8 rows, 128.0 a
 //!   full-tile one, on both memory placements); punch-through in a tile 4600; modifier
-//!   volumes by entry and a row their triangles reach; translucent polygons by entry,
-//!   triangle and row, and their auto-sort by entries and rows times the most VISIBLE
-//!   translucent layers over a pixel (layers hidden behind opaque surfaces cost no
-//!   sorting: Jet Grind Radio).
-//! - **TSP:** a pipeline of two stages ([`tsp_pipe`]): each primitive that shows is set
-//!   up, 78 cycles whatever it is (`hil/gen/thin.recipe`: 78.0 a visible triangle, a
-//!   quad array's quad one primitive), and then its pixels are shaded, the setups up to
-//!   32 vertices' worth ahead of the pixels. The pixels' work: 2082 for the opaque
-//!   pass over the tile's 1024 (background included), short runs of one primitive in a
-//!   row a little more ([`RUN_COST`]: ~9 a 1-pixel run, ~6 a 2-pixel one, past a tile's
-//!   first ~140), the
-//!   textures; a translucent primitive's visible pixels 2.01 each and its spans as
-//!   opaque runs' (`hil/gen/trgrid.recipe`: translucent grids cost what opaque ones do;
-//!   translucent pixels behind opaque surfaces cost nothing); punch-through layers
-//!   2980, 5067, then 5245 for 1, 2, 3 or more, by the most of the tile one covers. So
-//!   a tile of few primitives costs its pixels, one of many small ones 78 each, and
-//!   small ones after long work less what the queue held.
+//!   volumes by entry and a row their triangles reach. Translucent polygons
+//!   (`hil/gen/trsort.recipe`): 155 for the list and a first pass as the opaque one
+//!   (fetches or rows, hidden or not); then the auto-sort, a pass for every two layers
+//!   that show (the most VISIBLE translucent layers over a pixel: sixteen full-tile
+//!   layers are eight passes, polygons behind opaque surfaces add none: Jet Grind
+//!   Radio). A later pass costs 220 and the rows again of the primitives that show
+//!   anywhere; those wholly hidden are skipped, but only among the first
+//!   [`ISP_CACHE`] of the tile: the rest are fetched again every pass.
+//! - **TSP:** behind the ISP the span sorter regroups each row's spans by primitive,
+//!   and the TSP sets a primitive up (78 cycles whatever it is: `hil/gen/thin.recipe`,
+//!   a quad array's quad one primitive) only when its parameters are not in its cache
+//!   of the last 16 ([`ParamCache`]; `hil/gen/narrow.recipe` with the sorter off: 15
+//!   stripes and the background in a row cost 20 a span, 16 cost a setup each). The TA
+//!   marks a polygon inside one tile to bypass the cache (ISP word bit 21): those are
+//!   set up every time, at most 8 ahead of the pixels; cached ones 16 ahead, and stay
+//!   cached from tile to tile ([`tsp_pipe`], [`price`]). The pixels' work: 2082 for
+//!   the opaque pass over the tile's 1024 (background included); a span costs about 8
+//!   at the least, so short runs of one primitive in a row are more ([`RUN_COST`]: ~7 a
+//!   1-pixel run, ~5 a 2-pixel one, past a tile's first ~100); a row's primitives past
+//!   the 16th about 8 more each and past the 24th 8 more again (the sorter's reach,
+//!   [`DENSE`]: stripes a pixel wide; a translucent layer's rows each on their own);
+//!   the textures; a translucent primitive's visible pixels 2.0 each and its spans as
+//!   opaque runs' (`hil/gen/trgrid.recipe`; translucent pixels behind opaque surfaces
+//!   cost nothing); punch-through layers 2980, 5067, then 5245 for 1, 2, 3 or more, by
+//!   the most of the tile one covers. The TSP shades a translucent pass while the ISP
+//!   makes the next, but only ~3500 cycles of it: what a later pass takes beyond that
+//!   is added (full-tile layers cost the TSP's 2085 each, whatever the passes; layers
+//!   of stripes or small cells nearly the sum of both). So a tile of few primitives
+//!   costs its pixels, one of many small ones 78 each, and small ones after long work
+//!   less what the queue held.
 //! - **Where the parameters are** ([`mem_class`]): VRAM is two SDRAM chips, and a
 //!   render's parameter reads meet its framebuffer writes when both are on one (Dead or
 //!   Alive 2 keeps them in the same half of a chip; KOS and Jet Grind Radio on different
 //!   chips). Then each vertex the ISP fetches and each vertex of an entry that shows
 //!   adds to the opaque pass's pixel work (`Costs::bus_isp`, `bus_vis`; ~0.7 of it in
 //!   the chip's other half): the same tile of 8x8 quads 2500, 2990 and 3270
-//!   (`hil/gen/probe8.recipe`). The polygons' header bits (shading, depth mode, cache
-//!   bypass) change nothing.
+//!   (`hil/gen/probe8.recipe`). The polygons' shading and depth mode change nothing.
 //! - **Texturing:** an opaque surface pays for the pixels it shows, each 8x8 block of them
 //!   sampled at its middle; a translucent polygon for its visible pixels. Each sample is
 //!   the TSP's own mip level ([`Sampler`]: D = K w^2, `mip_from`'s rounding) and the texels
@@ -62,18 +74,18 @@
 //! console (`hil/tests/frame_replay`; frames from the discs stay out of git) as whole
 //! frames, their tiles' steady times and the ISP's time for each tile alone (TILES),
 //! generated renders (`examples/framegen`, `hil/gen`: a regular grid a tile, one
-//! effect each, on both memory placements) and pvr_suite's scenes: ~47,000
+//! effect each, on both memory placements) and pvr_suite's scenes: ~52,000
 //! measurements; the geometry terms first on the untextured ones, then the texture
 //! tables, then all together. Rounds 1-2 within 0.5% but what `tests/render_time.rs`
-//! lists; the generated grids' tiles 0.7-10%; games' whole frames: Dead or Alive 2 4.6%
-//! RMS, Jet Grind Radio 4.3%; a game tile's steady time ~13-16%, which the frame's sum
-//! evens out; pvr_suite's scenes 5.4%. Rounds 3-4 and 9-12 (small opaque polygons)
-//! 3-7%, rounds 7-8 (minified and small textures) 9-10%. NOT MEASURED OR NOT
-//! UNDERSTOOD: primitives one or two pixels wide and many rows tall (a triangle one
-//! pixel wide costs ~55 and 12.7 a row, opaque or translucent, where this has the longer
-//! of 78 and its spans; `Costs::narrow` is what the fit leaves of it, since sixteen
-//! small cells over a background show no such cost); the auto-sort of many small
-//! translucent polygons;
+//! lists; the generated grids' tiles 0.6-8%; games' whole frames: Dead or Alive 2 4.9%
+//! RMS, Jet Grind Radio 4.6%; a game tile's steady time ~13-15%, which the frame's sum
+//! evens out; pvr_suite's scenes 5.2%. Rounds 3-4 and 9-12 (small polygons, opaque and
+//! translucent) 2-4%, rounds 7-8 (minified and small textures) 9-10%. NOT MEASURED OR NOT
+//! UNDERSTOOD: the span sorter itself (its dense rows are two measured steps; bands of
+//! many primitives a row cost up to 30% more than this has; `SPAN_SORT_CFG` other than
+//! games' 0x101 is not modelled: with the sorter off spans reach the TSP in raster
+//! order and the cache thrashes); why a later translucent pass holds the TSP up by
+//! 1,500 to 4,500 cycles less than it takes (one figure here);
 //! trilinear (taken as twice bilinear); FSAA; 24 and 32 bits a pixel with the display on
 //! past the first half of the picture (the sweep falls off sooner than the model's);
 //! how the texture cache carries from tile to tile beyond the tile before (a frame costs
@@ -101,14 +113,14 @@ const TSP_OPAQUE: f64 = 2082.0;
 /// What a run of `L` pixels of one surface in an opaque tile's row costs, by L: 1, 2, 3,
 /// 4-5, 6-8, 9-16, 17-31 (a row that is one run costs nothing more); the first 12 of a
 /// tile are absorbed (rounds 3-4: partial and small opaque quads; 18 cycles a tile RMS).
-const RUN_COST: [f64; 7] = [9.2485, 4.531, 0.099, 0.0, 0.0, 1.7568, 0.2143];
+const RUN_COST: [f64; 7] = [7.0188, 4.8488, 2.2567, 0.9119, 0.0, 0.9104, 1.3271];
 /// [`Costs::ss_px`] (fitted, `ss_*`).
-const SS_PX: [f64; 2] = [5.8675, 13.563];
+const SS_PX: [f64; 2] = [5.8664, 13.5626];
 /// [`Costs::presort_tr`] (fitted).
-const PRESORT_TR: f64 = 0.6814;
+const PRESORT_TR: f64 = 0.6856;
 /// [`Costs::pal32_px`] (fitted).
-const PAL32_PX: f64 = 1.8832;
-const RUN_SLACK: f64 = 148.343;
+const PAL32_PX: f64 = 1.8826;
+const RUN_SLACK: f64 = 117.103;
 const PT_LAYERS: [f64; 4] = [0.0, 2980.0, 5067.0, 5245.0];
 /// The memory's part of them (from the display-on times, where the memory is the bottleneck).
 const PT_MEM: [f64; 4] = [0.0, 2249.0, 3933.0, 4048.0];
@@ -162,6 +174,8 @@ struct Shape {
     no_z_write: bool,
     /// Culled by the ISP (`isp::Setup::new`'s test): in the lists, drawing nothing.
     culled: bool,
+    /// The ISP word's cache-bypass bit (21): the TA sets it on polygons in one tile only.
+    bypass: bool,
 }
 
 impl Shape {
@@ -172,7 +186,7 @@ impl Shape {
         }
         let zs = p.verts.map(|v| v.z as f64);
         let culled = crate::isp::Setup::new(p, cfg).is_none();
-        Shape { xy, nverts: p.nverts, samp: Sampler::new(p, vram, scatter), depth: p.isp.depth_mode(), zs, no_z_write: p.isp.z_write_disable(), culled }
+        Shape { xy, nverts: p.nverts, samp: Sampler::new(p, vram, scatter), depth: p.isp.depth_mode(), zs, no_z_write: p.isp.z_write_disable(), culled, bypass: p.isp.0 & (1 << 21) != 0 }
     }
 
     /// The middle of its bounding box's part of tile (`tx`, `ty`).
@@ -228,18 +242,15 @@ pub struct Costs {
     pub mem_entry: f64,
     pub tr_hide: f64,
     pub tex_entry: f64,
-    pub isp_tri: f64,
     /// [opaque, translucent] modifier volumes: the ISP an entry and a triangle; the TSP a
     /// translucent one's entry.
     pub isp_mod_entry: [f64; 2],
     pub isp_mod_tri: [f64; 2],
     pub tsp_trmod: f64,
-    /// The geometry's (fitted first to rounds 1-5). The ISP a translucent entry that
-    /// covers some of the tile (`isp_tri` each triangle of it past the first); an opaque
-    /// or punch-through primitive of an entry that only touches the tile's edge; a
-    /// translucent polygon's pass, a row it reaches and a pixel it covers; the partial
-    /// surfaces' runs ([`RUN_COST`]) scaled.
-    pub isp_entry: f64,
+    /// The geometry's (fitted first to rounds 1-5). The ISP an opaque or punch-through
+    /// primitive of an entry that only touches the tile's edge; a translucent polygon's
+    /// pass, a row it reaches and a pixel it covers; the partial surfaces' runs
+    /// ([`RUN_COST`]) scaled.
     pub isp_edge: f64,
     pub tr_poly: f64,
     pub tr_row: f64,
@@ -248,19 +259,25 @@ pub struct Costs {
     /// How much of the shorter of a tile's ISP and TSP work its tile still pays (0: they
     /// overlap wholly, the longest is the tile's time).
     pub overlap: f64,
-    /// The ISP's auto-sort of a tile's translucent polygons: cycles each entry and visible
-    /// layer (the most translucent layers over a pixel the opaque surfaces leave: hidden
-    /// ones cost no sorting, Jet Grind Radio's tiles).
-    pub isp_sort: f64,
+    /// The ISP's translucent passes (`hil/gen/trsort.recipe`). The first is as the opaque
+    /// one: the longer of the primitives' fetches and their rows, hidden or not, and
+    /// `tr_base` for having the list. The auto-sort takes a pass for every two layers
+    /// that show (the most translucent layers over a pixel the opaque surfaces leave:
+    /// 16 full-tile layers cost eight passes over them all; polygons behind opaque
+    /// ones add no pass). A later pass costs `tr_pass` and the rows again of the
+    /// primitives that show; those hidden everywhere are skipped, but only among the
+    /// first [`ISP_CACHE`] the ISP holds: the rest are fetched again each pass. The TSP
+    /// has `tr_slack` cycles of a pass's work to go on with while the ISP makes the next;
+    /// what a later pass takes beyond that it waits for (layers of full-tile polygons
+    /// cost the TSP's time alone, of stripes or small cells nearly the sum of both).
+    pub tr_base: f64,
+    pub tr_pass: f64,
+    pub tr_slack: f64,
     /// The ISP's more in a tile with punch-through polygons.
     pub isp_pt: f64,
-    /// The ISP a row of the tile a translucent entry has a pixel in.
-    pub isp_row: f64,
     /// The ISP a row of the tile a modifier volume's triangle reaches.
     pub mod_row: f64,
-    /// The auto-sort's more: each translucent triangle's rows, and each translucent
-    /// modifier volume's entry, a visible layer.
-    pub isp_sort_row: f64,
+    /// The auto-sort's more a translucent modifier volume's entry, a pass.
     pub isp_sort_mod: f64,
     /// The ISP a tile, whatever is in it.
     pub isp_tile: f64,
@@ -294,12 +311,10 @@ pub struct Costs {
     pub bus_vis: [f64; PPP_BINS],
     pub bus_free: f64,
     pub half_frac: f64,
-    /// The pixel stage's more for a primitive of short spans ([`narrow_class`]: its
-    /// pixels a span under 1.5, and up to 4.2). Alone, `hil/gen/thin.recipe` and
-    /// `trgrid.recipe` ask 50 and 14 (a triangle one pixel wide costs 55 and 12.7 a row
-    /// whatever its list, a quad two wide 14 and 9 a row); pvr_timing's small cells over
-    /// a background (rounds 3 and 9) ask none, and the fit over both leaves 1 and 7.
-    pub narrow: [f64; 2],
+    /// A row's primitive past the span sorter's reach, a row: past the 16th and, more,
+    /// past the 24th ([`DENSE`]; `hil/gen/narrow.recipe`: stripes a pixel wide cost 8 a
+    /// span up to fifteen and the background in a row, the next eight 18, the rest 27).
+    pub dense: [f64; 2],
     /// A translucent primitive's visible spans, of [`RUN_COST`] (the same stage shades
     /// them: translucent grids cost what opaque ones do).
     pub tr_run: f64,
@@ -581,13 +596,67 @@ fn mip_drop(k: f64, w: f64, maxl: u32) -> u32 {
     if lod < 0 { 0 } else { (lod as u32).min(maxl) }
 }
 
-/// An entry that shows in a tile: its primitives that show a pixel, its pixels there, and
-/// its vertices.
+/// An entry that shows in a tile: its primitives that show a pixel, its pixels there, its
+/// vertices; its parameters' address (the background's [`BG_KEY`]), which of its
+/// primitives show (bit k its kth; the 16th on share the last), and its cache-bypass bit.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct VisEntry {
     pub prims: u16,
     pub px: u16,
     pub verts: u8,
+    pub key: u32,
+    pub mask: u16,
+    pub bypass: bool,
+}
+
+/// The translucent primitives of a tile the ISP holds from pass to pass (and so can skip
+/// when a pass found them hidden): `hil/gen/trsort.recipe`'s hidden cells cost a pass
+/// each up to about five layers of 32 triangles behind 4 or 8 strips that show, and
+/// every later pass past that.
+pub(crate) const ISP_CACHE: u32 = 176;
+
+/// The background plane's [`VisEntry::key`].
+pub const BG_KEY: u32 = 0x0FFF_FFFF;
+
+/// The primitives a row may show before the span sorter falls behind, and before it falls
+/// further ([`Costs::dense`]).
+pub(crate) const DENSE: [u32; 2] = [16, 24];
+
+/// A row of `n` primitives into a tile's count past each of [`DENSE`].
+pub(crate) fn dense_row(dense: &mut [u32; 2], n: u32) {
+    for (d, at) in dense.iter_mut().zip(DENSE) {
+        *d += n.saturating_sub(at);
+    }
+}
+
+/// The TSP's parameter cache: the 16 primitives set up last (`hil/gen/narrow.recipe` with
+/// the span sorter off, `SPAN_SORT_CFG` 0: fifteen stripes and the background in a row
+/// cost 20 a span, a sixteenth makes every span a 78-cycle setup). A key is a primitive:
+/// an entry's parameters and which of its triangles.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct ParamCache {
+    keys: [u32; 16],
+    len: u8,
+}
+
+impl ParamCache {
+    /// Whether `key` is cached; it is the newest now either way (the oldest dropped).
+    fn touch(&mut self, key: u32) -> bool {
+        let n = self.len as usize;
+        match self.keys[..n].iter().position(|&k| k == key) {
+            Some(i) => {
+                self.keys[..=i].rotate_right(1);
+                true
+            }
+            None => {
+                let m = (n + 1).min(16);
+                self.keys[..m].rotate_right(1);
+                self.keys[0] = key;
+                self.len = m as u8;
+                false
+            }
+        }
+    }
 }
 
 /// A tile's work before texturing and [`Costs`]' terms, its textured pixels, and what
@@ -619,19 +688,24 @@ pub struct TileFeatures {
     pub op_entries: u32,
     pub op_edge_prims: u32,
     pub op_prim_rows: u32,
-    /// The translucent entries that reach inside the tile and their triangles past each
-    /// one's first ([`Costs::isp_entry`], `isp_tri`).
-    pub tr_isp_entries: u32,
-    pub tr_extra_tris: u32,
+    /// The translucent primitives of entries that reach inside the tile and the rows
+    /// their boxes reach (the ISP's first pass); the rows of those that show anywhere,
+    /// among the first [`ISP_CACHE`] (each later pass's); and those past it, with
+    /// their rows (fetched again each later pass).
+    pub tr_prims: u32,
+    pub tr_prim_rows: u32,
+    pub tr_later_rows: u32,
+    pub tr_uncached: u32,
+    pub tr_uncached_rows: u32,
     /// The render's [`mem_class`], and the vertices of the opaque and punch-through
     /// entries the ISP fetches ([`Costs::bus_isp`]).
     pub mem_class: u8,
     pub op_verts: u32,
-    /// The opaque and the translucent primitives of short spans that show, by
-    /// [`narrow_class`], and the translucent primitives' visible spans by length
-    /// ([`run_class`]).
-    pub op_narrow: [u32; 2],
-    pub tr_narrow: [u32; 2],
+    /// The rows' primitives past the span sorter's reach ([`DENSE`]: summed over the
+    /// rows, those past 16 and those past 24), opaque and translucent, and the
+    /// translucent primitives' visible spans by length ([`run_class`]).
+    pub op_dense: [u32; 2],
+    pub tr_dense: [u32; 2],
     pub tr_runs: [u32; 7],
     /// The entries that show: the opaque and punch-through ones in the order the
     /// tile's rows meet them (the background one), then the translucent ones in their
@@ -753,17 +827,6 @@ pub(crate) fn run_class(len: u32) -> usize {
     }
 }
 
-/// A primitive of short spans, by its visible pixels and the spans they make: 0 under
-/// 1.5 pixels a span (a triangle or quad one pixel wide, a strip's two wide), 1 up to
-/// 4.2 (quads two to four wide), none past that.
-pub(crate) fn narrow_class(px: u32, spans: u32) -> Option<usize> {
-    if spans == 0 || px * 10 > spans * 42 {
-        None
-    } else {
-        Some((px * 2 >= spans * 3) as usize)
-    }
-}
-
 /// A tile's partial runs by length ([`RUN_COST`]'s classes): each row's runs of one
 /// primitive, rows of one primitive left out.
 pub(crate) fn run_counts<T: PartialEq + Copy>(owner: &[[T; 32]; 32]) -> [u32; 7] {
@@ -814,77 +877,75 @@ pub fn earliest(tiles: usize) -> u64 {
 const TEX_COST: [[[[f64; KNOTS.len()]; 2]; 2]; CLASSES] = [
     // tw16
     [
-        [[0.0000, 0.0000, 0.0000, 0.0000, 0.0441, 0.0000, 0.8129, 1.7676, 3.3626, 2.2262, 5.0614, 2.8968], [0.0335, 0.0141, 0.0000, 0.0000, 0.0000, 0.0225, 0.7800, 1.1521, 0.4966, 0.0470, 0.0000, 0.0000]], // point: top, lower
-        [[0.0000, 0.0000, 0.0000, 0.0001, 0.5482, 0.0000, 2.3037, 0.0000, 2.6766, 4.5038, 9.1086, 2.1522], [0.1952, 0.1076, 0.0260, 0.0000, 0.0000, 0.3426, 3.2670, 0.0000, 0.0000, 0.4574, 1.6546, 5.3018]], // bilinear: top, lower
+        [[0.0000, 0.0000, 0.0000, 0.0000, 0.0382, 0.0000, 0.8094, 1.7655, 3.3586, 2.2097, 5.0590, 2.8979], [0.0471, 0.0205, 0.0000, 0.0000, 0.0000, 0.0052, 0.7673, 1.1350, 0.4753, 0.0359, 0.0000, 0.0000]], // point: top, lower
+        [[0.0000, 0.0000, 0.0000, 0.0000, 0.5255, 0.0000, 2.3009, 0.0000, 2.6702, 4.4985, 9.1166, 2.0657], [0.2325, 0.1229, 0.0298, 0.0000, 0.0000, 0.4596, 3.2659, 0.0000, 0.0000, 0.4783, 1.6867, 5.3792]], // bilinear: top, lower
     ],
     // lin16
     [
-        [[0.0000, 0.0000, 0.0162, 0.0675, 0.1722, 0.3513, 0.6295, 1.0359, 1.5374, 2.1018, 2.7002, 3.3108], [0.4425, 0.9849, 1.5317, 2.0895, 2.6657, 3.2659, 3.8936, 4.5486, 5.2279, 5.9254, 6.6340, 7.3470]], // point: top, lower
-        [[0.0000, 0.5624, 1.1772, 1.8833, 2.7185, 2.7224, 2.1192, 3.4919, 6.3336, 10.1456, 14.4451, 18.7629], [5.9683, 5.9790, 5.9928, 6.0147, 6.0499, 6.1026, 6.1753, 6.2679, 6.3782, 6.5018, 6.6336, 6.7686]], // bilinear: top, lower
+        [[0.0000, 0.0000, 0.0140, 0.0638, 0.1687, 0.3503, 0.6259, 1.0161, 1.4894, 2.0156, 2.5690, 3.1310], [0.3865, 0.9532, 1.5225, 2.0992, 2.6888, 3.2962, 3.9238, 4.5719, 5.2375, 5.9162, 6.6023, 7.2909]], // point: top, lower
+        [[0.0000, 0.5567, 1.1732, 1.8802, 2.6931, 2.6690, 2.1166, 3.8456, 7.4870, 12.6232, 18.7233, 25.0842], [5.9276, 5.9559, 5.9861, 6.0217, 6.0667, 6.1246, 6.1973, 6.2849, 6.3853, 6.4952, 6.6105, 6.7276]], // bilinear: top, lower
     ],
     // pal8
     [
-        [[0.0000, 0.0095, 0.0284, 0.0641, 0.1267, 0.2292, 0.3908, 0.6419, 0.9621, 1.3303, 1.7258, 2.1312], [0.0000, 0.2344, 0.5043, 0.8260, 1.2039, 1.6333, 2.1074, 2.6194, 3.1622, 3.7273, 4.3055, 4.8886]], // point: top, lower
-        [[0.0025, 0.0004, 0.0000, 0.0000, 0.0844, 0.2607, 0.5241, 0.8692, 1.2589, 1.6559, 2.0571, 2.4599], [0.0000, 0.2566, 0.5458, 0.8829, 1.2716, 1.7079, 2.1852, 2.6974, 3.2378, 3.7986, 4.3714, 4.9488]], // bilinear: top, lower
+        [[0.0000, 0.0133, 0.0361, 0.0731, 0.1311, 0.2280, 0.3871, 0.6227, 0.9193, 1.2582, 1.6197, 1.9882], [0.0000, 0.2555, 0.5420, 0.8735, 1.2526, 1.6761, 2.1396, 2.6375, 3.1625, 3.7059, 4.2594, 4.8163]], // point: top, lower
+        [[0.0031, 0.0009, 0.0000, 0.0000, 0.0815, 0.2561, 0.5205, 0.8666, 1.2556, 1.6483, 2.0433, 2.4392], [0.0000, 0.2760, 0.5806, 0.9267, 1.3165, 1.7472, 2.2148, 2.7139, 3.2379, 3.7789, 4.3291, 4.8824]], // bilinear: top, lower
     ],
     // pal4
     [
-        [[0.2662, 0.2650, 0.2573, 0.2332, 0.1865, 0.1178, 0.0456, 0.0206, 0.0359, 0.0818, 0.1462, 0.2176], [0.0000, 0.0541, 0.1162, 0.1901, 0.2767, 0.3751, 0.4836, 0.6007, 0.7248, 0.8539, 0.9861, 1.1193]], // point: top, lower
-        [[0.0053, 0.0021, 0.0000, 0.0000, 0.0418, 0.1281, 0.2448, 0.3785, 0.5170, 0.6472, 0.7740, 0.8999], [0.0000, 0.0813, 0.1673, 0.2599, 0.3599, 0.4665, 0.5789, 0.6962, 0.8174, 0.9415, 1.0673, 1.1937]], // bilinear: top, lower
+        [[0.3465, 0.3315, 0.3104, 0.2701, 0.2028, 0.1184, 0.0418, 0.0039, 0.0025, 0.0293, 0.0717, 0.1191], [0.0000, 0.0589, 0.1248, 0.2009, 0.2878, 0.3848, 0.4909, 0.6048, 0.7248, 0.8491, 0.9756, 1.1029]], // point: top, lower
+        [[0.0058, 0.0025, 0.0000, 0.0000, 0.0305, 0.1154, 0.2410, 0.3770, 0.5172, 0.6547, 0.7901, 0.9245], [0.0000, 0.0841, 0.1722, 0.2661, 0.3662, 0.4720, 0.5830, 0.6985, 0.8174, 0.9387, 1.0614, 1.1844]], // bilinear: top, lower
     ],
     // vq
     [
-        [[2.1907, 1.6872, 1.1665, 0.6067, 0.0004, 0.0000, 0.0000, 1.1146, 2.9247, 5.0438, 7.7970, 10.8940], [0.0537, 0.0387, 0.0242, 0.0122, 0.0042, 0.0000, 0.0000, 0.0000, 0.1027, 0.6695, 1.4925, 2.4083]], // point: top, lower
-        [[2.6089, 1.3845, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.6157, 0.3054, 3.7164, 5.1493, 5.5561], [1.7838, 1.3406, 0.9174, 0.5318, 0.2570, 1.4443, 0.0000, 0.1756, 0.2118, 1.4046, 1.2780, 0.4412]], // bilinear: top, lower
+        [[2.3431, 1.7825, 1.2144, 0.6241, 0.0004, 0.0000, 0.0000, 1.1015, 2.9184, 5.0823, 7.6979, 10.6057], [0.0522, 0.0399, 0.0284, 0.0197, 0.0157, 0.0160, 0.0175, 0.0131, 0.0000, 0.2486, 0.6587, 1.1271]], // point: top, lower
+        [[2.6437, 1.3281, 0.0000, 0.0000, 0.0000, 0.0000, 0.0000, 0.5956, 0.2969, 3.8886, 5.4621, 6.1745], [0.6541, 0.3589, 0.1158, 0.0000, 0.1224, 1.4763, 0.0000, 0.1500, 0.1850, 1.4010, 1.3531, 0.4927]], // bilinear: top, lower
     ],
 ];
 
 /// VQ's more at scattered indices ([`Costs::vq_scatter`]).
 #[rustfmt::skip]
 const VQ_SCATTER: [[[f64; KNOTS.len()]; 2]; 2] = [
-    [[0.5955, 0.4985, 0.3978, 0.2856, 0.1541, 0.5270, 0.9206, 0.8519, 0.5737, 0.3367, 0.1536, 0.0000], [0.1578, 0.8032, 1.4417, 2.0561, 2.6192, 3.0941, 3.4321, 3.5727, 3.4517, 3.1814, 2.8300, 2.4490]], // point: top, lower
-    [[0.0640, 0.0002, 0.0000, 0.0000, 0.5445, 0.0316, 2.0639, 3.1249, 3.5453, 1.1906, 1.9877, 0.7887], [7.4837, 6.1199, 4.6542, 2.9863, 1.2448, 0.0000, 0.0000, 4.8639, 6.2710, 2.2927, 0.4499, 0.0000]], // bilinear: top, lower
+    [[0.5668, 0.4675, 0.3698, 0.2696, 0.1499, 0.5230, 0.9105, 0.8358, 0.5514, 0.3101, 0.1297, 0.0000], [0.3158, 0.9370, 1.5501, 2.1364, 2.6701, 3.1218, 3.4561, 3.6222, 3.5473, 3.3583, 3.1194, 2.8649]], // point: top, lower
+    [[0.0536, 0.0018, 0.0000, 0.0000, 0.5331, 0.0000, 2.0448, 3.1112, 3.5208, 0.7785, 1.6157, 0.5957], [8.4952, 6.9372, 5.2997, 3.4553, 1.4683, 0.0000, 0.0000, 4.9769, 6.4179, 2.3118, 0.4436, 0.0000]], // bilinear: top, lower
 ];
 
 /// The texture costs the count uses (`examples/texfit` fits them: see its notes).
 pub static COSTS: Costs = Costs {
     cost: TEX_COST,
     vq_scatter: VQ_SCATTER,
-    mem: [0.842, 0.936, 0.691, 2.245, 0.881],
+    mem: [0.846, 0.942, 0.698, 2.473, 0.884],
     mem_entry: 73.1,
-    tr_hide: 2.2789,
-    tex_entry: 59.3689,
-    isp_tri: 49.6628,
-    isp_mod_entry: [13.7694, 6.2553],
-    isp_mod_tri: [9.0463, 3.57],
-    tsp_trmod: 9.2222,
-    isp_entry: 0.0,
-    isp_edge: 0.0,
-    tr_poly: 4.7331,
+    tr_hide: 2.2841,
+    tex_entry: 63.2478,
+    isp_mod_entry: [14.1127, 0.0],
+    isp_mod_tri: [9.1628, 0.0],
+    tsp_trmod: 16.8383,
+    isp_edge: 14.7209,
+    tr_poly: 13.7241,
     tr_row: 0.0,
-    tr_pixel: 2.0087,
+    tr_pixel: 1.9705,
     run_scale: 1.0,
     overlap: 0.000,
-    isp_sort: 23.8364,
-    isp_pt: 4610.3193,
-    isp_row: 6.3996,
-    mod_row: 1.231,
-    isp_sort_row: 0.9081,
-    isp_sort_mod: 8.3543,
+    isp_pt: 4612.8106,
+    mod_row: 1.1623,
+    isp_sort_mod: 23.9047,
+    tr_base: 176.6415,
+    tr_pass: 240.0312,
+    tr_slack: 3504.0674,
     isp_tile: 185.9428,
     isp_ahead: 0.0,
-    mix2: 0.344,
-    isp_fetch: 33.1933,
-    isp_fetch_free: 37.6696,
-    isp_op_entry: 4.365,
-    isp_prim_row: 1.9675,
-    tri_floor: 76.8806,
-    bus_isp: 8.2818,
-    bus_vis: [16.4953, 0.0, 0.3804, 8.6735, 4.0243, 9.0714, 8.2098, 6.8697, 8.3592, 0.6919, 0.0, 2.993],
-    bus_free: 276.3197,
-    half_frac: 0.7243,
-    narrow: [1.1155, 6.5791],
-    tr_run: 1.2448,
+    mix2: 0.4522,
+    isp_fetch: 35.6681,
+    isp_fetch_free: 0.0,
+    isp_op_entry: 0.1852,
+    isp_prim_row: 1.9678,
+    tri_floor: 76.956,
+    bus_isp: 7.9996,
+    bus_vis: [15.5253, 0.0, 0.2424, 5.2842, 6.6745, 8.7248, 9.9475, 6.8151, 8.2809, 0.6105, 0.0, 2.7011],
+    bus_free: 257.3441,
+    half_frac: 0.7248,
+    dense: [9.1149, 6.9877],
+    tr_run: 0.9408,
     run_cost: RUN_COST,
     run_slack: RUN_SLACK,
     isp_hide: 1e9,
@@ -893,14 +954,52 @@ pub static COSTS: Costs = Costs {
     ss_px: SS_PX,
     presort_tr: PRESORT_TR,
     pal32_px: PAL32_PX,
-    size: [0.0, 1.0, 1.0212, 0.6619, 1.0219, 1.2944, 1.0224, 1.0237],
+    size: [0.0, 1.0, 1.0206, 0.6211, 1.0214, 1.3058, 1.022, 1.0232],
     tex_cold: 0.0,
 };
 
-/// Count the work of the render the registers and VRAM describe.
+/// Count the work of the render the registers and VRAM describe: [`price`] of its
+/// [`features`], priced in the count's threads. A run of tiles is priced from an empty
+/// parameter cache; its first tiles are kept, with the cache after each, and priced
+/// again from what the run before left until the cache is the same (after sixteen
+/// cached primitives at the latest: from there the run's prices are the render's).
 pub fn work(vram: &Vram, regs: RegDump<'_>) -> Work {
-    // (Priced in the count's threads: the pipeline's simulation is not free.)
-    let (tiles, display_line) = counted(vram, regs, |t| price_tile(&t, &COSTS));
+    struct Run {
+        tiles: Vec<Tile>,
+        head: Vec<(TileFeatures, ParamCache)>,
+        end: ParamCache,
+    }
+    let (runs, display_line) = counted(vram, regs, |fs| {
+        let mut run = Run { tiles: Vec::with_capacity(fs.len()), head: Vec::new(), end: ParamCache::default() };
+        let mut full = false;
+        for f in fs {
+            run.tiles.push(price_tile_after(&f, &COSTS, Some(&mut run.end)));
+            if !full {
+                full = run.end.len as usize == run.end.keys.len();
+                run.head.push((f, run.end));
+            }
+        }
+        run
+    });
+    let mut tiles = Vec::with_capacity(runs.iter().map(|r| r.tiles.len()).sum());
+    let mut cache = ParamCache::default();
+    for (k, mut run) in runs.into_iter().enumerate() {
+        let mut same = k == 0;
+        if !same {
+            for (i, (f, after)) in run.head.iter().enumerate() {
+                run.tiles[i] = price_tile_after(f, &COSTS, Some(&mut cache));
+                if cache == *after {
+                    same = true;
+                    break;
+                }
+            }
+        }
+        // (Not the same by its end: the whole run was priced again, `cache` is its end.)
+        if same {
+            cache = run.end;
+        }
+        tiles.append(&mut run.tiles);
+    }
     work_of(tiles, display_line, &COSTS)
 }
 
@@ -910,11 +1009,20 @@ fn work_of(tiles: Vec<Tile>, display_line: u32, table: &Costs) -> Work {
 
 /// [`Features`] priced with `table`.
 pub fn price(f: &Features, table: &Costs) -> Work {
-    work_of(f.tiles.iter().map(|t| price_tile(t, table)).collect(), f.display_line, table)
+    // (The parameter cache from tile to tile, as the region array has them.)
+    let mut cache = ParamCache::default();
+    work_of(f.tiles.iter().map(|t| price_tile_after(t, table, Some(&mut cache))).collect(), f.display_line, table)
 }
 
 /// A tile's work at `table`'s costs.
 pub fn price_tile(t: &TileFeatures, table: &Costs) -> Tile {
+    price_tile_after(t, table, None)
+}
+
+/// A tile's work in a render, `cache` what the tiles before left in the TSP's parameter
+/// cache (and this one leaves); with none, the tile repeated (its own primitives cached
+/// from the time before, as far as sixteen go).
+pub fn price_tile_after(t: &TileFeatures, table: &Costs, cache: Option<&mut ParamCache>) -> Tile {
     let mut tile = t.tile;
     // A textured entry's memory work: a fixed part, the rest a share of the texels'
     // (round 1's display-on times: point and bilinear 565 agree only so).
@@ -923,18 +1031,24 @@ pub fn price_tile(t: &TileFeatures, table: &Costs) -> Tile {
     // The ISP's opaque and punch-through work: the longer of its fetches and its rows.
     let fetch = table.isp_fetch * t.op_prims as f64 + table.isp_op_entry * t.op_entries as f64 + table.isp_edge * t.op_edge_prims as f64 - table.isp_fetch_free;
     tile.isp += fetch.max(table.isp_prim_row * t.op_prim_rows as f64) + table.isp_tile - ISP_TILE;
-    // Its translucent entries: each, its triangles past the first, its rows; then the sort.
-    tile.isp += table.isp_entry * t.tr_isp_entries as f64 + table.isp_tri * t.tr_extra_tris as f64 + table.isp_row * t.tr_tri_rows as f64;
+    // Its translucent passes: the first as the opaque one, then one more for every two
+    // layers that show past the first two.
+    let passes = if t.presort { 1.0 } else { (t.tr_layers_vis as f64 / 2.0).ceil().max(1.0) };
+    let mut waits = 0.0;
+    if t.tr_prims > 0 {
+        let first = (table.isp_fetch * t.tr_prims as f64).max(table.isp_prim_row * t.tr_prim_rows as f64);
+        let later = table.tr_pass + table.isp_prim_row * t.tr_later_rows as f64 + (table.isp_fetch * t.tr_uncached as f64).max(table.isp_prim_row * t.tr_uncached_rows as f64);
+        tile.isp += table.tr_base + first + (passes - 1.0) * later;
+        waits = (passes - 1.0) * (later - table.tr_slack).max(0.0);
+    }
     for k in 0..2 {
         tile.isp += table.isp_mod_entry[k] * t.mod_entries[k] as f64 + table.isp_mod_tri[k] * t.mod_tris[k] as f64;
     }
-    let sort_layers = if t.presort { 1 } else { t.tr_layers_vis } as f64;
-    tile.isp += table.isp_sort * t.tr_entries as f64 * sort_layers;
     if t.tile.pt > 0 {
         tile.isp += table.isp_pt;
     }
     tile.isp += table.mod_row * t.mod_rows as f64;
-    tile.isp += (table.isp_sort_row * t.tr_tri_rows as f64 + table.isp_sort_mod * t.mod_entries[1] as f64) * sort_layers;
+    tile.isp += table.isp_sort_mod * t.mod_entries[1] as f64 * passes;
     // The TSP: each pass's pixel work (the textures', the short runs'; with the
     // parameters on the framebuffer's chip, their reads'), shared among the primitives
     // that show by their pixels, behind their setups ([`tsp_pipe`]).
@@ -945,10 +1059,10 @@ pub fn price_tile(t: &TileFeatures, table: &Costs) -> Tile {
     } else {
         0.0
     };
-    let narrow = |n: &[u32; 2]| table.narrow[0] * n[0] as f64 + table.narrow[1] * n[1] as f64;
-    let mut op = tile.tsp + table.run_scale * run_cost(&t.runs, table) + table.mix2 * t.mix2 as f64 + bus + narrow(&t.op_narrow);
+    let dense = |n: &[u32; 2]| table.dense[0] * n[0] as f64 + table.dense[1] * n[1] as f64;
+    let mut op = tile.tsp + table.run_scale * run_cost(&t.runs, table) + table.mix2 * t.mix2 as f64 + bus + dense(&t.op_dense);
     let tr_runs: f64 = t.tr_runs.iter().zip(table.run_cost).map(|(&k, c)| k as f64 * c).sum();
-    let tr_tsp = table.tr_poly * t.tile.tr as f64 + table.tr_row * t.tr_rows as f64 + table.tr_pixel * t.tr_px + table.tr_run * tr_runs + narrow(&t.tr_narrow);
+    let tr_tsp = table.tr_poly * t.tile.tr as f64 + table.tr_row * t.tr_rows as f64 + table.tr_pixel * t.tr_px + table.tr_run * tr_runs + dense(&t.tr_dense);
     let mut tr = if t.presort { table.presort_tr * tr_tsp } else { tr_tsp } + table.tsp_trmod * t.mod_entries[1] as f64;
     for u in &t.tex {
         let (ts, m) = table.price(u);
@@ -960,26 +1074,33 @@ pub fn price_tile(t: &TileFeatures, table: &Costs) -> Tile {
         }
         tile.mem += m;
     }
-    tile.tsp = tsp_pipe(&t.vis_op, op, &t.vis_tr, tr, table.tri_floor);
+    tile.tsp = match cache {
+        Some(c) => tsp_pipe(&t.vis_op, op, &t.vis_tr, tr, table.tri_floor, c, false),
+        None => tsp_pipe(&t.vis_op, op, &t.vis_tr, tr, table.tri_floor, &mut ParamCache::default(), true),
+    } + waits;
     tile
 }
 
-/// The vertices of set-up primitives the TSP holds ahead of its pixel stage: 16
-/// triangles of two-triangle strips (`hil/gen/thin.recipe`'s part-filled tiles,
-/// `trgrid.recipe`), ten lone triangles (pvr_timing's rounds 9-11: 16 small polygons over
-/// the background cost what six setups do).
-const TSP_FIFO: u32 = 32;
+/// The primitives the TSP's setup may be ahead of its pixel stage: sixteen through the
+/// parameter cache, eight for those that bypass it (`hil/gen/narrow.recipe`'s cells
+/// with the bypass bit: of 16, 24 and 32 small triangles over the background all but
+/// eight cost their setups; without it, all but sixteen).
+const TSP_AHEAD: [usize; 2] = [16, 8];
 
-/// A tile's TSP time, its passes' pixel work `op` and `tr` cycles: the TSP sets a
-/// primitive up (`setup` cycles each) and then shades its pixels, the setups ahead of the
-/// pixels by as many primitives as [`TSP_FIFO`] vertices hold (an entry's first
-/// primitive three, a strip's further ones one each, a quad four). So a tile of many
-/// small primitives takes `setup` each (78: `thin.recipe`, whatever their size or the
-/// memory's placement), one of few its pixel work, and small ones after long work the
-/// setups less what the work before hid (translucent polygons after the opaque pass:
-/// 78 each less ~1070). The steady time of the tile repeated: the tiles of a render
-/// follow one another the same way.
-pub fn tsp_pipe(vis_op: &[VisEntry], op: f64, vis_tr: &[VisEntry], tr: f64, setup: f64) -> f64 {
+/// A tile's TSP time, its passes' pixel work `op` and `tr` cycles. The span sorter hands
+/// the TSP a primitive's spans together, the primitives in the order the rows meet them
+/// (a strip's triangles together). The TSP sets a primitive up (`setup` cycles, 78:
+/// `hil/gen/thin.recipe`, whatever its size) unless it is in the parameter cache
+/// ([`ParamCache`]; a primitive with the bypass bit never is), and then shades its
+/// pixels, the setups ahead of the pixels by up to [`TSP_AHEAD`] primitives. So a tile
+/// of many small primitives takes `setup` each, one of few its pixel work, and small
+/// ones after long work the setups less what the work before hid.
+///
+/// `steady`: the tile repeated (as `hil/tests/frame_replay` times one), its time once
+/// the cache holds what the time before left. Otherwise in a render, after the tiles
+/// that left `cache`: the tile once from that cache, the pipeline as full as the same
+/// tile before it would leave it.
+pub fn tsp_pipe(vis_op: &[VisEntry], op: f64, vis_tr: &[VisEntry], tr: f64, setup: f64, cache: &mut ParamCache, steady: bool) -> f64 {
     let prims = |v: &[VisEntry]| v.iter().map(|e| e.prims as usize).sum::<usize>();
     let (n_op, n_tr) = (prims(vis_op), prims(vis_tr));
     // (Nothing to set up ahead of: the work alone.)
@@ -990,37 +1111,42 @@ pub fn tsp_pipe(vis_op: &[VisEntry], op: f64, vis_tr: &[VisEntry], tr: f64, setu
     let (rate_op, rate_tr) = (op / px(vis_op), tr / px(vis_tr));
     // (Work with no primitive to carry it: after the rest.)
     let loose = if n_op == 0 { op } else { 0.0 } + if n_tr == 0 { tr } else { 0.0 };
-    // The primitives set up and not yet started (their pixels' start, their vertices),
-    // oldest first: a ring (each holds a vertex or more, so no more than TSP_FIFO).
-    const RING: usize = TSP_FIFO as usize;
-    let mut held = [(0.0f64, 0u32); RING];
-    let (mut head, mut len) = (0usize, 0usize);
-    let mut held_verts = 0u32;
+    // When the pixels of the last primitives set up started: a setup waits for the one
+    // TSP_AHEAD before it to start its pixels.
+    let mut started = [0.0f64; 16];
+    let mut setups = 0usize;
     let (mut ready, mut end) = (0.0f64, 0.0f64);
     let mut ends = [0.0f64; 3];
-    for e in ends.iter_mut() {
+    let before = *cache;
+    let passes = if steady { 3 } else { 2 };
+    for (pass, e) in ends.iter_mut().enumerate().take(passes) {
+        if !steady && pass == 1 {
+            *cache = before;
+        }
         for (v, rate) in [(vis_op, rate_op), (vis_tr, rate_tr)] {
             for entry in v {
-                let quad = entry.verts == 4 && entry.prims == 1;
                 let w = rate * entry.px as f64 / entry.prims.max(1) as f64;
-                for k in 0..entry.prims {
-                    let verts = if quad { 4 } else if k == 0 { 3 } else { 1 };
-                    // Set up once the setup before is done and the FIFO has room
-                    // (enough of those before have started their pixels); shaded once
-                    // set up and the pixels before are done.
-                    let mut gate = 0.0f64;
-                    while held_verts + verts > TSP_FIFO && len > 0 {
-                        let (start, n) = held[head];
-                        head = (head + 1) % RING;
-                        len -= 1;
-                        gate = start;
-                        held_verts -= n;
-                    }
-                    ready = (ready + setup).max(gate);
-                    let start = ready.max(end);
-                    held[(head + len) % RING] = (start, verts);
-                    len += 1;
-                    held_verts += verts;
+                // (Each primitive that shows: the mask's bits, or as many as there are.)
+                let exact = entry.mask.count_ones() == entry.prims as u32;
+                let mut mask = entry.mask;
+                for k in 0..entry.prims as u32 {
+                    let index = if exact { mask.trailing_zeros() } else { k.min(15) };
+                    mask &= mask.wrapping_sub(1);
+                    let cached = !entry.bypass && cache.touch(entry.key.wrapping_mul(16).wrapping_add(index));
+                    let start = if cached {
+                        end
+                    } else {
+                        // Set up once the setup before is done and the one TSP_AHEAD
+                        // before has started its pixels; shaded once set up and the
+                        // pixels before are done.
+                        let ahead = TSP_AHEAD[entry.bypass as usize];
+                        let gate = if setups >= ahead { started[(setups - ahead) % 16] } else { 0.0 };
+                        ready = ready.max(gate) + setup;
+                        let start = ready.max(end);
+                        started[setups % 16] = start;
+                        setups += 1;
+                        start
+                    };
                     end = start + w;
                 }
             }
@@ -1028,18 +1154,19 @@ pub fn tsp_pipe(vis_op: &[VisEntry], op: f64, vis_tr: &[VisEntry], tr: f64, setu
         end += loose;
         *e = end;
     }
-    ends[2] - ends[1]
+    ends[passes - 1] - ends[passes - 2]
 }
 
 /// The work of each tile of the render the registers and VRAM describe, before texturing,
 /// and the pixels it textures.
 pub fn features(vram: &Vram, regs: RegDump<'_>) -> Features {
-    let (tiles, display_line) = counted(vram, regs, |t| t);
-    Features { tiles, display_line }
+    let (runs, display_line) = counted(vram, regs, |fs| fs);
+    Features { tiles: runs.into_iter().flatten().collect(), display_line }
 }
 
-/// Each tile's features through `each`, and the display's line length in bytes.
-fn counted<T: Send>(vram: &Vram, regs: RegDump<'_>, each: impl Fn(TileFeatures) -> T + Sync) -> (Vec<T>, u32) {
+/// The tiles' features in runs (a thread's each, in the region array's order) through
+/// `each`, and the display's line length in bytes.
+fn counted<T: Send>(vram: &Vram, regs: RegDump<'_>, each: impl Fn(Vec<TileFeatures>) -> T + Sync) -> (Vec<T>, u32) {
     let cfg = Config::from_regs(regs);
     let write = match regs.get(r::FB_W_CTRL) & 7 {
         0..=3 => WRITE_16,
@@ -1054,30 +1181,28 @@ fn counted<T: Send>(vram: &Vram, regs: RegDump<'_>, each: impl Fn(TileFeatures) 
     let pal32 = regs.get(r::PAL_RAM_CTRL) & 3 == 3;
     // Where the parameters are against the framebuffer written ([`mem_class`]).
     let class = mem_class(regs.get(r::PARAM_BASE), regs.get(r::FB_W_SOF1));
-    let run_of = |c: &[objlist::Region]| -> Vec<T> {
-        tiles_of(vram, &cfg, c, write, h, two_vol)
-            .into_iter()
-            .map(|mut t| {
-                if pal32 {
-                    for u in t.tex.iter_mut() {
-                        u.pal32 = matches!(u.key >> 2, 2 | 3);
-                    }
+    let run_of = |c: &[objlist::Region]| -> T {
+        let mut fs = tiles_of(vram, &cfg, c, write, h, two_vol);
+        for t in fs.iter_mut() {
+            if pal32 {
+                for u in t.tex.iter_mut() {
+                    u.pal32 = matches!(u.key >> 2, 2 | 3);
                 }
-                t.mem_class = class;
-                each(t)
-            })
-            .collect()
+            }
+            t.mem_class = class;
+        }
+        each(fs)
     };
     // The tiles in runs, a thread each (the console's thread may be waiting for the count):
     // each run its own polygons' shapes (those across a run's edge twice).
     let threads = COUNT_THREADS.min(std::thread::available_parallelism().map_or(1, |n| n.get())).max(1);
     let run = regions.len().div_ceil(threads).max(32);
     let tiles = if regions.len() <= run {
-        run_of(&regions)
+        vec![run_of(&regions)]
     } else {
         std::thread::scope(|sc| {
             let hs: Vec<_> = regions.chunks(run).map(|c| sc.spawn(|| run_of(c))).collect();
-            hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
+            hs.into_iter().map(|h| h.join().unwrap()).collect()
         })
     };
     (tiles, ((regs.get(r::FB_R_SIZE) & 0x3FF) + 1) * 4)

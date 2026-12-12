@@ -77,6 +77,12 @@ for hwf in sorted(glob.glob('hil/out/frame_replay/tl_*_hw.txt')) + sorted(glob.g
     prefix = next((d for d in dirs if os.path.exists(f'{d}/frame_{n}.vram')), None)
     if prefix is None:
         continue
+    # (Only renders with the span sorter as games set it, by tag then offset: the model
+    # is of that; hil/gen's frames 22-24 are the same tiles with it off or changed.)
+    with open(f'{prefix}/frame_{n}.regs', 'rb') as rf:
+        rf.seek(0x30)
+        if int.from_bytes(rf.read(4), 'little') != 0x101:
+            continue
     reps, isp = {}, {}
     for l in open(hwf, errors='replace'):
         f = l.split()

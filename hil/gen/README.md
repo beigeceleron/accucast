@@ -26,8 +26,22 @@ The frames measured (the console's records and each tile's parameters: `hil/hw/g
 | 15, 16 | the same | probe8 | `param=0x400000` (the framebuffer's half); `param=0x200000` (the other chip) |
 | 17, 18, 19 | pvr_timing tr_layers_1 (r1 336) | thin, hidden, trgrid | different chips |
 | 20 | the same | thin | `param=0x600000` (the framebuffer's chip, its other half) |
+| 21 | the same | narrow | different chips; the span sorter as games set it (`SPAN_SORT_CFG` 0x101) |
+| 22, 23, 24 | the same | narrow | frame 21 with `SPAN_SORT_CFG` (the `.regs` file's word 0x30) 0, 0x001, 0x10101: not in the fit |
+| 26 | the same | narrow_bypass | narrow with the cache-bypass bit on every polygon, as the TA sets it |
+| 25, 27, 28 | none | none | pvr_timing round 9's cells_16x2, tris_16x4 and cells_16x6 as they are (`hil/out/synth/r9/frame_30`, `118`, `74`), tile by tile |
+| 29 | pvr_timing tr_layers_1 (r1 336) | trsort | different chips |
 
 What they showed is in `accucast_pvr::timing`'s notes: where the parameters are against
 the framebuffer changes a tile's time (`timing::mem_class`); the TSP sets a primitive
-up in 78 cycles, up to 32 vertices' worth ahead of its pixels (`timing::tsp_pipe`); the
-ISP's opaque work is the longer of 33 a primitive and 2 a row of each (`price_tile`).
+up in 78 cycles unless its parameters are among the last 16 it set up, and polygons
+with the bypass bit every time (`timing::ParamCache`, `tsp_pipe`); the span sorter
+falls behind in rows of more than 16 primitives; the ISP's opaque work is the longer of
+33 a primitive and 2 a row of each, and its translucent auto-sort a pass over the
+polygons that show for every two layers of them (`price_tile_after`).
+
+**Set `bypass=1` on a lab polygon that stays inside its tile.** The TA sets that bit
+(ISP word bit 21) on such polygons, and without it the TSP's cache carries a tile's
+primitives over the eight repeats: sixteen 2x2 cells then cost 1,167 cycles over the
+background where the same tile costs 1,757 with the bit, and 1,807 in pvr_timing's own
+render.

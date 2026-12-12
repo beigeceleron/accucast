@@ -21,11 +21,14 @@
 //! `shape=grid` is a regular grid instead of `count` polygons at random places: cells
 //! `gw` x `gh` pixels from the tile's corner (`gxf`, `gyf`: less that fraction of a
 //! cell), `cols` x `rows` of them (default, and at most, the tile filled), the whole grid
-//! `reps` times over; `cell=strip|quad|tri` (a two-triangle strip, a quad array's quad,
-//! the cell's upper right half); `depth=0..7` and `gouraud=0|1` set the depth mode and
+//! `reps` times over; `cw`, `ch` draw each cell that size at the top left of its place,
+//! `xo`, `yo` move the grid that many pixels, `order=rev|shuffle` sends the cells last
+//! to first or in a random order; `cell=strip|quad|tri` (a two-triangle strip, a quad
+//! array's quad, the cell's upper right half); `depth=0..7` and `gouraud=0|1` set the depth mode and
 //! shading, `bypass=0|1` the ISP word's cache-bypass bit, `col=vary` gives each polygon its own colour (default white). Its polygons
 //! all have the layer's first header, never culled; `z` as
-//! above (front and back over the layer's polygons in order) or a fixed value.
+//! above (front and back over the layer's polygons in order, between `z0` and `z1`:
+//! default 0.1 and 0.9) or a fixed value.
 //! `tiles=a..b` puts a layer in tiles a to b-1 only (several sweeps in one render).
 //! A value varies over the tiles (in region order, tile i): `a..b` linear from the first
 //! tile to the last; `a,b,c` in turn (i mod 3); `a,b,c@k` in turn every k tiles (i/k mod
@@ -419,9 +422,14 @@ fn main() -> anyhow::Result<()> {
                 // `rows` of them (default and at most: the tile filled), `reps` times over.
                 let (gw, gh) = (layer.num("gw", ti, n, size), layer.num("gh", ti, n, size));
                 let (gxf, gyf) = (layer.num("gxf", ti, n, 0.0), layer.num("gyf", ti, n, 0.0));
-                let full = |g: f64, f: f64| ((32.0 + f * g) / g).ceil();
-                let cols = layer.num("cols", ti, n, 1e9).min(full(gw, gxf)) as usize;
-                let rows = layer.num("rows", ti, n, 1e9).min(full(gh, gyf)) as usize;
+                // (`cw`, `ch`: a cell drawn that size at the top left of its gw x gh place;
+                // `xo`, `yo`: the grid that many pixels in from the tile's corner;
+                // `order=rev|shuffle`: the cells sent last to first, or in a random order.)
+                let (cw, ch) = (layer.num("cw", ti, n, gw), layer.num("ch", ti, n, gh));
+                let (xo, yo) = (layer.num("xo", ti, n, 0.0), layer.num("yo", ti, n, 0.0));
+                let full = |g: f64, f: f64, o: f64| ((32.0 - o + f * g) / g).ceil().max(0.0);
+                let cols = layer.num("cols", ti, n, 1e9).min(full(gw, gxf, xo)) as usize;
+                let rows = layer.num("rows", ti, n, 1e9).min(full(gh, gyf, yo)) as usize;
                 let reps = layer.num("reps", ti, n, 1.0).round() as usize;
                 let cell = layer.words.get("cell").map_or("strip", String::as_str);
                 // The first header, never culled; `depth` (0-7) and `gouraud` (0/1) set
@@ -446,19 +454,32 @@ fn main() -> anyhow::Result<()> {
                 }
                 let total = reps * rows * cols;
                 let mut k = 0;
+                let mut cells: Vec<(usize, usize)> = (0..rows).flat_map(|r| (0..cols).map(move |c| (r, c))).collect();
+                match layer.words.get("order").map(String::as_str) {
+                    Some("rev") => cells.reverse(),
+                    Some("shuffle") => {
+                        for i in (1..cells.len()).rev() {
+                            cells.swap(i, (rng.next() * (i + 1) as f64) as usize % (i + 1));
+                        }
+                    }
+                    Some(o) if o != "fwd" => anyhow::bail!("order {o}"),
+                    _ => {}
+                }
                 for _ in 0..reps {
-                    for r in 0..rows {
-                        for c in 0..cols {
+                    {
+                        for &(r, c) in &cells {
                             k += 1;
+                            // (`z0`, `z1`: the depths front, back and random run between.)
+                            let (z0, z1) = (layer.num("z0", ti, n, 0.1), layer.num("z1", ti, n, 0.9));
                             let z = match zmode {
-                                "random" => 0.1 + 0.9 * rng.next(),
-                                "front" => 0.1 + 0.8 * k as f64 / (total + 1) as f64,
-                                "back" => 0.9 - 0.8 * k as f64 / (total + 1) as f64,
+                                "random" => z0 + (z1 - z0) * rng.next(),
+                                "front" => z0 + (z1 - z0) * k as f64 / (total + 1) as f64,
+                                "back" => z1 - (z1 - z0) * k as f64 / (total + 1) as f64,
                                 v => v.parse()?,
                             };
-                            let (x0, y0) = (bx + (c as f64 - gxf) * gw, by + (r as f64 - gyf) * gh);
-                            let (du, dv) = (gw * 2f64.powf(tpp) / h.tw.max(1) as f64, gh * 2f64.powf(tpp) / h.th.max(1) as f64);
-                            let at = |fx: f64, fy: f64| (x0 + fx * gw, y0 + fy * gh, fx * du, fy * dv);
+                            let (x0, y0) = (bx + xo + (c as f64 - gxf) * gw, by + yo + (r as f64 - gyf) * gh);
+                            let (du, dv) = (cw * 2f64.powf(tpp) / h.tw.max(1) as f64, ch * 2f64.powf(tpp) / h.th.max(1) as f64);
+                            let at = |fx: f64, fy: f64| (x0 + fx * cw, y0 + fy * ch, fx * du, fy * dv);
                             let verts: Vec<(f64, f64, f64, f64)> = match cell {
                                 "tri" => vec![at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0)],
                                 "quad" => vec![at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0), at(0.0, 1.0)],
