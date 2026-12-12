@@ -85,6 +85,7 @@ fn parse(path: &str) -> Log {
                         if *t == "read" {
                             break;
                         }
+                        let t = t.split_once(':').map_or(*t, |x| x.0);
                         let (a, b) = t.split_once('/').unwrap_or((t, "2048"));
                         if let (Ok(a), Ok(b)) = (a.parse(), b.parse()) {
                             r.chunks.push((a, b));

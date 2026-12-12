@@ -39,8 +39,13 @@
 //! After data, the byte count register reads the limit the host wrote again. By DMA
 //! (features bit 0) the drive stays busy (`0x80`) with reason 2 and no interrupt while the
 //! G1 DMA takes the data, the byte count counting down from the whole transfer; after the
-//! last byte, reason 3, byte count 0, `0x50` and one interrupt. (G1 DMA moves at once here;
-//! its time is not modelled.)
+//! last byte, reason 3, byte count 0, `0x50` and one interrupt.
+//!
+//! A read's data reach the host as the drive has them ([`Stream`], `hil/tests/gd_time` on the
+//! GDemu): by PIO a DRQ for each piece (the next busy until the drive has it), by DMA the G1
+//! DMA moving each piece once the drive has it ([`Gdrom::dma_plan`]). The GDemu's pieces are
+//! four sectors whatever the byte count limit; the GD-M profiles spread the model's transfer
+//! time over the sectors.
 //!
 //! ATA commands that are not PACKET, as measured (`hil/tests/gd_ata`, `hil/hw/gd_ata.txt`;
 //! the drive answers the same whichever device the drive select register names, and that
@@ -295,28 +300,149 @@ impl Profile {
         })
     }
 
-    /// CPU cycles from the last packet byte to the answer: data, or completion. `read` is a
-    /// CD_READ's first frame address and sector count; the GD-M profiles charge it by where
-    /// the head was ([`Head`], which they move), the others by its length. With it, the
-    /// GD-M model's account of the read, for diagnostics.
-    fn answer_time(self, head: &mut Head, read: Option<(u32, u32)>) -> (u64, Option<ReadTime>) {
-        let sectors = read.map_or(0, |r| r.1);
+    /// How a read of sectors of `lens` bytes each, from frame address `fad`, reaches the
+    /// host, the packet having come at `now`: in pieces, each with the cycle the drive has
+    /// it. `cont`: the read starts where the last one ended. The GD-M profiles charge it by
+    /// where the head was ([`Head`], which they move) and return the model's account of the
+    /// read, for diagnostics.
+    fn read_plan(self, head: &mut Head, cont: bool, now: u64, fad: u32, lens: &[usize]) -> (Stream, Option<ReadTime>) {
+        let n = lens.len();
+        let ends: Vec<usize> = lens.iter().scan(0, |e, l| { *e += l; Some(*e) }).collect();
         match self {
-            // Non-read commands answered within the probe's 8,800-cycle polling step; reads
-            // by PIO had data after 104k-136k cycles for one sector, by DMA after 193k for
-            // two and 323k for four (`gd_probe`).
-            Profile::Gdemu if sectors == 0 => (COMMAND_CYCLES, None),
-            Profile::Gdemu => (63_000 + 65_000 * sectors as u64, None),
-            Profile::Gdm(_) if sectors == 0 => (COMMAND_CYCLES, None),
-            // The model's whole time passes before the data is offered (`[INFER]`: the
-            // notes say what a read costs, not when within it the host sees data), with no
-            // command overhead on top: the model has none.
+            // The HIL console's GDemu (`hil/tests/gd_time` size and dma, dcload-ip CD-R): the
+            // data come in pieces of four sectors. The first is offered after a time that
+            // depends on the read's length ([`GDEMU_FIRST`]), less [`GDEMU_AHEAD`] when the
+            // read continues the last one (it read a sector ahead); each later piece follows
+            // [`GDEMU_SECTOR`] a sector after the one before ([`GDEMU_LAST`] less for the
+            // last), but no sooner than [`GDEMU_REFILL`] a sector after the host has taken
+            // all of the one before (it fills its buffer only once it is empty).
+            Profile::Gdemu => {
+                let mut pieces = Vec::new();
+                let mut ready = now + GDEMU_FIRST[n.min(6) - 1] - if cont { GDEMU_AHEAD } else { 0 };
+                for (j, first) in (0..n).step_by(4).enumerate() {
+                    let k = (n - first).min(4);
+                    let mut refill = 0;
+                    if j > 0 {
+                        ready += GDEMU_SECTOR * k as u64;
+                        if first + k == n {
+                            ready -= GDEMU_LAST;
+                        }
+                        refill = GDEMU_REFILL * k as u64;
+                    }
+                    pieces.push(Piece { end: ends[first + k - 1], ready, refill });
+                }
+                (Stream { pieces, whole_pieces: true, drained: 0, done_pio: 0, done_dma: GDEMU_DONE_DMA }, None)
+            }
+            // The GD-M model's time for the read, its transfer part spread evenly over the
+            // sectors after the rest (readahead, seek): each sector is the host's as the model
+            // has finished reading it (`[INFER]`: the notes say what a read costs, not when
+            // within it the host sees data). At least [`COMMAND_CYCLES`] to the first.
             Profile::Gdm(m) => {
-                let fad = read.map_or(0, |r| r.0);
-                let t = m.read(head, fad.saturating_sub(150), sectors);
-                (ms_to_cycles(t.ms).max(COMMAND_CYCLES), Some(t))
+                let t = m.read(head, fad.saturating_sub(150), n as u32);
+                let total = ms_to_cycles(t.ms).max(COMMAND_CYCLES);
+                let transfer = ms_to_cycles(t.transfer_ms).min(total);
+                let start = now + total - transfer;
+                let pieces = (0..n)
+                    .map(|i| Piece { end: ends[i], ready: (start + transfer * (i as u64 + 1) / n as u64).max(now + COMMAND_CYCLES), refill: 0 })
+                    .collect();
+                (Stream { pieces, whole_pieces: false, drained: 0, done_pio: 0, done_dma: 0 }, Some(t))
             }
         }
+    }
+}
+
+/// GDemu: cycles from the packet to the first piece of a read of 1, 2, ... 6 or more sectors
+/// (`gd_time` size, cold; PIO and DMA agree). The first piece is four sectors at most, but
+/// for five and six it comes later still: the GDemu reads one or two sectors more first.
+const GDEMU_FIRST: [u64; 6] = [133_000, 194_300, 262_000, 322_100, 370_000, 408_900];
+/// GDemu: how much sooner the first piece comes when the read starts where the last ended
+/// (the mean over 1 to 64 sectors, 54k-71k each).
+const GDEMU_AHEAD: u64 = 62_700;
+/// GDemu: cycles a sector between pieces when the host keeps up (by DMA: a piece every
+/// 258,500-267,000 cycles).
+const GDEMU_SECTOR: u64 = 65_000;
+/// GDemu: how much sooner the last piece comes (216,400 after the one before for a whole
+/// piece, where the others take 260,000).
+const GDEMU_LAST: u64 = 43_500;
+/// GDemu: cycles a sector from the host's taking the last byte of a piece to the next being
+/// offered (by PIO: 22,500, 44,000, 65,000 and 87,000 for one to four sectors).
+const GDEMU_REFILL: u64 = 21_750;
+/// GDemu: cycles from a DMA read's last byte to completion. (After a PIO read's last word
+/// it completes at once: within the 270-430 cycles of the probe's next status reads.)
+const GDEMU_DONE_DMA: u64 = 176;
+
+/// The G1 DMA from the drive: cycles from `SB_GDST` to its first byte, and per byte while
+/// the drive has data (`gd_time` dma on the GDemu: `SB_GDLEND` counts 2,048 bytes every
+/// 32,600 cycles within a piece, 8,192 in 130,450), as a fraction.
+pub const G1_DMA_START: u64 = 150;
+const G1_DMA_PER_BYTE: (u64, u64) = (398, 25);
+
+/// Cycles the G1 DMA takes for `n` bytes the drive has ready.
+fn g1_cycles(n: usize) -> u64 {
+    n as u64 * G1_DMA_PER_BYTE.0 / G1_DMA_PER_BYTE.1
+}
+
+/// A piece of a read's data as the drive offers it: where it ends (bytes from the start of
+/// the data), the cycle the drive has it, and how long after the host has taken all of the
+/// piece before it the drive can offer it (the GDemu fills its buffer only once it is
+/// empty).
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Piece {
+    pub end: usize,
+    pub ready: u64,
+    pub refill: u64,
+}
+
+/// How a read's data reach the host.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
+struct Stream {
+    pieces: Vec<Piece>,
+    /// By PIO, a DRQ is one piece whatever the byte count limit (the GDemu's 8 KB);
+    /// otherwise as much as the drive has, up to the limit.
+    whole_pieces: bool,
+    /// When the host took the last byte of the piece before.
+    drained: u64,
+    /// Cycles from the host's taking the last byte to completion, by PIO and by DMA.
+    done_pio: u64,
+    done_dma: u64,
+}
+
+impl Stream {
+    /// The piece holding byte `at`, where it starts, and when it is (or was) offered.
+    fn piece(&self, at: usize) -> (usize, usize, u64) {
+        let i = self.pieces.iter().position(|p| p.end > at).unwrap_or(self.pieces.len() - 1);
+        let start = if i == 0 { 0 } else { self.pieces[i - 1].end };
+        let p = self.pieces[i];
+        (i, start, p.ready.max(self.drained + p.refill))
+    }
+}
+
+/// A G1 DMA's course: segments of (first cycle, last cycle, bytes moved before, after),
+/// each a stretch while the drive has data. For `SB_GDLEND` while it runs.
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, Default, PartialEq, Eq)]
+pub struct DmaPlan {
+    segs: Vec<(u64, u64, usize, usize)>,
+}
+
+impl DmaPlan {
+    /// When the last byte has moved.
+    pub fn end(&self) -> u64 {
+        self.segs.last().map_or(0, |s| s.1)
+    }
+    /// Bytes moved by cycle `t`, in the 32-byte steps `SB_GDLEND` counts in.
+    pub fn moved(&self, t: u64) -> usize {
+        let mut n = 0;
+        for &(a, b, from, to) in &self.segs {
+            if t >= b {
+                n = to;
+            } else if t > a {
+                n = from + (((t - a) * G1_DMA_PER_BYTE.1 / G1_DMA_PER_BYTE.0) as usize & !31).min(to - from);
+                break;
+            } else {
+                break;
+            }
+        }
+        n
     }
 }
 
@@ -616,8 +742,15 @@ enum Phase {
     Packet(Vec<u8>),
     /// Busy until the answer at `pending`.
     Busy,
-    /// Data to the host: what is left, and where the current transfer ends.
-    DataIn { buf: Vec<u8>, at: usize, end: usize },
+    /// Data to the host: what is left, and where the current transfer ends; for a read, how
+    /// the drive has it ([`Stream`]).
+    DataIn {
+        buf: Vec<u8>,
+        at: usize,
+        end: usize,
+        #[serde(default)]
+        stream: Option<Stream>,
+    },
     /// Data from the host (SET_MODE): bytes still expected, into the mode block at `start`.
     DataOut { start: usize, got: Vec<u8>, len: usize },
 }
@@ -626,6 +759,13 @@ enum Phase {
 #[derive(serde::Serialize, serde::Deserialize)]
 enum Answer {
     Data(Vec<u8>),
+    /// A read's data, the bytes of each sector (turned into a [`Answer::Stream`] by the
+    /// profile).
+    Read { buf: Vec<u8>, lens: Vec<usize> },
+    /// A read's data, offered as the drive has it.
+    Stream(Vec<u8>, Stream),
+    /// Offer the next of a read's data, now that the drive has it.
+    Offer,
     /// Data by PIO in one transfer, whatever the features and the byte count limit say
     /// (IDENTIFY PACKET DEVICE).
     Pio(Vec<u8>),
@@ -675,6 +815,9 @@ pub struct Gdrom {
     /// A packet's own answer time, where it has one (GET_SCD), in place of the profile's.
     #[serde(default)]
     answer_after: Option<u64>,
+    /// The frame address after the last read, for one that continues it.
+    #[serde(default)]
+    last_end: Option<u32>,
 }
 
 /// REQ_MODE's block as the drive returns it (GDemu's identification string).
@@ -709,6 +852,7 @@ impl Gdrom {
             events: Vec::new(),
             now: 0,
             answer_after: None,
+            last_end: None,
         }
     }
 
@@ -813,12 +957,23 @@ impl Gdrom {
     fn busy(&mut self, now: u64, read: Option<(u32, u32)>, a: Answer) {
         self.status = BSY;
         self.phase = Phase::Busy;
-        let (cycles, t) = self.profile.answer_time(&mut self.head, read);
-        let cycles = self.answer_after.take().unwrap_or(cycles);
-        if let (Some(t), Some((fad, n))) = (t, read) {
-            self.note(format!("read {fad}+{n}: {} ms ({} parts: transfer {}, readahead {}, seek {}{})",
-                t.ms, t.parts, t.transfer_ms, t.readahead_ms, t.seek_ms, if t.stalled { ", stalled" } else { "" }));
+        if let Answer::Read { buf, lens } = a {
+            let fad = read.map_or(0, |r| r.0);
+            let cont = self.last_end == Some(fad);
+            self.last_end = Some(fad + lens.len() as u32);
+            if lens.is_empty() {
+                self.pending = Some((now + COMMAND_CYCLES, Answer::Done));
+                return;
+            }
+            let (stream, t) = self.profile.read_plan(&mut self.head, cont, now, fad, &lens);
+            if let Some(t) = t {
+                self.note(format!("read {fad}+{}: {} ms ({} parts: transfer {}, readahead {}, seek {}{})", lens.len(),
+                    t.ms, t.parts, t.transfer_ms, t.readahead_ms, t.seek_ms, if t.stalled { ", stalled" } else { "" }));
+            }
+            self.pending = Some((stream.pieces[0].ready, Answer::Stream(buf, stream)));
+            return;
         }
+        let cycles = self.answer_after.take().unwrap_or(COMMAND_CYCLES);
         self.pending = Some((now + cycles, a));
     }
 
@@ -852,29 +1007,71 @@ impl Gdrom {
     }
 
     fn read_data(&mut self) -> u16 {
-        let Phase::DataIn { buf, at, end } = &mut self.phase else { return 0 };
+        let now = self.now;
+        let Phase::DataIn { buf, at, end, stream } = &mut self.phase else { return 0 };
+        if *at >= *end {
+            // No DRQ: nothing offered.
+            return 0;
+        }
         let w = u16::from_le_bytes([buf.get(*at).copied().unwrap_or(0), buf.get(*at + 1).copied().unwrap_or(0)]);
         *at += 2;
         if *at >= *end {
+            if let Some(s) = stream {
+                s.drained = now;
+            }
             if *at >= buf.len() {
-                self.complete();
+                let after = stream.as_ref().map_or(0, |s| s.done_pio);
+                self.finish(after);
             } else {
-                let (at, len) = (*at, buf.len());
-                self.transfer(at, len);
+                self.transfer();
             }
         }
         w
     }
 
-    /// Offer the host the data from `at`: one transfer of at most the byte count limit.
-    fn transfer(&mut self, at: usize, len: usize) {
-        let limit = if self.bc_host == 0 { 0xFFFE } else { self.bc_host as usize & !1 };
-        // By DMA (features bit 0) the data goes in one piece, to the G1 DMA ([`Gdrom::dma_take`]).
-        let n = if self.features & 1 != 0 { len - at } else { (len - at).min(limit).max(2) };
-        self.bc = n as u16;
-        if let Phase::DataIn { end, .. } = &mut self.phase {
-            *end = at + n;
+    /// The command's data all taken: complete `after` cycles later (busy until then).
+    fn finish(&mut self, after: u64) {
+        if after == 0 {
+            self.complete();
+        } else {
+            self.status = BSY;
+            self.phase = Phase::Busy;
+            self.pending = Some((self.now + after, Answer::Done));
         }
+    }
+
+    /// Offer the host the data from where it is: by PIO a transfer of at most the byte count
+    /// limit (a read's next piece, by the [`Stream`], or, if the drive does not have it yet,
+    /// busy until it does); by DMA all of it, the G1 DMA keeping to the stream
+    /// ([`Gdrom::dma_plan`]).
+    fn transfer(&mut self) {
+        let now = self.now;
+        let dma = self.features & 1 != 0;
+        let limit = if self.bc_host == 0 { 0xFFFE } else { self.bc_host as usize & !1 };
+        let Phase::DataIn { buf, at, end, stream } = &mut self.phase else { return };
+        let (len, from) = (buf.len(), *at);
+        let n = match stream {
+            _ if dma => len - from,
+            None => (len - from).min(limit).max(2),
+            Some(s) => {
+                let (i, start, offer) = s.piece(from);
+                if from == start && offer > now {
+                    *end = from;
+                    self.status = BSY;
+                    self.pending = Some((offer, Answer::Offer));
+                    return;
+                }
+                if s.whole_pieces {
+                    s.pieces[i].end - from
+                } else {
+                    // What the drive has by now, from this piece on.
+                    let has = s.pieces[i..].iter().take_while(|p| p.ready <= now).last().map_or(s.pieces[i].end, |p| p.end);
+                    (has - from).min(limit).max(2)
+                }
+            }
+        };
+        self.bc = n.min(0xFFFF) as u16;
+        *end = from + n;
         self.ireason = 2;
         if self.features & 1 != 0 {
             // By DMA the drive stays busy, with no interrupt, the byte count counting down as
@@ -893,7 +1090,7 @@ impl Gdrom {
             Phase::Idle => "idle".to_string(),
             Phase::Packet(p) => format!("packet ({} bytes)", p.len()),
             Phase::Busy => format!("busy until {:?}", self.pending.as_ref().map(|p| p.0)),
-            Phase::DataIn { buf, at, end } => format!("data in {at}/{} (transfer ends {end})", buf.len()),
+            Phase::DataIn { buf, at, end, .. } => format!("data in {at}/{} (transfer ends {end})", buf.len()),
             Phase::DataOut { got, len, .. } => format!("data out {}/{len}", got.len()),
         };
         format!("status {:02x} reason {} error {:02x} features {:02x} intrq {} devctl {:02x} state {:02x}, {phase}",
@@ -913,17 +1110,56 @@ impl Gdrom {
         }
     }
 
-    /// Up to `max` bytes of the data by DMA; the command completes when all is taken.
-    pub fn dma_take(&mut self, max: usize) -> Vec<u8> {
-        let Phase::DataIn { buf, at, .. } = &mut self.phase else { return Vec::new() };
+    /// The course of a G1 DMA of `max` bytes started at cycle `start`: [`G1_DMA_START`],
+    /// then [`g1_cycles`] for each stretch of the data, each waiting until the drive has it.
+    pub fn dma_plan(&self, start: u64, max: usize) -> DmaPlan {
+        let Phase::DataIn { buf, at, stream, .. } = &self.phase else { return DmaPlan::default() };
+        let stop = (*at + max).min(buf.len());
+        let mut t = start + G1_DMA_START;
+        let mut plan = DmaPlan::default();
+        let Some(s) = stream else {
+            plan.segs.push((t, t + g1_cycles(stop - at), *at, stop));
+            return plan;
+        };
+        let (mut pos, mut drained) = (*at, s.drained);
+        while pos < stop {
+            let i = s.pieces.iter().position(|p| p.end > pos).unwrap();
+            let start = if i == 0 { 0 } else { s.pieces[i - 1].end };
+            let p = s.pieces[i];
+            if pos == start {
+                t = t.max(p.ready.max(drained + p.refill));
+            }
+            let to = p.end.min(stop);
+            let a = t;
+            t += g1_cycles(to - pos);
+            plan.segs.push((a, t, pos - *at, to - *at));
+            if to == p.end {
+                drained = t;
+            }
+            pos = to;
+        }
+        plan
+    }
+
+    /// Up to `max` bytes of the data by DMA, its last byte moved at cycle `now`; the command
+    /// completes when all is taken.
+    pub fn dma_take(&mut self, max: usize, now: u64) -> Vec<u8> {
+        self.now = now;
+        let Phase::DataIn { buf, at, stream, .. } = &mut self.phase else { return Vec::new() };
         let n = max.min(buf.len() - *at);
         let out = buf[*at..*at + n].to_vec();
         *at += n;
         let left = buf.len() - *at;
         self.bc = left as u16;
+        if let Some(s) = stream.as_mut() {
+            if s.pieces.iter().any(|p| p.end == *at) {
+                s.drained = now;
+            }
+        }
         if left == 0 {
+            let after = stream.as_ref().map_or(0, |s| s.done_dma);
             self.bc_host = 0;
-            self.complete();
+            self.finish(after);
         }
         out
     }
@@ -949,12 +1185,19 @@ impl Gdrom {
             Answer::Data(buf) => {
                 let len = buf.len();
                 self.note(format!("data {len} bytes, features {:02x}, limit {:#x}", self.features, self.bc_host));
-                self.phase = Phase::DataIn { buf, at: 0, end: 0 };
-                self.transfer(0, len);
+                self.phase = Phase::DataIn { buf, at: 0, end: 0, stream: None };
+                self.transfer();
             }
+            Answer::Read { .. } => unreachable!("a read becomes a stream when it is sent"),
+            Answer::Stream(buf, stream) => {
+                self.note(format!("read data {} bytes in {} pieces, features {:02x}, limit {:#x}", buf.len(), stream.pieces.len(), self.features, self.bc_host));
+                self.phase = Phase::DataIn { buf, at: 0, end: 0, stream: Some(stream) };
+                self.transfer();
+            }
+            Answer::Offer => self.transfer(),
             Answer::Pio(buf) => {
                 self.bc = buf.len() as u16;
-                self.phase = Phase::DataIn { end: buf.len(), buf, at: 0 };
+                self.phase = Phase::DataIn { end: buf.len(), buf, at: 0, stream: None };
                 self.status = DRDY | DSC | DRQ;
                 self.ireason = 2;
                 self.intrq = true;
@@ -1097,12 +1340,15 @@ impl Gdrom {
                 let count = u32::from_be_bytes([0, p[8], p[9], p[10]]);
                 let select = p[1] >> 4;
                 let mut out = Vec::new();
+                let mut lens = Vec::with_capacity(count as usize);
                 for fad in start..start + count {
+                    let before = out.len();
                     let Some(s) = disc.sector(fad) else {
                         return (None, Answer::Fail { key: ILLEGAL, asc: 0x21 });
                     };
                     if select == 0xF {
                         out.extend_from_slice(s);
+                        lens.push(SECTOR);
                         continue;
                     }
                     let mode2 = s[15] == 2;
@@ -1117,10 +1363,11 @@ impl Gdrom {
                         let (o, n) = if !mode2 { (16, 2048) } else if form2 { (24, 2324) } else { (24, 2048) };
                         out.extend_from_slice(&s[o..o + n]);
                     }
+                    lens.push(out.len() - before);
                 }
                 self.state = state::PAUSE;
                 self.pos = start + count;
-                (Some((start, count)), Answer::Data(out))
+                (Some((start, count)), Answer::Read { buf: out, lens })
             }
             c => {
                 self.unknown.push(c);
@@ -1202,7 +1449,7 @@ mod tests {
 
     /// Send a packet and run it to the end, reading all data: (final status, data).
     fn run(g: &mut Gdrom, pkt: [u8; 12], limit: u16) -> (u8, Vec<u8>, Vec<(u8, u8, bool)>) {
-        let mut now = 0;
+        let mut now = g.now;
         let mut trace = Vec::new();
         g.write(BCL, limit & 0xFF, now);
         g.write(BCH, limit >> 8, now);
@@ -1218,16 +1465,15 @@ mod tests {
             g.advance(now);
             let a = g.read(ALT) as u8;
             trace.push((a, g.read(IREASON) as u8, g.irq()));
+            if a & BSY != 0 && g.next_event().is_some() {
+                continue;
+            }
             if a & DRQ == 0 {
                 break;
             }
             let n = g.read(BCL) | g.read(BCH) << 8;
             for _ in 0..n / 2 {
                 data.extend(g.read(DATA).to_le_bytes());
-            }
-            if g.read(ALT) as u8 & DRQ == 0 {
-                trace.push((g.read(ALT) as u8, g.read(IREASON) as u8, g.irq()));
-                break;
             }
         }
         (g.read(STATUS) as u8, data, trace)
@@ -1400,43 +1646,96 @@ mod tests {
         assert_eq!(stroke_seek_ms(10_000), 70);
     }
 
-    /// Through the drive: a CD_READ's frame address is LBA + 150, and the model's
-    /// milliseconds become CPU cycles at 199.5 MHz; GDemu's times are as they were.
-    #[test]
-    fn gdm_answer_times() {
-        // Send a packet at cycle 0, then take its data: how long the drive was busy.
-        let busy_for = |g: &mut Gdrom, p: [u8; 12]| {
-            g.write(BCL, 0, 0);
-            g.write(BCH, 0x80, 0);
-            g.write(STATUS, 0xA0, 0);
-            for i in 0..6 {
-                g.write(DATA, u16::from_le_bytes([p[2 * i], p[2 * i + 1]]), 0);
-            }
-            let t = g.next_event().unwrap();
-            g.advance(t);
-            while g.read(ALT) as u8 & DRQ != 0 {
+    /// Send a packet at the drive's present cycle, then take its data by PIO as soon as it
+    /// is offered: cycles from the packet to the first data, and to completion.
+    fn pio_run(g: &mut Gdrom, p: [u8; 12]) -> (u64, u64) {
+        let t0 = g.now;
+        g.write(BCL, 0, t0);
+        g.write(BCH, 0x80, t0);
+        g.write(STATUS, 0xA0, t0);
+        for i in 0..6 {
+            g.write(DATA, u16::from_le_bytes([p[2 * i], p[2 * i + 1]]), t0);
+        }
+        let mut first = None;
+        loop {
+            let alt = g.read(ALT) as u8;
+            if alt & BSY != 0 {
+                let t = g.next_event().expect("busy with nothing to come");
+                g.advance(t);
+            } else if alt & DRQ != 0 {
+                first.get_or_insert(g.now - t0);
                 for _ in 0..(g.read(BCL) | g.read(BCH) << 8) / 2 {
                     g.read(DATA);
                 }
+            } else {
+                break;
             }
-            assert_eq!(g.read(STATUS), 0x50);
-            t
-        };
-        let read = |fad: u32, n: u8| pkt(&[0x30, 0x20, 0, (fad >> 8) as u8, fad as u8, 0, 0, 0, 0, 0, n]);
+        }
+        assert_eq!(g.read(STATUS), 0x50);
+        (first.unwrap_or(g.now - t0), g.now - t0)
+    }
+
+    fn read_pkt(fad: u32, n: u8) -> [u8; 12] {
+        pkt(&[0x30, 0x20, 0, (fad >> 8) as u8, fad as u8, 0, 0, 0, 0, 0, n])
+    }
+
+    /// Through the drive: a CD_READ's frame address is LBA + 150, and the model's
+    /// milliseconds become CPU cycles at 199.5 MHz, each sector the host's as the model has
+    /// read it.
+    #[test]
+    fn gdm_read_times() {
         let mut g = Gdrom::new(Some(disc()));
         g.profile = Profile::named("katana").unwrap();
-        // 3 ms for LBA 0+1 (2048/614); then 11702+2, far outside the window: 4096/614 = 6.
-        assert_eq!(busy_for(&mut g, read(150, 1)), 3 * 199_500);
-        assert_eq!(busy_for(&mut g, read(11852, 2)), 6 * 199_500);
-        assert_eq!(busy_for(&mut g, pkt(&[0x10, 0, 0, 0, 10])), COMMAND_CYCLES);
+        // 3 ms for LBA 0+1 (2048/614); then 11702+2, far outside the window: 4096/614 = 6,
+        // the first sector at half of it.
+        assert_eq!(pio_run(&mut g, read_pkt(150, 1)), (3 * 199_500, 3 * 199_500));
+        assert_eq!(pio_run(&mut g, read_pkt(11852, 2)), (3 * 199_500, 6 * 199_500));
+        assert_eq!(pio_run(&mut g, pkt(&[0x10, 0, 0, 0, 10])).0, COMMAND_CYCLES);
+        assert!(Profile::NAMES.iter().all(|n| Profile::named(n).is_some()));
+    }
 
+    /// The GDemu's pieces (`gd_time` size, on the console): four sectors a DRQ whatever the
+    /// limit, the first after GDEMU_FIRST, the next when the drive has it, completion at the
+    /// last word; a read continuing the last one sooner.
+    #[test]
+    fn gdemu_stream() {
         let mut g = Gdrom::new(Some(disc()));
         assert_eq!(g.profile, Profile::Gdemu);
-        assert_eq!(busy_for(&mut g, read(150, 1)), 128_000);
-        assert_eq!(busy_for(&mut g, read(11852, 4)), 323_000);
-        assert_eq!(busy_for(&mut g, pkt(&[0x10, 0, 0, 0, 10])), 4_000);
+        assert_eq!(pio_run(&mut g, read_pkt(150, 1)), (133_000, 133_000));
+        // Continues the read before: a sector sooner.
+        assert_eq!(pio_run(&mut g, read_pkt(151, 4)).0, 322_100 - 62_700);
+        // Eight sectors from elsewhere: the second piece by the drive's pace (the host
+        // having taken the first at once), the last 43,500 sooner.
+        let p1 = 408_900 + 4 * 65_000 - 43_500;
+        assert_eq!(pio_run(&mut g, read_pkt(11852, 8)), (408_900, p1));
+        assert_eq!(pio_run(&mut g, pkt(&[0x10, 0, 0, 0, 10])).0, 4_000);
         assert_eq!(g.head, Head::default(), "GDemu does not move the model's head");
-        assert!(Profile::NAMES.iter().all(|n| Profile::named(n).is_some()));
+    }
+
+    /// A G1 DMA of 16 sectors from the GDemu, started when the data are offered: each piece
+    /// moved at 15.92 cycles a byte once the drive has it (867,832 cycles; the console's
+    /// GDemu took 872,600).
+    #[test]
+    fn gdemu_dma_plan() {
+        let mut g = Gdrom::new(Some(disc()));
+        g.write(ERROR, 1, 0);
+        g.write(STATUS, 0xA0, 0);
+        let p = read_pkt(11852, 16);
+        for i in 0..6 {
+            g.write(DATA, u16::from_le_bytes([p[2 * i], p[2 * i + 1]]), 0);
+        }
+        let r0 = g.next_event().unwrap();
+        g.advance(r0);
+        assert!(g.dma_ready());
+        let plan = g.dma_plan(r0, 32768);
+        assert_eq!(plan.end() - r0, 867_832);
+        assert_eq!(plan.moved(r0 + 150 + 32_700), 2048);
+        assert_eq!(plan.moved(r0 + 200_000), 8192, "waits for the second piece");
+        let data = g.dma_take(32768, plan.end());
+        assert_eq!(data.len(), 32768);
+        assert_eq!(g.read(ALT) as u8, BSY, "busy until completion");
+        g.advance(g.next_event().unwrap());
+        assert_eq!(g.read(STATUS), 0x50);
     }
 
     /// A `.gdi` (a quoted name with a space among them) is read as a GD-ROM: the

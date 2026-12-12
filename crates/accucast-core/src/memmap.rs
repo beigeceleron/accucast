@@ -127,6 +127,9 @@ pub struct Dreamcast {
     pub g1_log: Vec<(u64, u32, u32, u32)>,
     /// When the G1 DMA in progress ends, and how many bytes it moves.
     g1_end: Option<(u64, u32)>,
+    /// The G1 DMA in progress's course, for `SB_GDLEND` and `SB_GDSTARD` while it runs.
+    #[serde(default)]
+    g1_plan: crate::gdrom::DmaPlan,
     /// When each G2 DMA channel's transfer in progress ends.
     g2_end: [Option<u64>; 4],
     /// When the render in progress raises its done bits (`ISTNRM` 0-2: video, ISP, TSP).
@@ -279,6 +282,7 @@ impl Dreamcast {
             frame: Default::default(),
             g1_log: Vec::new(),
             g1_end: None,
+            g1_plan: Default::default(),
             g2_end: [None; 4],
             render_done: [None; 3],
             g2_log: Vec::new(),
@@ -525,24 +529,25 @@ impl Dreamcast {
         self.display = Some((d, area));
     }
 
-    /// A started G1 DMA begins once the drive has data, and takes as long as GDemu's
-    /// (`hil/tests/gd_probe` DMA: about 320 cycles and 15.8 per byte); at its end the data is
-    /// in RAM, `SB_GDST` clears and G1_DMA_END is raised. GDemu's whatever the drive's
-    /// profile: the GD-M model (`gdrom::Profile::Gdm`) charges a read's whole time before
-    /// the data and says nothing of the host transfer (`[OPEN]`).
+    /// A started G1 DMA begins once the drive has data and moves it as the drive has it
+    /// (`gdrom::Gdrom::dma_plan`: the GDemu's bus rate, `hil/tests/gd_time` dma, whatever the
+    /// profile); at its end the data is in RAM, `SB_GDST` clears and G1_DMA_END is raised.
+    /// `SB_GDLEND` and `SB_GDSTARD` count as it goes.
     fn g1_dma(&mut self) {
         if self.g1_end.is_some() || self.holly32(SB_GDST) & 1 == 0 || self.holly32(SB_GDEN) & 1 == 0 || !self.gdrom.dma_ready() {
             return;
         }
         let n = self.holly32(SB_GDLEN).min(self.gdrom.dma_left() as u32);
-        self.g1_end = Some((self.now + 320 + n as u64 * 79 / 5, n));
+        self.g1_plan = self.gdrom.dma_plan(self.now, n as usize);
+        self.g1_end = Some((self.g1_plan.end().max(self.now + 1), n));
         self.reschedule();
     }
 
     fn g1_finish(&mut self) {
-        let Some((_, n)) = self.g1_end.take() else { return };
+        let Some((end, n)) = self.g1_end.take() else { return };
+        self.g1_plan = Default::default();
         let dest = self.holly32(SB_GDSTAR) & 0x1FFF_FFE0;
-        let data = self.gdrom.dma_take(n as usize);
+        let data = self.gdrom.dma_take(n as usize, end);
         for (i, b) in data.iter().enumerate() {
             if let Loc::Ram(o) = self.locate(dest + i as u32) {
                 self.ram[o] = *b;
@@ -712,8 +717,15 @@ impl Dreamcast {
         // A read can change the drive (the status read drops its interrupt, the last data
         // read completes the command): counted as a write so the quiet loop looks again.
         self.io_writes += 1;
+        // A read can schedule the drive's next step (the last word of a piece taken: the next
+        // piece, or completion), at the drive's present time.
+        let before = self.gdrom.next_event();
+        self.gdrom.advance(self.now);
         let v = self.gdrom.read(off);
         self.intc.set_external(holly::ext::GDROM, self.gdrom.irq());
+        if self.gdrom.next_event() != before {
+            self.reschedule();
+        }
         v
     }
 
@@ -829,6 +841,7 @@ impl Dreamcast {
         } else if p == SB_GDEN && v & 1 == 0 {
             // Disabling stops a transfer in progress.
             self.g1_end = None;
+            self.g1_plan = Default::default();
             self.set_holly32(SB_GDST, 0);
         } else if (SB_G2_BASE..SB_G2_BASE + 0x80).contains(&p) && (p - SB_G2_BASE) % 0x20 == g2::ST && v & 1 != 0 {
             self.g2_start((p - SB_G2_BASE) / 0x20);
@@ -845,6 +858,9 @@ impl Dreamcast {
             MDST => Some(self.maple.busy() as u32),
             SB_SBREV => Some(SBREV),
             SB_FFST => Some(self.g2w.status(self.now)),
+            // While a G1 DMA runs, what it has moved (`gd_time` dma: 32-byte steps).
+            SB_GDLEND if self.g1_end.is_some() => Some(self.g1_plan.moved(self.now) as u32),
+            SB_GDSTARD if self.g1_end.is_some() => Some((self.holly32(SB_GDSTAR) & 0x1FFF_FFE0) + self.g1_plan.moved(self.now) as u32),
             // G1's timing registers (SB_G1RRC-SB_G1CRDYC), SB_G1SYSM and SB_GDAPRO read 0
             // whatever was written (hil/tests/gd_time, 32-bit reads on the HIL console).
             0x005F_7480..=0x005F_74BB => Some(0),

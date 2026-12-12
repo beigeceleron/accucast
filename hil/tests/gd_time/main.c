@@ -30,8 +30,8 @@
  *   R <sec> <label> fad=<f> n=<sectors> <pio|dma> pkt=<A0 to packet DRQ>
  *     first=<packet sent to first data> done=<packet sent to completion>
  *     intr=<completion to INTRQ> st=<status> err=<error> sum=<checksum> [more]
- *   C <t>[/<bytes>] ...         PIO: each DRQ's time from the packet sent (bytes when
- *                               not one sector); then the time the host had read it
+ *   C <t>[/<bytes>]:<r> ...     PIO: each DRQ's time from the packet sent (bytes when
+ *                               not one sector), and when the host had read its data
  *   L <t>:<gdlend> ...          DMA: SB_GDLEND each time it entered another sector, from
  *                               GDST=1
  *   (on the console then: D <addr> <bytes>, T done)
@@ -44,6 +44,7 @@
 #include <kos.h>
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
 
 #define G1(o) (*(volatile uint8_t *)(0xA05F7000 + (o)))
 #define DATA (*(volatile uint16_t *)0xA05F7080)
@@ -118,8 +119,13 @@ static int idle(uint64_t limit) {
     return 0;
 }
 
+/* Timeouts in a row: after five the drive is taken as not answering and the run stops. */
+static int timeouts;
+static void stop_run(void);
+
 /* Abort what the drive is doing (NOP) and wait for it. */
 static void abort_cmd(void) {
+    if(++timeouts >= 5) stop_run();
     G1(STCMD) = 0x00;
     idle(2 * SEC);
     (void)G1(STCMD);
@@ -195,8 +201,9 @@ static void pio(const uint8_t pkt[12], int limit, uint64_t timeout) {
     }
     if(r.nch == 0) r.first = 0;
     r.bytes = got;
-    r.sum = fnv(buf, got < sizeof buf ? got : sizeof buf, h);
     finish(sent, timeout);
+    /* The checksum after completion: it takes about 9 cycles a byte. */
+    r.sum = fnv(buf, got < sizeof buf ? got : sizeof buf, h);
 }
 
 /* A read by G1 DMA, all of it in one DMA; SB_GDLEND sampled while it runs. */
@@ -243,17 +250,19 @@ static void dma(const uint8_t pkt[12], uint32_t bytes, uint64_t timeout) {
 }
 
 static void out(const char *sec, const char *label, uint32_t fad, uint32_t n, int is_dma, const char *more) {
+    if(!r.ok) timeouts = 0;
     LOG("R %s %s fad=%lu n=%lu %s pkt=%llu first=%llu done=%llu intr=%llu st=%02x err=%02x sum=%08lx bytes=%lu%s%s%s\n",
         sec, label, (unsigned long)fad, (unsigned long)n, is_dma ? "dma" : "pio", (unsigned long long)r.pkt,
         (unsigned long long)r.first, (unsigned long long)r.done, (unsigned long long)r.intr, r.st, r.err,
         (unsigned long)r.sum, (unsigned long)r.bytes, r.ok ? " timeout" : "", more ? " " : "", more ? more : "");
-    if(!is_dma && r.nch > 1) {
+    if(!is_dma && r.nch > 0 && r.bytes > 0) {
         LOG("C");
         for(int i = 0; i < r.nch && i < MAXCH; i++) {
             if(r.ch_n[i] == 2048) LOG(" %lu", (unsigned long)r.ch_t[i]);
             else LOG(" %lu/%lu", (unsigned long)r.ch_t[i], (unsigned long)r.ch_n[i]);
+            LOG(":%lu", (unsigned long)r.ch_read[i]);
         }
-        LOG(" read %lu\n", (unsigned long)r.ch_read[(r.nch < MAXCH ? r.nch : MAXCH) - 1]);
+        LOG("\n");
     }
     if(is_dma && r.nl) {
         LOG("L");
@@ -475,7 +484,7 @@ static void cmds(void) {
 }
 
 static void sizes(void) {
-    static const uint32_t ns[] = { 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64 };
+    static const uint32_t ns[] = { 1, 2, 3, 4, 5, 6, 7, 8, 12, 16, 24, 32, 48, 64 };
     uint32_t a = at(1, 4, 64), far = at(3, 4, 64);
     for(unsigned i = 0; i < sizeof ns / sizeof ns[0]; i++) {
         rd(far, 1, 2048);
@@ -619,6 +628,36 @@ static void spins(void) {
 
 /* -------------------------------------------------------------------------------------- */
 
+static int old_irq;
+static uint64_t t_start;
+
+/* Leave the log for dc-tool and return (also when the drive stops answering). */
+static void finish_run(void) {
+    irq_restore(old_irq);
+    cdrom_reinit();
+    /* The log stays in RAM: dcload's console stalls after a few KB, so dc-tool fetches it
+       (hil/tools/gd_time.sh; on accucast, `run --dump-ram`). */
+    dcache_wback_range((uintptr_t)logbuf, logn + 1);
+    printf("D %08lx %d\n", (unsigned long)(((uintptr_t)logbuf & 0x1FFFFFFF) | 0x80000000), logn);
+    printf("T done\n");
+}
+
+static void stop_run(void) {
+    LOG("I stopped: the drive did not answer five times in a row\n");
+    LOG("I total %llu\n", (unsigned long long)(now() - t_start));
+    printf("T stopped: the drive does not answer\n");
+    finish_run();
+    exit(0);
+}
+
+/* A section, with a line on the console that it has started. */
+static void section(const char *name, void (*f)(void)) {
+    printf("T %s\n", name);
+    uint64_t t = now();
+    f();
+    LOG("I section %s %llu\n", name, (unsigned long long)(now() - t));
+}
+
 int main(void) {
 #ifdef SWAP
     printf("T swap: open the lid, put the disc to measure in, close the lid\n");
@@ -635,35 +674,29 @@ int main(void) {
         printf("T swap: reinit %d\n", rv);
     }
 #endif
-    int old = irq_disable();
+    old_irq = irq_disable();
     if((PMCR1 & 0xC000) != 0xC000) {    /* counter 1 not running: elapsed time, CPU clock */
         PMCR1 = 0x0000; PMCR1 = 0x2000; PMCR1 = 0xC023;
     }
-    uint64_t start = now();
+    uint64_t start = t_start = now();
+    printf("T disc\n");
     LOG("I start alt=%02x ir=%02x sn=%02x err=%02x dsel=%02x ext=%lx\n", G1(ALT), G1(IR), G1(SN), G1(ERRF),
         G1(DSEL), (unsigned long)(ISTEXT & 1));
     disc();
     if(hi > lo + 100) {
-        uint64_t t = now();
-        bus();    LOG("I section bus %llu\n", (unsigned long long)(now() - t)); t = now();
-        cmds();   LOG("I section cmd %llu\n", (unsigned long long)(now() - t)); t = now();
-        sizes();  LOG("I section size %llu\n", (unsigned long long)(now() - t)); t = now();
-        rates();  LOG("I section rate %llu\n", (unsigned long long)(now() - t)); t = now();
-        seeks();  LOG("I section seek %llu\n", (unsigned long long)(now() - t)); t = now();
-        idles();  LOG("I section idle %llu\n", (unsigned long long)(now() - t)); t = now();
-        aheads(); LOG("I section ahead %llu\n", (unsigned long long)(now() - t)); t = now();
-        dmas();   LOG("I section dma %llu\n", (unsigned long long)(now() - t)); t = now();
-        spins();  LOG("I section spin %llu\n", (unsigned long long)(now() - t));
+        section("bus", bus);
+        section("cmd", cmds);
+        section("size", sizes);
+        section("rate", rates);
+        section("seek", seeks);
+        section("idle", idles);
+        section("ahead", aheads);
+        section("dma", dmas);
+        section("spin", spins);
     } else {
         LOG("I no data area of 100 sectors or more: nothing measured\n");
     }
     LOG("I total %llu\n", (unsigned long long)(now() - start));
-    irq_restore(old);
-    cdrom_reinit();
-    /* The log stays in RAM: dcload's console stalls after a few KB, so dc-tool fetches it
-       (hil/tools/gd_time.sh; on accucast, `run --dump-ram`). */
-    dcache_wback_range((uintptr_t)logbuf, logn + 1);
-    printf("D %08lx %d\n", (unsigned long)(((uintptr_t)logbuf & 0x1FFFFFFF) | 0x80000000), logn);
-    printf("T done\n");
+    finish_run();
     return 0;
 }

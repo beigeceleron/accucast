@@ -79,15 +79,26 @@ The disc is the dcload-ip CD-R: CD-ROM XA, two sessions, 300 readable sectors in
   `0x20`) and as Mode 2 Form 1 (`0x28`) both work.
 - **It ignores the byte count limit**: data come 8,192 bytes (four sectors) a DRQ even with a
   2,048-byte limit.
-- **Reads stream.** The first DRQ comes 0.67 ms after the packet for one sector, then about
-  0.33 ms more for each further sector up to five (2.05 ms for six or more): about 63,000 +
-  65,000 cycles a sector, the figures accucast's `gdemu` profile already uses. Later DRQs
-  follow as the host reads: by PIO the host takes 2.2 ms for each 8 KB (108 cycles a word),
-  and the next 8 KB is there about 0.55 ms after, so a long read by PIO goes at 1,436 sectors
-  a second, the host's pace. By DMA (15.75 cycles a byte when data are there, `SB_GDLEND`
-  counting in 32-byte steps as it goes) 64 sectors take 20 ms, about 3,200 a second: the
-  media rate. accucast's `gdemu` profile offers all of a read at once after the
-  63,000 + 65,000-a-sector wait, so it is right to four sectors and too slow beyond (to fix).
+- **Reads stream, four sectors at a time.** The first piece is offered (DRQ, or by DMA the
+  interrupt reason turning to 2) 133,000 cycles after the packet for one sector, 194,300 for
+  two, 262,000, 322,100, 370,000, and 408,900 for six or more: for five and six it reads a
+  sector or two more first. 62,700 sooner when the read starts where the last ended (it reads
+  a sector ahead). Later pieces come at the drive's pace, 65,000 cycles a sector (the last
+  piece 43,500 sooner), but never sooner than 21,750 a sector after the host has taken all of
+  the piece before: it fills its one buffer only when it is empty. By PIO the host takes
+  2.2 ms to read 8 KB (108 cycles a word), so a long read goes at the host's pace, 1,436
+  sectors a second; by DMA (15.92 cycles a byte while it has data, `SB_GDLEND` counting in
+  32-byte steps) 64 sectors take 20.1 ms, the drive's pace.
+- **Completion at once** after the last word by PIO (within the next status read or two),
+  176 cycles after the last byte by DMA. (A first version of the test computed its checksum
+  before looking for completion, about 9 cycles a byte, which looked like a delay.)
+- **accucast's `gdemu` profile** (since 2026-12-12) streams the same way: pieces, their
+  times, the refill after the host, DMA waiting for each piece (`gdrom::Gdrom::dma_plan`), and
+  `SB_GDLEND`/`SB_GDSTARD` counting while it runs. Against the console (`gd_time`, same
+  disc): first data within 0.04 ms at every length, a 64-sector read in 46.49 ms by PIO
+  (console 46.15) and 19.99 ms by DMA (20.09), the data the same in all 397 reads. Before, it
+  offered a whole read at once after 63,000 + 65,000 cycles a sector: right to four sectors,
+  21 ms to the first data of 64 (console 2 ms).
 - **No seek or rotation cost**: every 1-sector read takes 0.62-0.67 ms wherever it is, and a
   wait before it changes nothing. A read of the sector after the last one read takes 0.35 ms
   (read ahead).
