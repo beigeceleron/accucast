@@ -14,7 +14,7 @@
  *          single-density area): the media rate by place (CAV)
  *   seek   1-sector reads at a distance d from a base (+-1 to the area's span), from
  *          three bases, twice each
- *   idle   read X, wait d (0 to 63 ms, 1 ms steps), read X+1 and X+300: rotation
+ *   idle   read X, wait d (0 to 63 ms, 1 ms steps), read X+1 and X+300 (a third of a small area): rotation
  *   ahead  read X, wait 0, 20 or 200 ms, read X+k: how far the drive reads ahead
  *   dma    reads by G1 DMA, 1 to 64 sectors, cold and warm, SB_GDLEND sampled as it runs
  *   spin   CD_SEEK to a place, CD_SEEK stop (standby) and the read after it (spin-up),
@@ -23,7 +23,8 @@
  * Every read is checksummed (FNV-1a over the user data), so the emulator's data can be
  * checked against the drive's too.
  *
- * Output lines (all times in CPU cycles, performance counter 1 in elapsed-time mode):
+ * The log is left in RAM and its address printed ("D <addr> <bytes>"), for dc-tool to fetch
+ * (hil/tools/gd_time.sh). Its lines (all times in CPU cycles, performance counter 1 in elapsed-time mode):
  *   I ...                       what the drive and disc report
  *   B <what> n=<count> cyc=<total>
  *   R <sec> <label> fad=<f> n=<sectors> <pio|dma> pkt=<A0 to packet DRQ>
@@ -31,8 +32,9 @@
  *     intr=<completion to INTRQ> st=<status> err=<error> sum=<checksum> [more]
  *   C <t>[/<bytes>] ...         PIO: each DRQ's time from the packet sent (bytes when
  *                               not one sector); then the time the host had read it
- *   L <t>:<gdlend> ...          DMA: SB_GDLEND each time it changed, from GDST=1
- *   T done
+ *   L <t>:<gdlend> ...          DMA: SB_GDLEND each time it entered another sector, from
+ *                               GDST=1
+ *   (on the console then: D <addr> <bytes>, T done)
  *
  * Built with -DSWAP=1 (gd_time_swap.elf) it first asks for the disc to be swapped (lid
  * open, lid closed) and has the boot ROM's drive code re-initialise the drive (which on a
@@ -224,7 +226,8 @@ static void dma(const uint8_t pkt[12], uint32_t bytes, uint64_t timeout) {
         for(;;) {
             uint32_t v = GDLEND, st = GDST;
             uint64_t u = now();
-            if(v != last && r.nl < MAXCH) { r.l_t[r.nl] = u - s; r.l_v[r.nl] = v; r.nl++; last = v; }
+            /* Each time it moves into another sector (it counts in 32-byte steps). */
+            if((v >> 11) != last && r.nl < MAXCH) { r.l_t[r.nl] = u - s; r.l_v[r.nl] = v; r.nl++; last = v >> 11; }
             if(!(st & 1)) break;
             if(u - s > timeout) { r.ok = -1; GDEN = 0; abort_cmd(); return; }
         }
@@ -268,9 +271,13 @@ static void hexdump(const char *what, int n) {
     }
 }
 
-/* CD_READ of user data (data select 2, any type), by FAD. */
+/* CD_READ's byte 1: user data (data select 2) of the type the area's sectors have, by FAD.
+   A Mode 2 sector's data alone may only be asked for as Mode 2 Form 1 (SPI 8.2: "it is not
+   possible to omit the subheader" otherwise; the GDemu refuses it, ILLEGAL REQUEST). */
+static uint8_t rsel = 0x20;
+
 static void read_pkt(uint8_t p[12], uint32_t fad, uint32_t n) {
-    uint8_t q[12] = { 0x30, 0x20, fad >> 16, fad >> 8, fad, 0, 0, 0, n >> 16, n >> 8, n, 0 };
+    uint8_t q[12] = { 0x30, rsel, fad >> 16, fad >> 8, fad, 0, 0, 0, n >> 16, n >> 8, n, 0 };
     memcpy(p, q, 12);
 }
 
@@ -319,15 +326,34 @@ static int spans(const uint8_t *t, uint32_t s[][2], int max) {
     return k;
 }
 
-/* The end of the readable sectors in [a, b): the first that fails, by bisection. */
+/* The end of the sectors readable from `a` on, up to `b`: forward in doubling steps to the
+   first that fails, then by bisection. (A track can end long before the TOC's next start:
+   on a multi-session CD-R the gap between sessions holds nothing.) */
 static uint32_t readable_end(uint32_t a, uint32_t b) {
-    if(readable(b - 1)) return b;
-    uint32_t good = a, bad = b - 1;
+    if(b <= a || !readable(a)) return a;
+    uint32_t good = a, bad = b, step = 64;
+    while(good + step < b) {
+        if(!readable(good + step)) { bad = good + step; break; }
+        good += step;
+        step *= 2;
+    }
+    if(bad == b) {
+        if(readable(b - 1)) return b;
+        bad = b - 1;
+    }
     while(bad - good > 1) {
         uint32_t m = good + (bad - good) / 2;
         if(readable(m)) good = m; else bad = m;
     }
     return bad;
+}
+
+/* The mode of the sector at `fad` (byte 15 of the raw sector), read whole (data select F). */
+static int sector_mode(uint32_t fad) {
+    uint8_t p[12] = { 0x30, 0xF0, fad >> 16, fad >> 8, fad, 0, 0, 0, 0, 0, 1, 0 };
+    pio(p, 2352, 10 * SEC);
+    out("info", "raw", fad, 1, 0, 0);
+    return r.bytes == 2352 ? buf[15] : -1;
 }
 
 static void disc(void) {
@@ -369,13 +395,23 @@ static void disc(void) {
         if(j && sd_hi - sd_lo > 302 && toc[0][401] > toc[0][397]) sd_hi -= 152;
         if(sd_hi > sd_lo) sd_hi = readable_end(sd_lo, sd_hi);
     } else {
-        int k = spans(toc[0], s, 99), best = 0;
-        for(int i = 1; i < k; i++)
-            if(s[i][1] - s[i][0] > s[best][1] - s[best][0]) best = i;
-        lo = k ? s[best][0] : 150;
-        hi = k ? s[best][1] : 150;
+        /* The data track with the most readable sectors. */
+        int k = spans(toc[0], s, 99);
+        lo = hi = 150;
+        for(int i = 0; i < k; i++) {
+            int m = sector_mode(s[i][0]);
+            rsel = m == 2 ? 0x28 : 0x20;
+            uint32_t e = readable_end(s[i][0], s[i][1]);
+            LOG("I track at %lu mode %d readable to %lu\n", (unsigned long)s[i][0], m, (unsigned long)e);
+            if(e - s[i][0] > hi - lo) { lo = s[i][0]; hi = e; }
+        }
     }
-    if(hi > lo) hi = readable_end(lo, hi);
+    if(hi > lo) {
+        int m = sector_mode(lo + (hi - lo) / 2);
+        rsel = m == 2 ? 0x28 : 0x20;
+        LOG("I mode %d select %02x\n", m, rsel);
+        if(gd) hi = readable_end(lo, hi);
+    }
     LOG("I disc %s area %lu-%lu sd %lu-%lu\n", gd ? "gd" : "cd", (unsigned long)lo, (unsigned long)hi,
         (unsigned long)sd_lo, (unsigned long)sd_hi);
 }
@@ -491,10 +527,11 @@ static void seeks(void) {
 }
 
 static void idles(void) {
-    uint32_t x = at(1, 3, 400);
+    uint32_t far = hi - lo > 900 ? 300 : (hi - lo) / 3;
+    uint32_t x = at(1, 3, far + 1);
     char more[32];
     for(int k = 0; k < 2; k++) {
-        uint32_t step = k ? 300 : 1;
+        uint32_t step = k ? far : 1;
         for(int d = 0; d < 64; d++) {
             rd(x, 1, 2048);
             wait_cycles(d * MS);
@@ -582,19 +619,6 @@ static void spins(void) {
 
 /* -------------------------------------------------------------------------------------- */
 
-static void flush_log(void) {
-    char *s = logbuf;
-    while(*s) {
-        char *e = strchr(s, '\n');
-        if(!e) break;
-        *e = 0;
-        printf("%s\n", s);
-        s = e + 1;
-    }
-    logn = 0;
-    logbuf[0] = 0;
-}
-
 int main(void) {
 #ifdef SWAP
     printf("T swap: open the lid, put the disc to measure in, close the lid\n");
@@ -636,7 +660,10 @@ int main(void) {
     LOG("I total %llu\n", (unsigned long long)(now() - start));
     irq_restore(old);
     cdrom_reinit();
-    flush_log();
+    /* The log stays in RAM: dcload's console stalls after a few KB, so dc-tool fetches it
+       (hil/tools/gd_time.sh; on accucast, `run --dump-ram`). */
+    dcache_wback_range((uintptr_t)logbuf, logn + 1);
+    printf("D %08lx %d\n", (unsigned long)(((uintptr_t)logbuf & 0x1FFFFFFF) | 0x80000000), logn);
     printf("T done\n");
     return 0;
 }

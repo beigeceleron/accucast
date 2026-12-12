@@ -51,10 +51,11 @@ disc cannot be changed while running.
 
 | What | Manual | Emulated |
 |---|---|---|
-| Cost of an access to the drive's registers (`0x005F7018`-`0x005F709C`) | Default PIO timing 42 G1 cycles, "840 nsec" (p. 313); set by `SB_G1GDRC`/`SB_G1GDWC` | 17 CPU cycles a read, Holly's register class (`sh4/bsc.rs`); not measured; the wait-state registers change nothing |
-| G1 wait-state registers `SB_G1RRC`-`SB_G1GDWC`, `SB_G1CRDYC` (pp. 310-316) | ROM, flash and drive access timing, IORDY | Stored only |
-| `SB_G1SYSM` (p. 316) | The system code from pin straps | Reads 0 |
-| `SB_GDAPRO` (p. 317) | DMA destination protection, code `8843h` | Stored, never checked |
+| Cost of an access to the drive's registers (`0x005F7018`-`0x005F709C`) | Default PIO timing 42 G1 cycles, "840 nsec" (p. 313); set by `SB_G1GDRC`/`SB_G1GDWC` | Measured (`gd_time`, the console's GDemu): 108.4 CPU cycles a read, byte, word or data port; back-to-back writes one per 72.6. Charged so since 2026-12-12 (`sh4/bsc.rs`); was 17 |
+| G1's control registers (`0x005F7400`-`0x005F74FF`) | | Measured 60.4 cycles a read (`SB_GDST`); charged so (writes not measured) |
+| G1 wait-state registers `SB_G1RRC`-`SB_G1GDWC`, `SB_G1CRDYC` (pp. 310-316) | ROM, flash and drive access timing, IORDY | Read 0 on the console, as here since 2026-12-12; what is written changes nothing here |
+| `SB_G1SYSM` (p. 316) | The system code from pin straps | Reads 0 on the console, as here |
+| `SB_GDAPRO` (p. 317) | DMA destination protection, code `8843h` | Reads 0 on the console, as here; never checked |
 | `SB_GDSTAR`, `SB_GDLEN` (p. 308) | Latched at start; length in 32-byte units, a partial unit padded, 0 means 32 MB | Start address read at the end; length in bytes, 0 moves nothing |
 | Destination (p. 44, p. 308) | System RAM, texture memory, wave memory | System RAM only; elsewhere the data are dropped |
 | `SB_GDDIR` (p. 309) | Either direction | Reads from the drive only |
@@ -66,6 +67,34 @@ disc cannot be changed while running.
 The architecture manual's G1 timing defaults are slow (840 ns an access); the boot ROM or KOS
 may set faster ones. `gd_time` prints the registers as it finds them and times register and
 data-port accesses, which settles what the emulator should charge.
+
+## What the HIL console's GDemu does (`gd_time`, 2026-12-12)
+
+The disc is the dcload-ip CD-R: CD-ROM XA, two sessions, 300 readable sectors in each
+(FAD 150-449 and 11852-12151), Mode 2 Form 1.
+
+- **CD_READ of a Mode 2 sector's user data alone (data select `2`, any type) is refused**:
+  CHECK, sense key 5 (ILLEGAL REQUEST), as the spec's rule that a subheader may not be left
+  out says. With the expected type Mode 2 Form 1 (byte 1 `0x28`) it reads. accucast reads it
+  either way (to fix). A raw read (data select `F`) reads anything.
+- **It ignores the byte count limit**: data come 8,192 bytes (four sectors) a DRQ even with a
+  2,048-byte limit.
+- **Reads stream.** The first DRQ comes 0.67 ms after the packet for one sector, then about
+  0.33 ms more for each further sector up to five (2.05 ms for six or more): about 63,000 +
+  65,000 cycles a sector, the figures accucast's `gdemu` profile already uses. Later DRQs
+  follow as the host reads: by PIO the host takes 2.2 ms for each 8 KB (108 cycles a word),
+  and the next 8 KB is there about 0.55 ms after, so a long read by PIO goes at 1,436 sectors
+  a second, the host's pace. By DMA (15.75 cycles a byte when data are there, `SB_GDLEND`
+  counting in 32-byte steps as it goes) 64 sectors take 20 ms, about 3,200 a second: the
+  media rate. accucast's `gdemu` profile offers all of a read at once after the
+  63,000 + 65,000-a-sector wait, so it is right to four sectors and too slow beyond (to fix).
+- **No seek or rotation cost**: every 1-sector read takes 0.62-0.67 ms wherever it is, and a
+  wait before it changes nothing. A read of the sector after the last one read takes 0.35 ms
+  (read ahead).
+- **CD_SEEK works** (to a FAD, pause, stop) at once, and the drive state follows; **GET_SCD**
+  answers after 25 ms; **CD_READ2 is refused**. accucast refuses all three.
+- Command overhead: TEST_UNIT completes in 10 µs, REQ_STAT has data in 13 µs, GET_TOC in
+  39 µs (accucast: 20 µs for all, from its 4,000-cycle floor).
 
 ## `hil/tests/gd_time`: measuring a drive
 
@@ -97,13 +126,19 @@ Build (`gd_time.elf`, and `gd_time_swap.elf`, which first waits for a disc swap)
 
     source kos/environ.sh && make -C accucast/hil/tests/gd_time
 
-On accucast, a GD-ROM image and a profile (`--rom-boot`: the boot ROM's own drive code is
-then in place for KOS, and the drive has the disc):
+The program leaves its log in RAM (dcload's console stalls after a few KB of output), and
+`hil/tools/gd_time.sh` fetches it. On a console (dcload-ip, the disc in the drive):
 
-    accucast run hil/tests/gd_time/gd_time.elf --rom-boot --disc GAME.gdi --drive katana > log
+    DC_IP=... hil/tools/gd_time.sh console hil/tests/gd_time/gd_time.elf log.txt
 
-On a console (dcload-ip, the disc in the drive): `hil/tools/run_probe.sh
-hil/tests/gd_time/gd_time.elf log`. A console booted from a dcload-ip CD-R can measure a GD-ROM
+On accucast (`run --rom-boot --dump-ram`, so the drive has the disc and KOS the boot ROM's own
+drive code), from where the boot ROM is found, with a disc and a profile:
+
+    hil/tools/gd_time.sh emu hil/tests/gd_time/gd_time.elf log.txt --disc GAME.gdi --drive katana
+
+On accucast it takes about 2 minutes on the reference core (the default with `--trace`). The
+fast core (`--trace 0`) runs this polling-heavy program at about 4 MIPS, a third of the
+reference core's speed: a lead for the fast core. A console booted from a dcload-ip CD-R can measure a GD-ROM
 with `gd_time_swap.elf`: it asks for the lid to be opened and the disc changed, waits for the lid
 to close, and has the boot ROM re-initialise the drive (on a real drive this passes the
 GD-ROM's security check) before measuring.

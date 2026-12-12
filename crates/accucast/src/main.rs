@@ -171,6 +171,10 @@ enum Cmd {
         /// to this WAV file when the run ends.
         #[arg(long)]
         audio: Option<PathBuf>,
+        /// On stop, write system RAM (16 MB, as the CPU sees it) to this file (for a
+        /// program that leaves its results in RAM for dc-tool to fetch).
+        #[arg(long)]
+        dump_ram: Option<PathBuf>,
         /// Controller input played at set console times from this script: a line per
         /// change, such as `20 press X`, `25.5 release X`, `30 tap A`, `32 B hold START`
         /// (`accucast_core::maple::script` has every form). Times count from the program's start.
@@ -394,8 +398,8 @@ fn main() -> Result<()> {
                 println!("{l}");
             }
         }
-        Cmd::Run { elf, bios, rom_boot, disc, drive, flash, pc_root, max_steps, trace, pads, vmu, vmu_blank, block_stats, record, record_from, snapshot, gdb, gdb_from, audio, input } => {
-            run(&core, &elf, &bios, rom_boot, (&disc, drive_profile(&drive)), &flash, pc_root, max_steps, trace, pads, Vmu::from_flags(vmu, vmu_blank), block_stats, record.map(|p| (p, record_from)), snapshot, gdb.map(|p| (p, gdb_from)), audio, input)?
+        Cmd::Run { elf, bios, rom_boot, disc, drive, flash, pc_root, max_steps, trace, pads, vmu, vmu_blank, block_stats, record, record_from, snapshot, gdb, gdb_from, audio, dump_ram, input } => {
+            run(&core, &elf, &bios, rom_boot, (&disc, drive_profile(&drive)), &flash, pc_root, max_steps, trace, pads, Vmu::from_flags(vmu, vmu_blank), block_stats, record.map(|p| (p, record_from)), snapshot, gdb.map(|p| (p, gdb_from)), audio, dump_ram, input)?
         }
         Cmd::Boot { bios, disc, drive, flash, max_steps, seconds, trace, dump_ram, audio, input, load_state, save_state, gdb, gdb_from, stop_at_exception, net, no_bba, clock, refresh_phase, aica_phase, save_flash, pads, vmu, vmu_blank, video, video_border, video_size, video_mode, video_encoder, video_codec, video_quality, video_scale, video_audio, video_flac, realtime, window } => {
             let mode = match video_mode.as_str() {
@@ -700,12 +704,7 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
         }
     }
     if let Some(p) = dump_ram {
-        use accucast_core::sh4::Bus;
-        let mut out = Vec::with_capacity(16 << 20);
-        for i in (0..0x100_0000u32).step_by(4) {
-            out.extend(m.bus.read32(0x8C00_0000 + i).to_le_bytes());
-        }
-        std::fs::write(p, out).with_context(|| format!("writing {}", p.display()))?;
+        write_ram(&mut m, p)?;
     }
     eprintln!("--- stopped: {stop:x?} after {} steps, {} instructions, {} cycles ({:.1} MIPS)", m.steps, m.cpu.insns, m.cycles, m.cpu.insns as f64 / secs / 1e6);
     eprintln!("pc {:08x} pr {:08x} sr {:08x} vbr {:08x} r15 {:08x} sleeping {} ccr {:08x}", m.cpu.pc, m.cpu.pr, m.cpu.sr, m.cpu.vbr, m.cpu.r[15], m.cpu.sleeping, m.bus.ccr());
@@ -918,6 +917,7 @@ fn run(
     snapshot: Option<PathBuf>,
     gdb: Option<(u16, u64)>,
     audio: Option<PathBuf>,
+    dump_ram: Option<PathBuf>,
     input: Option<PathBuf>,
 ) -> Result<()> {
     let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
@@ -1034,6 +1034,9 @@ fn run(
         write_wav(p, &samples)?;
         eprintln!("audio: {} samples ({:.2} s) to {}", samples.len(), samples.len() as f64 / 44100.0, p.display());
     }
+    if let Some(p) = &dump_ram {
+        write_ram(&mut m, p)?;
+    }
     let last: Vec<u32> = if wrapped { ring[at..].iter().chain(&ring[..at]).copied().collect() } else { ring[..at].to_vec() };
     if stop == Stop::Limit {
         note(&m.cpu, m.steps, &mut exceptions);
@@ -1148,6 +1151,16 @@ fn run(
 }
 
 /// 16-bit stereo samples at 44100 Hz as a WAV file.
+/// System RAM (16 MB, as the CPU sees it, through its caches) to a file.
+fn write_ram(m: &mut Machine<System>, p: &std::path::Path) -> Result<()> {
+    use accucast_core::sh4::Bus;
+    let mut out = Vec::with_capacity(16 << 20);
+    for i in (0..0x100_0000u32).step_by(4) {
+        out.extend(m.bus.read32(0x8C00_0000 + i).to_le_bytes());
+    }
+    std::fs::write(p, out).with_context(|| format!("writing {}", p.display()))
+}
+
 fn write_wav(path: &std::path::Path, samples: &[[i16; 2]]) -> Result<()> {
     let data = samples.len() as u32 * 4;
     let mut out = Vec::with_capacity(44 + data as usize);

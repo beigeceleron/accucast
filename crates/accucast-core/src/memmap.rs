@@ -845,6 +845,9 @@ impl Dreamcast {
             MDST => Some(self.maple.busy() as u32),
             SB_SBREV => Some(SBREV),
             SB_FFST => Some(self.g2w.status(self.now)),
+            // G1's timing registers (SB_G1RRC-SB_G1CRDYC), SB_G1SYSM and SB_GDAPRO read 0
+            // whatever was written (hil/tests/gd_time, 32-bit reads on the HIL console).
+            0x005F_7480..=0x005F_74BB => Some(0),
             _ => None,
         }
     }

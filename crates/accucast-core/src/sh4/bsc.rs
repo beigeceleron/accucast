@@ -185,6 +185,13 @@ fn device(p: u32, n: usize) -> Option<Device> {
         0x00 => match p {
             0x0000_0000..=0x001F_FFFF => d(204, 8, 24),  // boot ROM: 205.1 a read
             0x0020_0000..=0x003F_FFFF => d(172, 8, 24),  // flash: 172.7
+            // The GD-ROM drive's registers and data port on G1 (hil/tests/gd_time `bus`, the
+            // HIL console's GDemu, 256 in a row): 108.4 cycles a read, byte or word, where
+            // Holly's own registers measure 20.3 in the same loop; back-to-back byte writes
+            // one per 72.6. G1's PIO timing (SB_G1GDRC/GDWC) is the boot ROM's.
+            0x005F_7000..=0x005F_70FF => d(105, 11, 69),
+            // G1's control registers (SB_GDST): 60.4 a read in the same loop.
+            0x005F_7400..=0x005F_74FF => d(57, 11, 12),
             0x005F_6000..=0x005F_7FFF => d(17, 11, 12),  // Holly's system bus: 18.1, a write 12.1
             0x005F_8000..=0x005F_9FFF => d(75, 8, 24),   // PVR registers: 76.4, a write 24
             _ => d(249, 8, 24),                           // G2 (AICA, RTC, modem): 250

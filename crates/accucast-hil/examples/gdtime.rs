@@ -33,14 +33,22 @@ impl Rec {
     fn ok(&self) -> bool {
         !self.timeout && self.kv.get("st").and_then(|s| u8::from_str_radix(s, 16).ok()).is_some_and(|s| s & 1 == 0)
     }
-    /// Steady sectors a second from the DRQ times, skipping the first `skip` sectors.
-    fn rate(&self, skip: usize) -> Option<f64> {
-        let t: Vec<u64> = self.chunks.iter().filter(|c| c.1 == 2048).map(|c| c.0).collect();
-        if t.len() < skip + 3 {
-            return None;
-        }
-        let (a, b) = (t[skip], *t.last().unwrap());
-        (b > a).then(|| (t.len() - 1 - skip) as f64 * CYC_PER_MS * 1000.0 / (b - a) as f64)
+    /// When each DRQ came and how many sectors had come before it.
+    fn arrivals(&self) -> Vec<(u64, f64)> {
+        let mut before = 0.0;
+        self.chunks.iter().map(|&(t, n)| { let a = (t, before); before += n as f64 / 2048.0; a }).collect()
+    }
+    /// Steady sectors a second from the DRQ times, from the first DRQ at or after sector
+    /// `skip` to the last (data a drive offers several sectors at a time count as such).
+    fn rate(&self, skip: f64) -> Option<f64> {
+        let a = self.arrivals();
+        let first = a.iter().find(|x| x.1 >= skip)?;
+        let last = a.last()?;
+        (last.0 > first.0 && last.1 > first.1).then(|| (last.1 - first.1) * CYC_PER_MS * 1000.0 / (last.0 - first.0) as f64)
+    }
+    /// Microseconds a sector between the first DRQ and the last.
+    fn per_sector_us(&self) -> Option<f64> {
+        self.rate(0.0).map(|r| 1e6 / r)
     }
 }
 
@@ -202,15 +210,10 @@ fn main() {
     t.print(&logs);
 
     // Reads of n sectors: first data, completion, and the steady interval between sectors.
-    let mut t = Table::new("size (ms): first / done / us a sector");
+    let mut t = Table::new("size (ms): first / done / us a sector between DRQs");
     for (i, l) in logs.iter().enumerate() {
         for r in l.recs.iter().filter(|r| r.sec == "size") {
-            let per = if r.chunks.len() > 1 {
-                let (a, b) = (r.chunks[0].0, r.chunks.last().unwrap().0);
-                format!("{:.0}", (b - a) as f64 / (r.chunks.len() - 1) as f64 / CYC_PER_MS * 1000.0)
-            } else {
-                "-".into()
-            };
+            let per = r.per_sector_us().map_or("-".into(), |u| format!("{u:.0}"));
             t.put(format!("{} n={}", r.label, r.n), i, format!("{} / {} / {per}{}", ms(r.get("first").unwrap_or(0)), ms(r.get("done").unwrap_or(0)), if r.ok() { "" } else { " FAIL" }));
         }
     }
@@ -220,7 +223,7 @@ fn main() {
     let mut t = Table::new("rate: fad -> sectors/s (first ms)");
     for (i, l) in logs.iter().enumerate() {
         for r in l.recs.iter().filter(|r| r.sec == "rate") {
-            t.put(format!("{} {:>6}", r.label, r.fad), i, match r.rate(8) {
+            t.put(format!("{} {:>6}", r.label, r.fad), i, match r.rate(8.0) {
                 Some(s) => format!("{s:.0} ({})", ms(r.get("first").unwrap_or(0))),
                 None => if r.ok() { "-".into() } else { "FAIL".into() },
             });
@@ -298,7 +301,7 @@ fn main() {
     t.print(&logs);
 
     // Data: every successful read's checksum against the first log's for the same read.
-    let key = |r: &Rec| format!("{} {} {} {}", r.sec, r.fad, r.n, r.dma);
+    let key = |r: &Rec| format!("{} {} {} {} {}", r.sec, r.label, r.fad, r.n, if r.dma { "dma" } else { "pio" });
     let base: HashMap<String, String> = logs[0].recs.iter().filter(|r| r.ok() && r.get("bytes").unwrap_or(0) > 0).map(|r| (key(r), r.kv["sum"].clone())).collect();
     for l in &logs[1..] {
         let (mut same, mut diff) = (0, Vec::new());
