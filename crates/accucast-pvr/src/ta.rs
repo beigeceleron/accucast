@@ -189,6 +189,19 @@ enum JobKind {
     Strip { rects: [Rect; 6], on: u32, bits: u32, extra: u32 },
 }
 
+/// What registering an object in a tile did to its entries ([`Ta::bin_tile`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Entry {
+    /// A new entry (or none: the tile is clipped away).
+    New,
+    /// Merged into the tile's last array entry.
+    Merged,
+    /// Merged, and that entry now holds its 16 triangles ([`ENTRY_FULL`]).
+    Filled,
+    /// A new entry after a full one it would have continued ([`ENTRY_NEXT`]).
+    AfterFull,
+}
+
 /// An object to register in the tiles of `r`, one tile after another in row-major
 /// order. The TA's front end goes on with the parameters after it meanwhile
 /// (`hil/tests/ta_clip_time`): the user clip a tile is registered under is the one in
@@ -220,9 +233,20 @@ struct Job {
 /// (it pauses every 32 tiles: video memory pages?). A clipped tile costs as much.
 const BIN_ARRAY: u64 = 40;
 const BIN_MERGE: u64 = 80;
-/// A sprite's or a modifier volume triangle's tile, merged or not (`hil/tests/ta_list_time`:
-/// 4 a tile with the display on or off, from one tile to the whole screen).
+/// A sprite's or a modifier volume triangle's tile: a new entry 4 cycles, merged into the
+/// tile's last 3.8 (`hil/tests/ta_list_time`, the display on or off).
 const BIN_SLOW: u64 = 80;
+const BIN_SLOW_MERGE: u64 = 76;
+/// What an array object's tile costs more (1/20 cycles) where it fills the tile's last entry
+/// (its 16th triangle), and where it starts a new one after a full one that it would have
+/// continued. `hil/tests/ta_list_time`: 16 full-screen sprites or modifier volume triangles
+/// take the console's time to their list's end, but its CPU's stores of them end ~420
+/// cycles sooner than the model's did (the 16th's 300 tiles come after them), and sprites
+/// 17-64 take 40 cycles more each than the first 16; full-screen single triangles 4.2 a
+/// tile over 64 (`ta_small_phase`: and those in one tile row, sprites and modifier volume
+/// triangles in one column).
+const ENTRY_FULL: u64 = 40;
+const ENTRY_NEXT: u64 = 60;
 const BIN_STRIP_FAST: u64 = 40;
 const BIN_STRIP: u64 = 63;
 const STRIP_FAST: u32 = 44;
@@ -801,11 +825,18 @@ impl Ta {
                     None => (false, false),
                 };
                 let links = self.links;
-                let merged = self.bin_tile(vram, &job, x, y, ti as u32);
+                let entry = self.bin_tile(vram, &job, x, y, ti as u32);
                 if self.links != links {
                     time += BLOCK_LINK;
                 }
+                let merged = matches!(entry, Entry::Merged | Entry::Filled);
+                time += match entry {
+                    Entry::Filled => ENTRY_FULL,
+                    Entry::AfterFull => ENTRY_NEXT,
+                    _ => 0,
+                };
                 time += match job.kind {
+                    JobKind::Array { slow: true, .. } if merged => BIN_SLOW_MERGE,
                     JobKind::Array { slow: true, .. } => BIN_SLOW,
                     JobKind::Array { .. } if merged || stale => BIN_MERGE,
                     JobKind::Array { .. } => BIN_ARRAY,
@@ -885,11 +916,11 @@ impl Ta {
         }
     }
 
-    /// Register a job's object in one tile, if the user clip lets it; whether it merged
-    /// into the tile's last array entry.
-    fn bin_tile(&mut self, vram: &mut Vram, job: &Job, x: u32, y: u32, ti: u32) -> bool {
+    /// Register a job's object in one tile, if the user clip lets it; what became of the
+    /// tile's entries.
+    fn bin_tile(&mut self, vram: &mut Vram, job: &Job, x: u32, y: u32, ti: u32) -> Entry {
         if !self.tile_valid(x, y) {
-            return false;
+            return Entry::New;
         }
         let list = job.list;
         match job.kind {
@@ -907,9 +938,15 @@ impl Ta {
                         let count = ((prev >> 25) & 0xF) + 1;
                         let pstart = (prev & 0x1F_FFFF) * 4 + self.cfg.param_base;
                         let nstart = (entry & 0x1F_FFFF) * 4 + self.cfg.param_base;
-                        if count < 16 && pstart + count * rec_words * 4 == nstart {
-                            *word = (prev + (1 << 25)).to_le_bytes();
-                            return true;
+                        if pstart + count * rec_words * 4 == nstart {
+                            if count < 16 {
+                                *word = (prev + (1 << 25)).to_le_bytes();
+                                return if count == 15 { Entry::Filled } else { Entry::Merged };
+                            }
+                            if !c.out {
+                                self.push_entry(vram, list, ti, entry);
+                            }
+                            return Entry::AfterFull;
                         }
                     }
                 }
@@ -930,7 +967,7 @@ impl Ta {
                 }
             }
         }
-        false
+        Entry::New
     }
 
     fn param(&mut self, vram: &mut Vram, p: &[u32]) {

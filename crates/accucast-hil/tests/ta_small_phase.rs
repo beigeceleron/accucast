@@ -22,28 +22,13 @@ use std::path::Path;
 /// Known misses: (case and time, why), at more than [`FEW`] start lines; one is reported
 /// as now right when it misses at no more.
 const UNMODELLED: &[(&str, &str)] = &[
-    // With the display off too (`ta_list_time` the same): 64 sprites in one tile column 5%
-    // quick; the list ends of a volume in one column, of volumes each in a new row, and of
-    // triangles in one row 5-6% quick.
-    ("spr col k=64 s", "the display off too"),
-    ("spr col k=64 l", "the display off too"),
-    ("spr col k=64 off s", "the display off too"),
-    ("spr col k=64 off l", "the display off too"),
-    ("mod col k=64 vol=k l", "the display off too"),
-    ("mod col k=64 vol=k off l", "the display off too"),
+    // The list ends of modifier volume triangles each in a new tile row: 5% quick
+    // (`ta_list_time` the same).
     ("mod row k=64 vol=1 l", "the display off too"),
-    ("tri row7 k=64 l", "the display off too"),
-    ("tri row7 k=64 off l", "the display off too"),
-    // Full-screen single triangles: 4.2 cycles a tile on the console, 4 here.
-    ("tri full k=64 s", "merged triangles: 4.2 a tile"),
-    ("tri full k=64 l", "merged triangles: 4.2 a tile"),
     // Objects that leave the binner a little time over each: on the picture's lines the
-    // console's triangles in one row take 6% longer, sprites in half a row 8%; here 1% and
-    // 0.4% (the binner catches up); sprites and modifier volumes in one row 8% and 5%,
-    // here 11% (it does not).
-    ("tri row7 k=64 s", "objects the binner keeps up with"),
+    // console's sprites in half a row take 8% longer, here 0.4% (the binner catches up);
+    // modifier volumes in one row 5%, here 11% (it does not).
     ("spr half k=64 s", "objects the binner keeps up with"),
-    ("spr half k=64 l", "objects the binner keeps up with"),
     ("mod row7 k=64 vol=k s", "objects the binner keeps up with"),
     ("mod row7 k=64 vol=k l", "objects the binner keeps up with"),
 ];
