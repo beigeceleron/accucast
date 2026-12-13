@@ -18,13 +18,6 @@ use std::path::Path;
 
 /// Known misses: (case and time, why).
 const UNMODELLED: &[(&str, &str)] = &[
-    // 64-byte vertices (textured two-volume): 5-7% quick (the front end's cost of them).
-    ("v64 op full k=16 n=4160 l7", "64-byte vertices"),
-    ("v64 op full k=64 n=16448 s", "64-byte vertices"),
-    ("v64 op full k=64 n=16448 l7", "64-byte vertices"),
-    ("v64 tr full k=16 n=4160 l9", "64-byte vertices"),
-    ("v64 tr full k=64 n=16448 s", "64-byte vertices"),
-    ("v64 tr full k=64 n=16448 l9", "64-byte vertices"),
     // Sprites and modifier volume triangles each in another tile row than the one before:
     // their list ends quick (modifier volume triangles 16-19%, with the display off too).
     ("spr op row k=16 n=1088 l7", "objects in a new tile row each"),
@@ -56,16 +49,18 @@ const UNMODELLED: &[(&str, &str)] = &[
     ("tri op full k=64 n=6208 l7", "merged triangles: 4.2 a tile"),
     ("tri op full k=64 off n=6208 s", "merged triangles: 4.2 a tile"),
     ("tri op full k=64 off n=6208 l7", "merged triangles: 4.2 a tile"),
-    // 16 full-screen sprites or modifier volume triangles: the CPU held 6-7% longer than on
-    // the console (3.5-5% with the display off), whose front end runs further ahead of the
-    // binner over full-screen objects: its stores of them see none of the display's bursts
-    // (`ta_small_phase`, `ta_strip_phase`: the same at every start line).
+    // 16 full-screen sprites, modifier volume triangles or float-colour quads: the CPU held
+    // 5-7% longer than on the console (3.5-5% with the display off), whose front end runs
+    // further ahead of the binner over full-screen objects: its stores of them see none of
+    // the display's bursts (`ta_small_phase`, `ta_strip_phase`: the same at every start
+    // line). Quads of 32-byte vertices 3.8%, of 64-byte two-volume ones 4.7%.
     ("mod om full k=16 vol=k n=1120 s", "the stores of full-screen objects"),
     ("mod tm full k=16 vol=k n=1120 s", "the stores of full-screen objects"),
     ("mod om full k=16 vol=1 n=1568 s", "the stores of full-screen objects"),
     ("mod tm full k=16 vol=1 n=1568 s", "the stores of full-screen objects"),
     ("spr op full k=16 n=1088 s", "the stores of full-screen objects"),
     ("spr tr full k=16 n=1088 s", "the stores of full-screen objects"),
+    ("f64 op full k=16 n=4160 s", "the stores of full-screen objects"),
     // One volume of 64 modifier volume triangles each in another tile row: the CPU held 7-8%
     // longer than on the console (each its own volume: right).
     ("mod om row k=64 vol=k n=4192 s", "one volume over many rows"),

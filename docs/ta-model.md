@@ -226,23 +226,31 @@ every object in the same tiles); the display on and off.
 - The front end takes up to 32 words (four lines) past the object being registered,
   however many objects that is: the CPU's stores of sprites (two lines each) run two
   sprites further ahead of the binner than those of quads, and a full-screen quad of
-  64-byte vertices costs 70-75 cycles more than one of 32-byte vertices, the part the
-  front end could not take ahead. (Float-colour quads, also 64 bytes, cost 30-40 more and
-  untextured two-volume quads 15-30 more: a cost by the size of the stored parameters
-  would fit all three as well; the model has the 32-word limit only.)
+  64-byte vertices costs about 60 cycles more than one of 32-byte vertices, the part the
+  front end could not take ahead.
+- The binner also takes about 2 cycles at an object's start for each stored word beyond
+  the plain format's (a 3-word header, 4-word vertices: `ta::STORE_WORD`). Over
+  full-screen quads of 32-byte vertices (19 words stored), k = 64 with the display on,
+  untextured two-volume quads (32-byte vertices, 25 words) take 17 cycles more each,
+  textured float-colour quads (64-byte, 27 words) 52, textured two-volume quads (64-byte,
+  41 words) 93: the size of the CPU's vertices alone does not order them (untextured
+  two-volume quads send what plain quads do). The lookahead's ~60 and 2 a word fit
+  the 64-byte ones to 1.5%; 3 a word would fit k = 64 exactly but makes the stores of
+  k = 16 longer than the console's (those are already long, below). Until 2026-12-13 the
+  model had the lookahead only, and 64-byte two-volume quads were 5-7% quick.
 
 The model (`ta::Ta::fe_room`, the job rates, `ARRAY_MOVE`, the display's bursts) holds
 the probe's 335 times to the console's range (one End Of List step, 192 cycles, either
-side for list ends) or 5% of its median, except 36 listed in
+side for list ends) or 5% of its median, except 31 listed in
 `crates/accucast-hil/tests/ta_list_time.rs`. Since 2026-12-13 every case starts as
 `SPG_STATUS` turns to line 100; the earlier captures started wherever the frame was, so
 a display-on case could fall in the blanking (single triangles in tile row 7: the same
-time display on and off then, 9% more on line 100 now). Listed: 64-byte vertices 5-7%
-quick (6); the list ends of sprites and modifier volume triangles each in a new tile row
+time display on and off then, 9% more on line 100 now). Listed: the list ends of sprites and modifier volume triangles each in a new tile row
 (9); small single triangles and sprites in tiles that hold entries, 5-6% quick on line
 100 (6, much of it with the display off too, and two display off at the End Of List);
 64 one-tile-high quads in a row; full-screen single triangles at 4.2 a tile (4); the
-stores of 16 full-screen sprites or modifier volume triangles (6, below); one volume of
+stores of 16 full-screen sprites, modifier volume triangles or float-colour quads (7,
+below); one volume of
 64 triangles each in a new row, its stores (2).
 
 ## The display's fetches (`hil/tests/ta_strip_phase`, 2026-12-13)
@@ -284,8 +292,8 @@ ends are fitted over the four TA probes; CPU reads of texture memory are not hel
 time from line 100's start). `crates/accucast-hil/tests/ta_strip_phase.rs` holds the
 line sweep to the console's range or 5% at each start line (or the range two steps
 either side: the ~58-line pattern is the grid's, but not to the line), with six listed
-cases (64-byte vertices, one-tile-high quads, the stores of full-screen quads, one
-burst more at a few lines).
+cases (one-tile-high quads, the stores of full-screen quads, modifier volume triangles
+and 64-byte two-volume quads, one burst more at a few lines).
 
 Open: the 1x1 End Of List's 34 cycles; what the grid is (843 cycles is 114 pixel
 clocks; 1,280 bytes a line over 7.52 bursts is 170 bytes).

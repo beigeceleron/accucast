@@ -24,9 +24,6 @@ use std::path::Path;
 /// Known misses: (case and time, why), at some start lines or all; one is reported as
 /// now right when it misses at none.
 const UNMODELLED: &[(&str, &str)] = &[
-    // 64-byte vertices (textured two-volume): 5% quick at every line (the front end's cost
-    // of them; `ta_list_time` the same).
-    ("v64 full k=16 l", "64-byte vertices"),
     // One-tile-high quads, 16 in tile rows 0-15: 5% slow on the picture's lines.
     ("poly row k=16 l", "one-tile-high quads"),
     // One full-screen quad: one burst more than the console at a few lines.
@@ -34,11 +31,12 @@ const UNMODELLED: &[(&str, &str)] = &[
     // The CPU's stores of full-screen quads: 4-6% long everywhere (the FIFO).
     ("poly full k=16 s", "the stores of full-screen quads"),
     ("f64 full k=16 s", "the stores of full-screen quads"),
-    ("v32m full k=16 l", "one burst more"),
     // The CPU's stores of 16 full-screen modifier volume triangles: 4-6% long on the
     // picture's lines, where the start of each is held now and then (`ta::ARRAY_MOVE`); the
     // console's are the same at every line (its front end further ahead: `ta_list_time`).
     ("mod full k=16 s", "the stores of full-screen objects"),
+    // The same for quads of 64-byte vertices: 4-6% long at some lines.
+    ("v64 full k=16 s", "the stores of full-screen objects"),
 ];
 
 /// (case, start line, time name) -> the times of each sweep.

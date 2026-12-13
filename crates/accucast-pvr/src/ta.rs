@@ -182,11 +182,11 @@ struct Header {
 enum JobKind {
     /// A triangle-array entry (also sprites and modifier volume triangles), merged into
     /// the tile's previous one where it continues it. `slow`: a sprite or a modifier
-    /// volume triangle, [`BIN_SLOW`] a tile.
-    Array { entry: u32, rec_words: u32, slow: bool },
+    /// volume triangle, [`BIN_SLOW`] a tile. `extra`: [`STORE_WORD`]'s words.
+    Array { entry: u32, rec_words: u32, slow: bool, extra: u32 },
     /// A strip partition: each triangle's box (those whose bit is in `on`, the first
     /// 0x20), and the entry's other bits.
-    Strip { rects: [Rect; 6], on: u32, bits: u32 },
+    Strip { rects: [Rect; 6], on: u32, bits: u32, extra: u32 },
 }
 
 /// An object to register in the tiles of `r`, one tile after another in row-major
@@ -251,6 +251,16 @@ pub const BIN_START: u64 = 22;
 /// 10%, full-screen sprites and triangles under 1% (each start waits ~8 cycles on average);
 /// small objects that leave the binner time over (half a row, 2 x 2 tiles) not at all.
 const ARRAY_MOVE: u64 = 44;
+/// What the binner takes at an object's start for each word of its stored parameters
+/// beyond a header of 3 words and vertices of 4 (x, y, z, a packed colour), held by the
+/// display's bursts (1/20 cycles). `hil/tests/ta_list_time`, full-screen quads, k = 64:
+/// over those of 32-byte vertices (19 words stored), untextured two-volume quads (25)
+/// take 17 cycles more each, textured float-colour quads (64-byte vertices, 27) 52, and
+/// textured two-volume quads (64-byte, 41) 93: about 1 a word of the CPU's beyond 32
+/// bytes a vertex (the front end, [`AHEAD_WORDS`]) and 3 a stored word; 2 fits the k = 16
+/// times too. Only the words beyond the plain format's count: `ta_clip_time`'s strips of
+/// six triangles (35 words stored) reach their first tile as quads (19) do.
+const STORE_WORD: u64 = 40;
 /// Words the front end takes ahead of the binner ([`Ta::fe_room`]): four lines.
 pub const AHEAD_WORDS: usize = 32;
 pub const CLIP_TAKES: u64 = 0;
@@ -744,15 +754,18 @@ impl Ta {
                     let t0 = job.ready.max(self.bin_free);
                     let first = (job.r.y0 * across + job.r.x0) as usize;
                     burst = self.burst_index(t0 / 20);
-                    if strip {
+                    if let JobKind::Strip { extra, .. } = job.kind {
                         // The start held as the tiles are.
-                        t0 + self.held(&mut burst, t0, BIN_START * 20)
+                        t0 + self.held(&mut burst, t0, BIN_START * 20 + STORE_WORD * extra as u64)
                     } else {
                         // An array object waits out a burst running when its turn comes,
                         // and the move to a tile with older entries is held as strips'
                         // tiles are ([`ARRAY_MOVE`]).
                         let b = &mut burst;
                         let mut t = t0 + self.held(b, t0, 0) + BIN_START * 20;
+                        if let JobKind::Array { extra: e @ 1.., .. } = job.kind {
+                            t += self.held(b, t, STORE_WORD * e as u64);
+                        }
                         if self.stale(job.list, first, job.id) {
                             t += self.held(b, t, ARRAY_MOVE * 20);
                         }
@@ -888,7 +901,7 @@ impl Ta {
                     self.push_entry(vram, list, ti, entry);
                 }
             }
-            JobKind::Strip { rects, on, bits } => {
+            JobKind::Strip { rects, on, bits, .. } => {
                 // The triangles whose boxes hold the tile.
                 let mut mask = 0;
                 for (t, r) in rects.iter().enumerate() {
@@ -1172,7 +1185,7 @@ impl Ta {
         if r.x0 == r.x1 && r.y0 == r.y1 {
             vram.write32_32(addr, h.words[0] | CACHE_BYPASS);
         }
-        self.add_arrays(vram, list, r, entry, rec_words, true);
+        self.add_arrays(vram, list, r, entry, rec_words, true, 0);
     }
 
     /// A modifier volume triangle is stored at once and registered in the
@@ -1206,16 +1219,16 @@ impl Ta {
         // triangles touches, so each of those tiles resolves the volume.
         let tiles = if last { self.vol.take() } else { r };
         if let Some(tiles) = tiles {
-            self.add_arrays(vram, list, tiles, entry, 12, true);
+            self.add_arrays(vram, list, tiles, entry, 12, true, 0);
         }
     }
 
     /// A triangle-array object in each tile of `r` that survives the user tile clip,
     /// in row-major order: merged into the tile's previous array entry when its
     /// triangles end where this record starts, appended otherwise.
-    fn add_arrays(&mut self, vram: &mut Vram, list: usize, r: Rect, entry: u32, rec_words: u32, slow: bool) {
+    fn add_arrays(&mut self, vram: &mut Vram, list: usize, r: Rect, entry: u32, rec_words: u32, slow: bool, extra: u32) {
         self.visits += ((r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1)) as u64;
-        self.bin(vram, list, r, JobKind::Array { entry, rec_words, slow });
+        self.bin(vram, list, r, JobKind::Array { entry, rec_words, slow, extra });
     }
 
     /// The tiles around vertices in these tile columns and rows (`tile_of`), within
@@ -1310,6 +1323,8 @@ impl Ta {
                 self.end_record(end);
                 let word = ((addr - self.cfg.param_base) >> 2) & 0x1F_FFFF;
                 let rec_words = hw + (cnt as u32 + 2) * vw as u32;
+                // The words stored beyond a header of 3 and vertices of 4 ([`STORE_WORD`]).
+                let extra = (hw - 3) + (cnt as u32 + 2) * (vw as u32 - 4);
                 // The cache bypass goes by the tiles the partition covers before the
                 // user clip (z_cmp's full-screen quads clipped to one tile do not get
                 // it on the console): one tile. A tile the user clip takes away was
@@ -1323,12 +1338,12 @@ impl Ta {
                     // A partition of one triangle is a triangle-array entry also when
                     // the strip ended before Strip_Len: tri_textured's single triangle
                     // under KOS's Strip_Len 2 is one on the console.
-                    self.add_arrays(vram, list, all, 0x8000_0000 | ctl | word, rec_words, false);
+                    self.add_arrays(vram, list, all, 0x8000_0000 | ctl | word, rec_words, false, extra);
                 } else {
                     // The tiles any triangle touches, in row-major order, each with the
                     // triangles whose boxes hold it: those that reach both its column
                     // and its row (all of them, when there is one tile).
-                    self.bin(vram, list, all, JobKind::Strip { rects, on, bits: ctl | word });
+                    self.bin(vram, list, all, JobKind::Strip { rects, on, bits: ctl | word, extra });
                 }
             }
             start += cnt;
