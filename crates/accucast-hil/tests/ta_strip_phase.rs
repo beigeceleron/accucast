@@ -28,15 +28,10 @@ const UNMODELLED: &[(&str, &str)] = &[
     ("poly row k=16 l", "one-tile-high quads"),
     // One full-screen quad: one burst more than the console at a few lines.
     ("poly full k=1 l", "one burst more"),
-    // The CPU's stores of full-screen quads: 4-6% long everywhere (the FIFO).
-    ("poly full k=16 s", "the stores of full-screen quads"),
-    ("f64 full k=16 s", "the stores of full-screen quads"),
     // The CPU's stores of 16 full-screen modifier volume triangles: 4-6% long on the
     // picture's lines, where the start of each is held now and then (`ta::ARRAY_MOVE`); the
-    // console's are the same at every line (its front end further ahead: `ta_list_time`).
+    // console's are the same at every line (`ta_list_time`'s sprites and volumes the same).
     ("mod full k=16 s", "the stores of full-screen objects"),
-    // The same for quads of 64-byte vertices: 4-6% long at some lines.
-    ("v64 full k=16 s", "the stores of full-screen objects"),
 ];
 
 /// (case, start line, time name) -> the times of each sweep.

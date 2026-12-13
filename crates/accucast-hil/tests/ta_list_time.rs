@@ -34,7 +34,6 @@ const UNMODELLED: &[(&str, &str)] = &[
     // them 5-6% quick here, of which 2-5% with the display off too.
     ("tri op row7 k=64 n=6208 s", "small objects and the display's bursts"),
     ("tri op row7 k=64 n=6208 l7", "small objects and the display's bursts"),
-    ("tri op alt k=64 n=6208 l7", "small objects and the display's bursts"),
     ("spr op half k=64 n=4160 s", "small objects and the display's bursts"),
     ("spr op col k=64 n=4160 s", "small objects and the display's bursts"),
     ("spr op col k=64 n=4160 l7", "small objects and the display's bursts"),
@@ -42,25 +41,25 @@ const UNMODELLED: &[(&str, &str)] = &[
     // (`ta_strip_phase`) leaves them short.
     ("tri op row7 k=64 off n=6208 l7", "small objects: the End Of List"),
     ("spr op col k=64 off n=4160 l7", "small objects: the End Of List"),
-    // 64 one-tile-high quads in one row: 5.5% slow (`STRIP_END` fits the other probes).
+    // 64 one-tile-high quads in one row, the display on: 8% slow (with it off, right: the
+    // display's bursts hold them more than the console's).
     ("poly op row7 k=64 n=8256 l7", "strips in one row"),
+    ("poly op row7 k=64 n=8256 s", "strips in one row"),
     // Full-screen single triangles in a row: 4.2 cycles a tile on the console, 4 here.
     ("tri op full k=64 n=6208 s", "merged triangles: 4.2 a tile"),
     ("tri op full k=64 n=6208 l7", "merged triangles: 4.2 a tile"),
     ("tri op full k=64 off n=6208 s", "merged triangles: 4.2 a tile"),
     ("tri op full k=64 off n=6208 l7", "merged triangles: 4.2 a tile"),
-    // 16 full-screen sprites, modifier volume triangles or float-colour quads: the CPU held
-    // 5-7% longer than on the console (3.5-5% with the display off), whose front end runs
-    // further ahead of the binner over full-screen objects: its stores of them see none of
-    // the display's bursts (`ta_small_phase`, `ta_strip_phase`: the same at every start
-    // line). Quads of 32-byte vertices 3.8%, of 64-byte two-volume ones 4.7%.
+    // 16 full-screen sprites or modifier volume triangles: the CPU held 6-7% longer than on
+    // the console (3.5-5% with the display off), whose stores of them see none of the
+    // display's bursts (`ta_small_phase`, `ta_strip_phase`: the same at every start line);
+    // their list ends right. (Quads were the same until `BLOCK_LINK`.)
     ("mod om full k=16 vol=k n=1120 s", "the stores of full-screen objects"),
     ("mod tm full k=16 vol=k n=1120 s", "the stores of full-screen objects"),
     ("mod om full k=16 vol=1 n=1568 s", "the stores of full-screen objects"),
     ("mod tm full k=16 vol=1 n=1568 s", "the stores of full-screen objects"),
     ("spr op full k=16 n=1088 s", "the stores of full-screen objects"),
     ("spr tr full k=16 n=1088 s", "the stores of full-screen objects"),
-    ("f64 op full k=16 n=4160 s", "the stores of full-screen objects"),
     // One volume of 64 modifier volume triangles each in another tile row: the CPU held 7-8%
     // longer than on the console (each its own volume: right).
     ("mod om row k=64 vol=k n=4192 s", "one volume over many rows"),

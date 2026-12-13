@@ -227,8 +227,16 @@ const BIN_STRIP_FAST: u64 = 40;
 const BIN_STRIP: u64 = 63;
 const STRIP_FAST: u32 = 44;
 /// A strip's tile past the first `STRIP_FAST` in a tile that already holds entries, the
-/// display off (`hil/tests/ta_list_time`: runs of full-screen quads, 1,060 cycles each).
-const BIN_STRIP_USED: u64 = 68;
+/// display off (`hil/tests/ta_list_time`: runs of full-screen quads, 1,060 cycles each,
+/// with [`BLOCK_LINK`]).
+const BIN_STRIP_USED: u64 = 65;
+/// What linking a tile's next object list block costs the binner (1/20 cycles), when an
+/// entry finds the tile's block full: `hil/tests/ta_list_time`'s full-screen quads (16-word
+/// blocks: 15 entries and the link) take the same time from the CPU's last store to the
+/// list's end as the model over 64 of them, but about 1,000 cycles more over 16, whose
+/// 16th quad links a block in all 300 tiles after the stores are done: 3.5 cycles a tile.
+/// It is what had the stores of 16 full-screen quads 3-5% long.
+const BLOCK_LINK: u64 = 70;
 /// A triangle-array entry's 2 a tile is for a tile that holds no entry yet (`ta_clip_time`
 /// bins one object after the list init) or whose last is the object before's (pvr_suite's
 /// `user_clip`, a triangle after a full-screen quad); in a tile whose entries are all older
@@ -364,6 +372,9 @@ pub struct Ta {
     ahead: usize,
     /// Objects handed to the binner since the list init ([`Job::id`]).
     job_ids: u32,
+    /// Object list blocks linked since the list init ([`BLOCK_LINK`]).
+    #[serde(default)]
+    links: u64,
 }
 
 /// `ISTERR` bit 2: the parameters reached `TA_ISP_LIMIT`.
@@ -478,6 +489,7 @@ impl Ta {
             bursts: Vec::new(),
             ahead: 0,
             job_ids: 0,
+            links: 0,
             pending: Vec::new(),
             ignored: 0,
             list_done: Vec::new(),
@@ -788,7 +800,11 @@ impl Ta {
                     }
                     None => (false, false),
                 };
+                let links = self.links;
                 let merged = self.bin_tile(vram, &job, x, y, ti as u32);
+                if self.links != links {
+                    time += BLOCK_LINK;
+                }
                 time += match job.kind {
                     JobKind::Array { slow: true, .. } => BIN_SLOW,
                     JobKind::Array { .. } if merged || stale => BIN_MERGE,
@@ -1372,6 +1388,7 @@ impl Ta {
         let size = self.cfg.opb_words[list] * 4;
         let full = self.cur[list][ti as usize];
         // Descending: the block ends at TA_NEXT_OPB (it starts there ascending).
+        self.links += 1;
         let nb = if self.cfg.opb_down { self.next_opb.wrapping_sub(size) } else { self.next_opb };
         vram.write32_32(full.slot, 0xE000_0000 | (nb & 0x00FF_FFFC));
         let left = if self.cfg.opb_down {

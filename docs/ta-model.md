@@ -221,8 +221,16 @@ every object in the same tiles); the display on and off.
   the display's fetches (`ta_small_phase`, below), and full-screen strips throughout, by
   where in the frame they run (`ta_strip_phase`, below: what looked like some formats
   waiting and others not was where each case fell in the frame). A strip in tiles that
-  hold entries, the display off, takes 3.4 a tile past its first 44 (1,060 cycles a
-  full-screen quad).
+  hold entries, the display off, takes 3.25 a tile past its first 44 (1,060 cycles a
+  full-screen quad, with the block links below).
+- Linking a tile's next object list block costs the binner 3.5 cycles (`ta::BLOCK_LINK`):
+  with 16-word blocks a tile's first block holds 15 entries, so the 16th full-screen quad
+  links a block in all 300 tiles. Over 64 quads (4 links a tile, spread evenly) the time
+  from the CPU's last store to the list's end was the model's already, but over 16 it was
+  about 1,000 cycles more on the console: the links of the last quad come after the
+  stores. Without them the model had the stores of 16 full-screen quads 3-5% long (as
+  if the front end ran further ahead; a larger lookahead or FIFO moves those times by a
+  whole quad's 1,250 cycles at a time, never to the console's).
 - The front end takes up to 32 words (four lines) past the object being registered,
   however many objects that is: the CPU's stores of sprites (two lines each) run two
   sprites further ahead of the binner than those of quads, and a full-screen quad of
@@ -241,17 +249,18 @@ every object in the same tiles); the display on and off.
 
 The model (`ta::Ta::fe_room`, the job rates, `ARRAY_MOVE`, the display's bursts) holds
 the probe's 335 times to the console's range (one End Of List step, 192 cycles, either
-side for list ends) or 5% of its median, except 31 listed in
+side for list ends) or 5% of its median, except 30 listed in
 `crates/accucast-hil/tests/ta_list_time.rs`. Since 2026-12-13 every case starts as
 `SPG_STATUS` turns to line 100; the earlier captures started wherever the frame was, so
 a display-on case could fall in the blanking (single triangles in tile row 7: the same
 time display on and off then, 9% more on line 100 now). Listed: the list ends of sprites and modifier volume triangles each in a new tile row
 (9); small single triangles and sprites in tiles that hold entries, 5-6% quick on line
-100 (6, much of it with the display off too, and two display off at the End Of List);
-64 one-tile-high quads in a row; full-screen single triangles at 4.2 a tile (4); the
-stores of 16 full-screen sprites, modifier volume triangles or float-colour quads (7,
-below); one volume of
-64 triangles each in a new row, its stores (2).
+100 (5, much of it with the display off too, and two display off at the End Of List);
+64 one-tile-high quads in a row with the display on (2); full-screen single triangles at
+4.2 a tile (4); the stores of 16 full-screen sprites or modifier volume triangles, 3.5-7%
+long though their list ends are right (6: sprites and these volume triangles merge into
+one entry a tile, so link no block); one volume of 64 triangles each in a new row, its
+stores (2).
 
 ## The display's fetches (`hil/tests/ta_strip_phase`, 2026-12-13)
 
@@ -291,9 +300,9 @@ ends are fitted over the four TA probes; CPU reads of texture memory are not hel
 (texture DMA is slowed too: a 4 KB CH2-DMA, 1,452-1,620 cycles unpinned, 1,414 every
 time from line 100's start). `crates/accucast-hil/tests/ta_strip_phase.rs` holds the
 line sweep to the console's range or 5% at each start line (or the range two steps
-either side: the ~58-line pattern is the grid's, but not to the line), with six listed
-cases (one-tile-high quads, the stores of full-screen quads, modifier volume triangles
-and 64-byte two-volume quads, one burst more at a few lines).
+either side: the ~58-line pattern is the grid's, but not to the line), with three listed
+cases (one-tile-high quads, the stores of full-screen modifier volume triangles, one
+burst more at a few lines).
 
 Open: the 1x1 End Of List's 34 cycles; what the grid is (843 cycles is 114 pixel
 clocks; 1,280 bytes a line over 7.52 bursts is 170 bytes).
