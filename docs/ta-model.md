@@ -151,9 +151,9 @@ FIFO behaviour, so `CacheBus<System>` is a CPU bus that renders:
   `TA_OL_BASE`, the limits, `TA_NEXT_OPB_INIT`, `TA_GLOB_TILE_CLIP`,
   `TA_ALLOC_CTRL` and `PARAM_BASE`; `TA_ISP_CURRENT` and `TA_NEXT_OPB` read
   back the TA's progress. `SOFTRESET` bit 0 drops the TA.
-- An End Of List parameter raises the list's `ISTNRM` bit (opaque 7 from the
-  manual; opaque modvol 8, translucent 9, translucent modvol 10 and
-  punch-through 21 from KallistiOS's event numbers, unverified).
+- An End Of List parameter raises the list's `ISTNRM` bit: opaque 7, opaque modvol 8,
+  translucent 9, translucent modvol 10, punch-through 21 (`hil/tests/ta_list_time` on
+  the console).
 - Writing `STARTRENDER` renders the frame through the Vulkan renderer
   (`render::Renderer`) and raises render-done bits 0-2 when the console would
   (`accucast_pvr::timing`: a per-tile model of the ISP, TSP and memory fitted to
@@ -185,9 +185,56 @@ read from when `ISTNRM` bit 7 comes up and from how long the DMA or the stores a
 The model (`TaClock` with the binner below) holds the probe's times inside the
 console's range or within 5% of its median except where listed in
 `crates/accucast-hil/tests/ta_dma_time.rs` (one: the DMA's end with 64 one-tile quads,
-7% early). Not measured: header and other control parameters (costed as a vertex),
-64-byte vertices (two), sprites and modifier volumes (binned as triangle arrays, by
-their box), other lists than opaque, `TA_LIST_INIT` while the TA is busy.
+7% early). Sprites, modifier volumes, 64-byte vertices, headers alone and the other
+lists: `hil/tests/ta_list_time`, below. Not measured: `TA_LIST_INIT` while the TA is
+busy.
+
+## Sprites, modifier volumes and the other lists (`hil/tests/ta_list_time`, 2026-12-12)
+
+Each case sends one list by store queue after a list init (all five lists with 16-word
+blocks), three times, and times the stores and the list's end bit; three console runs in
+`hil/hw/ta_list_time*.txt`. The objects: quads (four-vertex strips) of 32-byte vertices,
+of 64-byte vertices (textured two-volume, `v64`; textured float colour, `f64`), of
+32-byte two-volume vertices (`v32m`), single triangles, sprites, modifier volume
+triangles (each its own volume, or one volume of k), headers alone; one tile, a tile row,
+the whole screen, and fixed places (a tile row, half a row, a tile column, 2 x 2 tiles,
+every object in the same tiles); the display on and off.
+
+- Each list's End Of List raises its own bit (above); several lists in one stream each
+  raise theirs when the TA is past their end, an End Of List costing the same in every
+  list. Translucent and punch-through polygons take the opaque ones' time; headers alone
+  keep up with the CPU's stores (36 cycles a line) in every list.
+- A sprite or a modifier volume triangle registers at 4 cycles a tile, in empty tiles as
+  in used ones, with the display on or off: the full screen 1,250-1,265 cycles. A
+  volume's last triangle goes into the whole volume's box at that rate (one volume of 16
+  triangles in different rows: 1,500 cycles more than 16 volumes of one).
+- A single triangle registers at 2 a tile in a tile that holds no entry yet or whose
+  last entry is the object before's (`ta_clip_time`, pvr_suite's `user_clip`), and at 4
+  in a tile whose entries are all older. An array object (triangle, sprite, modifier
+  volume triangle) whose first tile is such a tile costs 44 cycles more: triangles by
+  turns in tile rows 7 and 9 take 147 cycles each, in row 7 alone 105 (the CPU's pace).
+- With the display reading the framebuffer, a sprite or modifier volume triangle costs
+  about 8 more; strips wait for the display's reads in some runs and not in others: of
+  full-screen quads, the plain ones either way from run to run, the textured two-volume
+  ones every time, the untextured two-volume and float-colour ones never. A strip in
+  tiles that hold entries, the display off, takes 3.4 a tile past its first 44 (1,060
+  cycles a full-screen quad).
+- The front end takes up to 32 words (four lines) past the object being registered,
+  however many objects that is: the CPU's stores of sprites (two lines each) run two
+  sprites further ahead of the binner than those of quads, and a full-screen quad of
+  64-byte vertices costs 70-75 cycles more than one of 32-byte vertices, the part the
+  front end could not take ahead. (Float-colour quads, also 64 bytes, cost 30-40 more and
+  untextured two-volume quads 15-30 more: a cost by the size of the stored parameters
+  would fit all three as well; the model has the 32-word limit only.)
+
+The model (`ta::Ta::fe_room`, the job rates, `ARRAY_MOVE`, `SLOW_DISPLAY`) holds the
+probe's 335 times to the console's range (one End Of List step, 192 cycles, either side
+for list ends) or 5% of its median, except 34 listed in
+`crates/accucast-hil/tests/ta_list_time.rs`: strips and the display's reads (14);
+sprites and modifier volume triangles each in a new tile row, 8-12% quick, and modifier
+volume triangles in empty rows about 40 cycles more each than sprites (12); full-screen
+single triangles at 4.2 a tile (4); two small sprite shapes with the display on and a
+volume's stores (4).
 
 ## The binner (`hil/tests/ta_clip_time`, 2026-12-09)
 
@@ -216,9 +263,12 @@ own inside rectangle); then it reads which tiles the polygon is in. Three consol
   after the first is done.
 
 The model (`ta::Job`): the front end hands an object to the binner when its last vertex
-is in, waiting first for the binner to be done with the one before; the binner starts it
-22 cycles later (or 22 after the one before), registers a tile at the rates above, and a
-clip change taken by the front end applies from the next tile. With the display on, a
+is in; the binner starts it 22 cycles later (or 22 after the one before), registers a
+tile at the rates above, and a clip change taken by the front end applies from the next
+tile. The front end goes on while the binner works within the limits `ta_list_time`
+found (below): 32 words past the object being registered, and a control parameter (a
+header, a user clip) only once no finished object waits for the binner, which is what
+`two` shows. With the display on, a
 strip's tiles past the 44th cost 4.0 cycles, the average that `ta_dma_time`'s runs of
 quads (display on) need, and a strip of more than one tile 80 more at its end (runs of
 one-tile-high quads); the FIFO that the front end's taking of the next object's

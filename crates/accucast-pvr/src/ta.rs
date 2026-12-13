@@ -121,7 +121,7 @@ enum UserClip {
     Outside,
 }
 
-#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Rect {
     x0: u32,
     y0: u32,
@@ -181,8 +181,9 @@ struct Header {
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug)]
 enum JobKind {
     /// A triangle-array entry (also sprites and modifier volume triangles), merged into
-    /// the tile's previous one where it continues it.
-    Array { entry: u32, rec_words: u32 },
+    /// the tile's previous one where it continues it. `slow`: a sprite or a modifier
+    /// volume triangle, [`BIN_SLOW`] a tile.
+    Array { entry: u32, rec_words: u32, slow: bool },
     /// A strip partition: each triangle's box (those whose bit is in `on`, the first
     /// 0x20), and the entry's other bits.
     Strip { rects: [Rect; 6], on: u32, bits: u32 },
@@ -206,6 +207,11 @@ struct Job {
     /// comes once started.
     ready: u64,
     time: Option<u64>,
+    /// Words the front end took for it (its vertices and the parameters before them since
+    /// the object before), which count against [`AHEAD_WORDS`] until the binner starts it.
+    words: usize,
+    /// Objects handed to the binner since the list init, this one included.
+    id: u32,
 }
 
 /// The binner's time in 1/20 CPU cycles, as `hil/tests/ta_clip_time` measured it with
@@ -214,16 +220,38 @@ struct Job {
 /// (it pauses every 32 tiles: video memory pages?). A clipped tile costs as much.
 const BIN_ARRAY: u64 = 40;
 const BIN_MERGE: u64 = 80;
+/// A sprite's or a modifier volume triangle's tile, merged or not (`hil/tests/ta_list_time`:
+/// 4 a tile with the display on or off, from one tile to the whole screen).
+const BIN_SLOW: u64 = 80;
 const BIN_STRIP_FAST: u64 = 40;
 const BIN_STRIP: u64 = 63;
 const STRIP_FAST: u32 = 44;
+/// A strip's tile past the first `STRIP_FAST` in a tile that already holds entries, the
+/// display off (`hil/tests/ta_list_time`: runs of full-screen quads, 1,060 cycles each).
+const BIN_STRIP_USED: u64 = 68;
+/// What a sprite or a modifier volume triangle costs the binner at its start while the
+/// display reads the framebuffer (cycles; `hil/tests/ta_list_time`: in the same 10, 15 or
+/// 20 tiles as the object before, 69, 85 and 103 cycles each with the display off, 77-80,
+/// 96-99 and 109-113 with it on).
+const SLOW_DISPLAY: u64 = 8;
+/// A triangle-array entry's 2 a tile is for a tile that holds no entry yet (`ta_clip_time`
+/// bins one object after the list init) or whose last is the object before's (pvr_suite's
+/// `user_clip`, a triangle after a full-screen quad); in a tile whose entries are all older
+/// it is 4, as merged (`hil/tests/ta_list_time`: single triangles by turns in two tile
+/// rows, 147 cycles each with [`ARRAY_MOVE`]). Strips keep their rates.
 /// From the binner being free and the front end done with an object's last vertex to
 /// its first tile (cycles); and from the front end done with a user clip or header to
-/// the binner seeing the change. The front end goes on while the binner works, until
-/// it has the next object whole: then it waits for the binner to start that one
-/// (`ta_clip_time`'s `two`: a header after a second triangle reaches neither
-/// triangle's tiles until the binner has started the second).
+/// the binner seeing the change. The front end goes on while the binner works, within
+/// the limits of [`Ta::fe_room`].
 pub const BIN_START: u64 = 22;
+/// What an array object (a triangle, a sprite, a modifier volume triangle) costs the
+/// binner more when its first tile holds entries, none of them the object before's
+/// (cycles): `hil/tests/ta_list_time`'s single triangles by turns in tile rows 7 and 9,
+/// 147 cycles each against 105 in the one row, the display on or off; sprites and modifier
+/// volume triangles each in another row than the last, about 160 against 110.
+const ARRAY_MOVE: u64 = 44;
+/// Words the front end takes ahead of the binner ([`Ta::fe_room`]): four lines.
+pub const AHEAD_WORDS: usize = 32;
 pub const CLIP_TAKES: u64 = 0;
 /// A strip partition's tile past the first `STRIP_FAST` while the display reads the
 /// framebuffer (`FB_R_CTRL` bit 0): it waits for the display's reads of video memory
@@ -247,6 +275,9 @@ struct Cursor {
     last: u32,
     /// The tile ran out of object list memory: its entries are dropped.
     out: bool,
+    /// The last object the binner registered in the tile since the list init (its
+    /// [`Job::id`]; 0: none).
+    last_job: u32,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -293,10 +324,12 @@ pub struct Ta {
     bin_free: u64,
     /// The time of the parameter being taken (cycles; `None`: no time, all at once).
     now: Option<u64>,
-    /// The front end had to wait for the binner until then (cycles), to hand it an object.
-    pub fe_stall: u64,
     /// The display reads the framebuffer (`FB_R_CTRL` bit 0), which slows strips.
     pub display: bool,
+    /// Words the front end has taken since it last finished an object ([`Ta::fe_room`]).
+    ahead: usize,
+    /// Objects handed to the binner since the list init ([`Job::id`]).
+    job_ids: u32,
 }
 
 /// `ISTERR` bit 2: the parameters reached `TA_ISP_LIMIT`.
@@ -406,8 +439,9 @@ impl Ta {
             jobs: Default::default(),
             bin_free: 0,
             now: None,
-            fe_stall: 0,
             display: false,
+            ahead: 0,
+            job_ids: 0,
             pending: Vec::new(),
             ignored: 0,
             list_done: Vec::new(),
@@ -436,6 +470,7 @@ impl Ta {
                     slot: off,
                     last: off + (s - 1) * 4,
                     out: false,
+                    last_job: 0,
                 });
                 off += s * 4;
             }
@@ -600,22 +635,73 @@ impl Ta {
 
     /// Register the tiles whose turn comes before `until` (1/20 cycles).
     fn bin_until(&mut self, vram: &mut Vram, until: u64) {
-        while let Some(mut job) = self.jobs.pop_front() {
-            let mut time = job.time.unwrap_or(job.ready.max(self.bin_free) + BIN_START * 20);
+        // The usual case while the front end runs ahead: the next tile's turn has not come.
+        if self.jobs.front().is_some_and(|j| j.time.is_some_and(|t| t >= until)) {
+            return;
+        }
+        while let Some(job) = self.jobs.pop_front() {
+            if let Some(job) = self.run_job(vram, job, until) {
+                self.jobs.push_front(job);
+                return;
+            }
+        }
+    }
+
+    /// Whether tile `ti` of `list` holds entries, none of them from the object before job
+    /// `id` ([`ARRAY_MOVE`]).
+    fn stale(&self, list: usize, ti: usize, id: u32) -> bool {
+        self.cur[list].get(ti).is_some_and(|c| c.last_job != 0 && c.last_job + 1 < id)
+    }
+
+    /// Register the binner's current object to its end; when that is (cycles, rounded up).
+    fn finish_front(&mut self, vram: &mut Vram) -> u64 {
+        if let Some(job) = self.jobs.pop_front() {
+            self.run_job(vram, job, u64::MAX);
+        }
+        self.bin_free.div_ceil(20)
+    }
+
+    /// Register `job`'s tiles whose turn comes before `until`: the job if it is not done.
+    fn run_job(&mut self, vram: &mut Vram, mut job: Job, until: u64) -> Option<Job> {
+        {
             let across = self.cfg.tile_x_max + 1;
+            let mut time = match job.time {
+                Some(t) => t,
+                None => {
+                    let mut t = job.ready.max(self.bin_free) + BIN_START * 20;
+                    let first = (job.r.y0 * across + job.r.x0) as usize;
+                    if matches!(job.kind, JobKind::Array { .. }) && self.stale(job.list, first, job.id) {
+                        t += ARRAY_MOVE * 20;
+                    }
+                    if matches!(job.kind, JobKind::Array { slow: true, .. }) {
+                        t += if self.display { SLOW_DISPLAY * 20 } else { 0 };
+                    }
+                    t
+                }
+            };
             while job.y <= job.r.y1 {
                 if time >= until {
                     job.time = Some(time);
-                    self.jobs.push_front(job);
-                    return;
+                    return Some(job);
                 }
                 let (x, y) = (job.x, job.y);
-                let merged = self.bin_tile(vram, &job, x, y, y * across + x);
+                let ti = (y * across + x) as usize;
+                // Whose entries the tile holds: none, the object before's, or only older.
+                let (stale, last_was_us) = match self.cur[job.list].get_mut(ti) {
+                    Some(c) => {
+                        let last = std::mem::replace(&mut c.last_job, job.id);
+                        (last != 0 && last + 1 < job.id, last != 0 && last + 1 == job.id)
+                    }
+                    None => (false, false),
+                };
+                let merged = self.bin_tile(vram, &job, x, y, ti as u32);
                 time += match job.kind {
-                    JobKind::Array { .. } if merged => BIN_MERGE,
+                    JobKind::Array { slow: true, .. } => BIN_SLOW,
+                    JobKind::Array { .. } if merged || stale => BIN_MERGE,
                     JobKind::Array { .. } => BIN_ARRAY,
                     JobKind::Strip { .. } if job.done < STRIP_FAST => BIN_STRIP_FAST,
                     JobKind::Strip { .. } if self.display => BIN_STRIP_DISPLAY,
+                    JobKind::Strip { .. } if stale || last_was_us => BIN_STRIP_USED,
                     JobKind::Strip { .. } => BIN_STRIP,
                 };
                 job.done += 1;
@@ -631,22 +717,47 @@ impl Ta {
             }
             self.bin_free = time;
         }
+        None
     }
 
-    /// The front end has an object to register in `r`: queue it, waiting first for room
-    /// in the queue.
+    /// The front end has an object to register in `r`: queue it for the binner.
     fn bin(&mut self, vram: &mut Vram, list: usize, r: Rect, kind: JobKind) {
         let ready = self.now.map_or(0, |t| t * 20);
-        // The front end waits for the binner to start this one.
         if let Some(t) = self.now {
             self.bin_until(vram, t * 20);
-            if !self.jobs.is_empty() {
-                self.finish(vram);
-                let start = self.bin_free.div_ceil(20);
-                self.fe_stall = self.fe_stall.max(start);
-            }
         }
-        self.jobs.push_back(Job { list, r, kind, x: r.x0, y: r.y0, done: 0, ready, time: None });
+        let words = std::mem::take(&mut self.ahead);
+        self.job_ids += 1;
+        let id = self.job_ids;
+        self.jobs.push_back(Job { list, r, kind, x: r.x0, y: r.y0, done: 0, ready, time: None, words, id });
+    }
+
+    /// The front end is about to take a parameter of `n` words at cycle `t` (`control`: not
+    /// a vertex parameter): when it can. While the binner works on an object, the front end
+    /// takes up to [`AHEAD_WORDS`] past it (the objects it has finished wait for the
+    /// binner), and a control parameter waits until no finished object is waiting
+    /// (`hil/tests/ta_clip_time`: a header after a second triangle reaches neither
+    /// triangle's tiles until the binner has started the second). `hil/tests/ta_list_time`:
+    /// a full-screen quad of 64-byte vertices costs 75 cycles more than one of 32-byte
+    /// vertices, the half of it the front end could not take ahead; the CPU's stores of
+    /// sprites (two lines each) run two sprites further ahead of the binner than quads.
+    pub fn fe_room(&mut self, vram: &mut Vram, t: u64, n: usize, control: bool) -> u64 {
+        let mut t = t;
+        loop {
+            self.bin_until(vram, t * 20);
+            if self.jobs.is_empty() {
+                // Nothing to be ahead of: the object in hand goes to the binner at once.
+                self.ahead = 0;
+                break;
+            }
+            let queued: usize = self.jobs.iter().skip(1).map(|j| j.words).sum();
+            if !(control && self.jobs.len() > 1) && queued + self.ahead + n <= AHEAD_WORDS {
+                break;
+            }
+            t = t.max(self.finish_front(vram));
+        }
+        self.ahead += n;
+        t
     }
 
     /// A parameter that changes the user clip: the binner sees it `CLIP_TAKES` after
@@ -666,7 +777,7 @@ impl Ta {
         }
         let list = job.list;
         match job.kind {
-            JobKind::Array { entry, rec_words } => {
+            JobKind::Array { entry, rec_words, .. } => {
                 let c = self.cur[list][ti as usize];
                 let block = self.cfg.opb_words[list] * 4;
                 // Previous entry in this block, if any: read and, to merge, written
@@ -974,7 +1085,7 @@ impl Ta {
         if r.x0 == r.x1 && r.y0 == r.y1 {
             vram.write32_32(addr, h.words[0] | CACHE_BYPASS);
         }
-        self.add_arrays(vram, list, r, entry, rec_words);
+        self.add_arrays(vram, list, r, entry, rec_words, true);
     }
 
     /// A modifier volume triangle is stored at once and registered in the
@@ -1008,16 +1119,16 @@ impl Ta {
         // triangles touches, so each of those tiles resolves the volume.
         let tiles = if last { self.vol.take() } else { r };
         if let Some(tiles) = tiles {
-            self.add_arrays(vram, list, tiles, entry, 12);
+            self.add_arrays(vram, list, tiles, entry, 12, true);
         }
     }
 
     /// A triangle-array object in each tile of `r` that survives the user tile clip,
     /// in row-major order: merged into the tile's previous array entry when its
     /// triangles end where this record starts, appended otherwise.
-    fn add_arrays(&mut self, vram: &mut Vram, list: usize, r: Rect, entry: u32, rec_words: u32) {
+    fn add_arrays(&mut self, vram: &mut Vram, list: usize, r: Rect, entry: u32, rec_words: u32, slow: bool) {
         self.visits += ((r.x1 - r.x0 + 1) * (r.y1 - r.y0 + 1)) as u64;
-        self.bin(vram, list, r, JobKind::Array { entry, rec_words });
+        self.bin(vram, list, r, JobKind::Array { entry, rec_words, slow });
     }
 
     /// The tiles around vertices in these tile columns and rows (`tile_of`), within
@@ -1125,7 +1236,7 @@ impl Ta {
                     // A partition of one triangle is a triangle-array entry also when
                     // the strip ended before Strip_Len: tri_textured's single triangle
                     // under KOS's Strip_Len 2 is one on the console.
-                    self.add_arrays(vram, list, all, 0x8000_0000 | ctl | word, rec_words);
+                    self.add_arrays(vram, list, all, 0x8000_0000 | ctl | word, rec_words, false);
                 } else {
                     // The tiles any triangle touches, in row-major order, each with the
                     // triangles whose boxes hold it: those that reach both its column
@@ -1170,6 +1281,7 @@ impl Ta {
             slot: nb,
             last: nb + size - 4,
             out: !left,
+            last_job: full.last_job,
         };
         if !left {
             self.check_ol();

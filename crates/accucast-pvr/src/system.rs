@@ -106,6 +106,13 @@ impl TaClock {
         self.free
     }
 
+    /// The last `lines` lines are taken at `t` at the earliest.
+    fn delay_last(&mut self, lines: usize, t: u64) {
+        for x in self.taken.iter_mut().rev().take(lines) {
+            *x = (*x).max(t);
+        }
+    }
+
     /// The TA spends `c` cycles on what the last line completed.
     fn spend(&mut self, c: u64) {
         self.free += c;
@@ -320,9 +327,14 @@ impl System {
                 c.spend(TaClock::END + ta.cfg.tiles() as u64 * TaClock::END_TILE_20 / 20);
                 ta.feed_at(&mut self.dc.vram, &words[at..at + n], c.free);
             } else {
-                // The front end may first wait for the binner (`fe_stall`).
+                // The front end may first wait for the binner (`fe_room`): the parameter's
+                // lines stay in the FIFO meanwhile.
+                let t = ta.fe_room(&mut self.dc.vram, c.free, n, w0 >> 29 != 7);
+                if t > c.free {
+                    c.delay_last(n.div_ceil(8), t);
+                    c.free = t;
+                }
                 ta.feed_at(&mut self.dc.vram, &words[at..at + n], c.free);
-                c.free = c.free.max(ta.fe_stall);
                 c.spend(if w0 >> 29 == 7 { TaClock::VERTEX * (n as u64 / 8).max(1) } else { TaClock::PARAM });
             }
             for l in std::mem::take(&mut ta.list_done) {
