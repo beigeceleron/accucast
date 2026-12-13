@@ -1,0 +1,4161 @@
+SV 020c0359 00280028 00177d3f 00800005 00150208
+SP tri row7 k=64 L=0 s=6870 l=8377 e=1
+SP tri row7 k=64 L=6 s=6874 l=8337 e=7
+SP tri row7 k=64 L=12 s=6874 l=8355 e=13
+SP tri row7 k=64 L=18 s=6880 l=8377 e=19
+SP tri row7 k=64 L=24 s=6874 l=8335 e=25
+SP tri row7 k=64 L=30 s=6874 l=8355 e=31
+SP tri row7 k=64 L=36 s=6880 l=8379 e=37
+SP tri row7 k=64 L=42 s=7326 l=8995 e=43
+SP tri row7 k=64 L=48 s=7240 l=8955 e=49
+SP tri row7 k=64 L=54 s=7328 l=8939 e=55
+SP tri row7 k=64 L=60 s=7366 l=9087 e=61
+SP tri row7 k=64 L=66 s=7334 l=8971 e=67
+SP tri row7 k=64 L=72 s=7336 l=8979 e=73
+SP tri row7 k=64 L=78 s=7352 l=9155 e=79
+SP tri row7 k=64 L=84 s=7330 l=9175 e=85
+SP tri row7 k=64 L=90 s=7378 l=9177 e=91
+SP tri row7 k=64 L=96 s=7270 l=9107 e=97
+SP tri row7 k=64 L=102 s=7338 l=9053 e=103
+SP tri row7 k=64 L=108 s=7314 l=8957 e=109
+SP tri row7 k=64 L=114 s=7272 l=8909 e=115
+SP tri row7 k=64 L=120 s=7328 l=8965 e=121
+SP tri row7 k=64 L=126 s=7334 l=8967 e=127
+SP tri row7 k=64 L=132 s=7382 l=9207 e=133
+SP tri row7 k=64 L=138 s=7340 l=9133 e=139
+SP tri row7 k=64 L=144 s=7324 l=9149 e=145
+SP tri row7 k=64 L=150 s=7268 l=9087 e=151
+SP tri row7 k=64 L=156 s=7248 l=9073 e=157
+SP tri row7 k=64 L=162 s=7280 l=8959 e=163
+SP tri row7 k=64 L=168 s=7344 l=9085 e=169
+SP tri row7 k=64 L=174 s=7230 l=8857 e=175
+SP tri row7 k=64 L=180 s=7332 l=9027 e=181
+SP tri row7 k=64 L=186 s=7348 l=9167 e=187
+SP tri row7 k=64 L=192 s=7322 l=9153 e=193
+SP tri row7 k=64 L=198 s=7406 l=9231 e=199
+SP tri row7 k=64 L=204 s=7378 l=9197 e=205
+SP tri row7 k=64 L=210 s=7236 l=9035 e=211
+SP tri row7 k=64 L=216 s=7326 l=9037 e=217
+SP tri row7 k=64 L=222 s=7266 l=8955 e=223
+SP tri row7 k=64 L=228 s=7234 l=8903 e=229
+SP tri row7 k=64 L=234 s=7274 l=8989 e=235
+SP tri row7 k=64 L=240 s=7410 l=9047 e=241
+SP tri row7 k=64 L=246 s=7340 l=8957 e=247
+SP tri row7 k=64 L=252 s=7340 l=9185 e=253
+SP tri row7 k=64 L=258 s=7364 l=9163 e=259
+SP tri row7 k=64 L=264 s=7298 l=9131 e=265
+SP tri row7 k=64 L=270 s=7278 l=9097 e=271
+SP tri row7 k=64 L=276 s=7316 l=9041 e=277
+SP tri row7 k=64 L=282 s=7306 l=8965 e=283
+SP tri row7 k=64 L=288 s=7214 l=8903 e=289
+SP tri row7 k=64 L=294 s=7360 l=8987 e=295
+SP tri row7 k=64 L=300 s=7374 l=9199 e=301
+SP tri row7 k=64 L=306 s=7322 l=8933 e=307
+SP tri row7 k=64 L=312 s=7314 l=9139 e=313
+SP tri row7 k=64 L=318 s=7360 l=9185 e=319
+SP tri row7 k=64 L=324 s=7332 l=9151 e=325
+SP tri row7 k=64 L=330 s=7284 l=9089 e=331
+SP tri row7 k=64 L=336 s=7298 l=9013 e=337
+SP tri row7 k=64 L=342 s=7344 l=8955 e=343
+SP tri row7 k=64 L=348 s=7216 l=8873 e=349
+SP tri row7 k=64 L=354 s=7328 l=8991 e=355
+SP tri row7 k=64 L=360 s=7316 l=8959 e=361
+SP tri row7 k=64 L=366 s=7350 l=9163 e=367
+SP tri row7 k=64 L=372 s=7302 l=9095 e=373
+SP tri row7 k=64 L=378 s=7326 l=9133 e=379
+SP tri row7 k=64 L=384 s=7294 l=9145 e=385
+SP tri row7 k=64 L=390 s=7262 l=9055 e=391
+SP tri row7 k=64 L=396 s=7256 l=8963 e=397
+SP tri row7 k=64 L=402 s=7284 l=8939 e=403
+SP tri row7 k=64 L=408 s=7318 l=9033 e=409
+SP tri row7 k=64 L=414 s=7364 l=8981 e=415
+SP tri row7 k=64 L=420 s=7380 l=9205 e=421
+SP tri row7 k=64 L=426 s=7348 l=9141 e=427
+SP tri row7 k=64 L=432 s=7368 l=9193 e=433
+SP tri row7 k=64 L=438 s=7374 l=9167 e=439
+SP tri row7 k=64 L=444 s=7306 l=9131 e=445
+SP tri row7 k=64 L=450 s=7318 l=9025 e=451
+SP tri row7 k=64 L=456 s=7232 l=8947 e=457
+SP tri row7 k=64 L=462 s=7234 l=8861 e=463
+SP tri row7 k=64 L=468 s=7352 l=9009 e=469
+SP tri row7 k=64 L=474 s=7406 l=9017 e=475
+SP tri row7 k=64 L=480 s=7358 l=9167 e=481
+SP tri row7 k=64 L=486 s=7390 l=9203 e=487
+SP tri row7 k=64 L=492 s=7344 l=9163 e=493
+SP tri row7 k=64 L=498 s=7252 l=9077 e=499
+SP tri row7 k=64 L=504 s=7238 l=9063 e=505
+SP tri row7 k=64 L=510 s=7324 l=9013 e=511
+SP tri row7 k=64 L=516 s=7304 l=9005 e=517
+SP tri row7 k=64 L=522 s=6880 l=8387 e=523
+SP tri row7 k=64 L=0 s=6880 l=8361 e=1
+SP tri row7 k=64 L=6 s=6874 l=8387 e=7
+SP tri row7 k=64 L=12 s=6874 l=8355 e=13
+SP tri row7 k=64 L=18 s=6880 l=8355 e=19
+SP tri row7 k=64 L=24 s=6874 l=8387 e=25
+SP tri row7 k=64 L=30 s=6890 l=8371 e=31
+SP tri row7 k=64 L=36 s=6886 l=8353 e=37
+SP tri row7 k=64 L=42 s=7342 l=9063 e=43
+SP tri row7 k=64 L=48 s=7264 l=8979 e=49
+SP tri row7 k=64 L=54 s=7266 l=8913 e=55
+SP tri row7 k=64 L=60 s=7282 l=9003 e=61
+SP tri row7 k=64 L=66 s=7410 l=9021 e=67
+SP tri row7 k=64 L=72 s=7342 l=9169 e=73
+SP tri row7 k=64 L=78 s=7312 l=9119 e=79
+SP tri row7 k=64 L=84 s=7312 l=9131 e=85
+SP tri row7 k=64 L=90 s=7294 l=9127 e=91
+SP tri row7 k=64 L=96 s=7294 l=9109 e=97
+SP tri row7 k=64 L=102 s=7296 l=9011 e=103
+SP tri row7 k=64 L=108 s=7292 l=8961 e=109
+SP tri row7 k=64 L=114 s=7320 l=8989 e=115
+SP tri row7 k=64 L=120 s=7380 l=9043 e=121
+SP tri row7 k=64 L=126 s=7368 l=8985 e=127
+SP tri row7 k=64 L=132 s=7410 l=9235 e=133
+SP tri row7 k=64 L=138 s=7382 l=9201 e=139
+SP tri row7 k=64 L=144 s=7360 l=9185 e=145
+SP tri row7 k=64 L=150 s=7322 l=9115 e=151
+SP tri row7 k=64 L=156 s=7252 l=9077 e=157
+SP tri row7 k=64 L=162 s=7296 l=8979 e=163
+SP tri row7 k=64 L=168 s=7282 l=8945 e=169
+SP tri row7 k=64 L=174 s=7232 l=8891 e=175
+SP tri row7 k=64 L=180 s=7340 l=8997 e=181
+SP tri row7 k=64 L=186 s=7378 l=9197 e=187
+SP tri row7 k=64 L=192 s=7348 l=9181 e=193
+SP tri row7 k=64 L=198 s=7386 l=9199 e=199
+SP tri row7 k=64 L=204 s=7382 l=9227 e=205
+SP tri row7 k=64 L=210 s=7302 l=9087 e=211
+SP tri row7 k=64 L=216 s=7328 l=9049 e=217
+SP tri row7 k=64 L=222 s=7268 l=8957 e=223
+SP tri row7 k=64 L=228 s=7360 l=9057 e=229
+SP tri row7 k=64 L=234 s=7308 l=8971 e=235
+SP tri row7 k=64 L=240 s=7332 l=8969 e=241
+SP tri row7 k=64 L=246 s=7318 l=8937 e=247
+SP tri row7 k=64 L=252 s=7364 l=9209 e=253
+SP tri row7 k=64 L=258 s=7348 l=9173 e=259
+SP tri row7 k=64 L=264 s=7384 l=9215 e=265
+SP tri row7 k=64 L=270 s=7304 l=9123 e=271
+SP tri row7 k=64 L=276 s=7322 l=9049 e=277
+SP tri row7 k=64 L=282 s=7336 l=8967 e=283
+SP tri row7 k=64 L=288 s=7226 l=8915 e=289
+SP tri row7 k=64 L=294 s=7340 l=8971 e=295
+SP tri row7 k=64 L=300 s=7400 l=9043 e=301
+SP tri row7 k=64 L=306 s=7360 l=9179 e=307
+SP tri row7 k=64 L=312 s=7306 l=9131 e=313
+SP tri row7 k=64 L=318 s=7342 l=9141 e=319
+SP tri row7 k=64 L=324 s=7356 l=9201 e=325
+SP tri row7 k=64 L=330 s=7302 l=9109 e=331
+SP tri row7 k=64 L=336 s=7306 l=9021 e=337
+SP tri row7 k=64 L=342 s=7342 l=9015 e=343
+SP tri row7 k=64 L=348 s=7214 l=8861 e=349
+SP tri row7 k=64 L=354 s=7354 l=8991 e=355
+SP tri row7 k=64 L=360 s=7320 l=8967 e=361
+SP tri row7 k=64 L=366 s=7354 l=9163 e=367
+SP tri row7 k=64 L=372 s=7300 l=9119 e=373
+SP tri row7 k=64 L=378 s=7386 l=9163 e=379
+SP tri row7 k=64 L=384 s=7310 l=9125 e=385
+SP tri row7 k=64 L=390 s=7282 l=9075 e=391
+SP tri row7 k=64 L=396 s=7236 l=8947 e=397
+SP tri row7 k=64 L=402 s=7288 l=8899 e=403
+SP tri row7 k=64 L=408 s=7328 l=9043 e=409
+SP tri row7 k=64 L=414 s=7366 l=8983 e=415
+SP tri row7 k=64 L=420 s=7322 l=8959 e=421
+SP tri row7 k=64 L=426 s=7328 l=9147 e=427
+SP tri row7 k=64 L=432 s=7328 l=9155 e=433
+SP tri row7 k=64 L=438 s=7292 l=9111 e=439
+SP tri row7 k=64 L=444 s=7314 l=9139 e=445
+SP tri row7 k=64 L=450 s=7336 l=9019 e=451
+SP tri row7 k=64 L=456 s=7250 l=8965 e=457
+SP tri row7 k=64 L=462 s=7270 l=8901 e=463
+SP tri row7 k=64 L=468 s=7428 l=9071 e=469
+SP tri row7 k=64 L=474 s=7372 l=9009 e=475
+SP tri row7 k=64 L=480 s=7318 l=8949 e=481
+SP tri row7 k=64 L=486 s=7382 l=9207 e=487
+SP tri row7 k=64 L=492 s=7292 l=9137 e=493
+SP tri row7 k=64 L=498 s=7306 l=9095 e=499
+SP tri row7 k=64 L=504 s=7280 l=9131 e=505
+SP tri row7 k=64 L=510 s=7260 l=8975 e=511
+SP tri row7 k=64 L=516 s=7306 l=8975 e=517
+SP tri row7 k=64 L=522 s=6880 l=8361 e=523
+SP tri alt k=64 L=0 s=8894 l=10735 e=1
+SP tri alt k=64 L=6 s=8904 l=10723 e=7
+SP tri alt k=64 L=12 s=8904 l=10713 e=13
+SP tri alt k=64 L=18 s=8906 l=10759 e=19
+SP tri alt k=64 L=24 s=8906 l=10751 e=25
+SP tri alt k=64 L=30 s=8920 l=10731 e=31
+SP tri alt k=64 L=36 s=8918 l=10779 e=37
+SP tri alt k=64 L=42 s=10124 l=12429 e=44
+SP tri alt k=64 L=48 s=9990 l=12277 e=49
+SP tri alt k=64 L=54 s=10010 l=12355 e=55
+SP tri alt k=64 L=60 s=10096 l=12389 e=61
+SP tri alt k=64 L=66 s=10090 l=12247 e=67
+SP tri alt k=64 L=72 s=10100 l=12247 e=73
+SP tri alt k=64 L=78 s=10284 l=12421 e=80
+SP tri alt k=64 L=84 s=10210 l=12393 e=85
+SP tri alt k=64 L=90 s=10206 l=12503 e=92
+SP tri alt k=64 L=96 s=10146 l=12481 e=98
+SP tri alt k=64 L=102 s=10072 l=12385 e=103
+SP tri alt k=64 L=108 s=10110 l=12457 e=110
+SP tri alt k=64 L=114 s=10032 l=12377 e=115
+SP tri alt k=64 L=120 s=9958 l=12261 e=121
+SP tri alt k=64 L=126 s=10004 l=12277 e=127
+SP tri alt k=64 L=132 s=10198 l=12313 e=133
+SP tri alt k=64 L=138 s=10220 l=12335 e=139
+SP tri alt k=64 L=144 s=10282 l=12445 e=146
+SP tri alt k=64 L=150 s=10074 l=12387 e=152
+SP tri alt k=64 L=156 s=10140 l=12459 e=158
+SP tri alt k=64 L=162 s=10060 l=12379 e=163
+SP tri alt k=64 L=168 s=10046 l=12411 e=170
+SP tri alt k=64 L=174 s=10070 l=12391 e=175
+SP tri alt k=64 L=180 s=10034 l=12315 e=181
+SP tri alt k=64 L=186 s=9928 l=12189 e=187
+SP tri alt k=64 L=192 s=10316 l=12489 e=194
+SP tri alt k=64 L=198 s=10200 l=12349 e=200
+SP tri alt k=64 L=204 s=10298 l=12429 e=206
+SP tri alt k=64 L=210 s=10054 l=12329 e=211
+SP tri alt k=64 L=216 s=10096 l=12389 e=218
+SP tri alt k=64 L=222 s=10168 l=12481 e=224
+SP tri alt k=64 L=228 s=10068 l=12415 e=230
+SP tri alt k=64 L=234 s=9968 l=12269 e=235
+SP tri alt k=64 L=240 s=10142 l=12283 e=241
+SP tri alt k=64 L=246 s=10190 l=12357 e=247
+SP tri alt k=64 L=252 s=10120 l=12225 e=253
+SP tri alt k=64 L=258 s=10270 l=12407 e=260
+SP tri alt k=64 L=264 s=10272 l=12591 e=266
+SP tri alt k=64 L=270 s=10026 l=12365 e=271
+SP tri alt k=64 L=276 s=10170 l=12521 e=278
+SP tri alt k=64 L=282 s=10090 l=12357 e=283
+SP tri alt k=64 L=288 s=10048 l=12387 e=289
+SP tri alt k=64 L=294 s=10048 l=12341 e=295
+SP tri alt k=64 L=300 s=10082 l=12225 e=301
+SP tri alt k=64 L=306 s=10048 l=12195 e=307
+SP tri alt k=64 L=312 s=10218 l=12339 e=313
+SP tri alt k=64 L=318 s=10282 l=12449 e=320
+SP tri alt k=64 L=324 s=10076 l=12359 e=325
+SP tri alt k=64 L=330 s=10112 l=12413 e=332
+SP tri alt k=64 L=336 s=10084 l=12445 e=338
+SP tri alt k=64 L=342 s=10104 l=12455 e=344
+SP tri alt k=64 L=348 s=10014 l=12317 e=349
+SP tri alt k=64 L=354 s=10204 l=12335 e=355
+SP tri alt k=64 L=360 s=10186 l=12309 e=361
+SP tri alt k=64 L=366 s=10298 l=12435 e=368
+SP tri alt k=64 L=372 s=10246 l=12351 e=373
+SP tri alt k=64 L=378 s=10166 l=12305 e=379
+SP tri alt k=64 L=384 s=10038 l=12339 e=385
+SP tri alt k=64 L=390 s=10056 l=12369 e=392
+SP tri alt k=64 L=396 s=10130 l=12491 e=398
+SP tri alt k=64 L=402 s=10080 l=12413 e=403
+SP tri alt k=64 L=408 s=10004 l=12297 e=409
+SP tri alt k=64 L=414 s=10014 l=12289 e=415
+SP tri alt k=64 L=420 s=10212 l=12313 e=421
+SP tri alt k=64 L=426 s=10188 l=12305 e=427
+SP tri alt k=64 L=432 s=10206 l=12333 e=433
+SP tri alt k=64 L=438 s=10180 l=12473 e=440
+SP tri alt k=64 L=444 s=10090 l=12435 e=446
+SP tri alt k=64 L=450 s=10032 l=12299 e=451
+SP tri alt k=64 L=456 s=10094 l=12407 e=458
+SP tri alt k=64 L=462 s=10082 l=12411 e=464
+SP tri alt k=64 L=468 s=10000 l=12293 e=469
+SP tri alt k=64 L=474 s=9996 l=12257 e=475
+SP tri alt k=64 L=480 s=10190 l=12335 e=481
+SP tri alt k=64 L=486 s=10220 l=12435 e=488
+SP tri alt k=64 L=492 s=10262 l=12393 e=494
+SP tri alt k=64 L=498 s=10068 l=12387 e=499
+SP tri alt k=64 L=504 s=10094 l=12419 e=506
+SP tri alt k=64 L=510 s=10186 l=12515 e=512
+SP tri alt k=64 L=516 s=10098 l=12445 e=518
+SP tri alt k=64 L=522 s=8918 l=10771 e=523
+SP tri alt k=64 L=0 s=8918 l=10743 e=1
+SP tri alt k=64 L=6 s=8906 l=10751 e=7
+SP tri alt k=64 L=12 s=8904 l=10743 e=13
+SP tri alt k=64 L=18 s=8904 l=10729 e=19
+SP tri alt k=64 L=24 s=8904 l=10749 e=25
+SP tri alt k=64 L=30 s=8904 l=10759 e=31
+SP tri alt k=64 L=36 s=8920 l=10729 e=37
+SP tri alt k=64 L=42 s=10088 l=12359 e=43
+SP tri alt k=64 L=48 s=10168 l=12501 e=50
+SP tri alt k=64 L=54 s=10024 l=12343 e=55
+SP tri alt k=64 L=60 s=10186 l=12337 e=61
+SP tri alt k=64 L=66 s=10040 l=12327 e=67
+SP tri alt k=64 L=72 s=10158 l=12273 e=73
+SP tri alt k=64 L=78 s=10234 l=12345 e=79
+SP tri alt k=64 L=84 s=10284 l=12441 e=86
+SP tri alt k=64 L=90 s=10236 l=12565 e=92
+SP tri alt k=64 L=96 s=10090 l=12411 e=98
+SP tri alt k=64 L=102 s=10088 l=12401 e=103
+SP tri alt k=64 L=108 s=9982 l=12327 e=109
+SP tri alt k=64 L=114 s=10024 l=12371 e=115
+SP tri alt k=64 L=120 s=10190 l=12321 e=121
+SP tri alt k=64 L=126 s=10100 l=12237 e=127
+SP tri alt k=64 L=132 s=10162 l=12287 e=133
+SP tri alt k=64 L=138 s=10244 l=12381 e=139
+SP tri alt k=64 L=144 s=10172 l=12257 e=145
+SP tri alt k=64 L=150 s=10082 l=12395 e=151
+SP tri alt k=64 L=156 s=10130 l=12449 e=158
+SP tri alt k=64 L=162 s=10048 l=12341 e=163
+SP tri alt k=64 L=168 s=10056 l=12421 e=170
+SP tri alt k=64 L=174 s=10010 l=12335 e=175
+SP tri alt k=64 L=180 s=10140 l=12303 e=181
+SP tri alt k=64 L=186 s=10080 l=12263 e=187
+SP tri alt k=64 L=192 s=10176 l=12273 e=193
+SP tri alt k=64 L=198 s=10222 l=12411 e=200
+SP tri alt k=64 L=204 s=10274 l=12379 e=205
+SP tri alt k=64 L=210 s=10076 l=12377 e=212
+SP tri alt k=64 L=216 s=10120 l=12451 e=218
+SP tri alt k=64 L=222 s=10030 l=12351 e=223
+SP tri alt k=64 L=228 s=10036 l=12343 e=229
+SP tri alt k=64 L=234 s=10032 l=12367 e=235
+SP tri alt k=64 L=240 s=10026 l=12275 e=241
+SP tri alt k=64 L=246 s=10210 l=12377 e=247
+SP tri alt k=64 L=252 s=10264 l=12421 e=254
+SP tri alt k=64 L=258 s=10194 l=12357 e=259
+SP tri alt k=64 L=264 s=10200 l=12503 e=266
+SP tri alt k=64 L=270 s=10132 l=12419 e=272
+SP tri alt k=64 L=276 s=10062 l=12367 e=277
+SP tri alt k=64 L=282 s=10116 l=12463 e=284
+SP tri alt k=64 L=288 s=10060 l=12373 e=289
+SP tri alt k=64 L=294 s=9976 l=12297 e=295
+SP tri alt k=64 L=300 s=10264 l=12381 e=301
+SP tri alt k=64 L=306 s=10182 l=12313 e=307
+SP tri alt k=64 L=312 s=10194 l=12289 e=313
+SP tri alt k=64 L=318 s=10176 l=12321 e=319
+SP tri alt k=64 L=324 s=10016 l=12297 e=325
+SP tri alt k=64 L=330 s=10084 l=12385 e=332
+SP tri alt k=64 L=336 s=10152 l=12473 e=338
+SP tri alt k=64 L=342 s=10086 l=12459 e=344
+SP tri alt k=64 L=348 s=10018 l=12347 e=349
+SP tri alt k=64 L=354 s=10058 l=12345 e=355
+SP tri alt k=64 L=360 s=10140 l=12287 e=361
+SP tri alt k=64 L=366 s=10262 l=12377 e=368
+SP tri alt k=64 L=372 s=10202 l=12333 e=373
+SP tri alt k=64 L=378 s=10254 l=12391 e=380
+SP tri alt k=64 L=384 s=10140 l=12469 e=386
+SP tri alt k=64 L=390 s=10084 l=12371 e=391
+SP tri alt k=64 L=396 s=10056 l=12349 e=397
+SP tri alt k=64 L=402 s=10070 l=12393 e=403
+SP tri alt k=64 L=408 s=9984 l=12267 e=409
+SP tri alt k=64 L=414 s=10158 l=12321 e=415
+SP tri alt k=64 L=420 s=10244 l=12407 e=421
+SP tri alt k=64 L=426 s=10244 l=12359 e=427
+SP tri alt k=64 L=432 s=10182 l=12283 e=433
+SP tri alt k=64 L=438 s=10222 l=12515 e=440
+SP tri alt k=64 L=444 s=10010 l=12253 e=445
+SP tri alt k=64 L=450 s=10078 l=12375 e=451
+SP tri alt k=64 L=456 s=10002 l=12315 e=457
+SP tri alt k=64 L=462 s=10054 l=12373 e=463
+SP tri alt k=64 L=468 s=10214 l=12353 e=470
+SP tri alt k=64 L=474 s=10126 l=12283 e=475
+SP tri alt k=64 L=480 s=10168 l=12267 e=481
+SP tri alt k=64 L=486 s=10202 l=12339 e=487
+SP tri alt k=64 L=492 s=10128 l=12259 e=493
+SP tri alt k=64 L=498 s=10058 l=12367 e=499
+SP tri alt k=64 L=504 s=10082 l=12417 e=506
+SP tri alt k=64 L=510 s=10110 l=12429 e=512
+SP tri alt k=64 L=516 s=10060 l=12405 e=518
+SP tri alt k=64 L=522 s=8912 l=10745 e=523
+SP tri half k=64 L=0 s=6754 l=7867 e=1
+SP tri half k=64 L=6 s=6758 l=7875 e=7
+SP tri half k=64 L=12 s=6772 l=7915 e=13
+SP tri half k=64 L=18 s=6764 l=7865 e=19
+SP tri half k=64 L=24 s=6758 l=7875 e=25
+SP tri half k=64 L=30 s=6764 l=7907 e=31
+SP tri half k=64 L=36 s=6764 l=7865 e=37
+SP tri half k=64 L=42 s=6758 l=8057 e=43
+SP tri half k=64 L=48 s=6764 l=8037 e=49
+SP tri half k=64 L=54 s=6782 l=8061 e=55
+SP tri half k=64 L=60 s=6758 l=8057 e=61
+SP tri half k=64 L=66 s=6764 l=7881 e=67
+SP tri half k=64 L=72 s=6758 l=7865 e=73
+SP tri half k=64 L=78 s=6758 l=7901 e=79
+SP tri half k=64 L=84 s=6764 l=7865 e=85
+SP tri half k=64 L=90 s=6758 l=8041 e=91
+SP tri half k=64 L=96 s=6758 l=8057 e=97
+SP tri half k=64 L=102 s=6764 l=8031 e=103
+SP tri half k=64 L=108 s=6758 l=8063 e=109
+SP tri half k=64 L=114 s=6764 l=8037 e=115
+SP tri half k=64 L=120 s=6770 l=7893 e=121
+SP tri half k=64 L=126 s=6758 l=7901 e=127
+SP tri half k=64 L=132 s=6764 l=7881 e=133
+SP tri half k=64 L=138 s=6764 l=7865 e=139
+SP tri half k=64 L=144 s=6758 l=8057 e=145
+SP tri half k=64 L=150 s=6764 l=8037 e=151
+SP tri half k=64 L=156 s=6758 l=8019 e=157
+SP tri half k=64 L=162 s=6758 l=8057 e=163
+SP tri half k=64 L=168 s=6764 l=8063 e=169
+SP tri half k=64 L=174 s=6758 l=8037 e=175
+SP tri half k=64 L=180 s=6758 l=7901 e=181
+SP tri half k=64 L=186 s=6764 l=7887 e=187
+SP tri half k=64 L=192 s=6758 l=7875 e=193
+SP tri half k=64 L=198 s=6758 l=7875 e=199
+SP tri half k=64 L=204 s=6764 l=8045 e=205
+SP tri half k=64 L=210 s=6758 l=8057 e=211
+SP tri half k=64 L=216 s=6764 l=8037 e=217
+SP tri half k=64 L=222 s=6764 l=8047 e=223
+SP tri half k=64 L=228 s=6758 l=8057 e=229
+SP tri half k=64 L=234 s=6764 l=8037 e=235
+SP tri half k=64 L=240 s=6784 l=7907 e=241
+SP tri half k=64 L=246 s=6758 l=7875 e=247
+SP tri half k=64 L=252 s=6764 l=7881 e=253
+SP tri half k=64 L=258 s=6758 l=7881 e=259
+SP tri half k=64 L=264 s=6758 l=8057 e=265
+SP tri half k=64 L=270 s=6772 l=8019 e=271
+SP tri half k=64 L=276 s=6758 l=8063 e=277
+SP tri half k=64 L=282 s=6758 l=8031 e=283
+SP tri half k=64 L=288 s=6764 l=8051 e=289
+SP tri half k=64 L=294 s=6758 l=7901 e=295
+SP tri half k=64 L=300 s=6772 l=7889 e=301
+SP tri half k=64 L=306 s=6784 l=7887 e=307
+SP tri half k=64 L=312 s=6758 l=7901 e=313
+SP tri half k=64 L=318 s=6764 l=7881 e=319
+SP tri half k=64 L=324 s=6764 l=8033 e=325
+SP tri half k=64 L=330 s=6758 l=8057 e=331
+SP tri half k=64 L=336 s=6764 l=8037 e=337
+SP tri half k=64 L=342 s=6758 l=8025 e=343
+SP tri half k=64 L=348 s=6758 l=8057 e=349
+SP tri half k=64 L=354 s=6764 l=7881 e=355
+SP tri half k=64 L=360 s=6758 l=7861 e=361
+SP tri half k=64 L=366 s=6758 l=7875 e=367
+SP tri half k=64 L=372 s=6764 l=7873 e=373
+SP tri half k=64 L=378 s=6758 l=7901 e=379
+SP tri half k=64 L=384 s=6758 l=8031 e=385
+SP tri half k=64 L=390 s=6764 l=8045 e=391
+SP tri half k=64 L=396 s=6758 l=8057 e=397
+SP tri half k=64 L=402 s=6764 l=8037 e=403
+SP tri half k=64 L=408 s=6786 l=8069 e=409
+SP tri half k=64 L=414 s=6758 l=7901 e=415
+SP tri half k=64 L=420 s=6764 l=7881 e=421
+SP tri half k=64 L=426 s=6764 l=7865 e=427
+SP tri half k=64 L=432 s=6758 l=7901 e=433
+SP tri half k=64 L=438 s=6764 l=8011 e=439
+SP tri half k=64 L=444 s=6758 l=8063 e=445
+SP tri half k=64 L=450 s=6758 l=8031 e=451
+SP tri half k=64 L=456 s=6764 l=8037 e=457
+SP tri half k=64 L=462 s=6758 l=8051 e=463
+SP tri half k=64 L=468 s=6758 l=7875 e=469
+SP tri half k=64 L=474 s=6764 l=7887 e=475
+SP tri half k=64 L=480 s=6758 l=7901 e=481
+SP tri half k=64 L=486 s=6776 l=7893 e=487
+SP tri half k=64 L=492 s=6764 l=7877 e=493
+SP tri half k=64 L=498 s=6758 l=8057 e=499
+SP tri half k=64 L=504 s=6764 l=8037 e=505
+SP tri half k=64 L=510 s=6764 l=8057 e=511
+SP tri half k=64 L=516 s=6758 l=8057 e=517
+SP tri half k=64 L=522 s=6764 l=7881 e=523
+SP tri half k=64 L=0 s=6764 l=7913 e=1
+SP tri half k=64 L=6 s=6758 l=7875 e=7
+SP tri half k=64 L=12 s=6764 l=7881 e=13
+SP tri half k=64 L=18 s=6784 l=7913 e=19
+SP tri half k=64 L=24 s=6758 l=7875 e=25
+SP tri half k=64 L=30 s=6764 l=7881 e=31
+SP tri half k=64 L=36 s=6764 l=7861 e=37
+SP tri half k=64 L=42 s=6758 l=8031 e=43
+SP tri half k=64 L=48 s=6764 l=8037 e=49
+SP tri half k=64 L=54 s=6782 l=8061 e=55
+SP tri half k=64 L=60 s=6758 l=8031 e=61
+SP tri half k=64 L=66 s=6764 l=7907 e=67
+SP tri half k=64 L=72 s=6758 l=7867 e=73
+SP tri half k=64 L=78 s=6758 l=7875 e=79
+SP tri half k=64 L=84 s=6764 l=7897 e=85
+SP tri half k=64 L=90 s=6758 l=7875 e=91
+SP tri half k=64 L=96 s=6758 l=8031 e=97
+SP tri half k=64 L=102 s=6764 l=8069 e=103
+SP tri half k=64 L=108 s=6758 l=8031 e=109
+SP tri half k=64 L=114 s=6764 l=8063 e=115
+SP tri half k=64 L=120 s=6770 l=7893 e=121
+SP tri half k=64 L=126 s=6758 l=7875 e=127
+SP tri half k=64 L=132 s=6764 l=7907 e=133
+SP tri half k=64 L=138 s=6764 l=7887 e=139
+SP tri half k=64 L=144 s=6758 l=7875 e=145
+SP tri half k=64 L=150 s=6764 l=8063 e=151
+SP tri half k=64 L=156 s=6758 l=8037 e=157
+SP tri half k=64 L=162 s=6758 l=8031 e=163
+SP tri half k=64 L=168 s=6778 l=8051 e=169
+SP tri half k=64 L=174 s=6758 l=8027 e=175
+SP tri half k=64 L=180 s=6758 l=7875 e=181
+SP tri half k=64 L=186 s=6764 l=7887 e=187
+SP tri half k=64 L=192 s=6758 l=7875 e=193
+SP tri half k=64 L=198 s=6764 l=7881 e=199
+SP tri half k=64 L=204 s=6764 l=8033 e=205
+SP tri half k=64 L=210 s=6758 l=8031 e=211
+SP tri half k=64 L=216 s=6764 l=8063 e=217
+SP tri half k=64 L=222 s=6764 l=8043 e=223
+SP tri half k=64 L=228 s=6758 l=8031 e=229
+SP tri half k=64 L=234 s=6764 l=8063 e=235
+SP tri half k=64 L=240 s=6782 l=7905 e=241
+SP tri half k=64 L=246 s=6758 l=7875 e=247
+SP tri half k=64 L=252 s=6764 l=7881 e=253
+SP tri half k=64 L=258 s=6758 l=7867 e=259
+SP tri half k=64 L=264 s=6758 l=8031 e=265
+SP tri half k=64 L=270 s=6764 l=8073 e=271
+SP tri half k=64 L=276 s=6758 l=8037 e=277
+SP tri half k=64 L=282 s=6758 l=8057 e=283
+SP tri half k=64 L=288 s=6764 l=8027 e=289
+SP tri half k=64 L=294 s=6758 l=7875 e=295
+SP tri half k=64 L=300 s=6764 l=7907 e=301
+SP tri half k=64 L=306 s=6770 l=7893 e=307
+SP tri half k=64 L=312 s=6758 l=7875 e=313
+SP tri half k=64 L=318 s=6764 l=8063 e=319
+SP tri half k=64 L=324 s=6764 l=8017 e=325
+SP tri half k=64 L=330 s=6758 l=8031 e=331
+SP tri half k=64 L=336 s=6764 l=8063 e=337
+SP tri half k=64 L=342 s=6758 l=8025 e=343
+SP tri half k=64 L=348 s=6758 l=8057 e=349
+SP tri half k=64 L=354 s=6764 l=7907 e=355
+SP tri half k=64 L=360 s=6758 l=7861 e=361
+SP tri half k=64 L=366 s=6758 l=7901 e=367
+SP tri half k=64 L=372 s=6764 l=7869 e=373
+SP tri half k=64 L=378 s=6758 l=7875 e=379
+SP tri half k=64 L=384 s=6758 l=8057 e=385
+SP tri half k=64 L=390 s=6764 l=8033 e=391
+SP tri half k=64 L=396 s=6758 l=8031 e=397
+SP tri half k=64 L=402 s=6764 l=8063 e=403
+SP tri half k=64 L=408 s=6764 l=8021 e=409
+SP tri half k=64 L=414 s=6758 l=7875 e=415
+SP tri half k=64 L=420 s=6764 l=7907 e=421
+SP tri half k=64 L=426 s=6768 l=7873 e=427
+SP tri half k=64 L=432 s=6758 l=7875 e=433
+SP tri half k=64 L=438 s=6764 l=8063 e=439
+SP tri half k=64 L=444 s=6758 l=8037 e=445
+SP tri half k=64 L=450 s=6758 l=8057 e=451
+SP tri half k=64 L=456 s=6772 l=8045 e=457
+SP tri half k=64 L=462 s=6758 l=8027 e=463
+SP tri half k=64 L=468 s=6758 l=7901 e=469
+SP tri half k=64 L=474 s=6764 l=7887 e=475
+SP tri half k=64 L=480 s=6758 l=7875 e=481
+SP tri half k=64 L=486 s=6770 l=7913 e=487
+SP tri half k=64 L=492 s=6778 l=7879 e=493
+SP tri half k=64 L=498 s=6758 l=8031 e=499
+SP tri half k=64 L=504 s=6764 l=8063 e=505
+SP tri half k=64 L=510 s=6764 l=8049 e=511
+SP tri half k=64 L=516 s=6758 l=8057 e=517
+SP tri half k=64 L=522 s=6764 l=7907 e=523
+SP tri col k=64 L=0 s=6754 l=8059 e=1
+SP tri col k=64 L=6 s=6758 l=8077 e=7
+SP tri col k=64 L=12 s=6764 l=8063 e=13
+SP tri col k=64 L=18 s=6788 l=8077 e=19
+SP tri col k=64 L=24 s=6758 l=8083 e=25
+SP tri col k=64 L=30 s=6764 l=8063 e=31
+SP tri col k=64 L=36 s=6764 l=8077 e=37
+SP tri col k=64 L=42 s=6758 l=8213 e=43
+SP tri col k=64 L=48 s=6764 l=8219 e=49
+SP tri col k=64 L=54 s=6758 l=8245 e=55
+SP tri col k=64 L=60 s=6758 l=8213 e=61
+SP tri col k=64 L=66 s=6764 l=8141 e=67
+SP tri col k=64 L=72 s=6758 l=8303 e=73
+SP tri col k=64 L=78 s=6758 l=8213 e=79
+SP tri col k=64 L=84 s=6764 l=8277 e=85
+SP tri col k=64 L=90 s=6758 l=8219 e=91
+SP tri col k=64 L=96 s=6764 l=8219 e=97
+SP tri col k=64 L=102 s=6784 l=8251 e=103
+SP tri col k=64 L=108 s=6758 l=8245 e=109
+SP tri col k=64 L=114 s=6764 l=8219 e=115
+SP tri col k=64 L=120 s=6764 l=8095 e=121
+SP tri col k=64 L=126 s=6758 l=8057 e=127
+SP tri col k=64 L=132 s=6764 l=8063 e=133
+SP tri col k=64 L=138 s=6778 l=8245 e=139
+SP tri col k=64 L=144 s=6758 l=8213 e=145
+SP tri col k=64 L=150 s=6764 l=8245 e=151
+SP tri col k=64 L=156 s=6758 l=8257 e=157
+SP tri col k=64 L=162 s=6758 l=8213 e=163
+SP tri col k=64 L=168 s=6764 l=8203 e=169
+SP tri col k=64 L=174 s=6758 l=8231 e=175
+SP tri col k=64 L=180 s=6758 l=8083 e=181
+SP tri col k=64 L=186 s=6764 l=8303 e=187
+SP tri col k=64 L=192 s=6758 l=8331 e=193
+SP tri col k=64 L=198 s=6764 l=8219 e=199
+SP tri col k=64 L=204 s=6770 l=8257 e=205
+SP tri col k=64 L=210 s=6758 l=8219 e=211
+SP tri col k=64 L=216 s=6764 l=8219 e=217
+SP tri col k=64 L=222 s=6764 l=8231 e=223
+SP tri col k=64 L=228 s=6758 l=8213 e=229
+SP tri col k=64 L=234 s=6764 l=8219 e=235
+SP tri col k=64 L=240 s=6786 l=8123 e=241
+SP tri col k=64 L=246 s=6758 l=8057 e=247
+SP tri col k=64 L=252 s=6764 l=8297 e=253
+SP tri col k=64 L=258 s=6758 l=8245 e=259
+SP tri col k=64 L=264 s=6758 l=8213 e=265
+SP tri col k=64 L=270 s=6764 l=8277 e=271
+SP tri col k=64 L=276 s=6758 l=8245 e=277
+SP tri col k=64 L=282 s=6758 l=8213 e=283
+SP tri col k=64 L=288 s=6764 l=8267 e=289
+SP tri col k=64 L=294 s=6758 l=8083 e=295
+SP tri col k=64 L=300 s=6764 l=8141 e=301
+SP tri col k=64 L=306 s=6764 l=8083 e=307
+SP tri col k=64 L=312 s=6758 l=8239 e=313
+SP tri col k=64 L=318 s=6764 l=8219 e=319
+SP tri col k=64 L=324 s=6764 l=8259 e=325
+SP tri col k=64 L=330 s=6758 l=8239 e=331
+SP tri col k=64 L=336 s=6764 l=8219 e=337
+SP tri col k=64 L=342 s=6758 l=8235 e=343
+SP tri col k=64 L=348 s=6758 l=8213 e=349
+SP tri col k=64 L=354 s=6764 l=8089 e=355
+SP tri col k=64 L=360 s=6758 l=8089 e=361
+SP tri col k=64 L=366 s=6758 l=8265 e=367
+SP tri col k=64 L=372 s=6764 l=8277 e=373
+SP tri col k=64 L=378 s=6758 l=8193 e=379
+SP tri col k=64 L=384 s=6782 l=8237 e=385
+SP tri col k=64 L=390 s=6774 l=8265 e=391
+SP tri col k=64 L=396 s=6758 l=8219 e=397
+SP tri col k=64 L=402 s=6764 l=8219 e=403
+SP tri col k=64 L=408 s=6764 l=8253 e=409
+SP tri col k=64 L=414 s=6758 l=8083 e=415
+SP tri col k=64 L=420 s=6764 l=8063 e=421
+SP tri col k=64 L=426 s=6774 l=8345 e=427
+SP tri col k=64 L=432 s=6758 l=8239 e=433
+SP tri col k=64 L=438 s=6764 l=8219 e=439
+SP tri col k=64 L=444 s=6758 l=8193 e=445
+SP tri col k=64 L=450 s=6758 l=8213 e=451
+SP tri col k=64 L=456 s=6764 l=8235 e=457
+SP tri col k=64 L=462 s=6758 l=8223 e=463
+SP tri col k=64 L=468 s=6758 l=8109 e=469
+SP tri col k=64 L=474 s=6764 l=8095 e=475
+SP tri col k=64 L=480 s=6758 l=8057 e=481
+SP tri col k=64 L=486 s=6764 l=8271 e=487
+SP tri col k=64 L=492 s=6782 l=8273 e=493
+SP tri col k=64 L=498 s=6758 l=8213 e=499
+SP tri col k=64 L=504 s=6764 l=8271 e=505
+SP tri col k=64 L=510 s=6764 l=8255 e=511
+SP tri col k=64 L=516 s=6758 l=8213 e=517
+SP tri col k=64 L=522 s=6764 l=8089 e=523
+SP tri col k=64 L=0 s=6764 l=8071 e=1
+SP tri col k=64 L=6 s=6758 l=8057 e=7
+SP tri col k=64 L=12 s=6764 l=8089 e=13
+SP tri col k=64 L=18 s=6764 l=8073 e=19
+SP tri col k=64 L=24 s=6758 l=8057 e=25
+SP tri col k=64 L=30 s=6764 l=8089 e=31
+SP tri col k=64 L=36 s=6764 l=8051 e=37
+SP tri col k=64 L=42 s=6758 l=8239 e=43
+SP tri col k=64 L=48 s=6764 l=8219 e=49
+SP tri col k=64 L=54 s=6758 l=8219 e=55
+SP tri col k=64 L=60 s=6758 l=8239 e=61
+SP tri col k=64 L=66 s=6764 l=8053 e=67
+SP tri col k=64 L=72 s=6758 l=8285 e=73
+SP tri col k=64 L=78 s=6758 l=8265 e=79
+SP tri col k=64 L=84 s=6764 l=8235 e=85
+SP tri col k=64 L=90 s=6758 l=8247 e=91
+SP tri col k=64 L=96 s=6764 l=8271 e=97
+SP tri col k=64 L=102 s=6770 l=8231 e=103
+SP tri col k=64 L=108 s=6758 l=8245 e=109
+SP tri col k=64 L=114 s=6764 l=8245 e=115
+SP tri col k=64 L=120 s=6764 l=8131 e=121
+SP tri col k=64 L=126 s=6758 l=8135 e=127
+SP tri col k=64 L=132 s=6764 l=8245 e=133
+SP tri col k=64 L=138 s=6782 l=8295 e=139
+SP tri col k=64 L=144 s=6758 l=8291 e=145
+SP tri col k=64 L=150 s=6764 l=8219 e=151
+SP tri col k=64 L=156 s=6758 l=8245 e=157
+SP tri col k=64 L=162 s=6758 l=8239 e=163
+SP tri col k=64 L=168 s=6764 l=8227 e=169
+SP tri col k=64 L=174 s=6758 l=8231 e=175
+SP tri col k=64 L=180 s=6758 l=8187 e=181
+SP tri col k=64 L=186 s=6764 l=8057 e=187
+SP tri col k=64 L=192 s=6758 l=8275 e=193
+SP tri col k=64 L=198 s=6764 l=8245 e=199
+SP tri col k=64 L=204 s=6788 l=8259 e=205
+SP tri col k=64 L=210 s=6758 l=8239 e=211
+SP tri col k=64 L=216 s=6764 l=8219 e=217
+SP tri col k=64 L=222 s=6764 l=8233 e=223
+SP tri col k=64 L=228 s=6758 l=8239 e=229
+SP tri col k=64 L=234 s=6764 l=8219 e=235
+SP tri col k=64 L=240 s=6758 l=8177 e=241
+SP tri col k=64 L=246 s=6758 l=8083 e=247
+SP tri col k=64 L=252 s=6764 l=8297 e=253
+SP tri col k=64 L=258 s=6758 l=8247 e=259
+SP tri col k=64 L=264 s=6758 l=8239 e=265
+SP tri col k=64 L=270 s=6764 l=8251 e=271
+SP tri col k=64 L=276 s=6758 l=8271 e=277
+SP tri col k=64 L=282 s=6782 l=8263 e=283
+SP tri col k=64 L=288 s=6764 l=8211 e=289
+SP tri col k=64 L=294 s=6758 l=8083 e=295
+SP tri col k=64 L=300 s=6764 l=8063 e=301
+SP tri col k=64 L=306 s=6764 l=8259 e=307
+SP tri col k=64 L=312 s=6758 l=8265 e=313
+SP tri col k=64 L=318 s=6764 l=8219 e=319
+SP tri col k=64 L=324 s=6782 l=8217 e=325
+SP tri col k=64 L=330 s=6758 l=8239 e=331
+SP tri col k=64 L=336 s=6764 l=8219 e=337
+SP tri col k=64 L=342 s=6758 l=8245 e=343
+SP tri col k=64 L=348 s=6758 l=8239 e=349
+SP tri col k=64 L=354 s=6764 l=8085 e=355
+SP tri col k=64 L=360 s=6758 l=8313 e=361
+SP tri col k=64 L=366 s=6758 l=8239 e=367
+SP tri col k=64 L=372 s=6764 l=8239 e=373
+SP tri col k=64 L=378 s=6758 l=8245 e=379
+SP tri col k=64 L=384 s=6764 l=8219 e=385
+SP tri col k=64 L=390 s=6770 l=8231 e=391
+SP tri col k=64 L=396 s=6758 l=8239 e=397
+SP tri col k=64 L=402 s=6764 l=8219 e=403
+SP tri col k=64 L=408 s=6764 l=8231 e=409
+SP tri col k=64 L=414 s=6758 l=8161 e=415
+SP tri col k=64 L=420 s=6764 l=8063 e=421
+SP tri col k=64 L=426 s=6758 l=8233 e=427
+SP tri col k=64 L=432 s=6758 l=8265 e=433
+SP tri col k=64 L=438 s=6764 l=8219 e=439
+SP tri col k=64 L=444 s=6758 l=8283 e=445
+SP tri col k=64 L=450 s=6758 l=8213 e=451
+SP tri col k=64 L=456 s=6764 l=8225 e=457
+SP tri col k=64 L=462 s=6758 l=8245 e=463
+SP tri col k=64 L=468 s=6758 l=8083 e=469
+SP tri col k=64 L=474 s=6764 l=8081 e=475
+SP tri col k=64 L=480 s=6758 l=8297 e=481
+SP tri col k=64 L=486 s=6764 l=8271 e=487
+SP tri col k=64 L=492 s=6782 l=8247 e=493
+SP tri col k=64 L=498 s=6758 l=8239 e=499
+SP tri col k=64 L=504 s=6764 l=8219 e=505
+SP tri col k=64 L=510 s=6764 l=8259 e=511
+SP tri col k=64 L=516 s=6758 l=8239 e=517
+SP tri col k=64 L=522 s=6764 l=8063 e=523
+SP tri sq2 k=64 L=0 s=6762 l=7889 e=1
+SP tri sq2 k=64 L=6 s=6758 l=7849 e=7
+SP tri sq2 k=64 L=12 s=6764 l=7855 e=13
+SP tri sq2 k=64 L=18 s=6764 l=7867 e=19
+SP tri sq2 k=64 L=24 s=6758 l=7849 e=25
+SP tri sq2 k=64 L=30 s=6764 l=7855 e=31
+SP tri sq2 k=64 L=36 s=6778 l=7881 e=37
+SP tri sq2 k=64 L=42 s=6758 l=8005 e=43
+SP tri sq2 k=64 L=48 s=6764 l=8037 e=49
+SP tri sq2 k=64 L=54 s=6758 l=8015 e=55
+SP tri sq2 k=64 L=60 s=6758 l=8005 e=61
+SP tri sq2 k=64 L=66 s=6764 l=7877 e=67
+SP tri sq2 k=64 L=72 s=6758 l=7849 e=73
+SP tri sq2 k=64 L=78 s=6758 l=7849 e=79
+SP tri sq2 k=64 L=84 s=6764 l=7877 e=85
+SP tri sq2 k=64 L=90 s=6758 l=7849 e=91
+SP tri sq2 k=64 L=96 s=6764 l=8011 e=97
+SP tri sq2 k=64 L=102 s=6788 l=8077 e=103
+SP tri sq2 k=64 L=108 s=6758 l=8005 e=109
+SP tri sq2 k=64 L=114 s=6764 l=8011 e=115
+SP tri sq2 k=64 L=120 s=6764 l=7861 e=121
+SP tri sq2 k=64 L=126 s=6758 l=7849 e=127
+SP tri sq2 k=64 L=132 s=6764 l=7881 e=133
+SP tri sq2 k=64 L=138 s=6758 l=7855 e=139
+SP tri sq2 k=64 L=144 s=6758 l=7849 e=145
+SP tri sq2 k=64 L=150 s=6764 l=8037 e=151
+SP tri sq2 k=64 L=156 s=6758 l=7985 e=157
+SP tri sq2 k=64 L=162 s=6758 l=8005 e=163
+SP tri sq2 k=64 L=168 s=6764 l=8051 e=169
+SP tri sq2 k=64 L=174 s=6758 l=8013 e=175
+SP tri sq2 k=64 L=180 s=6758 l=7849 e=181
+SP tri sq2 k=64 L=186 s=6784 l=7887 e=187
+SP tri sq2 k=64 L=192 s=6758 l=7849 e=193
+SP tri sq2 k=64 L=198 s=6764 l=7855 e=199
+SP tri sq2 k=64 L=204 s=6764 l=7887 e=205
+SP tri sq2 k=64 L=210 s=6758 l=8005 e=211
+SP tri sq2 k=64 L=216 s=6764 l=8011 e=217
+SP tri sq2 k=64 L=222 s=6778 l=8037 e=223
+SP tri sq2 k=64 L=228 s=6758 l=8005 e=229
+SP tri sq2 k=64 L=234 s=6764 l=8037 e=235
+SP tri sq2 k=64 L=240 s=6758 l=7855 e=241
+SP tri sq2 k=64 L=246 s=6758 l=7849 e=247
+SP tri sq2 k=64 L=252 s=6778 l=7869 e=253
+SP tri sq2 k=64 L=258 s=6758 l=7855 e=259
+SP tri sq2 k=64 L=264 s=6758 l=7849 e=265
+SP tri sq2 k=64 L=270 s=6764 l=8043 e=271
+SP tri sq2 k=64 L=276 s=6758 l=8005 e=277
+SP tri sq2 k=64 L=282 s=6764 l=8037 e=283
+SP tri sq2 k=64 L=288 s=6770 l=8023 e=289
+SP tri sq2 k=64 L=294 s=6758 l=7849 e=295
+SP tri sq2 k=64 L=300 s=6764 l=7881 e=301
+SP tri sq2 k=64 L=306 s=6764 l=7861 e=307
+SP tri sq2 k=64 L=312 s=6758 l=7849 e=313
+SP tri sq2 k=64 L=318 s=6764 l=7881 e=319
+SP tri sq2 k=64 L=324 s=6782 l=8009 e=325
+SP tri sq2 k=64 L=330 s=6758 l=8005 e=331
+SP tri sq2 k=64 L=336 s=6764 l=8037 e=337
+SP tri sq2 k=64 L=342 s=6758 l=8011 e=343
+SP tri sq2 k=64 L=348 s=6758 l=8005 e=349
+SP tri sq2 k=64 L=354 s=6764 l=7871 e=355
+SP tri sq2 k=64 L=360 s=6758 l=7849 e=361
+SP tri sq2 k=64 L=366 s=6758 l=7849 e=367
+SP tri sq2 k=64 L=372 s=6764 l=7837 e=373
+SP tri sq2 k=64 L=378 s=6758 l=7849 e=379
+SP tri sq2 k=64 L=384 s=6764 l=8037 e=385
+SP tri sq2 k=64 L=390 s=6770 l=8023 e=391
+SP tri sq2 k=64 L=396 s=6758 l=8005 e=397
+SP tri sq2 k=64 L=402 s=6764 l=8037 e=403
+SP tri sq2 k=64 L=408 s=6764 l=8025 e=409
+SP tri sq2 k=64 L=414 s=6758 l=7849 e=415
+SP tri sq2 k=64 L=420 s=6764 l=7881 e=421
+SP tri sq2 k=64 L=426 s=6758 l=7839 e=427
+SP tri sq2 k=64 L=432 s=6758 l=7849 e=433
+SP tri sq2 k=64 L=438 s=6778 l=8025 e=439
+SP tri sq2 k=64 L=444 s=6758 l=8001 e=445
+SP tri sq2 k=64 L=450 s=6758 l=8005 e=451
+SP tri sq2 k=64 L=456 s=6764 l=7999 e=457
+SP tri sq2 k=64 L=462 s=6758 l=8011 e=463
+SP tri sq2 k=64 L=468 s=6766 l=7883 e=469
+SP tri sq2 k=64 L=474 s=6764 l=7851 e=475
+SP tri sq2 k=64 L=480 s=6758 l=7849 e=481
+SP tri sq2 k=64 L=486 s=6764 l=7855 e=487
+SP tri sq2 k=64 L=492 s=6764 l=7845 e=493
+SP tri sq2 k=64 L=498 s=6758 l=7849 e=499
+SP tri sq2 k=64 L=504 s=6764 l=8037 e=505
+SP tri sq2 k=64 L=510 s=6778 l=8037 e=511
+SP tri sq2 k=64 L=516 s=6758 l=8005 e=517
+SP tri sq2 k=64 L=522 s=6764 l=7881 e=523
+SP tri sq2 k=64 L=0 s=6770 l=7867 e=1
+SP tri sq2 k=64 L=6 s=6758 l=7875 e=7
+SP tri sq2 k=64 L=12 s=6764 l=7855 e=13
+SP tri sq2 k=64 L=18 s=6764 l=7861 e=19
+SP tri sq2 k=64 L=24 s=6758 l=7875 e=25
+SP tri sq2 k=64 L=30 s=6764 l=7855 e=31
+SP tri sq2 k=64 L=36 s=6758 l=7855 e=37
+SP tri sq2 k=64 L=42 s=6758 l=8005 e=43
+SP tri sq2 k=64 L=48 s=6764 l=8011 e=49
+SP tri sq2 k=64 L=54 s=6758 l=8017 e=55
+SP tri sq2 k=64 L=60 s=6758 l=8005 e=61
+SP tri sq2 k=64 L=66 s=6764 l=7861 e=67
+SP tri sq2 k=64 L=72 s=6758 l=7875 e=73
+SP tri sq2 k=64 L=78 s=6772 l=7863 e=79
+SP tri sq2 k=64 L=84 s=6764 l=7861 e=85
+SP tri sq2 k=64 L=90 s=6758 l=8031 e=91
+SP tri sq2 k=64 L=96 s=6764 l=8011 e=97
+SP tri sq2 k=64 L=102 s=6788 l=8025 e=103
+SP tri sq2 k=64 L=108 s=6758 l=8031 e=109
+SP tri sq2 k=64 L=114 s=6764 l=8011 e=115
+SP tri sq2 k=64 L=120 s=6764 l=7861 e=121
+SP tri sq2 k=64 L=126 s=6758 l=7875 e=127
+SP tri sq2 k=64 L=132 s=6764 l=7855 e=133
+SP tri sq2 k=64 L=138 s=6758 l=7867 e=139
+SP tri sq2 k=64 L=144 s=6758 l=7849 e=145
+SP tri sq2 k=64 L=150 s=6778 l=8025 e=151
+SP tri sq2 k=64 L=156 s=6758 l=8027 e=157
+SP tri sq2 k=64 L=162 s=6758 l=8005 e=163
+SP tri sq2 k=64 L=168 s=6764 l=8019 e=169
+SP tri sq2 k=64 L=174 s=6758 l=8031 e=175
+SP tri sq2 k=64 L=180 s=6766 l=7857 e=181
+SP tri sq2 k=64 L=186 s=6778 l=7853 e=187
+SP tri sq2 k=64 L=192 s=6758 l=7875 e=193
+SP tri sq2 k=64 L=198 s=6764 l=7855 e=199
+SP tri sq2 k=64 L=204 s=6764 l=7861 e=205
+SP tri sq2 k=64 L=210 s=6758 l=8005 e=211
+SP tri sq2 k=64 L=216 s=6764 l=8011 e=217
+SP tri sq2 k=64 L=222 s=6784 l=8063 e=223
+SP tri sq2 k=64 L=228 s=6758 l=8005 e=229
+SP tri sq2 k=64 L=234 s=6764 l=8011 e=235
+SP tri sq2 k=64 L=240 s=6758 l=7869 e=241
+SP tri sq2 k=64 L=246 s=6758 l=7849 e=247
+SP tri sq2 k=64 L=252 s=6764 l=7847 e=253
+SP tri sq2 k=64 L=258 s=6758 l=7875 e=259
+SP tri sq2 k=64 L=264 s=6758 l=7849 e=265
+SP tri sq2 k=64 L=270 s=6764 l=8005 e=271
+SP tri sq2 k=64 L=276 s=6758 l=8005 e=277
+SP tri sq2 k=64 L=282 s=6764 l=8011 e=283
+SP tri sq2 k=64 L=288 s=6770 l=8023 e=289
+SP tri sq2 k=64 L=294 s=6758 l=7849 e=295
+SP tri sq2 k=64 L=300 s=6764 l=7855 e=301
+SP tri sq2 k=64 L=306 s=6768 l=7873 e=307
+SP tri sq2 k=64 L=312 s=6758 l=7849 e=313
+SP tri sq2 k=64 L=318 s=6764 l=7855 e=319
+SP tri sq2 k=64 L=324 s=6758 l=8041 e=325
+SP tri sq2 k=64 L=330 s=6758 l=8005 e=331
+SP tri sq2 k=64 L=336 s=6764 l=8011 e=337
+SP tri sq2 k=64 L=342 s=6758 l=8025 e=343
+SP tri sq2 k=64 L=348 s=6758 l=8005 e=349
+SP tri sq2 k=64 L=354 s=6764 l=7843 e=355
+SP tri sq2 k=64 L=360 s=6758 l=7875 e=361
+SP tri sq2 k=64 L=366 s=6776 l=7867 e=367
+SP tri sq2 k=64 L=372 s=6764 l=7851 e=373
+SP tri sq2 k=64 L=378 s=6758 l=7849 e=379
+SP tri sq2 k=64 L=384 s=6764 l=8011 e=385
+SP tri sq2 k=64 L=390 s=6764 l=8043 e=391
+SP tri sq2 k=64 L=396 s=6758 l=8005 e=397
+SP tri sq2 k=64 L=402 s=6764 l=8011 e=403
+SP tri sq2 k=64 L=408 s=6782 l=8049 e=409
+SP tri sq2 k=64 L=414 s=6758 l=7849 e=415
+SP tri sq2 k=64 L=420 s=6764 l=7855 e=421
+SP tri sq2 k=64 L=426 s=6758 l=7881 e=427
+SP tri sq2 k=64 L=432 s=6758 l=7849 e=433
+SP tri sq2 k=64 L=438 s=6764 l=7847 e=439
+SP tri sq2 k=64 L=444 s=6758 l=8027 e=445
+SP tri sq2 k=64 L=450 s=6758 l=7979 e=451
+SP tri sq2 k=64 L=456 s=6764 l=8043 e=457
+SP tri sq2 k=64 L=462 s=6758 l=8005 e=463
+SP tri sq2 k=64 L=468 s=6764 l=7855 e=469
+SP tri sq2 k=64 L=474 s=6770 l=7881 e=475
+SP tri sq2 k=64 L=480 s=6758 l=7849 e=481
+SP tri sq2 k=64 L=486 s=6764 l=7855 e=487
+SP tri sq2 k=64 L=492 s=6764 l=7887 e=493
+SP tri sq2 k=64 L=498 s=6758 l=8005 e=499
+SP tri sq2 k=64 L=504 s=6764 l=8011 e=505
+SP tri sq2 k=64 L=510 s=6784 l=8063 e=511
+SP tri sq2 k=64 L=516 s=6758 l=7979 e=517
+SP tri sq2 k=64 L=522 s=6764 l=7855 e=523
+SP tri full k=64 L=0 s=75134 l=81673 e=12
+SP tri full k=64 L=6 s=75140 l=81679 e=18
+SP tri full k=64 L=12 s=75156 l=81665 e=24
+SP tri full k=64 L=18 s=75164 l=81695 e=30
+SP tri full k=64 L=24 s=75144 l=81691 e=36
+SP tri full k=64 L=30 s=75132 l=81979 e=42
+SP tri full k=64 L=36 s=75596 l=82273 e=49
+SP tri full k=64 L=42 s=75706 l=82439 e=55
+SP tri full k=64 L=48 s=75752 l=82469 e=61
+SP tri full k=64 L=54 s=75700 l=82545 e=67
+SP tri full k=64 L=60 s=75700 l=82549 e=73
+SP tri full k=64 L=66 s=75624 l=82491 e=79
+SP tri full k=64 L=72 s=75574 l=82417 e=85
+SP tri full k=64 L=78 s=75672 l=82543 e=91
+SP tri full k=64 L=84 s=75538 l=82381 e=97
+SP tri full k=64 L=90 s=75712 l=82407 e=103
+SP tri full k=64 L=96 s=75692 l=82369 e=109
+SP tri full k=64 L=102 s=75724 l=82437 e=115
+SP tri full k=64 L=108 s=75670 l=82551 e=121
+SP tri full k=64 L=114 s=75738 l=82591 e=127
+SP tri full k=64 L=120 s=75564 l=82425 e=133
+SP tri full k=64 L=126 s=75572 l=82457 e=139
+SP tri full k=64 L=132 s=75668 l=82509 e=145
+SP tri full k=64 L=138 s=75638 l=82507 e=151
+SP tri full k=64 L=144 s=75774 l=82483 e=157
+SP tri full k=64 L=150 s=75746 l=82429 e=163
+SP tri full k=64 L=156 s=75716 l=82413 e=169
+SP tri full k=64 L=162 s=75730 l=82467 e=175
+SP tri full k=64 L=168 s=75662 l=82527 e=181
+SP tri full k=64 L=174 s=75714 l=82577 e=187
+SP tri full k=64 L=180 s=75590 l=82459 e=193
+SP tri full k=64 L=186 s=75638 l=82475 e=199
+SP tri full k=64 L=192 s=75628 l=82489 e=205
+SP tri full k=64 L=198 s=75740 l=82441 e=211
+SP tri full k=64 L=204 s=75732 l=82383 e=217
+SP tri full k=64 L=210 s=75740 l=82435 e=223
+SP tri full k=64 L=216 s=75602 l=82307 e=229
+SP tri full k=64 L=222 s=75706 l=82419 e=235
+SP tri full k=64 L=228 s=75700 l=82529 e=241
+SP tri full k=64 L=234 s=75710 l=82567 e=247
+SP tri full k=64 L=240 s=75570 l=82431 e=253
+SP tri full k=64 L=246 s=75738 l=82583 e=259
+SP tri full k=64 L=252 s=75652 l=82507 e=265
+SP tri full k=64 L=258 s=75462 l=82353 e=271
+SP tri full k=64 L=264 s=75694 l=82379 e=277
+SP tri full k=64 L=270 s=75724 l=82435 e=283
+SP tri full k=64 L=276 s=75750 l=82457 e=289
+SP tri full k=64 L=282 s=75750 l=82577 e=295
+SP tri full k=64 L=288 s=75636 l=82513 e=301
+SP tri full k=64 L=294 s=75604 l=82499 e=307
+SP tri full k=64 L=300 s=75638 l=82473 e=313
+SP tri full k=64 L=306 s=75606 l=82447 e=319
+SP tri full k=64 L=312 s=75664 l=82507 e=325
+SP tri full k=64 L=318 s=75716 l=82379 e=331
+SP tri full k=64 L=324 s=75740 l=82405 e=337
+SP tri full k=64 L=330 s=75638 l=82343 e=343
+SP tri full k=64 L=336 s=75764 l=82463 e=349
+SP tri full k=64 L=342 s=75734 l=82569 e=355
+SP tri full k=64 L=348 s=75662 l=82529 e=361
+SP tri full k=64 L=354 s=75656 l=82527 e=367
+SP tri full k=64 L=360 s=75600 l=82427 e=373
+SP tri full k=64 L=366 s=75674 l=82551 e=379
+SP tri full k=64 L=372 s=75740 l=82449 e=385
+SP tri full k=64 L=378 s=75756 l=82439 e=391
+SP tri full k=64 L=384 s=75724 l=82425 e=397
+SP tri full k=64 L=390 s=75682 l=82405 e=403
+SP tri full k=64 L=396 s=75772 l=82447 e=409
+SP tri full k=64 L=402 s=75670 l=82533 e=415
+SP tri full k=64 L=408 s=75630 l=82483 e=421
+SP tri full k=64 L=414 s=75612 l=82453 e=427
+SP tri full k=64 L=420 s=75586 l=82415 e=433
+SP tri full k=64 L=426 s=75686 l=82545 e=439
+SP tri full k=64 L=432 s=75590 l=82435 e=445
+SP tri full k=64 L=438 s=75740 l=82447 e=451
+SP tri full k=64 L=444 s=75706 l=82401 e=457
+SP tri full k=64 L=450 s=75772 l=82501 e=463
+SP tri full k=64 L=456 s=75712 l=82551 e=469
+SP tri full k=64 L=462 s=75808 l=82661 e=475
+SP tri full k=64 L=468 s=75662 l=82495 e=481
+SP tri full k=64 L=474 s=75662 l=82503 e=487
+SP tri full k=64 L=480 s=75626 l=82495 e=493
+SP tri full k=64 L=486 s=75632 l=82487 e=499
+SP tri full k=64 L=492 s=75712 l=82393 e=505
+SP tri full k=64 L=498 s=75730 l=82447 e=511
+SP tri full k=64 L=504 s=75712 l=82423 e=517
+SP tri full k=64 L=510 s=75604 l=82115 e=522
+SP tri full k=64 L=516 s=75364 l=81915 e=3
+SP tri full k=64 L=522 s=75132 l=81689 e=9
+SP tri full k=64 L=0 s=75154 l=81653 e=12
+SP tri full k=64 L=6 s=75144 l=81667 e=18
+SP tri full k=64 L=12 s=75132 l=81631 e=24
+SP tri full k=64 L=18 s=75142 l=81661 e=30
+SP tri full k=64 L=24 s=75142 l=81669 e=36
+SP tri full k=64 L=30 s=75132 l=82005 e=42
+SP tri full k=64 L=36 s=75596 l=82271 e=49
+SP tri full k=64 L=42 s=75598 l=82313 e=55
+SP tri full k=64 L=48 s=75742 l=82451 e=61
+SP tri full k=64 L=54 s=75706 l=82545 e=67
+SP tri full k=64 L=60 s=75720 l=82531 e=73
+SP tri full k=64 L=66 s=75644 l=82529 e=79
+SP tri full k=64 L=72 s=75656 l=82531 e=85
+SP tri full k=64 L=78 s=75614 l=82447 e=91
+SP tri full k=64 L=84 s=75804 l=82489 e=97
+SP tri full k=64 L=90 s=75762 l=82489 e=103
+SP tri full k=64 L=96 s=75642 l=82327 e=109
+SP tri full k=64 L=102 s=75742 l=82453 e=115
+SP tri full k=64 L=108 s=75648 l=82505 e=121
+SP tri full k=64 L=114 s=75678 l=82529 e=127
+SP tri full k=64 L=120 s=75668 l=82525 e=133
+SP tri full k=64 L=126 s=75640 l=82521 e=139
+SP tri full k=64 L=132 s=75674 l=82495 e=145
+SP tri full k=64 L=138 s=75670 l=82541 e=151
+SP tri full k=64 L=144 s=75710 l=82397 e=157
+SP tri full k=64 L=150 s=75754 l=82441 e=163
+SP tri full k=64 L=156 s=75652 l=82303 e=169
+SP tri full k=64 L=162 s=75748 l=82483 e=175
+SP tri full k=64 L=168 s=75586 l=82431 e=181
+SP tri full k=64 L=174 s=75676 l=82509 e=187
+SP tri full k=64 L=180 s=75726 l=82605 e=193
+SP tri full k=64 L=186 s=75698 l=82583 e=199
+SP tri full k=64 L=192 s=75534 l=82365 e=205
+SP tri full k=64 L=198 s=75606 l=82463 e=211
+SP tri full k=64 L=204 s=75692 l=82397 e=217
+SP tri full k=64 L=210 s=75720 l=82417 e=223
+SP tri full k=64 L=216 s=75682 l=82387 e=229
+SP tri full k=64 L=222 s=75702 l=82401 e=235
+SP tri full k=64 L=228 s=75660 l=82475 e=241
+SP tri full k=64 L=234 s=75730 l=82629 e=247
+SP tri full k=64 L=240 s=75646 l=82507 e=253
+SP tri full k=64 L=246 s=75732 l=82599 e=259
+SP tri full k=64 L=252 s=75464 l=82325 e=265
+SP tri full k=64 L=258 s=75718 l=82449 e=271
+SP tri full k=64 L=264 s=75752 l=82437 e=277
+SP tri full k=64 L=270 s=75764 l=82447 e=283
+SP tri full k=64 L=276 s=75708 l=82403 e=289
+SP tri full k=64 L=282 s=75734 l=82575 e=295
+SP tri full k=64 L=288 s=75766 l=82615 e=301
+SP tri full k=64 L=294 s=75666 l=82533 e=307
+SP tri full k=64 L=300 s=75562 l=82437 e=313
+SP tri full k=64 L=306 s=75736 l=82573 e=319
+SP tri full k=64 L=312 s=75634 l=82515 e=325
+SP tri full k=64 L=318 s=75758 l=82475 e=331
+SP tri full k=64 L=324 s=75706 l=82375 e=337
+SP tri full k=64 L=330 s=75638 l=82359 e=343
+SP tri full k=64 L=336 s=75704 l=82419 e=349
+SP tri full k=64 L=342 s=75748 l=82587 e=355
+SP tri full k=64 L=348 s=75628 l=82489 e=361
+SP tri full k=64 L=354 s=75750 l=82617 e=367
+SP tri full k=64 L=360 s=75538 l=82357 e=373
+SP tri full k=64 L=366 s=75722 l=82577 e=379
+SP tri full k=64 L=372 s=75606 l=82481 e=385
+SP tri full k=64 L=378 s=75688 l=82371 e=391
+SP tri full k=64 L=384 s=75734 l=82401 e=397
+SP tri full k=64 L=390 s=75682 l=82395 e=403
+SP tri full k=64 L=396 s=75674 l=82345 e=409
+SP tri full k=64 L=402 s=75672 l=82497 e=415
+SP tri full k=64 L=408 s=75698 l=82553 e=421
+SP tri full k=64 L=414 s=75590 l=82483 e=427
+SP tri full k=64 L=420 s=75728 l=82563 e=433
+SP tri full k=64 L=426 s=75648 l=82533 e=439
+SP tri full k=64 L=432 s=75508 l=82373 e=445
+SP tri full k=64 L=438 s=75652 l=82331 e=451
+SP tri full k=64 L=444 s=75666 l=82345 e=457
+SP tri full k=64 L=450 s=75740 l=82451 e=463
+SP tri full k=64 L=456 s=75736 l=82577 e=469
+SP tri full k=64 L=462 s=75624 l=82489 e=475
+SP tri full k=64 L=468 s=75606 l=82461 e=481
+SP tri full k=64 L=474 s=75602 l=82461 e=487
+SP tri full k=64 L=480 s=75558 l=82419 e=493
+SP tri full k=64 L=486 s=75670 l=82527 e=499
+SP tri full k=64 L=492 s=75716 l=82403 e=505
+SP tri full k=64 L=498 s=75704 l=82393 e=511
+SP tri full k=64 L=504 s=75614 l=82331 e=517
+SP tri full k=64 L=510 s=75734 l=82257 e=523
+SP tri full k=64 L=516 s=75292 l=81803 e=3
+SP tri full k=64 L=522 s=75142 l=81681 e=9
+SP tri alt k=64 off L=0 s=8936 l=10777 e=1
+SP tri alt k=64 off L=6 s=8952 l=10777 e=7
+SP tri alt k=64 off L=12 s=8904 l=10749 e=13
+SP tri alt k=64 off L=18 s=8914 l=10739 e=19
+SP tri alt k=64 off L=24 s=8930 l=10783 e=25
+SP tri alt k=64 off L=30 s=8904 l=10723 e=31
+SP tri alt k=64 off L=36 s=8924 l=10751 e=37
+SP tri alt k=64 off L=42 s=8944 l=10785 e=43
+SP tri alt k=64 off L=48 s=8918 l=10763 e=49
+SP tri alt k=64 off L=54 s=8926 l=10765 e=55
+SP tri alt k=64 off L=60 s=8914 l=10765 e=61
+SP tri alt k=64 off L=66 s=8914 l=10759 e=67
+SP tri alt k=64 off L=72 s=8930 l=10755 e=73
+SP tri alt k=64 off L=78 s=8934 l=10805 e=79
+SP tri alt k=64 off L=84 s=8930 l=10749 e=85
+SP tri alt k=64 off L=90 s=8952 l=10777 e=91
+SP tri alt k=64 off L=96 s=8906 l=10777 e=97
+SP tri alt k=64 off L=102 s=8930 l=10755 e=103
+SP tri alt k=64 off L=108 s=8930 l=10797 e=109
+SP tri alt k=64 off L=114 s=8904 l=10697 e=115
+SP tri alt k=64 off L=120 s=8904 l=10729 e=121
+SP tri alt k=64 off L=126 s=8914 l=10769 e=127
+SP tri alt k=64 off L=132 s=8918 l=10763 e=133
+SP tri alt k=64 off L=138 s=8924 l=10759 e=139
+SP tri alt k=64 off L=144 s=8904 l=10763 e=145
+SP tri alt k=64 off L=150 s=8924 l=10769 e=151
+SP tri alt k=64 off L=156 s=8926 l=10757 e=157
+SP tri alt k=64 off L=162 s=8918 l=10785 e=163
+SP tri alt k=64 off L=168 s=8928 l=10747 e=169
+SP tri alt k=64 off L=174 s=8938 l=10803 e=175
+SP tri alt k=64 off L=180 s=8904 l=10749 e=181
+SP tri alt k=64 off L=186 s=8916 l=10731 e=187
+SP tri alt k=64 off L=192 s=8930 l=10781 e=193
+SP tri alt k=64 off L=198 s=8914 l=10733 e=199
+SP tri alt k=64 off L=204 s=8930 l=10763 e=205
+SP tri alt k=64 off L=210 s=8904 l=10729 e=211
+SP tri alt k=64 off L=216 s=8904 l=10749 e=217
+SP tri alt k=64 off L=222 s=8904 l=10729 e=223
+SP tri alt k=64 off L=228 s=8914 l=10765 e=229
+SP tri alt k=64 off L=234 s=8908 l=10753 e=235
+SP tri alt k=64 off L=240 s=8920 l=10745 e=241
+SP tri alt k=64 off L=246 s=8918 l=10769 e=247
+SP tri alt k=64 off L=252 s=8932 l=10751 e=253
+SP tri alt k=64 off L=258 s=8950 l=10811 e=259
+SP tri alt k=64 off L=264 s=8914 l=10759 e=265
+SP tri alt k=64 off L=270 s=8916 l=10735 e=271
+SP tri alt k=64 off L=276 s=8936 l=10797 e=277
+SP tri alt k=64 off L=282 s=8926 l=10745 e=283
+SP tri alt k=64 off L=288 s=8924 l=10765 e=289
+SP tri alt k=64 off L=294 s=8906 l=10743 e=295
+SP tri alt k=64 off L=300 s=8904 l=10749 e=301
+SP tri alt k=64 off L=306 s=8904 l=10729 e=307
+SP tri alt k=64 off L=312 s=8920 l=10771 e=313
+SP tri alt k=64 off L=318 s=8906 l=10725 e=319
+SP tri alt k=64 off L=324 s=8920 l=10745 e=325
+SP tri alt k=64 off L=330 s=8916 l=10777 e=331
+SP tri alt k=64 off L=336 s=8930 l=10749 e=337
+SP tri alt k=64 off L=342 s=8950 l=10809 e=343
+SP tri alt k=64 off L=348 s=8914 l=10765 e=349
+SP tri alt k=64 off L=354 s=8916 l=10735 e=355
+SP tri alt k=64 off L=360 s=8938 l=10775 e=361
+SP tri alt k=64 off L=366 s=8928 l=10747 e=367
+SP tri alt k=64 off L=372 s=8912 l=10721 e=373
+SP tri alt k=64 off L=378 s=8904 l=10765 e=379
+SP tri alt k=64 off L=384 s=8904 l=10723 e=385
+SP tri alt k=64 off L=390 s=8928 l=10759 e=391
+SP tri alt k=64 off L=396 s=8928 l=10779 e=397
+SP tri alt k=64 off L=402 s=8904 l=10749 e=403
+SP tri alt k=64 off L=408 s=8910 l=10719 e=409
+SP tri alt k=64 off L=414 s=8918 l=10783 e=415
+SP tri alt k=64 off L=420 s=8916 l=10735 e=421
+SP tri alt k=64 off L=426 s=8922 l=10773 e=427
+SP tri alt k=64 off L=432 s=8904 l=10737 e=433
+SP tri alt k=64 off L=438 s=8904 l=10723 e=439
+SP tri alt k=64 off L=444 s=8930 l=10785 e=445
+SP tri alt k=64 off L=450 s=8930 l=10723 e=451
+SP tri alt k=64 off L=456 s=8932 l=10751 e=457
+SP tri alt k=64 off L=462 s=8914 l=10751 e=463
+SP tri alt k=64 off L=468 s=8928 l=10799 e=469
+SP tri alt k=64 off L=474 s=8910 l=10741 e=475
+SP tri alt k=64 off L=480 s=8926 l=10777 e=481
+SP tri alt k=64 off L=486 s=8926 l=10771 e=487
+SP tri alt k=64 off L=492 s=8936 l=10761 e=493
+SP tri alt k=64 off L=498 s=8904 l=10755 e=499
+SP tri alt k=64 off L=504 s=8918 l=10737 e=505
+SP tri alt k=64 off L=510 s=8930 l=10789 e=511
+SP tri alt k=64 off L=516 s=8904 l=10719 e=517
+SP tri alt k=64 off L=522 s=8904 l=10723 e=523
+SP tri alt k=64 off L=0 s=8946 l=10797 e=1
+SP tri alt k=64 off L=6 s=8926 l=10763 e=7
+SP tri alt k=64 off L=12 s=8956 l=10801 e=13
+SP tri alt k=64 off L=18 s=8904 l=10761 e=19
+SP tri alt k=64 off L=24 s=8918 l=10731 e=25
+SP tri alt k=64 off L=30 s=8920 l=10791 e=31
+SP tri alt k=64 off L=36 s=8904 l=10677 e=37
+SP tri alt k=64 off L=42 s=8904 l=10737 e=43
+SP tri alt k=64 off L=48 s=8914 l=10759 e=49
+SP tri alt k=64 off L=54 s=8904 l=10729 e=55
+SP tri alt k=64 off L=60 s=8904 l=10729 e=61
+SP tri alt k=64 off L=66 s=8906 l=10751 e=67
+SP tri alt k=64 off L=72 s=8904 l=10745 e=73
+SP tri alt k=64 off L=78 s=8926 l=10745 e=79
+SP tri alt k=64 off L=84 s=8934 l=10785 e=85
+SP tri alt k=64 off L=90 s=8934 l=10759 e=91
+SP tri alt k=64 off L=96 s=8950 l=10821 e=97
+SP tri alt k=64 off L=102 s=8904 l=10755 e=103
+SP tri alt k=64 off L=108 s=8922 l=10747 e=109
+SP tri alt k=64 off L=114 s=8930 l=10775 e=115
+SP tri alt k=64 off L=120 s=8914 l=10687 e=121
+SP tri alt k=64 off L=126 s=8912 l=10749 e=127
+SP tri alt k=64 off L=132 s=8904 l=10749 e=133
+SP tri alt k=64 off L=138 s=8904 l=10741 e=139
+SP tri alt k=64 off L=144 s=8904 l=10731 e=145
+SP tri alt k=64 off L=150 s=8904 l=10749 e=151
+SP tri alt k=64 off L=156 s=8904 l=10733 e=157
+SP tri alt k=64 off L=162 s=8908 l=10727 e=163
+SP tri alt k=64 off L=168 s=8906 l=10777 e=169
+SP tri alt k=64 off L=174 s=8930 l=10755 e=175
+SP tri alt k=64 off L=180 s=8934 l=10805 e=181
+SP tri alt k=64 off L=186 s=8938 l=10791 e=187
+SP tri alt k=64 off L=192 s=8932 l=10757 e=193
+SP tri alt k=64 off L=198 s=8932 l=10777 e=199
+SP tri alt k=64 off L=204 s=8926 l=10737 e=205
+SP tri alt k=64 off L=210 s=8924 l=10749 e=211
+SP tri alt k=64 off L=216 s=8906 l=10751 e=217
+SP tri alt k=64 off L=222 s=8904 l=10739 e=223
+SP tri alt k=64 off L=228 s=8906 l=10735 e=229
+SP tri alt k=64 off L=234 s=8904 l=10749 e=235
+SP tri alt k=64 off L=240 s=8904 l=10731 e=241
+SP tri alt k=64 off L=246 s=8906 l=10731 e=247
+SP tri alt k=64 off L=252 s=8918 l=10789 e=253
+SP tri alt k=64 off L=258 s=8918 l=10757 e=259
+SP tri alt k=64 off L=264 s=8948 l=10793 e=265
+SP tri alt k=64 off L=270 s=8914 l=10743 e=271
+SP tri alt k=64 off L=276 s=8912 l=10739 e=277
+SP tri alt k=64 off L=282 s=8928 l=10773 e=283
+SP tri alt k=64 off L=288 s=8914 l=10739 e=289
+SP tri alt k=64 off L=294 s=8930 l=10755 e=295
+SP tri alt k=64 off L=300 s=8914 l=10759 e=301
+SP tri alt k=64 off L=306 s=8914 l=10739 e=307
+SP tri alt k=64 off L=312 s=8918 l=10743 e=313
+SP tri alt k=64 off L=318 s=8904 l=10749 e=319
+SP tri alt k=64 off L=324 s=8932 l=10783 e=325
+SP tri alt k=64 off L=330 s=8920 l=10751 e=331
+SP tri alt k=64 off L=336 s=8918 l=10789 e=337
+SP tri alt k=64 off L=342 s=8916 l=10743 e=343
+SP tri alt k=64 off L=348 s=8930 l=10767 e=349
+SP tri alt k=64 off L=354 s=8906 l=10725 e=355
+SP tri alt k=64 off L=360 s=8904 l=10743 e=361
+SP tri alt k=64 off L=366 s=8942 l=10787 e=367
+SP tri alt k=64 off L=372 s=8918 l=10725 e=373
+SP tri alt k=64 off L=378 s=8924 l=10751 e=379
+SP tri alt k=64 off L=384 s=8914 l=10759 e=385
+SP tri alt k=64 off L=390 s=8914 l=10741 e=391
+SP tri alt k=64 off L=396 s=8922 l=10747 e=397
+SP tri alt k=64 off L=402 s=8926 l=10771 e=403
+SP tri alt k=64 off L=408 s=8914 l=10765 e=409
+SP tri alt k=64 off L=414 s=8920 l=10751 e=415
+SP tri alt k=64 off L=420 s=8904 l=10749 e=421
+SP tri alt k=64 off L=426 s=8914 l=10741 e=427
+SP tri alt k=64 off L=432 s=8930 l=10783 e=433
+SP tri alt k=64 off L=438 s=8906 l=10725 e=439
+SP tri alt k=64 off L=444 s=8904 l=10731 e=445
+SP tri alt k=64 off L=450 s=8942 l=10787 e=451
+SP tri alt k=64 off L=456 s=8918 l=10763 e=457
+SP tri alt k=64 off L=462 s=8904 l=10713 e=463
+SP tri alt k=64 off L=468 s=8906 l=10777 e=469
+SP tri alt k=64 off L=474 s=8948 l=10799 e=475
+SP tri alt k=64 off L=480 s=8956 l=10769 e=481
+SP tri alt k=64 off L=486 s=8926 l=10771 e=487
+SP tri alt k=64 off L=492 s=8926 l=10777 e=493
+SP tri alt k=64 off L=498 s=8942 l=10793 e=499
+SP tri alt k=64 off L=504 s=8904 l=10749 e=505
+SP tri alt k=64 off L=510 s=8904 l=10733 e=511
+SP tri alt k=64 off L=516 s=8904 l=10761 e=517
+SP tri alt k=64 off L=522 s=8914 l=10707 e=523
+SP tri row7 k=64 off L=0 s=6870 l=8377 e=1
+SP tri row7 k=64 off L=6 s=6886 l=8361 e=7
+SP tri row7 k=64 off L=12 s=6874 l=8335 e=13
+SP tri row7 k=64 off L=18 s=6880 l=8361 e=19
+SP tri row7 k=64 off L=24 s=6880 l=8341 e=25
+SP tri row7 k=64 off L=30 s=6874 l=8355 e=31
+SP tri row7 k=64 off L=36 s=6880 l=8387 e=37
+SP tri row7 k=64 off L=42 s=6874 l=8335 e=43
+SP tri row7 k=64 off L=48 s=6874 l=8381 e=49
+SP tri row7 k=64 off L=54 s=6880 l=8335 e=55
+SP tri row7 k=64 off L=60 s=6874 l=8351 e=61
+SP tri row7 k=64 off L=66 s=6874 l=8381 e=67
+SP tri row7 k=64 off L=72 s=6880 l=8353 e=73
+SP tri row7 k=64 off L=78 s=6874 l=8335 e=79
+SP tri row7 k=64 off L=84 s=6874 l=8381 e=85
+SP tri row7 k=64 off L=90 s=6880 l=8341 e=91
+SP tri row7 k=64 off L=96 s=6874 l=8345 e=97
+SP tri row7 k=64 off L=102 s=6880 l=8387 e=103
+SP tri row7 k=64 off L=108 s=6904 l=8371 e=109
+SP tri row7 k=64 off L=114 s=6874 l=8355 e=115
+SP tri row7 k=64 off L=120 s=6880 l=8387 e=121
+SP tri row7 k=64 off L=126 s=6900 l=8369 e=127
+SP tri row7 k=64 off L=132 s=6874 l=8381 e=133
+SP tri row7 k=64 off L=138 s=6880 l=8361 e=139
+SP tri row7 k=64 off L=144 s=6886 l=8347 e=145
+SP tri row7 k=64 off L=150 s=6874 l=8381 e=151
+SP tri row7 k=64 off L=156 s=6880 l=8361 e=157
+SP tri row7 k=64 off L=162 s=6874 l=8335 e=163
+SP tri row7 k=64 off L=168 s=6874 l=8355 e=169
+SP tri row7 k=64 off L=174 s=6880 l=8355 e=175
+SP tri row7 k=64 off L=180 s=6874 l=8351 e=181
+SP tri row7 k=64 off L=186 s=6880 l=8387 e=187
+SP tri row7 k=64 off L=192 s=6906 l=8367 e=193
+SP tri row7 k=64 off L=198 s=6874 l=8347 e=199
+SP tri row7 k=64 off L=204 s=6880 l=8387 e=205
+SP tri row7 k=64 off L=210 s=6880 l=8347 e=211
+SP tri row7 k=64 off L=216 s=6874 l=8381 e=217
+SP tri row7 k=64 off L=222 s=6880 l=8361 e=223
+SP tri row7 k=64 off L=228 s=6900 l=8369 e=229
+SP tri row7 k=64 off L=234 s=6874 l=8381 e=235
+SP tri row7 k=64 off L=240 s=6880 l=8361 e=241
+SP tri row7 k=64 off L=246 s=6874 l=8337 e=247
+SP tri row7 k=64 off L=252 s=6874 l=8381 e=253
+SP tri row7 k=64 off L=258 s=6896 l=8351 e=259
+SP tri row7 k=64 off L=264 s=6874 l=8339 e=265
+SP tri row7 k=64 off L=270 s=6874 l=8381 e=271
+SP tri row7 k=64 off L=276 s=6880 l=8341 e=277
+SP tri row7 k=64 off L=282 s=6874 l=8347 e=283
+SP tri row7 k=64 off L=288 s=6880 l=8335 e=289
+SP tri row7 k=64 off L=294 s=6880 l=8349 e=295
+SP tri row7 k=64 off L=300 s=6874 l=8375 e=301
+SP tri row7 k=64 off L=306 s=6880 l=8361 e=307
+SP tri row7 k=64 off L=312 s=6898 l=8361 e=313
+SP tri row7 k=64 off L=318 s=6874 l=8381 e=319
+SP tri row7 k=64 off L=324 s=6880 l=8361 e=325
+SP tri row7 k=64 off L=330 s=6874 l=8345 e=331
+SP tri row7 k=64 off L=336 s=6874 l=8381 e=337
+SP tri row7 k=64 off L=342 s=6880 l=8361 e=343
+SP tri row7 k=64 off L=348 s=6874 l=8335 e=349
+SP tri row7 k=64 off L=354 s=6874 l=8381 e=355
+SP tri row7 k=64 off L=360 s=6880 l=8355 e=361
+SP tri row7 k=64 off L=366 s=6874 l=8351 e=367
+SP tri row7 k=64 off L=372 s=6880 l=8361 e=373
+SP tri row7 k=64 off L=378 s=6880 l=8345 e=379
+SP tri row7 k=64 off L=384 s=6874 l=8361 e=385
+SP tri row7 k=64 off L=390 s=6880 l=8361 e=391
+SP tri row7 k=64 off L=396 s=6880 l=8347 e=397
+SP tri row7 k=64 off L=402 s=6874 l=8377 e=403
+SP tri row7 k=64 off L=408 s=6880 l=8361 e=409
+SP tri row7 k=64 off L=414 s=6900 l=8369 e=415
+SP tri row7 k=64 off L=420 s=6874 l=8381 e=421
+SP tri row7 k=64 off L=426 s=6880 l=8361 e=427
+SP tri row7 k=64 off L=432 s=6874 l=8343 e=433
+SP tri row7 k=64 off L=438 s=6874 l=8381 e=439
+SP tri row7 k=64 off L=444 s=6880 l=8361 e=445
+SP tri row7 k=64 off L=450 s=6874 l=8371 e=451
+SP tri row7 k=64 off L=456 s=6874 l=8329 e=457
+SP tri row7 k=64 off L=462 s=6880 l=8355 e=463
+SP tri row7 k=64 off L=468 s=6874 l=8361 e=469
+SP tri row7 k=64 off L=474 s=6880 l=8361 e=475
+SP tri row7 k=64 off L=480 s=6894 l=8355 e=481
+SP tri row7 k=64 off L=486 s=6874 l=8387 e=487
+SP tri row7 k=64 off L=492 s=6880 l=8361 e=493
+SP tri row7 k=64 off L=498 s=6880 l=8341 e=499
+SP tri row7 k=64 off L=504 s=6874 l=8381 e=505
+SP tri row7 k=64 off L=510 s=6880 l=8361 e=511
+SP tri row7 k=64 off L=516 s=6874 l=8335 e=517
+SP tri row7 k=64 off L=522 s=6874 l=8381 e=523
+SP tri row7 k=64 off L=0 s=6880 l=8361 e=1
+SP tri row7 k=64 off L=6 s=6880 l=8393 e=7
+SP tri row7 k=64 off L=12 s=6874 l=8335 e=13
+SP tri row7 k=64 off L=18 s=6880 l=8361 e=19
+SP tri row7 k=64 off L=24 s=6880 l=8381 e=25
+SP tri row7 k=64 off L=30 s=6874 l=8355 e=31
+SP tri row7 k=64 off L=36 s=6880 l=8361 e=37
+SP tri row7 k=64 off L=42 s=6886 l=8399 e=43
+SP tri row7 k=64 off L=48 s=6874 l=8355 e=49
+SP tri row7 k=64 off L=54 s=6880 l=8387 e=55
+SP tri row7 k=64 off L=60 s=6874 l=8347 e=61
+SP tri row7 k=64 off L=66 s=6874 l=8355 e=67
+SP tri row7 k=64 off L=72 s=6880 l=8371 e=73
+SP tri row7 k=64 off L=78 s=6874 l=8335 e=79
+SP tri row7 k=64 off L=84 s=6890 l=8371 e=85
+SP tri row7 k=64 off L=90 s=6886 l=8387 e=91
+SP tri row7 k=64 off L=96 s=6874 l=8347 e=97
+SP tri row7 k=64 off L=102 s=6880 l=8361 e=103
+SP tri row7 k=64 off L=108 s=6880 l=8373 e=109
+SP tri row7 k=64 off L=114 s=6874 l=8377 e=115
+SP tri row7 k=64 off L=120 s=6880 l=8361 e=121
+SP tri row7 k=64 off L=126 s=6898 l=8391 e=127
+SP tri row7 k=64 off L=132 s=6874 l=8355 e=133
+SP tri row7 k=64 off L=138 s=6880 l=8387 e=139
+SP tri row7 k=64 off L=144 s=6874 l=8335 e=145
+SP tri row7 k=64 off L=150 s=6874 l=8355 e=151
+SP tri row7 k=64 off L=156 s=6896 l=8377 e=157
+SP tri row7 k=64 off L=162 s=6874 l=8349 e=163
+SP tri row7 k=64 off L=168 s=6874 l=8355 e=169
+SP tri row7 k=64 off L=174 s=6880 l=8379 e=175
+SP tri row7 k=64 off L=180 s=6874 l=8351 e=181
+SP tri row7 k=64 off L=186 s=6880 l=8361 e=187
+SP tri row7 k=64 off L=192 s=6880 l=8375 e=193
+SP tri row7 k=64 off L=198 s=6874 l=8343 e=199
+SP tri row7 k=64 off L=204 s=6880 l=8361 e=205
+SP tri row7 k=64 off L=210 s=6880 l=8367 e=211
+SP tri row7 k=64 off L=216 s=6874 l=8355 e=217
+SP tri row7 k=64 off L=222 s=6880 l=8387 e=223
+SP tri row7 k=64 off L=228 s=6874 l=8335 e=229
+SP tri row7 k=64 off L=234 s=6874 l=8355 e=235
+SP tri row7 k=64 off L=240 s=6880 l=8361 e=241
+SP tri row7 k=64 off L=246 s=6874 l=8351 e=247
+SP tri row7 k=64 off L=252 s=6874 l=8355 e=253
+SP tri row7 k=64 off L=258 s=6896 l=8377 e=259
+SP tri row7 k=64 off L=264 s=6874 l=8335 e=265
+SP tri row7 k=64 off L=270 s=6874 l=8355 e=271
+SP tri row7 k=64 off L=276 s=6898 l=8411 e=277
+SP tri row7 k=64 off L=282 s=6874 l=8347 e=283
+SP tri row7 k=64 off L=288 s=6880 l=8361 e=289
+SP tri row7 k=64 off L=294 s=6880 l=8341 e=295
+SP tri row7 k=64 off L=300 s=6874 l=8377 e=301
+SP tri row7 k=64 off L=306 s=6880 l=8387 e=307
+SP tri row7 k=64 off L=312 s=6884 l=8345 e=313
+SP tri row7 k=64 off L=318 s=6874 l=8355 e=319
+SP tri row7 k=64 off L=324 s=6880 l=8387 e=325
+SP tri row7 k=64 off L=330 s=6874 l=8343 e=331
+SP tri row7 k=64 off L=336 s=6874 l=8355 e=337
+SP tri row7 k=64 off L=342 s=6880 l=8387 e=343
+SP tri row7 k=64 off L=348 s=6874 l=8335 e=349
+SP tri row7 k=64 off L=354 s=6874 l=8355 e=355
+SP tri row7 k=64 off L=360 s=6880 l=8381 e=361
+SP tri row7 k=64 off L=366 s=6874 l=8335 e=367
+SP tri row7 k=64 off L=372 s=6880 l=8387 e=373
+SP tri row7 k=64 off L=378 s=6886 l=8357 e=379
+SP tri row7 k=64 off L=384 s=6874 l=8341 e=385
+SP tri row7 k=64 off L=390 s=6880 l=8387 e=391
+SP tri row7 k=64 off L=396 s=6880 l=8345 e=397
+SP tri row7 k=64 off L=402 s=6874 l=8355 e=403
+SP tri row7 k=64 off L=408 s=6880 l=8387 e=409
+SP tri row7 k=64 off L=414 s=6874 l=8337 e=415
+SP tri row7 k=64 off L=420 s=6874 l=8355 e=421
+SP tri row7 k=64 off L=426 s=6880 l=8387 e=427
+SP tri row7 k=64 off L=432 s=6874 l=8335 e=433
+SP tri row7 k=64 off L=438 s=6874 l=8355 e=439
+SP tri row7 k=64 off L=444 s=6880 l=8377 e=445
+SP tri row7 k=64 off L=450 s=6874 l=8335 e=451
+SP tri row7 k=64 off L=456 s=6880 l=8387 e=457
+SP tri row7 k=64 off L=462 s=6880 l=8357 e=463
+SP tri row7 k=64 off L=468 s=6874 l=8341 e=469
+SP tri row7 k=64 off L=474 s=6880 l=8387 e=475
+SP tri row7 k=64 off L=480 s=6880 l=8349 e=481
+SP tri row7 k=64 off L=486 s=6874 l=8343 e=487
+SP tri row7 k=64 off L=492 s=6880 l=8387 e=493
+SP tri row7 k=64 off L=498 s=6880 l=8341 e=499
+SP tri row7 k=64 off L=504 s=6874 l=8355 e=505
+SP tri row7 k=64 off L=510 s=6880 l=8387 e=511
+SP tri row7 k=64 off L=516 s=6874 l=8335 e=517
+SP tri row7 k=64 off L=522 s=6874 l=8355 e=523
+SP spr row7 k=64 L=0 s=6318 l=7929 e=1
+SP spr row7 k=64 L=6 s=6314 l=7909 e=7
+SP spr row7 k=64 L=12 s=6314 l=7925 e=13
+SP spr row7 k=64 L=18 s=6330 l=7921 e=19
+SP spr row7 k=64 L=24 s=6314 l=7905 e=25
+SP spr row7 k=64 L=30 s=6314 l=7925 e=31
+SP spr row7 k=64 L=36 s=6314 l=7905 e=37
+SP spr row7 k=64 L=42 s=6770 l=8517 e=43
+SP spr row7 k=64 L=48 s=6780 l=8729 e=49
+SP spr row7 k=64 L=54 s=6680 l=8569 e=55
+SP spr row7 k=64 L=60 s=6848 l=8817 e=61
+SP spr row7 k=64 L=66 s=6844 l=8585 e=67
+SP spr row7 k=64 L=72 s=6878 l=8651 e=73
+SP spr row7 k=64 L=78 s=6938 l=8695 e=79
+SP spr row7 k=64 L=84 s=6824 l=8565 e=85
+SP spr row7 k=64 L=90 s=6850 l=8597 e=91
+SP spr row7 k=64 L=96 s=6738 l=8511 e=97
+SP spr row7 k=64 L=102 s=6692 l=8433 e=103
+SP spr row7 k=64 L=108 s=6808 l=8739 e=109
+SP spr row7 k=64 L=114 s=6752 l=8641 e=115
+SP spr row7 k=64 L=120 s=6916 l=8683 e=121
+SP spr row7 k=64 L=126 s=6846 l=8607 e=127
+SP spr row7 k=64 L=132 s=6954 l=8711 e=133
+SP spr row7 k=64 L=138 s=6920 l=8661 e=139
+SP spr row7 k=64 L=144 s=6942 l=8719 e=145
+SP spr row7 k=64 L=150 s=6814 l=8555 e=151
+SP spr row7 k=64 L=156 s=6658 l=8411 e=157
+SP spr row7 k=64 L=162 s=6830 l=8765 e=163
+SP spr row7 k=64 L=168 s=6802 l=8725 e=169
+SP spr row7 k=64 L=174 s=6832 l=8735 e=175
+SP spr row7 k=64 L=180 s=6870 l=8649 e=181
+SP spr row7 k=64 L=186 s=6958 l=8699 e=187
+SP spr row7 k=64 L=192 s=6848 l=8623 e=193
+SP spr row7 k=64 L=198 s=6942 l=8697 e=199
+SP spr row7 k=64 L=204 s=6874 l=8615 e=205
+SP spr row7 k=64 L=210 s=6692 l=8471 e=211
+SP spr row7 k=64 L=216 s=6706 l=8473 e=217
+SP spr row7 k=64 L=222 s=6724 l=8621 e=223
+SP spr row7 k=64 L=228 s=6680 l=8599 e=229
+SP spr row7 k=64 L=234 s=6770 l=8693 e=235
+SP spr row7 k=64 L=240 s=6846 l=8613 e=241
+SP spr row7 k=64 L=246 s=6772 l=8545 e=247
+SP spr row7 k=64 L=252 s=6934 l=8701 e=253
+SP spr row7 k=64 L=258 s=6954 l=8679 e=259
+SP spr row7 k=64 L=264 s=6850 l=8625 e=265
+SP spr row7 k=64 L=270 s=6778 l=8519 e=271
+SP spr row7 k=64 L=276 s=6680 l=8439 e=277
+SP spr row7 k=64 L=282 s=6776 l=8707 e=283
+SP spr row7 k=64 L=288 s=6788 l=8711 e=289
+SP spr row7 k=64 L=294 s=6894 l=8667 e=295
+SP spr row7 k=64 L=300 s=7054 l=8829 e=301
+SP spr row7 k=64 L=306 s=6928 l=8669 e=307
+SP spr row7 k=64 L=312 s=6914 l=8691 e=313
+SP spr row7 k=64 L=318 s=6862 l=8609 e=319
+SP spr row7 k=64 L=324 s=6788 l=8529 e=325
+SP spr row7 k=64 L=330 s=6746 l=8519 e=331
+SP spr row7 k=64 L=336 s=6794 l=8717 e=337
+SP spr row7 k=64 L=342 s=6806 l=8709 e=343
+SP spr row7 k=64 L=348 s=6806 l=8751 e=349
+SP spr row7 k=64 L=354 s=6874 l=8615 e=355
+SP spr row7 k=64 L=360 s=6862 l=8647 e=361
+SP spr row7 k=64 L=366 s=6950 l=8697 e=367
+SP spr row7 k=64 L=372 s=6830 l=8571 e=373
+SP spr row7 k=64 L=378 s=6858 l=8647 e=379
+SP spr row7 k=64 L=384 s=6656 l=8403 e=385
+SP spr row7 k=64 L=390 s=6726 l=8467 e=391
+SP spr row7 k=64 L=396 s=6764 l=8719 e=397
+SP spr row7 k=64 L=402 s=6832 l=8737 e=403
+SP spr row7 k=64 L=408 s=6770 l=8693 e=409
+SP spr row7 k=64 L=414 s=6860 l=8623 e=415
+SP spr row7 k=64 L=420 s=6794 l=8561 e=421
+SP spr row7 k=64 L=426 s=6928 l=8669 e=427
+SP spr row7 k=64 L=432 s=6844 l=8591 e=433
+SP spr row7 k=64 L=438 s=6810 l=8551 e=439
+SP spr row7 k=64 L=444 s=6656 l=8411 e=445
+SP spr row7 k=64 L=450 s=6760 l=8689 e=451
+SP spr row7 k=64 L=456 s=6816 l=8739 e=457
+SP spr row7 k=64 L=462 s=6838 l=8769 e=463
+SP spr row7 k=64 L=468 s=6944 l=8721 e=469
+SP spr row7 k=64 L=474 s=6806 l=8547 e=475
+SP spr row7 k=64 L=480 s=6968 l=8753 e=481
+SP spr row7 k=64 L=486 s=6858 l=8613 e=487
+SP spr row7 k=64 L=492 s=6786 l=8527 e=493
+SP spr row7 k=64 L=498 s=6810 l=8583 e=499
+SP spr row7 k=64 L=504 s=6766 l=8507 e=505
+SP spr row7 k=64 L=510 s=6712 l=8427 e=511
+SP spr row7 k=64 L=516 s=6762 l=8669 e=517
+SP spr row7 k=64 L=522 s=6314 l=7899 e=523
+SP spr row7 k=64 L=0 s=6314 l=7889 e=1
+SP spr row7 k=64 L=6 s=6314 l=7931 e=7
+SP spr row7 k=64 L=12 s=6314 l=7899 e=13
+SP spr row7 k=64 L=18 s=6314 l=7937 e=19
+SP spr row7 k=64 L=24 s=6330 l=7921 e=25
+SP spr row7 k=64 L=30 s=6314 l=7899 e=31
+SP spr row7 k=64 L=36 s=6314 l=7915 e=37
+SP spr row7 k=64 L=42 s=6718 l=8455 e=43
+SP spr row7 k=64 L=48 s=6688 l=8429 e=49
+SP spr row7 k=64 L=54 s=6846 l=8765 e=55
+SP spr row7 k=64 L=60 s=6764 l=8693 e=61
+SP spr row7 k=64 L=66 s=6828 l=8595 e=67
+SP spr row7 k=64 L=72 s=6874 l=8647 e=73
+SP spr row7 k=64 L=78 s=6914 l=8661 e=79
+SP spr row7 k=64 L=84 s=6920 l=8687 e=85
+SP spr row7 k=64 L=90 s=6858 l=8607 e=91
+SP spr row7 k=64 L=96 s=6802 l=8561 e=97
+SP spr row7 k=64 L=102 s=6686 l=8453 e=103
+SP spr row7 k=64 L=108 s=6714 l=8617 e=109
+SP spr row7 k=64 L=114 s=6796 l=8725 e=115
+SP spr row7 k=64 L=120 s=6914 l=8707 e=121
+SP spr row7 k=64 L=126 s=6868 l=8615 e=127
+SP spr row7 k=64 L=132 s=6962 l=8749 e=133
+SP spr row7 k=64 L=138 s=6894 l=8635 e=139
+SP spr row7 k=64 L=144 s=6768 l=8521 e=145
+SP spr row7 k=64 L=150 s=6814 l=8581 e=151
+SP spr row7 k=64 L=156 s=6728 l=8487 e=157
+SP spr row7 k=64 L=162 s=6690 l=8437 e=163
+SP spr row7 k=64 L=168 s=6810 l=8759 e=169
+SP spr row7 k=64 L=174 s=6774 l=8681 e=175
+SP spr row7 k=64 L=180 s=6858 l=8617 e=181
+SP spr row7 k=64 L=186 s=6886 l=8653 e=187
+SP spr row7 k=64 L=192 s=6764 l=8521 e=193
+SP spr row7 k=64 L=198 s=6970 l=8743 e=199
+SP spr row7 k=64 L=204 s=6852 l=8619 e=205
+SP spr row7 k=64 L=210 s=6694 l=8447 e=211
+SP spr row7 k=64 L=216 s=6728 l=8495 e=217
+SP spr row7 k=64 L=222 s=6806 l=8703 e=223
+SP spr row7 k=64 L=228 s=6808 l=8711 e=229
+SP spr row7 k=64 L=234 s=6812 l=8769 e=235
+SP spr row7 k=64 L=240 s=6920 l=8661 e=241
+SP spr row7 k=64 L=246 s=6782 l=8543 e=247
+SP spr row7 k=64 L=252 s=6934 l=8701 e=253
+SP spr row7 k=64 L=258 s=6938 l=8685 e=259
+SP spr row7 k=64 L=264 s=6782 l=8519 e=265
+SP spr row7 k=64 L=270 s=6692 l=8459 e=271
+SP spr row7 k=64 L=276 s=6728 l=8483 e=277
+SP spr row7 k=64 L=282 s=6808 l=8737 e=283
+SP spr row7 k=64 L=288 s=6826 l=8749 e=289
+SP spr row7 k=64 L=294 s=6918 l=8675 e=295
+SP spr row7 k=64 L=300 s=6916 l=8689 e=301
+SP spr row7 k=64 L=306 s=6978 l=8719 e=307
+SP spr row7 k=64 L=312 s=6786 l=8559 e=313
+SP spr row7 k=64 L=318 s=6910 l=8683 e=319
+SP spr row7 k=64 L=324 s=6788 l=8529 e=325
+SP spr row7 k=64 L=330 s=6764 l=8499 e=331
+SP spr row7 k=64 L=336 s=6902 l=8871 e=337
+SP spr row7 k=64 L=342 s=6826 l=8717 e=343
+SP spr row7 k=64 L=348 s=6830 l=8785 e=349
+SP spr row7 k=64 L=354 s=6806 l=8573 e=355
+SP spr row7 k=64 L=360 s=6910 l=8683 e=361
+SP spr row7 k=64 L=366 s=6956 l=8729 e=367
+SP spr row7 k=64 L=372 s=6850 l=8591 e=373
+SP spr row7 k=64 L=378 s=6832 l=8583 e=379
+SP spr row7 k=64 L=384 s=6690 l=8465 e=385
+SP spr row7 k=64 L=390 s=6706 l=8447 e=391
+SP spr row7 k=64 L=396 s=6784 l=8697 e=397
+SP spr row7 k=64 L=402 s=6832 l=8751 e=403
+SP spr row7 k=64 L=408 s=6850 l=8773 e=409
+SP spr row7 k=64 L=414 s=6896 l=8643 e=415
+SP spr row7 k=64 L=420 s=6878 l=8645 e=421
+SP spr row7 k=64 L=426 s=6892 l=8633 e=427
+SP spr row7 k=64 L=432 s=6892 l=8621 e=433
+SP spr row7 k=64 L=438 s=6832 l=8599 e=439
+SP spr row7 k=64 L=444 s=6682 l=8439 e=445
+SP spr row7 k=64 L=450 s=6694 l=8475 e=451
+SP spr row7 k=64 L=456 s=6850 l=8747 e=457
+SP spr row7 k=64 L=462 s=6842 l=8761 e=463
+SP spr row7 k=64 L=468 s=6966 l=8749 e=469
+SP spr row7 k=64 L=474 s=6930 l=8671 e=475
+SP spr row7 k=64 L=480 s=6760 l=8521 e=481
+SP spr row7 k=64 L=486 s=6954 l=8713 e=487
+SP spr row7 k=64 L=492 s=6902 l=8643 e=493
+SP spr row7 k=64 L=498 s=6802 l=8551 e=499
+SP spr row7 k=64 L=504 s=6728 l=8495 e=505
+SP spr row7 k=64 L=510 s=6716 l=8431 e=511
+SP spr row7 k=64 L=516 s=6808 l=8747 e=517
+SP spr row7 k=64 L=522 s=6314 l=7925 e=523
+SP spr half k=64 L=0 s=4578 l=5747 e=0
+SP spr half k=64 L=6 s=4588 l=5757 e=6
+SP spr half k=64 L=12 s=4582 l=5767 e=12
+SP spr half k=64 L=18 s=4588 l=5731 e=18
+SP spr half k=64 L=24 s=4582 l=5741 e=24
+SP spr half k=64 L=30 s=4582 l=5757 e=30
+SP spr half k=64 L=36 s=4588 l=5783 e=36
+SP spr half k=64 L=42 s=4900 l=6381 e=43
+SP spr half k=64 L=48 s=4928 l=6467 e=49
+SP spr half k=64 L=54 s=4890 l=6397 e=55
+SP spr half k=64 L=60 s=4920 l=6437 e=61
+SP spr half k=64 L=66 s=4902 l=6583 e=67
+SP spr half k=64 L=72 s=4966 l=6499 e=73
+SP spr half k=64 L=78 s=5022 l=6563 e=79
+SP spr half k=64 L=84 s=5006 l=6579 e=85
+SP spr half k=64 L=90 s=5036 l=6543 e=91
+SP spr half k=64 L=96 s=4960 l=6421 e=97
+SP spr half k=64 L=102 s=4916 l=6413 e=103
+SP spr half k=64 L=108 s=4936 l=6443 e=109
+SP spr half k=64 L=114 s=4918 l=6431 e=115
+SP spr half k=64 L=120 s=4916 l=6611 e=121
+SP spr half k=64 L=126 s=4852 l=6515 e=127
+SP spr half k=64 L=132 s=5002 l=6557 e=133
+SP spr half k=64 L=138 s=5058 l=6617 e=139
+SP spr half k=64 L=144 s=5034 l=6567 e=145
+SP spr half k=64 L=150 s=4940 l=6487 e=151
+SP spr half k=64 L=156 s=4958 l=6439 e=157
+SP spr half k=64 L=162 s=4844 l=6331 e=163
+SP spr half k=64 L=168 s=4928 l=6475 e=169
+SP spr half k=64 L=174 s=4956 l=6463 e=175
+SP spr half k=64 L=180 s=4888 l=6545 e=181
+SP spr half k=64 L=186 s=5018 l=6583 e=187
+SP spr half k=64 L=192 s=4964 l=6497 e=193
+SP spr half k=64 L=198 s=4970 l=6473 e=199
+SP spr half k=64 L=204 s=4982 l=6537 e=205
+SP spr half k=64 L=210 s=4910 l=6443 e=211
+SP spr half k=64 L=216 s=4930 l=6425 e=217
+SP spr half k=64 L=222 s=4930 l=6463 e=223
+SP spr half k=64 L=228 s=5004 l=6511 e=229
+SP spr half k=64 L=234 s=4882 l=6383 e=235
+SP spr half k=64 L=240 s=4872 l=6561 e=241
+SP spr half k=64 L=246 s=5044 l=6551 e=247
+SP spr half k=64 L=252 s=4942 l=6507 e=253
+SP spr half k=64 L=258 s=4990 l=6523 e=259
+SP spr half k=64 L=264 s=5000 l=6513 e=265
+SP spr half k=64 L=270 s=4916 l=6495 e=271
+SP spr half k=64 L=276 s=4922 l=6377 e=277
+SP spr half k=64 L=282 s=4942 l=6463 e=283
+SP spr half k=64 L=288 s=4934 l=6421 e=289
+SP spr half k=64 L=294 s=4918 l=6581 e=295
+SP spr half k=64 L=300 s=4848 l=6543 e=301
+SP spr half k=64 L=306 s=5016 l=6555 e=307
+SP spr half k=64 L=312 s=4930 l=6463 e=313
+SP spr half k=64 L=318 s=4954 l=6505 e=319
+SP spr half k=64 L=324 s=4942 l=6475 e=325
+SP spr half k=64 L=330 s=4912 l=6445 e=331
+SP spr half k=64 L=336 s=4928 l=6425 e=337
+SP spr half k=64 L=342 s=4938 l=6445 e=343
+SP spr half k=64 L=348 s=4912 l=6425 e=349
+SP spr half k=64 L=354 s=4922 l=6633 e=355
+SP spr half k=64 L=360 s=5042 l=6575 e=361
+SP spr half k=64 L=366 s=4978 l=6543 e=367
+SP spr half k=64 L=372 s=4954 l=6503 e=373
+SP spr half k=64 L=378 s=5042 l=6575 e=379
+SP spr half k=64 L=384 s=4916 l=6461 e=385
+SP spr half k=64 L=390 s=4902 l=6409 e=391
+SP spr half k=64 L=396 s=4878 l=6359 e=397
+SP spr half k=64 L=402 s=4906 l=6449 e=403
+SP spr half k=64 L=408 s=4946 l=6505 e=409
+SP spr half k=64 L=414 s=4870 l=6533 e=415
+SP spr half k=64 L=420 s=5014 l=6559 e=421
+SP spr half k=64 L=426 s=4972 l=6505 e=427
+SP spr half k=64 L=432 s=4954 l=6461 e=433
+SP spr half k=64 L=438 s=5000 l=6527 e=439
+SP spr half k=64 L=444 s=4942 l=6449 e=445
+SP spr half k=64 L=450 s=4854 l=6403 e=451
+SP spr half k=64 L=456 s=4922 l=6417 e=457
+SP spr half k=64 L=462 s=4952 l=6485 e=463
+SP spr half k=64 L=468 s=4902 l=6597 e=469
+SP spr half k=64 L=474 s=4862 l=6533 e=475
+SP spr half k=64 L=480 s=4952 l=6485 e=481
+SP spr half k=64 L=486 s=5034 l=6603 e=487
+SP spr half k=64 L=492 s=4990 l=6537 e=493
+SP spr half k=64 L=498 s=4954 l=6487 e=499
+SP spr half k=64 L=504 s=4926 l=6425 e=505
+SP spr half k=64 L=510 s=4888 l=6369 e=511
+SP spr half k=64 L=516 s=4986 l=6493 e=517
+SP spr half k=64 L=522 s=4582 l=5751 e=522
+SP spr half k=64 L=0 s=4588 l=5757 e=0
+SP spr half k=64 L=6 s=4610 l=5779 e=6
+SP spr half k=64 L=12 s=4582 l=5769 e=12
+SP spr half k=64 L=18 s=4588 l=5757 e=18
+SP spr half k=64 L=24 s=4582 l=5745 e=24
+SP spr half k=64 L=30 s=4582 l=5739 e=30
+SP spr half k=64 L=36 s=4588 l=5757 e=36
+SP spr half k=64 L=42 s=4862 l=6421 e=43
+SP spr half k=64 L=48 s=4858 l=6345 e=49
+SP spr half k=64 L=54 s=4950 l=6483 e=55
+SP spr half k=64 L=60 s=4912 l=6411 e=61
+SP spr half k=64 L=66 s=5054 l=6575 e=67
+SP spr half k=64 L=72 s=5026 l=6585 e=73
+SP spr half k=64 L=78 s=5028 l=6567 e=79
+SP spr half k=64 L=84 s=5002 l=6531 e=85
+SP spr half k=64 L=90 s=4982 l=6515 e=91
+SP spr half k=64 L=96 s=4926 l=6439 e=97
+SP spr half k=64 L=102 s=4870 l=6403 e=103
+SP spr half k=64 L=108 s=4964 l=6523 e=109
+SP spr half k=64 L=114 s=4912 l=6451 e=115
+SP spr half k=64 L=120 s=4896 l=6585 e=121
+SP spr half k=64 L=126 s=4864 l=6579 e=127
+SP spr half k=64 L=132 s=4964 l=6507 e=133
+SP spr half k=64 L=138 s=4992 l=6551 e=139
+SP spr half k=64 L=144 s=4976 l=6535 e=145
+SP spr half k=64 L=150 s=4926 l=6471 e=151
+SP spr half k=64 L=156 s=4918 l=6425 e=157
+SP spr half k=64 L=162 s=4900 l=6387 e=163
+SP spr half k=64 L=168 s=4928 l=6425 e=169
+SP spr half k=64 L=174 s=4928 l=6461 e=175
+SP spr half k=64 L=180 s=4866 l=6521 e=181
+SP spr half k=64 L=186 s=4850 l=6519 e=187
+SP spr half k=64 L=192 s=5000 l=6559 e=193
+SP spr half k=64 L=198 s=4942 l=6467 e=199
+SP spr half k=64 L=204 s=4996 l=6563 e=205
+SP spr half k=64 L=210 s=4934 l=6493 e=211
+SP spr half k=64 L=216 s=4950 l=6401 e=217
+SP spr half k=64 L=222 s=4950 l=6509 e=223
+SP spr half k=64 L=228 s=4948 l=6481 e=229
+SP spr half k=64 L=234 s=4936 l=6461 e=235
+SP spr half k=64 L=240 s=4896 l=6585 e=241
+SP spr half k=64 L=246 s=5032 l=6539 e=247
+SP spr half k=64 L=252 s=5002 l=6541 e=253
+SP spr half k=64 L=258 s=4952 l=6511 e=259
+SP spr half k=64 L=264 s=5024 l=6563 e=265
+SP spr half k=64 L=270 s=4954 l=6479 e=271
+SP spr half k=64 L=276 s=4932 l=6413 e=277
+SP spr half k=64 L=282 s=4892 l=6419 e=283
+SP spr half k=64 L=288 s=4982 l=6499 e=289
+SP spr half k=64 L=294 s=4902 l=6565 e=295
+SP spr half k=64 L=300 s=4858 l=6527 e=301
+SP spr half k=64 L=306 s=4986 l=6545 e=307
+SP spr half k=64 L=312 s=4996 l=6529 e=313
+SP spr half k=64 L=318 s=4964 l=6503 e=319
+SP spr half k=64 L=324 s=4946 l=6505 e=325
+SP spr half k=64 L=330 s=4936 l=6469 e=331
+SP spr half k=64 L=336 s=4910 l=6383 e=337
+SP spr half k=64 L=342 s=4896 l=6429 e=343
+SP spr half k=64 L=348 s=4940 l=6453 e=349
+SP spr half k=64 L=354 s=4890 l=6559 e=355
+SP spr half k=64 L=360 s=5062 l=6621 e=361
+SP spr half k=64 L=366 s=5060 l=6599 e=367
+SP spr half k=64 L=372 s=4998 l=6563 e=373
+SP spr half k=64 L=378 s=4990 l=6523 e=379
+SP spr half k=64 L=384 s=4942 l=6481 e=385
+SP spr half k=64 L=390 s=4884 l=6391 e=391
+SP spr half k=64 L=396 s=4920 l=6479 e=397
+SP spr half k=64 L=402 s=4912 l=6425 e=403
+SP spr half k=64 L=408 s=4916 l=6449 e=409
+SP spr half k=64 L=414 s=4850 l=6539 e=415
+SP spr half k=64 L=420 s=4960 l=6481 e=421
+SP spr half k=64 L=426 s=5064 l=6623 e=427
+SP spr half k=64 L=432 s=4938 l=6457 e=433
+SP spr half k=64 L=438 s=4958 l=6483 e=439
+SP spr half k=64 L=444 s=4940 l=6499 e=445
+SP spr half k=64 L=450 s=4878 l=6369 e=451
+SP spr half k=64 L=456 s=4984 l=6509 e=457
+SP spr half k=64 L=462 s=4908 l=6415 e=463
+SP spr half k=64 L=468 s=4932 l=6601 e=469
+SP spr half k=64 L=474 s=4882 l=6579 e=475
+SP spr half k=64 L=480 s=5006 l=6539 e=481
+SP spr half k=64 L=486 s=4986 l=6525 e=487
+SP spr half k=64 L=492 s=5026 l=6573 e=493
+SP spr half k=64 L=498 s=4942 l=6475 e=499
+SP spr half k=64 L=504 s=4946 l=6407 e=505
+SP spr half k=64 L=510 s=4922 l=6455 e=511
+SP spr half k=64 L=516 s=4900 l=6407 e=517
+SP spr half k=64 L=522 s=4582 l=5751 e=522
+SP spr col k=64 L=0 s=5180 l=6797 e=1
+SP spr col k=64 L=6 s=5190 l=6801 e=7
+SP spr col k=64 L=12 s=5190 l=6833 e=13
+SP spr col k=64 L=18 s=5218 l=6841 e=19
+SP spr col k=64 L=24 s=5190 l=6827 e=25
+SP spr col k=64 L=30 s=5190 l=6811 e=31
+SP spr col k=64 L=36 s=5182 l=6793 e=37
+SP spr col k=64 L=42 s=5900 l=7537 e=43
+SP spr col k=64 L=48 s=5774 l=7397 e=49
+SP spr col k=64 L=54 s=5792 l=7413 e=55
+SP spr col k=64 L=60 s=5780 l=7417 e=61
+SP spr col k=64 L=66 s=6016 l=7643 e=67
+SP spr col k=64 L=72 s=5928 l=7561 e=73
+SP spr col k=64 L=78 s=6046 l=7657 e=79
+SP spr col k=64 L=84 s=6004 l=7621 e=85
+SP spr col k=64 L=90 s=5902 l=7547 e=91
+SP spr col k=64 L=96 s=5838 l=7449 e=97
+SP spr col k=64 L=102 s=5754 l=7371 e=103
+SP spr col k=64 L=108 s=5800 l=7437 e=109
+SP spr col k=64 L=114 s=5854 l=7465 e=115
+SP spr col k=64 L=120 s=5776 l=7501 e=121
+SP spr col k=64 L=126 s=5948 l=7585 e=127
+SP spr col k=64 L=132 s=5922 l=7533 e=133
+SP spr col k=64 L=138 s=6026 l=7677 e=139
+SP spr col k=64 L=144 s=5950 l=7561 e=145
+SP spr col k=64 L=150 s=5868 l=7489 e=151
+SP spr col k=64 L=156 s=5860 l=7503 e=157
+SP spr col k=64 L=162 s=5808 l=7419 e=163
+SP spr col k=64 L=168 s=5842 l=7459 e=169
+SP spr col k=64 L=174 s=5718 l=7367 e=175
+SP spr col k=64 L=180 s=5696 l=7437 e=181
+SP spr col k=64 L=186 s=5934 l=7553 e=187
+SP spr col k=64 L=192 s=5952 l=7585 e=193
+SP spr col k=64 L=198 s=6018 l=7629 e=199
+SP spr col k=64 L=204 s=5948 l=7567 e=205
+SP spr col k=64 L=210 s=5834 l=7471 e=211
+SP spr col k=64 L=216 s=5862 l=7473 e=217
+SP spr col k=64 L=222 s=5828 l=7461 e=223
+SP spr col k=64 L=228 s=5750 l=7387 e=229
+SP spr col k=64 L=234 s=5812 l=7429 e=235
+SP spr col k=64 L=240 s=5928 l=7573 e=241
+SP spr col k=64 L=246 s=5954 l=7565 e=247
+SP spr col k=64 L=252 s=5974 l=7595 e=253
+SP spr col k=64 L=258 s=5888 l=7543 e=259
+SP spr col k=64 L=264 s=5932 l=7543 e=265
+SP spr col k=64 L=270 s=5812 l=7437 e=271
+SP spr col k=64 L=276 s=5826 l=7469 e=277
+SP spr col k=64 L=282 s=5780 l=7391 e=283
+SP spr col k=64 L=288 s=5774 l=7391 e=289
+SP spr col k=64 L=294 s=5804 l=7553 e=295
+SP spr col k=64 L=300 s=5962 l=7573 e=301
+SP spr col k=64 L=306 s=6006 l=7649 e=307
+SP spr col k=64 L=312 s=6014 l=7625 e=313
+SP spr col k=64 L=318 s=5938 l=7549 e=319
+SP spr col k=64 L=324 s=5896 l=7555 e=325
+SP spr col k=64 L=330 s=5840 l=7451 e=331
+SP spr col k=64 L=336 s=5834 l=7463 e=337
+SP spr col k=64 L=342 s=5822 l=7465 e=343
+SP spr col k=64 L=348 s=5712 l=7323 e=349
+SP spr col k=64 L=354 s=5716 l=7437 e=355
+SP spr col k=64 L=360 s=5696 l=7443 e=361
+SP spr col k=64 L=366 s=6044 l=7655 e=367
+SP spr col k=64 L=372 s=5974 l=7617 e=373
+SP spr col k=64 L=378 s=5920 l=7567 e=379
+SP spr col k=64 L=384 s=5906 l=7517 e=385
+SP spr col k=64 L=390 s=5820 l=7453 e=391
+SP spr col k=64 L=396 s=5788 l=7399 e=397
+SP spr col k=64 L=402 s=5834 l=7445 e=403
+SP spr col k=64 L=408 s=5772 l=7423 e=409
+SP spr col k=64 L=414 s=5700 l=7415 e=415
+SP spr col k=64 L=420 s=5980 l=7591 e=421
+SP spr col k=64 L=426 s=5970 l=7621 e=427
+SP spr col k=64 L=432 s=5938 l=7549 e=433
+SP spr col k=64 L=438 s=5978 l=7595 e=439
+SP spr col k=64 L=444 s=5854 l=7499 e=445
+SP spr col k=64 L=450 s=5830 l=7441 e=451
+SP spr col k=64 L=456 s=5756 l=7373 e=457
+SP spr col k=64 L=462 s=5842 l=7493 e=463
+SP spr col k=64 L=468 s=5764 l=7505 e=469
+SP spr col k=64 L=474 s=5992 l=7635 e=475
+SP spr col k=64 L=480 s=5914 l=7525 e=481
+SP spr col k=64 L=486 s=5988 l=7599 e=487
+SP spr col k=64 L=492 s=5934 l=7581 e=493
+SP spr col k=64 L=498 s=5888 l=7499 e=499
+SP spr col k=64 L=504 s=5892 l=7503 e=505
+SP spr col k=64 L=510 s=5804 l=7447 e=511
+SP spr col k=64 L=516 s=5846 l=7457 e=517
+SP spr col k=64 L=522 s=5190 l=6815 e=523
+SP spr col k=64 L=0 s=5190 l=6849 e=1
+SP spr col k=64 L=6 s=5212 l=6823 e=7
+SP spr col k=64 L=12 s=5190 l=6821 e=13
+SP spr col k=64 L=18 s=5190 l=6837 e=19
+SP spr col k=64 L=24 s=5204 l=6815 e=25
+SP spr col k=64 L=30 s=5190 l=6845 e=31
+SP spr col k=64 L=36 s=5190 l=6827 e=37
+SP spr col k=64 L=42 s=5824 l=7435 e=43
+SP spr col k=64 L=48 s=5746 l=7373 e=49
+SP spr col k=64 L=54 s=5838 l=7459 e=55
+SP spr col k=64 L=60 s=5780 l=7417 e=61
+SP spr col k=64 L=66 s=5782 l=7489 e=67
+SP spr col k=64 L=72 s=5890 l=7507 e=73
+SP spr col k=64 L=78 s=6024 l=7661 e=79
+SP spr col k=64 L=84 s=5968 l=7585 e=85
+SP spr col k=64 L=90 s=5942 l=7549 e=91
+SP spr col k=64 L=96 s=5866 l=7503 e=97
+SP spr col k=64 L=102 s=5864 l=7471 e=103
+SP spr col k=64 L=108 s=5762 l=7373 e=109
+SP spr col k=64 L=114 s=5748 l=7385 e=115
+SP spr col k=64 L=120 s=5818 l=7549 e=121
+SP spr col k=64 L=126 s=5996 l=7633 e=127
+SP spr col k=64 L=132 s=5970 l=7607 e=133
+SP spr col k=64 L=138 s=6062 l=7689 e=139
+SP spr col k=64 L=144 s=5978 l=7615 e=145
+SP spr col k=64 L=150 s=5802 l=7423 e=151
+SP spr col k=64 L=156 s=5884 l=7501 e=157
+SP spr col k=64 L=162 s=5826 l=7463 e=163
+SP spr col k=64 L=168 s=5740 l=7357 e=169
+SP spr col k=64 L=174 s=5792 l=7415 e=175
+SP spr col k=64 L=180 s=5756 l=7497 e=181
+SP spr col k=64 L=186 s=6038 l=7655 e=187
+SP spr col k=64 L=192 s=6022 l=7639 e=193
+SP spr col k=64 L=198 s=5956 l=7593 e=199
+SP spr col k=64 L=204 s=5924 l=7545 e=205
+SP spr col k=64 L=210 s=5818 l=7429 e=211
+SP spr col k=64 L=216 s=5868 l=7505 e=217
+SP spr col k=64 L=222 s=5814 l=7431 e=223
+SP spr col k=64 L=228 s=5770 l=7407 e=229
+SP spr col k=64 L=234 s=5702 l=7355 e=235
+SP spr col k=64 L=240 s=5742 l=7505 e=241
+SP spr col k=64 L=246 s=6062 l=7699 e=247
+SP spr col k=64 L=252 s=5954 l=7571 e=253
+SP spr col k=64 L=258 s=5890 l=7507 e=259
+SP spr col k=64 L=264 s=5980 l=7617 e=265
+SP spr col k=64 L=270 s=5850 l=7471 e=271
+SP spr col k=64 L=276 s=5820 l=7443 e=277
+SP spr col k=64 L=282 s=5824 l=7461 e=283
+SP spr col k=64 L=288 s=5846 l=7471 e=289
+SP spr col k=64 L=294 s=5774 l=7489 e=295
+SP spr col k=64 L=300 s=6022 l=7633 e=301
+SP spr col k=64 L=306 s=5962 l=7579 e=307
+SP spr col k=64 L=312 s=5976 l=7613 e=313
+SP spr col k=64 L=318 s=5928 l=7539 e=319
+SP spr col k=64 L=324 s=5794 l=7423 e=325
+SP spr col k=64 L=330 s=5796 l=7433 e=331
+SP spr col k=64 L=336 s=5842 l=7449 e=337
+SP spr col k=64 L=342 s=5822 l=7445 e=343
+SP spr col k=64 L=348 s=5776 l=7413 e=349
+SP spr col k=64 L=354 s=5716 l=7505 e=355
+SP spr col k=64 L=360 s=6022 l=7653 e=361
+SP spr col k=64 L=366 s=5978 l=7615 e=367
+SP spr col k=64 L=372 s=6000 l=7617 e=373
+SP spr col k=64 L=378 s=5948 l=7599 e=379
+SP spr col k=64 L=384 s=5890 l=7527 e=385
+SP spr col k=64 L=390 s=5844 l=7465 e=391
+SP spr col k=64 L=396 s=5806 l=7443 e=397
+SP spr col k=64 L=402 s=5760 l=7371 e=403
+SP spr col k=64 L=408 s=5724 l=7341 e=409
+SP spr col k=64 L=414 s=5720 l=7461 e=415
+SP spr col k=64 L=420 s=5910 l=7537 e=421
+SP spr col k=64 L=426 s=5998 l=7625 e=427
+SP spr col k=64 L=432 s=5994 l=7631 e=433
+SP spr col k=64 L=438 s=5908 l=7525 e=439
+SP spr col k=64 L=444 s=5924 l=7545 e=445
+SP spr col k=64 L=450 s=5872 l=7509 e=451
+SP spr col k=64 L=456 s=5756 l=7379 e=457
+SP spr col k=64 L=462 s=5804 l=7447 e=463
+SP spr col k=64 L=468 s=5760 l=7527 e=469
+SP spr col k=64 L=474 s=5980 l=7599 e=475
+SP spr col k=64 L=480 s=5878 l=7515 e=481
+SP spr col k=64 L=486 s=6056 l=7667 e=487
+SP spr col k=64 L=492 s=5966 l=7573 e=493
+SP spr col k=64 L=498 s=5844 l=7481 e=499
+SP spr col k=64 L=504 s=5860 l=7471 e=505
+SP spr col k=64 L=510 s=5826 l=7443 e=511
+SP spr col k=64 L=516 s=5774 l=7411 e=517
+SP spr col k=64 L=522 s=5190 l=6809 e=523
+SP spr sq2 k=64 L=0 s=4578 l=5669 e=0
+SP spr sq2 k=64 L=6 s=4582 l=5683 e=6
+SP spr sq2 k=64 L=12 s=4582 l=5705 e=12
+SP spr sq2 k=64 L=18 s=4588 l=5679 e=18
+SP spr sq2 k=64 L=24 s=4582 l=5679 e=24
+SP spr sq2 k=64 L=30 s=4582 l=5699 e=30
+SP spr sq2 k=64 L=36 s=4588 l=5679 e=36
+SP spr sq2 k=64 L=42 s=4586 l=6103 e=43
+SP spr sq2 k=64 L=48 s=4594 l=6023 e=48
+SP spr sq2 k=64 L=54 s=4594 l=6075 e=55
+SP spr sq2 k=64 L=60 s=4582 l=5999 e=60
+SP spr sq2 k=64 L=66 s=4588 l=6147 e=67
+SP spr sq2 k=64 L=72 s=4588 l=6095 e=73
+SP spr sq2 k=64 L=78 s=4582 l=6081 e=79
+SP spr sq2 k=64 L=84 s=4588 l=6095 e=85
+SP spr sq2 k=64 L=90 s=4606 l=6087 e=91
+SP spr sq2 k=64 L=96 s=4582 l=6073 e=97
+SP spr sq2 k=64 L=102 s=4588 l=6043 e=103
+SP spr sq2 k=64 L=108 s=4582 l=6043 e=109
+SP spr sq2 k=64 L=114 s=4582 l=6053 e=114
+SP spr sq2 k=64 L=120 s=4588 l=6121 e=121
+SP spr sq2 k=64 L=126 s=4582 l=6173 e=127
+SP spr sq2 k=64 L=132 s=4582 l=6083 e=133
+SP spr sq2 k=64 L=138 s=4588 l=6121 e=139
+SP spr sq2 k=64 L=144 s=4582 l=6099 e=145
+SP spr sq2 k=64 L=150 s=4588 l=6069 e=151
+SP spr sq2 k=64 L=156 s=4588 l=6043 e=156
+SP spr sq2 k=64 L=162 s=4582 l=6025 e=163
+SP spr sq2 k=64 L=168 s=4588 l=6043 e=168
+SP spr sq2 k=64 L=174 s=4588 l=6017 e=174
+SP spr sq2 k=64 L=180 s=4582 l=6151 e=181
+SP spr sq2 k=64 L=186 s=4588 l=6095 e=187
+SP spr sq2 k=64 L=192 s=4582 l=6063 e=193
+SP spr sq2 k=64 L=198 s=4582 l=6069 e=198
+SP spr sq2 k=64 L=204 s=4588 l=6069 e=205
+SP spr sq2 k=64 L=210 s=4582 l=6075 e=211
+SP spr sq2 k=64 L=216 s=4590 l=6057 e=217
+SP spr sq2 k=64 L=222 s=4588 l=6043 e=222
+SP spr sq2 k=64 L=228 s=4582 l=6045 e=228
+SP spr sq2 k=64 L=234 s=4604 l=6007 e=234
+SP spr sq2 k=64 L=240 s=4588 l=6147 e=241
+SP spr sq2 k=64 L=246 s=4582 l=6163 e=247
+SP spr sq2 k=64 L=252 s=4588 l=6121 e=253
+SP spr sq2 k=64 L=258 s=4588 l=6121 e=259
+SP spr sq2 k=64 L=264 s=4582 l=6027 e=265
+SP spr sq2 k=64 L=270 s=4588 l=6043 e=271
+SP spr sq2 k=64 L=276 s=4588 l=6069 e=277
+SP spr sq2 k=64 L=282 s=4582 l=6047 e=283
+SP spr sq2 k=64 L=288 s=4588 l=6043 e=288
+SP spr sq2 k=64 L=294 s=4582 l=6181 e=295
+SP spr sq2 k=64 L=300 s=4582 l=6121 e=301
+SP spr sq2 k=64 L=306 s=4588 l=6095 e=307
+SP spr sq2 k=64 L=312 s=4582 l=6099 e=313
+SP spr sq2 k=64 L=318 s=4582 l=6083 e=319
+SP spr sq2 k=64 L=324 s=4588 l=6043 e=324
+SP spr sq2 k=64 L=330 s=4584 l=6099 e=331
+SP spr sq2 k=64 L=336 s=4596 l=6051 e=336
+SP spr sq2 k=64 L=342 s=4602 l=6057 e=343
+SP spr sq2 k=64 L=348 s=4582 l=5999 e=348
+SP spr sq2 k=64 L=354 s=4588 l=6147 e=355
+SP spr sq2 k=64 L=360 s=4588 l=6147 e=361
+SP spr sq2 k=64 L=366 s=4582 l=6081 e=367
+SP spr sq2 k=64 L=372 s=4588 l=6095 e=373
+SP spr sq2 k=64 L=378 s=4582 l=6089 e=379
+SP spr sq2 k=64 L=384 s=4582 l=6051 e=385
+SP spr sq2 k=64 L=390 s=4588 l=6043 e=390
+SP spr sq2 k=64 L=396 s=4582 l=6027 e=396
+SP spr sq2 k=64 L=402 s=4582 l=6025 e=403
+SP spr sq2 k=64 L=408 s=4588 l=5965 e=408
+SP spr sq2 k=64 L=414 s=4582 l=6131 e=415
+SP spr sq2 k=64 L=420 s=4582 l=6121 e=421
+SP spr sq2 k=64 L=426 s=4588 l=6121 e=427
+SP spr sq2 k=64 L=432 s=4582 l=6101 e=433
+SP spr sq2 k=64 L=438 s=4588 l=6095 e=439
+SP spr sq2 k=64 L=444 s=4588 l=6069 e=444
+SP spr sq2 k=64 L=450 s=4582 l=6053 e=451
+SP spr sq2 k=64 L=456 s=4588 l=6043 e=457
+SP spr sq2 k=64 L=462 s=4588 l=6043 e=463
+SP spr sq2 k=64 L=468 s=4582 l=6127 e=469
+SP spr sq2 k=64 L=474 s=4588 l=6121 e=475
+SP spr sq2 k=64 L=480 s=4582 l=6105 e=481
+SP spr sq2 k=64 L=486 s=4582 l=6085 e=487
+SP spr sq2 k=64 L=492 s=4588 l=6147 e=493
+SP spr sq2 k=64 L=498 s=4582 l=6081 e=499
+SP spr sq2 k=64 L=504 s=4582 l=6031 e=505
+SP spr sq2 k=64 L=510 s=4588 l=6069 e=511
+SP spr sq2 k=64 L=516 s=4594 l=6063 e=516
+SP spr sq2 k=64 L=522 s=4606 l=5697 e=522
+SP spr sq2 k=64 L=0 s=4588 l=5705 e=0
+SP spr sq2 k=64 L=6 s=4582 l=5679 e=6
+SP spr sq2 k=64 L=12 s=4582 l=5673 e=12
+SP spr sq2 k=64 L=18 s=4588 l=5705 e=18
+SP spr sq2 k=64 L=24 s=4582 l=5679 e=24
+SP spr sq2 k=64 L=30 s=4582 l=5673 e=30
+SP spr sq2 k=64 L=36 s=4588 l=5705 e=36
+SP spr sq2 k=64 L=42 s=4582 l=6043 e=42
+SP spr sq2 k=64 L=48 s=4588 l=6043 e=48
+SP spr sq2 k=64 L=54 s=4612 l=6067 e=55
+SP spr sq2 k=64 L=60 s=4582 l=6021 e=60
+SP spr sq2 k=64 L=66 s=4602 l=6213 e=67
+SP spr sq2 k=64 L=72 s=4588 l=6069 e=73
+SP spr sq2 k=64 L=78 s=4582 l=6097 e=79
+SP spr sq2 k=64 L=84 s=4588 l=6147 e=85
+SP spr sq2 k=64 L=90 s=4582 l=6063 e=91
+SP spr sq2 k=64 L=96 s=4602 l=6073 e=97
+SP spr sq2 k=64 L=102 s=4598 l=6079 e=103
+SP spr sq2 k=64 L=108 s=4582 l=6023 e=108
+SP spr sq2 k=64 L=114 s=4582 l=6079 e=115
+SP spr sq2 k=64 L=120 s=4588 l=6147 e=121
+SP spr sq2 k=64 L=126 s=4582 l=6121 e=127
+SP spr sq2 k=64 L=132 s=4582 l=6099 e=133
+SP spr sq2 k=64 L=138 s=4588 l=6121 e=139
+SP spr sq2 k=64 L=144 s=4582 l=6049 e=145
+SP spr sq2 k=64 L=150 s=4588 l=6095 e=151
+SP spr sq2 k=64 L=156 s=4588 l=6017 e=156
+SP spr sq2 k=64 L=162 s=4582 l=6053 e=163
+SP spr sq2 k=64 L=168 s=4588 l=6069 e=169
+SP spr sq2 k=64 L=174 s=4588 l=5991 e=174
+SP spr sq2 k=64 L=180 s=4582 l=6177 e=181
+SP spr sq2 k=64 L=186 s=4588 l=6121 e=187
+SP spr sq2 k=64 L=192 s=4582 l=6079 e=193
+SP spr sq2 k=64 L=198 s=4582 l=6135 e=199
+SP spr sq2 k=64 L=204 s=4588 l=6095 e=205
+SP spr sq2 k=64 L=210 s=4582 l=6021 e=210
+SP spr sq2 k=64 L=216 s=4590 l=6079 e=217
+SP spr sq2 k=64 L=222 s=4590 l=6071 e=222
+SP spr sq2 k=64 L=228 s=4586 l=6047 e=229
+SP spr sq2 k=64 L=234 s=4588 l=6017 e=234
+SP spr sq2 k=64 L=240 s=4594 l=6153 e=241
+SP spr sq2 k=64 L=246 s=4582 l=6077 e=247
+SP spr sq2 k=64 L=252 s=4588 l=6095 e=253
+SP spr sq2 k=64 L=258 s=4588 l=6095 e=259
+SP spr sq2 k=64 L=264 s=4582 l=6081 e=265
+SP spr sq2 k=64 L=270 s=4588 l=6069 e=270
+SP spr sq2 k=64 L=276 s=4598 l=6053 e=277
+SP spr sq2 k=64 L=282 s=4582 l=6069 e=283
+SP spr sq2 k=64 L=288 s=4588 l=6043 e=288
+SP spr sq2 k=64 L=294 s=4582 l=6133 e=295
+SP spr sq2 k=64 L=300 s=4582 l=6155 e=301
+SP spr sq2 k=64 L=306 s=4588 l=6043 e=306
+SP spr sq2 k=64 L=312 s=4582 l=6085 e=313
+SP spr sq2 k=64 L=318 s=4582 l=6111 e=319
+SP spr sq2 k=64 L=324 s=4588 l=6069 e=325
+SP spr sq2 k=64 L=330 s=4582 l=6031 e=330
+SP spr sq2 k=64 L=336 s=4600 l=6081 e=337
+SP spr sq2 k=64 L=342 s=4594 l=6049 e=343
+SP spr sq2 k=64 L=348 s=4582 l=6027 e=348
+SP spr sq2 k=64 L=354 s=4588 l=6173 e=355
+SP spr sq2 k=64 L=360 s=4588 l=6121 e=361
+SP spr sq2 k=64 L=366 s=4582 l=6073 e=367
+SP spr sq2 k=64 L=372 s=4588 l=6095 e=373
+SP spr sq2 k=64 L=378 s=4582 l=6089 e=379
+SP spr sq2 k=64 L=384 s=4582 l=6043 e=385
+SP spr sq2 k=64 L=390 s=4588 l=6043 e=390
+SP spr sq2 k=64 L=396 s=4582 l=6031 e=396
+SP spr sq2 k=64 L=402 s=4582 l=6025 e=402
+SP spr sq2 k=64 L=408 s=4588 l=5991 e=408
+SP spr sq2 k=64 L=414 s=4582 l=6157 e=415
+SP spr sq2 k=64 L=420 s=4594 l=6159 e=421
+SP spr sq2 k=64 L=426 s=4594 l=6101 e=427
+SP spr sq2 k=64 L=432 s=4582 l=6121 e=433
+SP spr sq2 k=64 L=438 s=4588 l=6069 e=439
+SP spr sq2 k=64 L=444 s=4622 l=6077 e=445
+SP spr sq2 k=64 L=450 s=4582 l=6081 e=451
+SP spr sq2 k=64 L=456 s=4588 l=6043 e=457
+SP spr sq2 k=64 L=462 s=4588 l=6043 e=462
+SP spr sq2 k=64 L=468 s=4582 l=6177 e=469
+SP spr sq2 k=64 L=474 s=4588 l=6147 e=475
+SP spr sq2 k=64 L=480 s=4582 l=6059 e=481
+SP spr sq2 k=64 L=486 s=4582 l=6175 e=487
+SP spr sq2 k=64 L=492 s=4588 l=6069 e=493
+SP spr sq2 k=64 L=498 s=4582 l=6095 e=499
+SP spr sq2 k=64 L=504 s=4592 l=6081 e=505
+SP spr sq2 k=64 L=510 s=4588 l=6043 e=510
+SP spr sq2 k=64 L=516 s=4584 l=6047 e=517
+SP spr sq2 k=64 L=522 s=4588 l=5705 e=522
+SP spr row k=64 L=0 s=7716 l=10087 e=1
+SP spr row k=64 L=6 s=7750 l=10089 e=7
+SP spr row k=64 L=12 s=7730 l=10091 e=13
+SP spr row k=64 L=18 s=7734 l=10089 e=19
+SP spr row k=64 L=24 s=7720 l=10093 e=25
+SP spr row k=64 L=30 s=7814 l=10199 e=31
+SP spr row k=64 L=36 s=7720 l=10093 e=37
+SP spr row k=64 L=42 s=8756 l=11595 e=43
+SP spr row k=64 L=48 s=8780 l=11625 e=49
+SP spr row k=64 L=54 s=8810 l=11649 e=55
+SP spr row k=64 L=60 s=8758 l=11623 e=61
+SP spr row k=64 L=66 s=8664 l=11493 e=67
+SP spr row k=64 L=72 s=8714 l=11563 e=73
+SP spr row k=64 L=78 s=8686 l=11719 e=79
+SP spr row k=64 L=84 s=8628 l=11651 e=85
+SP spr row k=64 L=90 s=8682 l=11633 e=91
+SP spr row k=64 L=96 s=8550 l=11545 e=97
+SP spr row k=64 L=102 s=8788 l=11627 e=103
+SP spr row k=64 L=108 s=8716 l=11529 e=109
+SP spr row k=64 L=114 s=8712 l=11605 e=115
+SP spr row k=64 L=120 s=8738 l=11607 e=121
+SP spr row k=64 L=126 s=8752 l=11577 e=127
+SP spr row k=64 L=132 s=8574 l=11439 e=133
+SP spr row k=64 L=138 s=8638 l=11641 e=139
+SP spr row k=64 L=144 s=8612 l=11665 e=145
+SP spr row k=64 L=150 s=8558 l=11579 e=151
+SP spr row k=64 L=156 s=8536 l=11567 e=157
+SP spr row k=64 L=162 s=8766 l=11563 e=163
+SP spr row k=64 L=168 s=8676 l=11489 e=169
+SP spr row k=64 L=174 s=8694 l=11545 e=175
+SP spr row k=64 L=180 s=8730 l=11563 e=181
+SP spr row k=64 L=186 s=8662 l=11501 e=187
+SP spr row k=64 L=192 s=8646 l=11667 e=193
+SP spr row k=64 L=198 s=8574 l=11633 e=199
+SP spr row k=64 L=204 s=8560 l=11557 e=205
+SP spr row k=64 L=210 s=8586 l=11581 e=211
+SP spr row k=64 L=216 s=8596 l=11591 e=217
+SP spr row k=64 L=222 s=8798 l=11637 e=223
+SP spr row k=64 L=228 s=8724 l=11543 e=229
+SP spr row k=64 L=234 s=8700 l=11539 e=235
+SP spr row k=64 L=240 s=8730 l=11595 e=241
+SP spr row k=64 L=246 s=8712 l=11563 e=247
+SP spr row k=64 L=252 s=8670 l=11695 e=253
+SP spr row k=64 L=258 s=8656 l=11703 e=259
+SP spr row k=64 L=264 s=8622 l=11617 e=265
+SP spr row k=64 L=270 s=8508 l=11485 e=271
+SP spr row k=64 L=276 s=8798 l=11643 e=277
+SP spr row k=64 L=282 s=8766 l=11599 e=283
+SP spr row k=64 L=288 s=8714 l=11535 e=289
+SP spr row k=64 L=294 s=8780 l=11627 e=295
+SP spr row k=64 L=300 s=8694 l=11521 e=301
+SP spr row k=64 L=306 s=8648 l=11487 e=307
+SP spr row k=64 L=312 s=8716 l=11749 e=313
+SP spr row k=64 L=318 s=8606 l=11631 e=319
+SP spr row k=64 L=324 s=8618 l=11619 e=325
+SP spr row k=64 L=330 s=8570 l=11541 e=331
+SP spr row k=64 L=336 s=8466 l=11415 e=337
+SP spr row k=64 L=342 s=8760 l=11601 e=343
+SP spr row k=64 L=348 s=8782 l=11595 e=349
+SP spr row k=64 L=354 s=8750 l=11589 e=355
+SP spr row k=64 L=360 s=8684 l=11503 e=361
+SP spr row k=64 L=366 s=8670 l=11707 e=367
+SP spr row k=64 L=372 s=8628 l=11609 e=373
+SP spr row k=64 L=378 s=8638 l=11633 e=379
+SP spr row k=64 L=384 s=8508 l=11517 e=385
+SP spr row k=64 L=390 s=8730 l=11553 e=391
+SP spr row k=64 L=396 s=8718 l=11537 e=397
+SP spr row k=64 L=402 s=8734 l=11573 e=403
+SP spr row k=64 L=408 s=8744 l=11585 e=409
+SP spr row k=64 L=414 s=8770 l=11647 e=415
+SP spr row k=64 L=420 s=8632 l=11471 e=421
+SP spr row k=64 L=426 s=8654 l=11683 e=427
+SP spr row k=64 L=432 s=8644 l=11665 e=433
+SP spr row k=64 L=438 s=8658 l=11655 e=439
+SP spr row k=64 L=444 s=8570 l=11547 e=445
+SP spr row k=64 L=450 s=8614 l=11565 e=451
+SP spr row k=64 L=456 s=8820 l=11633 e=457
+SP spr row k=64 L=462 s=8774 l=11587 e=463
+SP spr row k=64 L=468 s=8744 l=11551 e=469
+SP spr row k=64 L=474 s=8758 l=11765 e=475
+SP spr row k=64 L=480 s=8636 l=11475 e=481
+SP spr row k=64 L=486 s=8658 l=11691 e=487
+SP spr row k=64 L=492 s=8640 l=11651 e=493
+SP spr row k=64 L=498 s=8506 l=11533 e=499
+SP spr row k=64 L=504 s=8536 l=11537 e=505
+SP spr row k=64 L=510 s=8792 l=11661 e=511
+SP spr row k=64 L=516 s=8708 l=11547 e=517
+SP spr row k=64 L=522 s=7750 l=10137 e=523
+SP spr row k=64 L=0 s=7736 l=10081 e=1
+SP spr row k=64 L=6 s=7724 l=10107 e=7
+SP spr row k=64 L=12 s=7728 l=10079 e=13
+SP spr row k=64 L=18 s=7734 l=10085 e=19
+SP spr row k=64 L=24 s=7734 l=10115 e=25
+SP spr row k=64 L=30 s=7758 l=10111 e=31
+SP spr row k=64 L=36 s=7748 l=10121 e=37
+SP spr row k=64 L=42 s=8576 l=11577 e=43
+SP spr row k=64 L=48 s=8514 l=11497 e=49
+SP spr row k=64 L=54 s=8760 l=11627 e=55
+SP spr row k=64 L=60 s=8716 l=11555 e=61
+SP spr row k=64 L=66 s=8738 l=11615 e=67
+SP spr row k=64 L=72 s=8628 l=11399 e=73
+SP spr row k=64 L=78 s=8606 l=11601 e=79
+SP spr row k=64 L=84 s=8592 l=11653 e=85
+SP spr row k=64 L=90 s=8588 l=11573 e=91
+SP spr row k=64 L=96 s=8526 l=11583 e=97
+SP spr row k=64 L=102 s=8764 l=11585 e=103
+SP spr row k=64 L=108 s=8668 l=11511 e=109
+SP spr row k=64 L=114 s=8722 l=11613 e=115
+SP spr row k=64 L=120 s=8794 l=11643 e=121
+SP spr row k=64 L=126 s=8710 l=11527 e=127
+SP spr row k=64 L=132 s=8720 l=11753 e=133
+SP spr row k=64 L=138 s=8658 l=11695 e=139
+SP spr row k=64 L=144 s=8654 l=11661 e=145
+SP spr row k=64 L=150 s=8506 l=11527 e=151
+SP spr row k=64 L=156 s=8536 l=11531 e=157
+SP spr row k=64 L=162 s=8728 l=11567 e=163
+SP spr row k=64 L=168 s=8738 l=11555 e=169
+SP spr row k=64 L=174 s=8698 l=11563 e=175
+SP spr row k=64 L=180 s=8742 l=11575 e=181
+SP spr row k=64 L=186 s=8700 l=11513 e=187
+SP spr row k=64 L=192 s=8550 l=11373 e=193
+SP spr row k=64 L=198 s=8604 l=11613 e=199
+SP spr row k=64 L=204 s=8672 l=11655 e=205
+SP spr row k=64 L=210 s=8536 l=11517 e=211
+SP spr row k=64 L=216 s=8752 l=11591 e=217
+SP spr row k=64 L=222 s=8738 l=11561 e=223
+SP spr row k=64 L=228 s=8666 l=11455 e=229
+SP spr row k=64 L=234 s=8676 l=11567 e=235
+SP spr row k=64 L=240 s=8710 l=11523 e=241
+SP spr row k=64 L=246 s=8726 l=11747 e=247
+SP spr row k=64 L=252 s=8662 l=11673 e=253
+SP spr row k=64 L=258 s=8654 l=11657 e=259
+SP spr row k=64 L=264 s=8642 l=11637 e=265
+SP spr row k=64 L=270 s=8448 l=11455 e=271
+SP spr row k=64 L=276 s=8782 l=11577 e=277
+SP spr row k=64 L=282 s=8814 l=11673 e=283
+SP spr row k=64 L=288 s=8728 l=11595 e=289
+SP spr row k=64 L=294 s=8738 l=11609 e=295
+SP spr row k=64 L=300 s=8710 l=11549 e=301
+SP spr row k=64 L=306 s=8702 l=11713 e=307
+SP spr row k=64 L=312 s=8562 l=11385 e=313
+SP spr row k=64 L=318 s=8674 l=11645 e=319
+SP spr row k=64 L=324 s=8572 l=11541 e=325
+SP spr row k=64 L=330 s=8600 l=11559 e=331
+SP spr row k=64 L=336 s=8552 l=11551 e=337
+SP spr row k=64 L=342 s=8756 l=11621 e=343
+SP spr row k=64 L=348 s=8732 l=11571 e=349
+SP spr row k=64 L=354 s=8740 l=11553 e=355
+SP spr row k=64 L=360 s=8700 l=11529 e=361
+SP spr row k=64 L=366 s=8736 l=11739 e=367
+SP spr row k=64 L=372 s=8634 l=11643 e=373
+SP spr row k=64 L=378 s=8624 l=11619 e=379
+SP spr row k=64 L=384 s=8546 l=11555 e=385
+SP spr row k=64 L=390 s=8584 l=11537 e=391
+SP spr row k=64 L=396 s=8740 l=11565 e=397
+SP spr row k=64 L=402 s=8736 l=11575 e=403
+SP spr row k=64 L=408 s=8686 l=11507 e=409
+SP spr row k=64 L=414 s=8780 l=11645 e=415
+SP spr row k=64 L=420 s=8578 l=11443 e=421
+SP spr row k=64 L=426 s=8686 l=11735 e=427
+SP spr row k=64 L=432 s=8590 l=11641 e=433
+SP spr row k=64 L=438 s=8622 l=11625 e=439
+SP spr row k=64 L=444 s=8594 l=11579 e=445
+SP spr row k=64 L=450 s=8746 l=11593 e=451
+SP spr row k=64 L=456 s=8764 l=11613 e=457
+SP spr row k=64 L=462 s=8828 l=11667 e=463
+SP spr row k=64 L=468 s=8618 l=11495 e=469
+SP spr row k=64 L=474 s=8686 l=11501 e=475
+SP spr row k=64 L=480 s=8628 l=11503 e=481
+SP spr row k=64 L=486 s=8668 l=11689 e=487
+SP spr row k=64 L=492 s=8716 l=11669 e=493
+SP spr row k=64 L=498 s=8610 l=11619 e=499
+SP spr row k=64 L=504 s=8422 l=11473 e=505
+SP spr row k=64 L=510 s=8736 l=11587 e=511
+SP spr row k=64 L=516 s=8722 l=11561 e=517
+SP spr row k=64 L=522 s=7722 l=10101 e=523
+SP spr full k=64 L=0 s=73536 l=81249 e=12
+SP spr full k=64 L=6 s=73534 l=81301 e=18
+SP spr full k=64 L=12 s=73520 l=81283 e=24
+SP spr full k=64 L=18 s=73508 l=81245 e=30
+SP spr full k=64 L=24 s=73520 l=81293 e=36
+SP spr full k=64 L=30 s=73518 l=81703 e=42
+SP spr full k=64 L=36 s=73896 l=81991 e=48
+SP spr full k=64 L=42 s=73950 l=82027 e=54
+SP spr full k=64 L=48 s=74138 l=82113 e=60
+SP spr full k=64 L=54 s=74122 l=82227 e=67
+SP spr full k=64 L=60 s=74008 l=82081 e=72
+SP spr full k=64 L=66 s=74052 l=82181 e=79
+SP spr full k=64 L=72 s=73918 l=82001 e=84
+SP spr full k=64 L=78 s=74094 l=82151 e=91
+SP spr full k=64 L=84 s=73886 l=81955 e=96
+SP spr full k=64 L=90 s=74070 l=82191 e=103
+SP spr full k=64 L=96 s=73974 l=82045 e=108
+SP spr full k=64 L=102 s=74134 l=82119 e=115
+SP spr full k=64 L=108 s=74106 l=82257 e=121
+SP spr full k=64 L=114 s=74122 l=82191 e=127
+SP spr full k=64 L=120 s=74090 l=82153 e=133
+SP spr full k=64 L=126 s=74078 l=82195 e=139
+SP spr full k=64 L=132 s=73952 l=82027 e=144
+SP spr full k=64 L=138 s=74042 l=82115 e=150
+SP spr full k=64 L=144 s=73900 l=82009 e=156
+SP spr full k=64 L=150 s=74020 l=82129 e=163
+SP spr full k=64 L=156 s=74014 l=82085 e=168
+SP spr full k=64 L=162 s=74174 l=82133 e=174
+SP spr full k=64 L=168 s=74186 l=82259 e=181
+SP spr full k=64 L=174 s=74212 l=82267 e=187
+SP spr full k=64 L=180 s=74026 l=82109 e=192
+SP spr full k=64 L=186 s=73948 l=82055 e=198
+SP spr full k=64 L=192 s=74000 l=82071 e=204
+SP spr full k=64 L=198 s=74024 l=82123 e=210
+SP spr full k=64 L=204 s=73990 l=82083 e=216
+SP spr full k=64 L=210 s=74014 l=82089 e=222
+SP spr full k=64 L=216 s=73996 l=82055 e=228
+SP spr full k=64 L=222 s=74094 l=82047 e=234
+SP spr full k=64 L=228 s=74044 l=82207 e=241
+SP spr full k=64 L=234 s=74034 l=82119 e=247
+SP spr full k=64 L=240 s=74026 l=82103 e=252
+SP spr full k=64 L=246 s=74032 l=82163 e=259
+SP spr full k=64 L=252 s=73966 l=82027 e=264
+SP spr full k=64 L=258 s=74018 l=82133 e=271
+SP spr full k=64 L=264 s=74042 l=82111 e=277
+SP spr full k=64 L=270 s=73948 l=82037 e=282
+SP spr full k=64 L=276 s=74136 l=82097 e=289
+SP spr full k=64 L=282 s=74096 l=82249 e=295
+SP spr full k=64 L=288 s=74140 l=82201 e=301
+SP spr full k=64 L=294 s=74036 l=82127 e=307
+SP spr full k=64 L=300 s=74042 l=82111 e=312
+SP spr full k=64 L=306 s=74034 l=82119 e=318
+SP spr full k=64 L=312 s=73986 l=82091 e=325
+SP spr full k=64 L=318 s=74082 l=82165 e=331
+SP spr full k=64 L=324 s=74006 l=82089 e=336
+SP spr full k=64 L=330 s=74062 l=82145 e=342
+SP spr full k=64 L=336 s=74184 l=82149 e=348
+SP spr full k=64 L=342 s=74074 l=82235 e=355
+SP spr full k=64 L=348 s=74240 l=82287 e=361
+SP spr full k=64 L=354 s=74028 l=82127 e=367
+SP spr full k=64 L=360 s=74046 l=82137 e=373
+SP spr full k=64 L=366 s=74086 l=82187 e=379
+SP spr full k=64 L=372 s=73864 l=81961 e=384
+SP spr full k=64 L=378 s=74078 l=82185 e=391
+SP spr full k=64 L=384 s=74026 l=82055 e=396
+SP spr full k=64 L=390 s=74032 l=82149 e=403
+SP spr full k=64 L=396 s=74096 l=82081 e=408
+SP spr full k=64 L=402 s=74032 l=82181 e=415
+SP spr full k=64 L=408 s=74018 l=82107 e=420
+SP spr full k=64 L=414 s=73990 l=82097 e=426
+SP spr full k=64 L=420 s=74062 l=82145 e=432
+SP spr full k=64 L=426 s=74072 l=82139 e=439
+SP spr full k=64 L=432 s=73982 l=82059 e=444
+SP spr full k=64 L=438 s=74064 l=82179 e=451
+SP spr full k=64 L=444 s=73902 l=82005 e=456
+SP spr full k=64 L=450 s=74160 l=82151 e=463
+SP spr full k=64 L=456 s=74042 l=82183 e=469
+SP spr full k=64 L=462 s=74208 l=82261 e=475
+SP spr full k=64 L=468 s=74032 l=82125 e=480
+SP spr full k=64 L=474 s=74034 l=82133 e=486
+SP spr full k=64 L=480 s=74004 l=82067 e=492
+SP spr full k=64 L=486 s=73998 l=82121 e=499
+SP spr full k=64 L=492 s=73956 l=82059 e=504
+SP spr full k=64 L=498 s=74108 l=82187 e=511
+SP spr full k=64 L=504 s=73982 l=82081 e=516
+SP spr full k=64 L=510 s=74112 l=81877 e=522
+SP spr full k=64 L=516 s=73606 l=81339 e=3
+SP spr full k=64 L=522 s=73540 l=81301 e=9
+SP spr full k=64 L=0 s=73508 l=81255 e=12
+SP spr full k=64 L=6 s=73534 l=81289 e=18
+SP spr full k=64 L=12 s=73534 l=81291 e=24
+SP spr full k=64 L=18 s=73522 l=81259 e=30
+SP spr full k=64 L=24 s=73526 l=81277 e=36
+SP spr full k=64 L=30 s=73520 l=81709 e=42
+SP spr full k=64 L=36 s=73844 l=81947 e=48
+SP spr full k=64 L=42 s=74178 l=82147 e=55
+SP spr full k=64 L=48 s=73968 l=82063 e=60
+SP spr full k=64 L=54 s=74176 l=82277 e=67
+SP spr full k=64 L=60 s=74158 l=82221 e=73
+SP spr full k=64 L=66 s=74168 l=82263 e=79
+SP spr full k=64 L=72 s=74014 l=82115 e=85
+SP spr full k=64 L=78 s=74092 l=82201 e=91
+SP spr full k=64 L=84 s=73958 l=82021 e=96
+SP spr full k=64 L=90 s=74070 l=82179 e=103
+SP spr full k=64 L=96 s=73992 l=82071 e=108
+SP spr full k=64 L=102 s=74106 l=82123 e=115
+SP spr full k=64 L=108 s=74048 l=82187 e=121
+SP spr full k=64 L=114 s=74192 l=82261 e=127
+SP spr full k=64 L=120 s=73988 l=82053 e=132
+SP spr full k=64 L=126 s=74044 l=82155 e=139
+SP spr full k=64 L=132 s=74002 l=82087 e=144
+SP spr full k=64 L=138 s=73988 l=82067 e=150
+SP spr full k=64 L=144 s=73906 l=82005 e=156
+SP spr full k=64 L=150 s=74062 l=82171 e=163
+SP spr full k=64 L=156 s=73992 l=82057 e=168
+SP spr full k=64 L=162 s=74128 l=82079 e=174
+SP spr full k=64 L=168 s=74054 l=82235 e=181
+SP spr full k=64 L=174 s=74194 l=82265 e=187
+SP spr full k=64 L=180 s=74146 l=82191 e=193
+SP spr full k=64 L=186 s=74028 l=82139 e=198
+SP spr full k=64 L=192 s=74050 l=82139 e=205
+SP spr full k=64 L=198 s=73968 l=82031 e=210
+SP spr full k=64 L=204 s=74006 l=82083 e=216
+SP spr full k=64 L=210 s=73996 l=82107 e=223
+SP spr full k=64 L=216 s=73942 l=82007 e=228
+SP spr full k=64 L=222 s=74116 l=82083 e=234
+SP spr full k=64 L=228 s=74124 l=82207 e=241
+SP spr full k=64 L=234 s=74026 l=82091 e=246
+SP spr full k=64 L=240 s=74012 l=82101 e=252
+SP spr full k=64 L=246 s=73956 l=82061 e=258
+SP spr full k=64 L=252 s=74044 l=82107 e=264
+SP spr full k=64 L=258 s=73924 l=82035 e=270
+SP spr full k=64 L=264 s=74092 l=82157 e=277
+SP spr full k=64 L=270 s=73976 l=82047 e=282
+SP spr full k=64 L=276 s=74206 l=82149 e=289
+SP spr full k=64 L=282 s=74098 l=82247 e=295
+SP spr full k=64 L=288 s=74164 l=82265 e=301
+SP spr full k=64 L=294 s=74050 l=82141 e=306
+SP spr full k=64 L=300 s=74062 l=82157 e=313
+SP spr full k=64 L=306 s=74056 l=82155 e=319
+SP spr full k=64 L=312 s=74026 l=82087 e=324
+SP spr full k=64 L=318 s=73944 l=82025 e=330
+SP spr full k=64 L=324 s=73984 l=82081 e=336
+SP spr full k=64 L=330 s=74032 l=82109 e=343
+SP spr full k=64 L=336 s=74166 l=82135 e=348
+SP spr full k=64 L=342 s=74046 l=82205 e=355
+SP spr full k=64 L=348 s=74220 l=82291 e=361
+SP spr full k=64 L=354 s=74004 l=82105 e=366
+SP spr full k=64 L=360 s=73964 l=82051 e=372
+SP spr full k=64 L=366 s=74004 l=82071 e=378
+SP spr full k=64 L=372 s=73964 l=82077 e=384
+SP spr full k=64 L=378 s=74036 l=82133 e=391
+SP spr full k=64 L=384 s=74012 l=82077 e=396
+SP spr full k=64 L=390 s=74010 l=82105 e=402
+SP spr full k=64 L=396 s=74128 l=82077 e=408
+SP spr full k=64 L=402 s=74088 l=82187 e=415
+SP spr full k=64 L=408 s=74030 l=82075 e=420
+SP spr full k=64 L=414 s=73954 l=82069 e=426
+SP spr full k=64 L=420 s=73936 l=82023 e=432
+SP spr full k=64 L=426 s=74060 l=82139 e=439
+SP spr full k=64 L=432 s=74046 l=82139 e=444
+SP spr full k=64 L=438 s=74058 l=82151 e=451
+SP spr full k=64 L=444 s=73982 l=82045 e=456
+SP spr full k=64 L=450 s=74158 l=82129 e=463
+SP spr full k=64 L=456 s=74110 l=82241 e=469
+SP spr full k=64 L=462 s=74172 l=82239 e=475
+SP spr full k=64 L=468 s=73984 l=82079 e=480
+SP spr full k=64 L=474 s=74000 l=82123 e=487
+SP spr full k=64 L=480 s=73986 l=82057 e=492
+SP spr full k=64 L=486 s=73956 l=82073 e=498
+SP spr full k=64 L=492 s=74076 l=82157 e=505
+SP spr full k=64 L=498 s=74010 l=82113 e=511
+SP spr full k=64 L=504 s=73928 l=82017 e=516
+SP spr full k=64 L=510 s=74042 l=81805 e=522
+SP spr full k=64 L=516 s=73544 l=81295 e=3
+SP spr full k=64 L=522 s=73520 l=81303 e=9
+SP spr col k=64 off L=0 s=5172 l=6789 e=1
+SP spr col k=64 off L=6 s=5190 l=6849 e=7
+SP spr col k=64 off L=12 s=5190 l=6801 e=13
+SP spr col k=64 off L=18 s=5190 l=6819 e=19
+SP spr col k=64 off L=24 s=5190 l=6839 e=25
+SP spr col k=64 off L=30 s=5190 l=6801 e=31
+SP spr col k=64 off L=36 s=5190 l=6821 e=37
+SP spr col k=64 off L=42 s=5190 l=6827 e=43
+SP spr col k=64 off L=48 s=5212 l=6823 e=49
+SP spr col k=64 off L=54 s=5190 l=6797 e=55
+SP spr col k=64 off L=60 s=5190 l=6827 e=61
+SP spr col k=64 off L=66 s=5204 l=6821 e=67
+SP spr col k=64 off L=72 s=5190 l=6833 e=73
+SP spr col k=64 off L=78 s=5190 l=6801 e=79
+SP spr col k=64 off L=84 s=5196 l=6827 e=85
+SP spr col k=64 off L=90 s=5190 l=6833 e=91
+SP spr col k=64 off L=96 s=5190 l=6801 e=97
+SP spr col k=64 off L=102 s=5212 l=6837 e=103
+SP spr col k=64 off L=108 s=5190 l=6837 e=109
+SP spr col k=64 off L=114 s=5190 l=6801 e=115
+SP spr col k=64 off L=120 s=5190 l=6807 e=121
+SP spr col k=64 off L=126 s=5190 l=6827 e=127
+SP spr col k=64 off L=132 s=5208 l=6819 e=133
+SP spr col k=64 off L=138 s=5196 l=6821 e=139
+SP spr col k=64 off L=144 s=5190 l=6827 e=145
+SP spr col k=64 off L=150 s=5196 l=6807 e=151
+SP spr col k=64 off L=156 s=5194 l=6837 e=157
+SP spr col k=64 off L=162 s=5190 l=6801 e=163
+SP spr col k=64 off L=168 s=5190 l=6811 e=169
+SP spr col k=64 off L=174 s=5202 l=6845 e=175
+SP spr col k=64 off L=180 s=5190 l=6801 e=181
+SP spr col k=64 off L=186 s=5204 l=6821 e=187
+SP spr col k=64 off L=192 s=5190 l=6843 e=193
+SP spr col k=64 off L=198 s=5190 l=6801 e=199
+SP spr col k=64 off L=204 s=5190 l=6813 e=205
+SP spr col k=64 off L=210 s=5190 l=6819 e=211
+SP spr col k=64 off L=216 s=5214 l=6825 e=217
+SP spr col k=64 off L=222 s=5190 l=6815 e=223
+SP spr col k=64 off L=228 s=5190 l=6827 e=229
+SP spr col k=64 off L=234 s=5196 l=6807 e=235
+SP spr col k=64 off L=240 s=5196 l=6839 e=241
+SP spr col k=64 off L=246 s=5190 l=6801 e=247
+SP spr col k=64 off L=252 s=5182 l=6799 e=253
+SP spr col k=64 off L=258 s=5214 l=6861 e=259
+SP spr col k=64 off L=264 s=5190 l=6801 e=265
+SP spr col k=64 off L=270 s=5218 l=6849 e=271
+SP spr col k=64 off L=276 s=5190 l=6833 e=277
+SP spr col k=64 off L=282 s=5190 l=6801 e=283
+SP spr col k=64 off L=288 s=5190 l=6819 e=289
+SP spr col k=64 off L=294 s=5190 l=6833 e=295
+SP spr col k=64 off L=300 s=5218 l=6829 e=301
+SP spr col k=64 off L=306 s=5190 l=6819 e=307
+SP spr col k=64 off L=312 s=5190 l=6827 e=313
+SP spr col k=64 off L=318 s=5182 l=6793 e=319
+SP spr col k=64 off L=324 s=5190 l=6819 e=325
+SP spr col k=64 off L=330 s=5190 l=6801 e=331
+SP spr col k=64 off L=336 s=5200 l=6811 e=337
+SP spr col k=64 off L=342 s=5198 l=6847 e=343
+SP spr col k=64 off L=348 s=5190 l=6801 e=349
+SP spr col k=64 off L=354 s=5190 l=6821 e=355
+SP spr col k=64 off L=360 s=5190 l=6833 e=361
+SP spr col k=64 off L=366 s=5190 l=6801 e=367
+SP spr col k=64 off L=372 s=5190 l=6807 e=373
+SP spr col k=64 off L=378 s=5190 l=6833 e=379
+SP spr col k=64 off L=384 s=5218 l=6829 e=385
+SP spr col k=64 off L=390 s=5190 l=6835 e=391
+SP spr col k=64 off L=396 s=5190 l=6837 e=397
+SP spr col k=64 off L=402 s=5196 l=6807 e=403
+SP spr col k=64 off L=408 s=5190 l=6833 e=409
+SP spr col k=64 off L=414 s=5190 l=6801 e=415
+SP spr col k=64 off L=420 s=5206 l=6817 e=421
+SP spr col k=64 off L=426 s=5208 l=6859 e=427
+SP spr col k=64 off L=432 s=5190 l=6801 e=433
+SP spr col k=64 off L=438 s=5190 l=6817 e=439
+SP spr col k=64 off L=444 s=5190 l=6835 e=445
+SP spr col k=64 off L=450 s=5190 l=6801 e=451
+SP spr col k=64 off L=456 s=5190 l=6807 e=457
+SP spr col k=64 off L=462 s=5190 l=6833 e=463
+SP spr col k=64 off L=468 s=5186 l=6797 e=469
+SP spr col k=64 off L=474 s=5190 l=6817 e=475
+SP spr col k=64 off L=480 s=5190 l=6835 e=481
+SP spr col k=64 off L=486 s=5196 l=6807 e=487
+SP spr col k=64 off L=492 s=5190 l=6837 e=493
+SP spr col k=64 off L=498 s=5190 l=6801 e=499
+SP spr col k=64 off L=504 s=5204 l=6815 e=505
+SP spr col k=64 off L=510 s=5190 l=6845 e=511
+SP spr col k=64 off L=516 s=5190 l=6801 e=517
+SP spr col k=64 off L=522 s=5190 l=6801 e=523
+SP spr col k=64 off L=0 s=5190 l=6815 e=1
+SP spr col k=64 off L=6 s=5182 l=6811 e=7
+SP spr col k=64 off L=12 s=5190 l=6827 e=13
+SP spr col k=64 off L=18 s=5190 l=6819 e=19
+SP spr col k=64 off L=24 s=5212 l=6823 e=25
+SP spr col k=64 off L=30 s=5190 l=6827 e=31
+SP spr col k=64 off L=36 s=5190 l=6809 e=37
+SP spr col k=64 off L=42 s=5190 l=6801 e=43
+SP spr col k=64 off L=48 s=5190 l=6827 e=49
+SP spr col k=64 off L=54 s=5214 l=6841 e=55
+SP spr col k=64 off L=60 s=5190 l=6801 e=61
+SP spr col k=64 off L=66 s=5190 l=6835 e=67
+SP spr col k=64 off L=72 s=5204 l=6829 e=73
+SP spr col k=64 off L=78 s=5200 l=6837 e=79
+SP spr col k=64 off L=84 s=5190 l=6807 e=85
+SP spr col k=64 off L=90 s=5196 l=6827 e=91
+SP spr col k=64 off L=96 s=5190 l=6827 e=97
+SP spr col k=64 off L=102 s=5190 l=6797 e=103
+SP spr col k=64 off L=108 s=5204 l=6827 e=109
+SP spr col k=64 off L=114 s=5190 l=6827 e=115
+SP spr col k=64 off L=120 s=5190 l=6807 e=121
+SP spr col k=64 off L=126 s=5190 l=6801 e=127
+SP spr col k=64 off L=132 s=5190 l=6827 e=133
+SP spr col k=64 off L=138 s=5214 l=6835 e=139
+SP spr col k=64 off L=144 s=5190 l=6801 e=145
+SP spr col k=64 off L=150 s=5204 l=6815 e=151
+SP spr col k=64 off L=156 s=5196 l=6803 e=157
+SP spr col k=64 off L=162 s=5198 l=6835 e=163
+SP spr col k=64 off L=168 s=5190 l=6815 e=169
+SP spr col k=64 off L=174 s=5218 l=6847 e=175
+SP spr col k=64 off L=180 s=5204 l=6841 e=181
+SP spr col k=64 off L=186 s=5190 l=6809 e=187
+SP spr col k=64 off L=192 s=5202 l=6809 e=193
+SP spr col k=64 off L=198 s=5190 l=6827 e=199
+SP spr col k=64 off L=204 s=5190 l=6811 e=205
+SP spr col k=64 off L=210 s=5190 l=6801 e=211
+SP spr col k=64 off L=216 s=5190 l=6827 e=217
+SP spr col k=64 off L=222 s=5212 l=6819 e=223
+SP spr col k=64 off L=228 s=5190 l=6801 e=229
+SP spr col k=64 off L=234 s=5190 l=6827 e=235
+SP spr col k=64 off L=240 s=5196 l=6821 e=241
+SP spr col k=64 off L=246 s=5190 l=6827 e=247
+SP spr col k=64 off L=252 s=5190 l=6807 e=253
+SP spr col k=64 off L=258 s=5224 l=6841 e=259
+SP spr col k=64 off L=264 s=5210 l=6847 e=265
+SP spr col k=64 off L=270 s=5190 l=6817 e=271
+SP spr col k=64 off L=276 s=5202 l=6819 e=277
+SP spr col k=64 off L=282 s=5190 l=6827 e=283
+SP spr col k=64 off L=288 s=5190 l=6807 e=289
+SP spr col k=64 off L=294 s=5190 l=6807 e=295
+SP spr col k=64 off L=300 s=5190 l=6827 e=301
+SP spr col k=64 off L=306 s=5186 l=6803 e=307
+SP spr col k=64 off L=312 s=5190 l=6827 e=313
+SP spr col k=64 off L=318 s=5190 l=6827 e=319
+SP spr col k=64 off L=324 s=5214 l=6833 e=325
+SP spr col k=64 off L=330 s=5190 l=6827 e=331
+SP spr col k=64 off L=336 s=5190 l=6817 e=337
+SP spr col k=64 off L=342 s=5198 l=6829 e=343
+SP spr col k=64 off L=348 s=5190 l=6827 e=349
+SP spr col k=64 off L=354 s=5190 l=6809 e=355
+SP spr col k=64 off L=360 s=5190 l=6821 e=361
+SP spr col k=64 off L=366 s=5190 l=6827 e=367
+SP spr col k=64 off L=372 s=5190 l=6819 e=373
+SP spr col k=64 off L=378 s=5190 l=6809 e=379
+SP spr col k=64 off L=384 s=5190 l=6827 e=385
+SP spr col k=64 off L=390 s=5208 l=6837 e=391
+SP spr col k=64 off L=396 s=5190 l=6845 e=397
+SP spr col k=64 off L=402 s=5190 l=6801 e=403
+SP spr col k=64 off L=408 s=5182 l=6805 e=409
+SP spr col k=64 off L=414 s=5190 l=6827 e=415
+SP spr col k=64 off L=420 s=5190 l=6801 e=421
+SP spr col k=64 off L=426 s=5212 l=6835 e=427
+SP spr col k=64 off L=432 s=5190 l=6827 e=433
+SP spr col k=64 off L=438 s=5190 l=6797 e=439
+SP spr col k=64 off L=444 s=5190 l=6807 e=445
+SP spr col k=64 off L=450 s=5190 l=6827 e=451
+SP spr col k=64 off L=456 s=5200 l=6827 e=457
+SP spr col k=64 off L=462 s=5190 l=6809 e=463
+SP spr col k=64 off L=468 s=5190 l=6827 e=469
+SP spr col k=64 off L=474 s=5190 l=6819 e=475
+SP spr col k=64 off L=480 s=5190 l=6833 e=481
+SP spr col k=64 off L=486 s=5190 l=6801 e=487
+SP spr col k=64 off L=492 s=5190 l=6807 e=493
+SP spr col k=64 off L=498 s=5190 l=6827 e=499
+SP spr col k=64 off L=504 s=5190 l=6801 e=505
+SP spr col k=64 off L=510 s=5230 l=6859 e=511
+SP spr col k=64 off L=516 s=5190 l=6827 e=517
+SP spr col k=64 off L=522 s=5204 l=6815 e=523
+SP mod row7 k=64 vol=k L=0 s=6216 l=7905 e=1
+SP mod row7 k=64 vol=k L=6 s=6226 l=7921 e=7
+SP mod row7 k=64 vol=k L=12 s=6226 l=7953 e=13
+SP mod row7 k=64 vol=k L=18 s=6226 l=7915 e=19
+SP mod row7 k=64 vol=k L=24 s=6226 l=7921 e=25
+SP mod row7 k=64 vol=k L=30 s=6226 l=7941 e=31
+SP mod row7 k=64 vol=k L=36 s=6232 l=7921 e=37
+SP mod row7 k=64 vol=k L=42 s=6406 l=8265 e=43
+SP mod row7 k=64 vol=k L=48 s=6624 l=8477 e=49
+SP mod row7 k=64 vol=k L=54 s=6628 l=8629 e=55
+SP mod row7 k=64 vol=k L=60 s=6544 l=8611 e=61
+SP mod row7 k=64 vol=k L=66 s=6666 l=8517 e=67
+SP mod row7 k=64 vol=k L=72 s=6650 l=8521 e=73
+SP mod row7 k=64 vol=k L=78 s=6586 l=8437 e=79
+SP mod row7 k=64 vol=k L=84 s=6612 l=8457 e=85
+SP mod row7 k=64 vol=k L=90 s=6490 l=8329 e=91
+SP mod row7 k=64 vol=k L=96 s=6430 l=8319 e=97
+SP mod row7 k=64 vol=k L=102 s=6520 l=8365 e=103
+SP mod row7 k=64 vol=k L=108 s=6596 l=8617 e=109
+SP mod row7 k=64 vol=k L=114 s=6494 l=8531 e=115
+SP mod row7 k=64 vol=k L=120 s=6636 l=8507 e=121
+SP mod row7 k=64 vol=k L=126 s=6716 l=8595 e=127
+SP mod row7 k=64 vol=k L=132 s=6674 l=8537 e=133
+SP mod row7 k=64 vol=k L=138 s=6536 l=8381 e=139
+SP mod row7 k=64 vol=k L=144 s=6558 l=8435 e=145
+SP mod row7 k=64 vol=k L=150 s=6468 l=8325 e=151
+SP mod row7 k=64 vol=k L=156 s=6398 l=8243 e=157
+SP mod row7 k=64 vol=k L=162 s=6492 l=8377 e=163
+SP mod row7 k=64 vol=k L=168 s=6536 l=8381 e=169
+SP mod row7 k=64 vol=k L=174 s=6588 l=8615 e=175
+SP mod row7 k=64 vol=k L=180 s=6664 l=8541 e=181
+SP mod row7 k=64 vol=k L=186 s=6714 l=8559 e=187
+SP mod row7 k=64 vol=k L=192 s=6612 l=8515 e=193
+SP mod row7 k=64 vol=k L=198 s=6544 l=8407 e=199
+SP mod row7 k=64 vol=k L=204 s=6560 l=8405 e=205
+SP mod row7 k=64 vol=k L=210 s=6456 l=8333 e=211
+SP mod row7 k=64 vol=k L=216 s=6460 l=8301 e=217
+SP mod row7 k=64 vol=k L=222 s=6600 l=8445 e=223
+SP mod row7 k=64 vol=k L=228 s=6562 l=8621 e=229
+SP mod row7 k=64 vol=k L=234 s=6576 l=8591 e=235
+SP mod row7 k=64 vol=k L=240 s=6536 l=8407 e=241
+SP mod row7 k=64 vol=k L=246 s=6670 l=8559 e=247
+SP mod row7 k=64 vol=k L=252 s=6576 l=8457 e=253
+SP mod row7 k=64 vol=k L=258 s=6612 l=8457 e=259
+SP mod row7 k=64 vol=k L=264 s=6480 l=8341 e=265
+SP mod row7 k=64 vol=k L=270 s=6418 l=8263 e=271
+SP mod row7 k=64 vol=k L=276 s=6316 l=8167 e=277
+SP mod row7 k=64 vol=k L=282 s=6586 l=8411 e=283
+SP mod row7 k=64 vol=k L=288 s=6558 l=8585 e=289
+SP mod row7 k=64 vol=k L=294 s=6730 l=8607 e=295
+SP mod row7 k=64 vol=k L=300 s=6706 l=8587 e=301
+SP mod row7 k=64 vol=k L=306 s=6608 l=8453 e=307
+SP mod row7 k=64 vol=k L=312 s=6576 l=8465 e=313
+SP mod row7 k=64 vol=k L=318 s=6564 l=8415 e=319
+SP mod row7 k=64 vol=k L=324 s=6464 l=8309 e=325
+SP mod row7 k=64 vol=k L=330 s=6540 l=8417 e=331
+SP mod row7 k=64 vol=k L=336 s=6442 l=8293 e=337
+SP mod row7 k=64 vol=k L=342 s=6596 l=8441 e=343
+SP mod row7 k=64 vol=k L=348 s=6542 l=8603 e=349
+SP mod row7 k=64 vol=k L=354 s=6706 l=8557 e=355
+SP mod row7 k=64 vol=k L=360 s=6714 l=8611 e=361
+SP mod row7 k=64 vol=k L=366 s=6576 l=8431 e=367
+SP mod row7 k=64 vol=k L=372 s=6620 l=8465 e=373
+SP mod row7 k=64 vol=k L=378 s=6568 l=8429 e=379
+SP mod row7 k=64 vol=k L=384 s=6436 l=8287 e=385
+SP mod row7 k=64 vol=k L=390 s=6408 l=8253 e=391
+SP mod row7 k=64 vol=k L=396 s=6580 l=8627 e=397
+SP mod row7 k=64 vol=k L=402 s=6582 l=8415 e=403
+SP mod row7 k=64 vol=k L=408 s=6550 l=8577 e=409
+SP mod row7 k=64 vol=k L=414 s=6684 l=8545 e=415
+SP mod row7 k=64 vol=k L=420 s=6670 l=8537 e=421
+SP mod row7 k=64 vol=k L=426 s=6670 l=8541 e=427
+SP mod row7 k=64 vol=k L=432 s=6562 l=8439 e=433
+SP mod row7 k=64 vol=k L=438 s=6524 l=8385 e=439
+SP mod row7 k=64 vol=k L=444 s=6424 l=8295 e=445
+SP mod row7 k=64 vol=k L=450 s=6492 l=8351 e=451
+SP mod row7 k=64 vol=k L=456 s=6616 l=8461 e=457
+SP mod row7 k=64 vol=k L=462 s=6514 l=8515 e=463
+SP mod row7 k=64 vol=k L=468 s=6694 l=8571 e=469
+SP mod row7 k=64 vol=k L=474 s=6662 l=8507 e=475
+SP mod row7 k=64 vol=k L=480 s=6606 l=8509 e=481
+SP mod row7 k=64 vol=k L=486 s=6568 l=8431 e=487
+SP mod row7 k=64 vol=k L=492 s=6524 l=8369 e=493
+SP mod row7 k=64 vol=k L=498 s=6534 l=8411 e=499
+SP mod row7 k=64 vol=k L=504 s=6420 l=8275 e=505
+SP mod row7 k=64 vol=k L=510 s=6660 l=8687 e=511
+SP mod row7 k=64 vol=k L=516 s=6550 l=8411 e=517
+SP mod row7 k=64 vol=k L=522 s=6226 l=7915 e=523
+SP mod row7 k=64 vol=k L=0 s=6226 l=7941 e=1
+SP mod row7 k=64 vol=k L=6 s=6232 l=7929 e=7
+SP mod row7 k=64 vol=k L=12 s=6226 l=7907 e=13
+SP mod row7 k=64 vol=k L=18 s=6226 l=7941 e=19
+SP mod row7 k=64 vol=k L=24 s=6228 l=7923 e=25
+SP mod row7 k=64 vol=k L=30 s=6226 l=7915 e=31
+SP mod row7 k=64 vol=k L=36 s=6240 l=7929 e=37
+SP mod row7 k=64 vol=k L=42 s=6490 l=8341 e=43
+SP mod row7 k=64 vol=k L=48 s=6444 l=8323 e=49
+SP mod row7 k=64 vol=k L=54 s=6518 l=8363 e=55
+SP mod row7 k=64 vol=k L=60 s=6610 l=8653 e=61
+SP mod row7 k=64 vol=k L=66 s=6790 l=8667 e=67
+SP mod row7 k=64 vol=k L=72 s=6564 l=8435 e=73
+SP mod row7 k=64 vol=k L=78 s=6588 l=8439 e=79
+SP mod row7 k=64 vol=k L=84 s=6550 l=8421 e=85
+SP mod row7 k=64 vol=k L=90 s=6488 l=8345 e=91
+SP mod row7 k=64 vol=k L=96 s=6452 l=8303 e=97
+SP mod row7 k=64 vol=k L=102 s=6494 l=8365 e=103
+SP mod row7 k=64 vol=k L=108 s=6612 l=8477 e=109
+SP mod row7 k=64 vol=k L=114 s=6632 l=8649 e=115
+SP mod row7 k=64 vol=k L=120 s=6672 l=8543 e=121
+SP mod row7 k=64 vol=k L=126 s=6634 l=8493 e=127
+SP mod row7 k=64 vol=k L=132 s=6636 l=8527 e=133
+SP mod row7 k=64 vol=k L=138 s=6660 l=8505 e=139
+SP mod row7 k=64 vol=k L=144 s=6592 l=8443 e=145
+SP mod row7 k=64 vol=k L=150 s=6472 l=8333 e=151
+SP mod row7 k=64 vol=k L=156 s=6424 l=8269 e=157
+SP mod row7 k=64 vol=k L=162 s=6352 l=8203 e=163
+SP mod row7 k=64 vol=k L=168 s=6620 l=8653 e=169
+SP mod row7 k=64 vol=k L=174 s=6476 l=8327 e=175
+SP mod row7 k=64 vol=k L=180 s=6674 l=8577 e=181
+SP mod row7 k=64 vol=k L=186 s=6702 l=8573 e=187
+SP mod row7 k=64 vol=k L=192 s=6608 l=8489 e=193
+SP mod row7 k=64 vol=k L=198 s=6596 l=8489 e=199
+SP mod row7 k=64 vol=k L=204 s=6524 l=8395 e=205
+SP mod row7 k=64 vol=k L=210 s=6436 l=8287 e=211
+SP mod row7 k=64 vol=k L=216 s=6338 l=8221 e=217
+SP mod row7 k=64 vol=k L=222 s=6540 l=8385 e=223
+SP mod row7 k=64 vol=k L=228 s=6532 l=8383 e=229
+SP mod row7 k=64 vol=k L=234 s=6616 l=8635 e=235
+SP mod row7 k=64 vol=k L=240 s=6670 l=8541 e=241
+SP mod row7 k=64 vol=k L=246 s=6678 l=8543 e=247
+SP mod row7 k=64 vol=k L=252 s=6584 l=8465 e=253
+SP mod row7 k=64 vol=k L=258 s=6624 l=8469 e=259
+SP mod row7 k=64 vol=k L=264 s=6500 l=8361 e=265
+SP mod row7 k=64 vol=k L=270 s=6406 l=8277 e=271
+SP mod row7 k=64 vol=k L=276 s=6354 l=8219 e=277
+SP mod row7 k=64 vol=k L=282 s=6628 l=8669 e=283
+SP mod row7 k=64 vol=k L=288 s=6586 l=8613 e=289
+SP mod row7 k=64 vol=k L=294 s=6534 l=8229 e=295
+SP mod row7 k=64 vol=k L=300 s=6702 l=8609 e=301
+SP mod row7 k=64 vol=k L=306 s=6674 l=8519 e=307
+SP mod row7 k=64 vol=k L=312 s=6616 l=8483 e=313
+SP mod row7 k=64 vol=k L=318 s=6596 l=8485 e=319
+SP mod row7 k=64 vol=k L=324 s=6442 l=8287 e=325
+SP mod row7 k=64 vol=k L=330 s=6408 l=8247 e=331
+SP mod row7 k=64 vol=k L=336 s=6468 l=8347 e=337
+SP mod row7 k=64 vol=k L=342 s=6456 l=8301 e=343
+SP mod row7 k=64 vol=k L=348 s=6600 l=8645 e=349
+SP mod row7 k=64 vol=k L=354 s=6656 l=8535 e=355
+SP mod row7 k=64 vol=k L=360 s=6642 l=8513 e=361
+SP mod row7 k=64 vol=k L=366 s=6604 l=8485 e=367
+SP mod row7 k=64 vol=k L=372 s=6548 l=8393 e=373
+SP mod row7 k=64 vol=k L=378 s=6576 l=8437 e=379
+SP mod row7 k=64 vol=k L=384 s=6460 l=8337 e=385
+SP mod row7 k=64 vol=k L=390 s=6408 l=8253 e=391
+SP mod row7 k=64 vol=k L=396 s=6306 l=8157 e=397
+SP mod row7 k=64 vol=k L=402 s=6570 l=8611 e=403
+SP mod row7 k=64 vol=k L=408 s=6564 l=8591 e=409
+SP mod row7 k=64 vol=k L=414 s=6620 l=8481 e=415
+SP mod row7 k=64 vol=k L=420 s=6698 l=8591 e=421
+SP mod row7 k=64 vol=k L=426 s=6550 l=8395 e=427
+SP mod row7 k=64 vol=k L=432 s=6604 l=8483 e=433
+SP mod row7 k=64 vol=k L=438 s=6472 l=8359 e=439
+SP mod row7 k=64 vol=k L=444 s=6422 l=8267 e=445
+SP mod row7 k=64 vol=k L=450 s=6516 l=8405 e=451
+SP mod row7 k=64 vol=k L=456 s=6564 l=8409 e=457
+SP mod row7 k=64 vol=k L=462 s=6490 l=8341 e=463
+SP mod row7 k=64 vol=k L=468 s=6678 l=8555 e=469
+SP mod row7 k=64 vol=k L=474 s=6738 l=8583 e=475
+SP mod row7 k=64 vol=k L=480 s=6656 l=8517 e=481
+SP mod row7 k=64 vol=k L=486 s=6592 l=8469 e=487
+SP mod row7 k=64 vol=k L=492 s=6446 l=8291 e=493
+SP mod row7 k=64 vol=k L=498 s=6492 l=8343 e=499
+SP mod row7 k=64 vol=k L=504 s=6492 l=8353 e=505
+SP mod row7 k=64 vol=k L=510 s=6466 l=8311 e=511
+SP mod row7 k=64 vol=k L=516 s=6578 l=8639 e=517
+SP mod row7 k=64 vol=k L=522 s=6226 l=7941 e=523
+SP mod col k=64 vol=k L=0 s=5072 l=6845 e=1
+SP mod col k=64 vol=k L=6 s=5082 l=6849 e=7
+SP mod col k=64 vol=k L=12 s=5082 l=6875 e=13
+SP mod col k=64 vol=k L=18 s=5082 l=6829 e=19
+SP mod col k=64 vol=k L=24 s=5082 l=6849 e=25
+SP mod col k=64 vol=k L=30 s=5094 l=6861 e=31
+SP mod col k=64 vol=k L=36 s=5082 l=6833 e=37
+SP mod col k=64 vol=k L=42 s=5660 l=7447 e=43
+SP mod col k=64 vol=k L=48 s=5626 l=7393 e=49
+SP mod col k=64 vol=k L=54 s=5700 l=7461 e=55
+SP mod col k=64 vol=k L=60 s=5634 l=7569 e=61
+SP mod col k=64 vol=k L=66 s=5598 l=7495 e=67
+SP mod col k=64 vol=k L=72 s=5646 l=7497 e=73
+SP mod col k=64 vol=k L=78 s=5610 l=7481 e=79
+SP mod col k=64 vol=k L=84 s=5710 l=7451 e=85
+SP mod col k=64 vol=k L=90 s=5764 l=7523 e=91
+SP mod col k=64 vol=k L=96 s=5614 l=7381 e=97
+SP mod col k=64 vol=k L=102 s=5672 l=7419 e=103
+SP mod col k=64 vol=k L=108 s=5648 l=7401 e=109
+SP mod col k=64 vol=k L=114 s=5662 l=7429 e=115
+SP mod col k=64 vol=k L=120 s=5618 l=7509 e=121
+SP mod col k=64 vol=k L=126 s=5658 l=7551 e=127
+SP mod col k=64 vol=k L=132 s=5592 l=7463 e=133
+SP mod col k=64 vol=k L=138 s=5726 l=7473 e=139
+SP mod col k=64 vol=k L=144 s=5724 l=7503 e=145
+SP mod col k=64 vol=k L=150 s=5660 l=7427 e=151
+SP mod col k=64 vol=k L=156 s=5542 l=7291 e=157
+SP mod col k=64 vol=k L=162 s=5636 l=7429 e=163
+SP mod col k=64 vol=k L=168 s=5616 l=7383 e=169
+SP mod col k=64 vol=k L=174 s=5646 l=7395 e=175
+SP mod col k=64 vol=k L=180 s=5634 l=7531 e=181
+SP mod col k=64 vol=k L=186 s=5626 l=7505 e=187
+SP mod col k=64 vol=k L=192 s=5766 l=7555 e=193
+SP mod col k=64 vol=k L=198 s=5766 l=7507 e=199
+SP mod col k=64 vol=k L=204 s=5734 l=7487 e=205
+SP mod col k=64 vol=k L=210 s=5604 l=7403 e=211
+SP mod col k=64 vol=k L=216 s=5532 l=7325 e=217
+SP mod col k=64 vol=k L=222 s=5640 l=7387 e=223
+SP mod col k=64 vol=k L=228 s=5676 l=7475 e=229
+SP mod col k=64 vol=k L=234 s=5586 l=7353 e=235
+SP mod col k=64 vol=k L=240 s=5660 l=7517 e=241
+SP mod col k=64 vol=k L=246 s=5656 l=7533 e=247
+SP mod col k=64 vol=k L=252 s=5602 l=7499 e=253
+SP mod col k=64 vol=k L=258 s=5768 l=7521 e=259
+SP mod col k=64 vol=k L=264 s=5684 l=7451 e=265
+SP mod col k=64 vol=k L=270 s=5616 l=7373 e=271
+SP mod col k=64 vol=k L=276 s=5650 l=7449 e=277
+SP mod col k=64 vol=k L=282 s=5686 l=7453 e=283
+SP mod col k=64 vol=k L=288 s=5628 l=7391 e=289
+SP mod col k=64 vol=k L=294 s=5580 l=7483 e=295
+SP mod col k=64 vol=k L=300 s=5594 l=7465 e=301
+SP mod col k=64 vol=k L=306 s=5626 l=7451 e=307
+SP mod col k=64 vol=k L=312 s=5722 l=7497 e=313
+SP mod col k=64 vol=k L=318 s=5744 l=7511 e=319
+SP mod col k=64 vol=k L=324 s=5614 l=7363 e=325
+SP mod col k=64 vol=k L=330 s=5570 l=7359 e=331
+SP mod col k=64 vol=k L=336 s=5604 l=7371 e=337
+SP mod col k=64 vol=k L=342 s=5686 l=7439 e=343
+SP mod col k=64 vol=k L=348 s=5630 l=7423 e=349
+SP mod col k=64 vol=k L=354 s=5644 l=7515 e=355
+SP mod col k=64 vol=k L=360 s=5578 l=7487 e=361
+SP mod col k=64 vol=k L=366 s=5634 l=7479 e=367
+SP mod col k=64 vol=k L=372 s=5728 l=7469 e=373
+SP mod col k=64 vol=k L=378 s=5760 l=7559 e=379
+SP mod col k=64 vol=k L=384 s=5576 l=7343 e=385
+SP mod col k=64 vol=k L=390 s=5564 l=7311 e=391
+SP mod col k=64 vol=k L=396 s=5614 l=7391 e=397
+SP mod col k=64 vol=k L=402 s=5662 l=7429 e=403
+SP mod col k=64 vol=k L=408 s=5608 l=7369 e=409
+SP mod col k=64 vol=k L=414 s=5586 l=7489 e=415
+SP mod col k=64 vol=k L=420 s=5588 l=7459 e=421
+SP mod col k=64 vol=k L=426 s=5812 l=7611 e=427
+SP mod col k=64 vol=k L=432 s=5740 l=7519 e=433
+SP mod col k=64 vol=k L=438 s=5734 l=7501 e=439
+SP mod col k=64 vol=k L=444 s=5614 l=7397 e=445
+SP mod col k=64 vol=k L=450 s=5692 l=7459 e=451
+SP mod col k=64 vol=k L=456 s=5616 l=7383 e=457
+SP mod col k=64 vol=k L=462 s=5544 l=7343 e=463
+SP mod col k=64 vol=k L=468 s=5634 l=7531 e=469
+SP mod col k=64 vol=k L=474 s=5652 l=7517 e=475
+SP mod col k=64 vol=k L=480 s=5614 l=7491 e=481
+SP mod col k=64 vol=k L=486 s=5766 l=7533 e=487
+SP mod col k=64 vol=k L=492 s=5710 l=7457 e=493
+SP mod col k=64 vol=k L=498 s=5680 l=7479 e=499
+SP mod col k=64 vol=k L=504 s=5676 l=7443 e=505
+SP mod col k=64 vol=k L=510 s=5658 l=7405 e=511
+SP mod col k=64 vol=k L=516 s=5616 l=7389 e=517
+SP mod col k=64 vol=k L=522 s=5082 l=6833 e=523
+SP mod col k=64 vol=k L=0 s=5082 l=6881 e=1
+SP mod col k=64 vol=k L=6 s=5082 l=6849 e=7
+SP mod col k=64 vol=k L=12 s=5082 l=6849 e=13
+SP mod col k=64 vol=k L=18 s=5082 l=6861 e=19
+SP mod col k=64 vol=k L=24 s=5082 l=6849 e=25
+SP mod col k=64 vol=k L=30 s=5082 l=6829 e=31
+SP mod col k=64 vol=k L=36 s=5082 l=6859 e=37
+SP mod col k=64 vol=k L=42 s=5696 l=7445 e=43
+SP mod col k=64 vol=k L=48 s=5598 l=7391 e=49
+SP mod col k=64 vol=k L=54 s=5624 l=7377 e=55
+SP mod col k=64 vol=k L=60 s=5664 l=7431 e=61
+SP mod col k=64 vol=k L=66 s=5598 l=7469 e=67
+SP mod col k=64 vol=k L=72 s=5658 l=7523 e=73
+SP mod col k=64 vol=k L=78 s=5762 l=7529 e=79
+SP mod col k=64 vol=k L=84 s=5788 l=7555 e=85
+SP mod col k=64 vol=k L=90 s=5752 l=7499 e=91
+SP mod col k=64 vol=k L=96 s=5602 l=7369 e=97
+SP mod col k=64 vol=k L=102 s=5666 l=7465 e=103
+SP mod col k=64 vol=k L=108 s=5664 l=7425 e=109
+SP mod col k=64 vol=k L=114 s=5692 l=7485 e=115
+SP mod col k=64 vol=k L=120 s=5642 l=7545 e=121
+SP mod col k=64 vol=k L=126 s=5602 l=7479 e=127
+SP mod col k=64 vol=k L=132 s=5622 l=7519 e=133
+SP mod col k=64 vol=k L=138 s=5710 l=7459 e=139
+SP mod col k=64 vol=k L=144 s=5724 l=7477 e=145
+SP mod col k=64 vol=k L=150 s=5668 l=7461 e=151
+SP mod col k=64 vol=k L=156 s=5552 l=7303 e=157
+SP mod col k=64 vol=k L=162 s=5636 l=7403 e=163
+SP mod col k=64 vol=k L=168 s=5620 l=7387 e=169
+SP mod col k=64 vol=k L=174 s=5652 l=7415 e=175
+SP mod col k=64 vol=k L=180 s=5652 l=7523 e=181
+SP mod col k=64 vol=k L=186 s=5634 l=7537 e=187
+SP mod col k=64 vol=k L=192 s=5766 l=7529 e=193
+SP mod col k=64 vol=k L=198 s=5728 l=7521 e=199
+SP mod col k=64 vol=k L=204 s=5682 l=7469 e=205
+SP mod col k=64 vol=k L=210 s=5626 l=7375 e=211
+SP mod col k=64 vol=k L=216 s=5552 l=7345 e=217
+SP mod col k=64 vol=k L=222 s=5626 l=7387 e=223
+SP mod col k=64 vol=k L=228 s=5622 l=7371 e=229
+SP mod col k=64 vol=k L=234 s=5618 l=7411 e=235
+SP mod col k=64 vol=k L=240 s=5650 l=7553 e=241
+SP mod col k=64 vol=k L=246 s=5626 l=7493 e=247
+SP mod col k=64 vol=k L=252 s=5778 l=7571 e=253
+SP mod col k=64 vol=k L=258 s=5732 l=7479 e=259
+SP mod col k=64 vol=k L=264 s=5686 l=7453 e=265
+SP mod col k=64 vol=k L=270 s=5590 l=7379 e=271
+SP mod col k=64 vol=k L=276 s=5670 l=7423 e=277
+SP mod col k=64 vol=k L=282 s=5634 l=7427 e=283
+SP mod col k=64 vol=k L=288 s=5638 l=7419 e=289
+SP mod col k=64 vol=k L=294 s=5624 l=7475 e=295
+SP mod col k=64 vol=k L=300 s=5622 l=7519 e=301
+SP mod col k=64 vol=k L=306 s=5784 l=7531 e=307
+SP mod col k=64 vol=k L=312 s=5750 l=7499 e=313
+SP mod col k=64 vol=k L=318 s=5732 l=7525 e=319
+SP mod col k=64 vol=k L=324 s=5658 l=7407 e=325
+SP mod col k=64 vol=k L=330 s=5634 l=7381 e=331
+SP mod col k=64 vol=k L=336 s=5580 l=7347 e=337
+SP mod col k=64 vol=k L=342 s=5680 l=7433 e=343
+SP mod col k=64 vol=k L=348 s=5620 l=7387 e=349
+SP mod col k=64 vol=k L=354 s=5598 l=7469 e=355
+SP mod col k=64 vol=k L=360 s=5606 l=7473 e=361
+SP mod col k=64 vol=k L=366 s=5770 l=7563 e=367
+SP mod col k=64 vol=k L=372 s=5778 l=7519 e=373
+SP mod col k=64 vol=k L=378 s=5710 l=7457 e=379
+SP mod col k=64 vol=k L=384 s=5588 l=7355 e=385
+SP mod col k=64 vol=k L=390 s=5682 l=7433 e=391
+SP mod col k=64 vol=k L=396 s=5658 l=7417 e=397
+SP mod col k=64 vol=k L=402 s=5686 l=7479 e=403
+SP mod col k=64 vol=k L=408 s=5530 l=7277 e=409
+SP mod col k=64 vol=k L=414 s=5658 l=7521 e=415
+SP mod col k=64 vol=k L=420 s=5650 l=7547 e=421
+SP mod col k=64 vol=k L=426 s=5758 l=7507 e=427
+SP mod col k=64 vol=k L=432 s=5754 l=7539 e=433
+SP mod col k=64 vol=k L=438 s=5724 l=7517 e=439
+SP mod col k=64 vol=k L=444 s=5624 l=7381 e=445
+SP mod col k=64 vol=k L=450 s=5630 l=7423 e=451
+SP mod col k=64 vol=k L=456 s=5674 l=7415 e=457
+SP mod col k=64 vol=k L=462 s=5666 l=7415 e=463
+SP mod col k=64 vol=k L=468 s=5650 l=7547 e=469
+SP mod col k=64 vol=k L=474 s=5610 l=7493 e=475
+SP mod col k=64 vol=k L=480 s=5670 l=7531 e=481
+SP mod col k=64 vol=k L=486 s=5712 l=7505 e=487
+SP mod col k=64 vol=k L=492 s=5730 l=7477 e=493
+SP mod col k=64 vol=k L=498 s=5618 l=7367 e=499
+SP mod col k=64 vol=k L=504 s=5576 l=7369 e=505
+SP mod col k=64 vol=k L=510 s=5658 l=7419 e=511
+SP mod col k=64 vol=k L=516 s=5660 l=7407 e=517
+SP mod col k=64 vol=k L=522 s=5082 l=6881 e=523
+SP mod half k=64 vol=k L=0 s=4606 l=5801 e=0
+SP mod half k=64 vol=k L=6 s=4622 l=5791 e=6
+SP mod half k=64 vol=k L=12 s=4616 l=5791 e=12
+SP mod half k=64 vol=k L=18 s=4622 l=5791 e=18
+SP mod half k=64 vol=k L=24 s=4642 l=5811 e=24
+SP mod half k=64 vol=k L=30 s=4616 l=5805 e=30
+SP mod half k=64 vol=k L=36 s=4622 l=5791 e=36
+SP mod half k=64 vol=k L=42 s=4758 l=6395 e=43
+SP mod half k=64 vol=k L=48 s=4690 l=6315 e=49
+SP mod half k=64 vol=k L=54 s=4758 l=6291 e=55
+SP mod half k=64 vol=k L=60 s=4750 l=6361 e=61
+SP mod half k=64 vol=k L=66 s=4678 l=6425 e=67
+SP mod half k=64 vol=k L=72 s=4686 l=6401 e=73
+SP mod half k=64 vol=k L=78 s=4686 l=6423 e=79
+SP mod half k=64 vol=k L=84 s=4672 l=6393 e=85
+SP mod half k=64 vol=k L=90 s=4622 l=6337 e=91
+SP mod half k=64 vol=k L=96 s=4748 l=6391 e=97
+SP mod half k=64 vol=k L=102 s=4726 l=6343 e=103
+SP mod half k=64 vol=k L=108 s=4798 l=6331 e=109
+SP mod half k=64 vol=k L=114 s=4738 l=6303 e=115
+SP mod half k=64 vol=k L=120 s=4754 l=6485 e=121
+SP mod half k=64 vol=k L=126 s=4760 l=6527 e=127
+SP mod half k=64 vol=k L=132 s=4658 l=6353 e=133
+SP mod half k=64 vol=k L=138 s=4696 l=6455 e=139
+SP mod half k=64 vol=k L=144 s=4632 l=6347 e=145
+SP mod half k=64 vol=k L=150 s=4754 l=6379 e=151
+SP mod half k=64 vol=k L=156 s=4734 l=6345 e=157
+SP mod half k=64 vol=k L=162 s=4696 l=6359 e=163
+SP mod half k=64 vol=k L=168 s=4804 l=6373 e=169
+SP mod half k=64 vol=k L=174 s=4720 l=6279 e=175
+SP mod half k=64 vol=k L=180 s=4776 l=6517 e=181
+SP mod half k=64 vol=k L=186 s=4736 l=6461 e=187
+SP mod half k=64 vol=k L=192 s=4686 l=6401 e=193
+SP mod half k=64 vol=k L=198 s=4632 l=6327 e=199
+SP mod half k=64 vol=k L=204 s=4738 l=6371 e=205
+SP mod half k=64 vol=k L=210 s=4746 l=6383 e=211
+SP mod half k=64 vol=k L=216 s=4726 l=6333 e=217
+SP mod half k=64 vol=k L=222 s=4766 l=6357 e=223
+SP mod half k=64 vol=k L=228 s=4762 l=6321 e=229
+SP mod half k=64 vol=k L=234 s=4724 l=6305 e=235
+SP mod half k=64 vol=k L=240 s=4740 l=6461 e=241
+SP mod half k=64 vol=k L=246 s=4734 l=6475 e=247
+SP mod half k=64 vol=k L=252 s=4686 l=6397 e=253
+SP mod half k=64 vol=k L=258 s=4648 l=6363 e=259
+SP mod half k=64 vol=k L=264 s=4744 l=6381 e=265
+SP mod half k=64 vol=k L=270 s=4812 l=6429 e=271
+SP mod half k=64 vol=k L=276 s=4712 l=6323 e=277
+SP mod half k=64 vol=k L=282 s=4684 l=6327 e=283
+SP mod half k=64 vol=k L=288 s=4766 l=6331 e=289
+SP mod half k=64 vol=k L=294 s=4738 l=6479 e=295
+SP mod half k=64 vol=k L=300 s=4742 l=6469 e=301
+SP mod half k=64 vol=k L=306 s=4678 l=6429 e=307
+SP mod half k=64 vol=k L=312 s=4664 l=6405 e=313
+SP mod half k=64 vol=k L=318 s=4666 l=6395 e=319
+SP mod half k=64 vol=k L=324 s=4772 l=6389 e=325
+SP mod half k=64 vol=k L=330 s=4690 l=6353 e=331
+SP mod half k=64 vol=k L=336 s=4708 l=6309 e=337
+SP mod half k=64 vol=k L=342 s=4804 l=6415 e=343
+SP mod half k=64 vol=k L=348 s=4792 l=6403 e=349
+SP mod half k=64 vol=k L=354 s=4702 l=6427 e=355
+SP mod half k=64 vol=k L=360 s=4730 l=6471 e=361
+SP mod half k=64 vol=k L=366 s=4678 l=6405 e=367
+SP mod half k=64 vol=k L=372 s=4616 l=6325 e=373
+SP mod half k=64 vol=k L=378 s=4622 l=6363 e=379
+SP mod half k=64 vol=k L=384 s=4710 l=6337 e=385
+SP mod half k=64 vol=k L=390 s=4760 l=6377 e=391
+SP mod half k=64 vol=k L=396 s=4772 l=6331 e=397
+SP mod half k=64 vol=k L=402 s=4712 l=6251 e=403
+SP mod half k=64 vol=k L=408 s=4754 l=6319 e=409
+SP mod half k=64 vol=k L=414 s=4744 l=6485 e=415
+SP mod half k=64 vol=k L=420 s=4730 l=6451 e=421
+SP mod half k=64 vol=k L=426 s=4690 l=6401 e=427
+SP mod half k=64 vol=k L=432 s=4686 l=6427 e=433
+SP mod half k=64 vol=k L=438 s=4804 l=6395 e=439
+SP mod half k=64 vol=k L=444 s=4696 l=6333 e=445
+SP mod half k=64 vol=k L=450 s=4734 l=6397 e=451
+SP mod half k=64 vol=k L=456 s=4744 l=6297 e=457
+SP mod half k=64 vol=k L=462 s=4694 l=6279 e=463
+SP mod half k=64 vol=k L=468 s=4730 l=6503 e=469
+SP mod half k=64 vol=k L=474 s=4730 l=6461 e=475
+SP mod half k=64 vol=k L=480 s=4680 l=6421 e=481
+SP mod half k=64 vol=k L=486 s=4680 l=6401 e=487
+SP mod half k=64 vol=k L=492 s=4676 l=6355 e=493
+SP mod half k=64 vol=k L=498 s=4758 l=6395 e=499
+SP mod half k=64 vol=k L=504 s=4754 l=6345 e=505
+SP mod half k=64 vol=k L=510 s=4754 l=6331 e=511
+SP mod half k=64 vol=k L=516 s=4754 l=6313 e=517
+SP mod half k=64 vol=k L=522 s=4616 l=5779 e=522
+SP mod half k=64 vol=k L=0 s=4616 l=5785 e=0
+SP mod half k=64 vol=k L=6 s=4622 l=5765 e=6
+SP mod half k=64 vol=k L=12 s=4616 l=5771 e=12
+SP mod half k=64 vol=k L=18 s=4622 l=5817 e=18
+SP mod half k=64 vol=k L=24 s=4646 l=5815 e=24
+SP mod half k=64 vol=k L=30 s=4616 l=5781 e=30
+SP mod half k=64 vol=k L=36 s=4622 l=5817 e=36
+SP mod half k=64 vol=k L=42 s=4720 l=6331 e=43
+SP mod half k=64 vol=k L=48 s=4716 l=6343 e=49
+SP mod half k=64 vol=k L=54 s=4734 l=6293 e=55
+SP mod half k=64 vol=k L=60 s=4758 l=6343 e=61
+SP mod half k=64 vol=k L=66 s=4752 l=6499 e=67
+SP mod half k=64 vol=k L=72 s=4740 l=6481 e=73
+SP mod half k=64 vol=k L=78 s=4644 l=6365 e=79
+SP mod half k=64 vol=k L=84 s=4616 l=6347 e=85
+SP mod half k=64 vol=k L=90 s=4742 l=6353 e=91
+SP mod half k=64 vol=k L=96 s=4792 l=6423 e=97
+SP mod half k=64 vol=k L=102 s=4776 l=6421 e=103
+SP mod half k=64 vol=k L=108 s=4794 l=6327 e=109
+SP mod half k=64 vol=k L=114 s=4744 l=6351 e=115
+SP mod half k=64 vol=k L=120 s=4770 l=6527 e=121
+SP mod half k=64 vol=k L=126 s=4740 l=6481 e=127
+SP mod half k=64 vol=k L=132 s=4708 l=6455 e=133
+SP mod half k=64 vol=k L=138 s=4684 l=6399 e=139
+SP mod half k=64 vol=k L=144 s=4800 l=6411 e=145
+SP mod half k=64 vol=k L=150 s=4760 l=6377 e=151
+SP mod half k=64 vol=k L=156 s=4758 l=6369 e=157
+SP mod half k=64 vol=k L=162 s=4748 l=6359 e=163
+SP mod half k=64 vol=k L=168 s=4768 l=6323 e=169
+SP mod half k=64 vol=k L=174 s=4724 l=6283 e=175
+SP mod half k=64 vol=k L=180 s=4794 l=6519 e=181
+SP mod half k=64 vol=k L=186 s=4702 l=6435 e=187
+SP mod half k=64 vol=k L=192 s=4674 l=6389 e=193
+SP mod half k=64 vol=k L=198 s=4628 l=6349 e=199
+SP mod half k=64 vol=k L=204 s=4622 l=6347 e=205
+SP mod half k=64 vol=k L=210 s=4716 l=6327 e=211
+SP mod half k=64 vol=k L=216 s=4692 l=6343 e=217
+SP mod half k=64 vol=k L=222 s=4710 l=6313 e=223
+SP mod half k=64 vol=k L=228 s=4776 l=6361 e=229
+SP mod half k=64 vol=k L=234 s=4710 l=6301 e=235
+SP mod half k=64 vol=k L=240 s=4734 l=6475 e=241
+SP mod half k=64 vol=k L=246 s=4668 l=6383 e=247
+SP mod half k=64 vol=k L=252 s=4652 l=6373 e=253
+SP mod half k=64 vol=k L=258 s=4622 l=6363 e=259
+SP mod half k=64 vol=k L=264 s=4762 l=6373 e=265
+SP mod half k=64 vol=k L=270 s=4708 l=6377 e=271
+SP mod half k=64 vol=k L=276 s=4730 l=6341 e=277
+SP mod half k=64 vol=k L=282 s=4708 l=6351 e=283
+SP mod half k=64 vol=k L=288 s=4736 l=6301 e=289
+SP mod half k=64 vol=k L=294 s=4700 l=6415 e=295
+SP mod half k=64 vol=k L=300 s=4754 l=6507 e=301
+SP mod half k=64 vol=k L=306 s=4704 l=6425 e=307
+SP mod half k=64 vol=k L=312 s=4632 l=6321 e=313
+SP mod half k=64 vol=k L=318 s=4824 l=6469 e=319
+SP mod half k=64 vol=k L=324 s=4736 l=6347 e=325
+SP mod half k=64 vol=k L=330 s=4778 l=6389 e=331
+SP mod half k=64 vol=k L=336 s=4796 l=6413 e=337
+SP mod half k=64 vol=k L=342 s=4718 l=6303 e=343
+SP mod half k=64 vol=k L=348 s=4730 l=6315 e=349
+SP mod half k=64 vol=k L=354 s=4740 l=6487 e=355
+SP mod half k=64 vol=k L=360 s=4734 l=6475 e=361
+SP mod half k=64 vol=k L=366 s=4700 l=6447 e=367
+SP mod half k=64 vol=k L=372 s=4632 l=6383 e=373
+SP mod half k=64 vol=k L=378 s=4644 l=6359 e=379
+SP mod half k=64 vol=k L=384 s=4702 l=6359 e=385
+SP mod half k=64 vol=k L=390 s=4744 l=6361 e=391
+SP mod half k=64 vol=k L=396 s=4716 l=6327 e=397
+SP mod half k=64 vol=k L=402 s=4720 l=6315 e=403
+SP mod half k=64 vol=k L=408 s=4778 l=6357 e=409
+SP mod half k=64 vol=k L=414 s=4788 l=6529 e=415
+SP mod half k=64 vol=k L=420 s=4680 l=6427 e=421
+SP mod half k=64 vol=k L=426 s=4724 l=6439 e=427
+SP mod half k=64 vol=k L=432 s=4680 l=6369 e=433
+SP mod half k=64 vol=k L=438 s=4770 l=6399 e=439
+SP mod half k=64 vol=k L=444 s=4748 l=6359 e=445
+SP mod half k=64 vol=k L=450 s=4740 l=6377 e=451
+SP mod half k=64 vol=k L=456 s=4770 l=6351 e=457
+SP mod half k=64 vol=k L=462 s=4726 l=6285 e=463
+SP mod half k=64 vol=k L=468 s=4758 l=6505 e=469
+SP mod half k=64 vol=k L=474 s=4760 l=6513 e=475
+SP mod half k=64 vol=k L=480 s=4708 l=6423 e=481
+SP mod half k=64 vol=k L=486 s=4620 l=6345 e=487
+SP mod half k=64 vol=k L=492 s=4640 l=6345 e=493
+SP mod half k=64 vol=k L=498 s=4782 l=6393 e=499
+SP mod half k=64 vol=k L=504 s=4718 l=6371 e=505
+SP mod half k=64 vol=k L=510 s=4752 l=6355 e=511
+SP mod half k=64 vol=k L=516 s=4786 l=6319 e=517
+SP mod half k=64 vol=k L=522 s=4616 l=5805 e=522
+SP mod row k=64 vol=1 L=0 s=8302 l=10543 e=1
+SP mod row k=64 vol=1 L=6 s=8308 l=10549 e=7
+SP mod row k=64 vol=1 L=12 s=8272 l=10481 e=13
+SP mod row k=64 vol=1 L=18 s=8300 l=10541 e=19
+SP mod row k=64 vol=1 L=24 s=8300 l=10489 e=25
+SP mod row k=64 vol=1 L=30 s=8304 l=10503 e=31
+SP mod row k=64 vol=1 L=36 s=8316 l=10557 e=37
+SP mod row k=64 vol=1 L=42 s=9156 l=11869 e=43
+SP mod row k=64 vol=1 L=48 s=9216 l=11863 e=49
+SP mod row k=64 vol=1 L=54 s=9092 l=11727 e=55
+SP mod row k=64 vol=1 L=60 s=9108 l=11739 e=61
+SP mod row k=64 vol=1 L=66 s=9006 l=11831 e=67
+SP mod row k=64 vol=1 L=72 s=8982 l=11795 e=73
+SP mod row k=64 vol=1 L=78 s=9150 l=11911 e=79
+SP mod row k=64 vol=1 L=84 s=9272 l=11933 e=85
+SP mod row k=64 vol=1 L=90 s=9186 l=11843 e=91
+SP mod row k=64 vol=1 L=96 s=9156 l=11813 e=97
+SP mod row k=64 vol=1 L=102 s=9146 l=11797 e=103
+SP mod row k=64 vol=1 L=108 s=9090 l=11805 e=109
+SP mod row k=64 vol=1 L=114 s=9090 l=11959 e=115
+SP mod row k=64 vol=1 L=120 s=9074 l=11835 e=121
+SP mod row k=64 vol=1 L=126 s=8982 l=11857 e=127
+SP mod row k=64 vol=1 L=132 s=9134 l=11847 e=133
+SP mod row k=64 vol=1 L=138 s=9230 l=11887 e=139
+SP mod row k=64 vol=1 L=144 s=9234 l=11917 e=145
+SP mod row k=64 vol=1 L=150 s=9146 l=11819 e=151
+SP mod row k=64 vol=1 L=156 s=9128 l=11793 e=157
+SP mod row k=64 vol=1 L=162 s=9234 l=12083 e=163
+SP mod row k=64 vol=1 L=168 s=9048 l=11751 e=169
+SP mod row k=64 vol=1 L=174 s=9138 l=11959 e=175
+SP mod row k=64 vol=1 L=180 s=9090 l=11903 e=181
+SP mod row k=64 vol=1 L=186 s=8990 l=11823 e=187
+SP mod row k=64 vol=1 L=192 s=9200 l=11909 e=193
+SP mod row k=64 vol=1 L=198 s=9238 l=11869 e=199
+SP mod row k=64 vol=1 L=204 s=9250 l=11823 e=205
+SP mod row k=64 vol=1 L=210 s=9236 l=11921 e=211
+SP mod row k=64 vol=1 L=216 s=9106 l=11795 e=217
+SP mod row k=64 vol=1 L=222 s=9210 l=12049 e=223
+SP mod row k=64 vol=1 L=228 s=9180 l=11839 e=229
+SP mod row k=64 vol=1 L=234 s=9060 l=11899 e=235
+SP mod row k=64 vol=1 L=240 s=9064 l=11879 e=241
+SP mod row k=64 vol=1 L=246 s=9144 l=11885 e=247
+SP mod row k=64 vol=1 L=252 s=9238 l=11883 e=253
+SP mod row k=64 vol=1 L=258 s=9250 l=11919 e=259
+SP mod row k=64 vol=1 L=264 s=9208 l=11917 e=265
+SP mod row k=64 vol=1 L=270 s=9144 l=11821 e=271
+SP mod row k=64 vol=1 L=276 s=9122 l=11831 e=277
+SP mod row k=64 vol=1 L=282 s=9172 l=12037 e=283
+SP mod row k=64 vol=1 L=288 s=9108 l=11967 e=289
+SP mod row k=64 vol=1 L=294 s=9082 l=11959 e=295
+SP mod row k=64 vol=1 L=300 s=8984 l=11807 e=301
+SP mod row k=64 vol=1 L=306 s=9180 l=11893 e=307
+SP mod row k=64 vol=1 L=312 s=9334 l=11991 e=313
+SP mod row k=64 vol=1 L=318 s=9176 l=11839 e=319
+SP mod row k=64 vol=1 L=324 s=9120 l=11735 e=325
+SP mod row k=64 vol=1 L=330 s=9114 l=11831 e=331
+SP mod row k=64 vol=1 L=336 s=9146 l=11829 e=337
+SP mod row k=64 vol=1 L=342 s=9052 l=11735 e=343
+SP mod row k=64 vol=1 L=348 s=9072 l=11899 e=349
+SP mod row k=64 vol=1 L=354 s=9026 l=11651 e=355
+SP mod row k=64 vol=1 L=360 s=9112 l=11967 e=361
+SP mod row k=64 vol=1 L=366 s=9232 l=11931 e=367
+SP mod row k=64 vol=1 L=372 s=9130 l=11781 e=373
+SP mod row k=64 vol=1 L=378 s=9160 l=11801 e=379
+SP mod row k=64 vol=1 L=384 s=9140 l=11781 e=385
+SP mod row k=64 vol=1 L=390 s=9196 l=11821 e=391
+SP mod row k=64 vol=1 L=396 s=9252 l=12117 e=397
+SP mod row k=64 vol=1 L=402 s=9030 l=11739 e=403
+SP mod row k=64 vol=1 L=408 s=9078 l=11709 e=409
+SP mod row k=64 vol=1 L=414 s=8942 l=11809 e=415
+SP mod row k=64 vol=1 L=420 s=8986 l=11799 e=421
+SP mod row k=64 vol=1 L=426 s=9210 l=11893 e=427
+SP mod row k=64 vol=1 L=432 s=9276 l=11949 e=433
+SP mod row k=64 vol=1 L=438 s=9170 l=11827 e=439
+SP mod row k=64 vol=1 L=444 s=9174 l=11867 e=445
+SP mod row k=64 vol=1 L=450 s=9200 l=11883 e=451
+SP mod row k=64 vol=1 L=456 s=9070 l=11773 e=457
+SP mod row k=64 vol=1 L=462 s=9152 l=12043 e=463
+SP mod row k=64 vol=1 L=468 s=9088 l=11907 e=469
+SP mod row k=64 vol=1 L=474 s=9010 l=11843 e=475
+SP mod row k=64 vol=1 L=480 s=9212 l=11933 e=481
+SP mod row k=64 vol=1 L=486 s=9324 l=11981 e=487
+SP mod row k=64 vol=1 L=492 s=9272 l=11897 e=493
+SP mod row k=64 vol=1 L=498 s=9150 l=11783 e=499
+SP mod row k=64 vol=1 L=504 s=9154 l=11837 e=505
+SP mod row k=64 vol=1 L=510 s=9258 l=12077 e=511
+SP mod row k=64 vol=1 L=516 s=9172 l=12017 e=517
+SP mod row k=64 vol=1 L=522 s=8294 l=10535 e=523
+SP mod row k=64 vol=1 L=0 s=8328 l=10543 e=1
+SP mod row k=64 vol=1 L=6 s=8316 l=10531 e=7
+SP mod row k=64 vol=1 L=12 s=8334 l=10543 e=13
+SP mod row k=64 vol=1 L=18 s=8278 l=10493 e=19
+SP mod row k=64 vol=1 L=24 s=8300 l=10541 e=25
+SP mod row k=64 vol=1 L=30 s=8268 l=10469 e=31
+SP mod row k=64 vol=1 L=36 s=8300 l=10501 e=37
+SP mod row k=64 vol=1 L=42 s=9096 l=11781 e=43
+SP mod row k=64 vol=1 L=48 s=9140 l=11849 e=49
+SP mod row k=64 vol=1 L=54 s=9110 l=11979 e=55
+SP mod row k=64 vol=1 L=60 s=9068 l=11893 e=61
+SP mod row k=64 vol=1 L=66 s=9096 l=11989 e=67
+SP mod row k=64 vol=1 L=72 s=9036 l=11907 e=73
+SP mod row k=64 vol=1 L=78 s=9250 l=11881 e=79
+SP mod row k=64 vol=1 L=84 s=9248 l=11899 e=85
+SP mod row k=64 vol=1 L=90 s=9130 l=11825 e=91
+SP mod row k=64 vol=1 L=96 s=9186 l=11899 e=97
+SP mod row k=64 vol=1 L=102 s=9082 l=11781 e=103
+SP mod row k=64 vol=1 L=108 s=9208 l=11839 e=109
+SP mod row k=64 vol=1 L=114 s=9070 l=11795 e=115
+SP mod row k=64 vol=1 L=120 s=9094 l=11921 e=121
+SP mod row k=64 vol=1 L=126 s=9034 l=11847 e=127
+SP mod row k=64 vol=1 L=132 s=9164 l=11899 e=133
+SP mod row k=64 vol=1 L=138 s=9288 l=11945 e=139
+SP mod row k=64 vol=1 L=144 s=9244 l=11917 e=145
+SP mod row k=64 vol=1 L=150 s=9164 l=11831 e=151
+SP mod row k=64 vol=1 L=156 s=9130 l=11815 e=157
+SP mod row k=64 vol=1 L=162 s=9258 l=11903 e=163
+SP mod row k=64 vol=1 L=168 s=9172 l=12037 e=169
+SP mod row k=64 vol=1 L=174 s=9032 l=11743 e=175
+SP mod row k=64 vol=1 L=180 s=9124 l=11963 e=181
+SP mod row k=64 vol=1 L=186 s=8960 l=11781 e=187
+SP mod row k=64 vol=1 L=192 s=9204 l=11913 e=193
+SP mod row k=64 vol=1 L=198 s=9276 l=11973 e=199
+SP mod row k=64 vol=1 L=204 s=9220 l=11871 e=205
+SP mod row k=64 vol=1 L=210 s=9094 l=11701 e=211
+SP mod row k=64 vol=1 L=216 s=9136 l=11845 e=217
+SP mod row k=64 vol=1 L=222 s=9084 l=11767 e=223
+SP mod row k=64 vol=1 L=228 s=9062 l=11779 e=229
+SP mod row k=64 vol=1 L=234 s=9146 l=11985 e=235
+SP mod row k=64 vol=1 L=240 s=9036 l=11855 e=241
+SP mod row k=64 vol=1 L=246 s=9270 l=11937 e=247
+SP mod row k=64 vol=1 L=252 s=9208 l=11917 e=253
+SP mod row k=64 vol=1 L=258 s=9226 l=11891 e=259
+SP mod row k=64 vol=1 L=264 s=9198 l=11863 e=265
+SP mod row k=64 vol=1 L=270 s=9122 l=11825 e=271
+SP mod row k=64 vol=1 L=276 s=9304 l=12143 e=277
+SP mod row k=64 vol=1 L=282 s=9206 l=12051 e=283
+SP mod row k=64 vol=1 L=288 s=9156 l=11989 e=289
+SP mod row k=64 vol=1 L=294 s=9066 l=11931 e=295
+SP mod row k=64 vol=1 L=300 s=9010 l=11849 e=301
+SP mod row k=64 vol=1 L=306 s=9264 l=11957 e=307
+SP mod row k=64 vol=1 L=312 s=9328 l=11989 e=313
+SP mod row k=64 vol=1 L=318 s=9246 l=11955 e=319
+SP mod row k=64 vol=1 L=324 s=9088 l=11771 e=325
+SP mod row k=64 vol=1 L=330 s=9112 l=11753 e=331
+SP mod row k=64 vol=1 L=336 s=9180 l=11873 e=337
+SP mod row k=64 vol=1 L=342 s=9122 l=11831 e=343
+SP mod row k=64 vol=1 L=348 s=9128 l=11773 e=349
+SP mod row k=64 vol=1 L=354 s=9012 l=11903 e=355
+SP mod row k=64 vol=1 L=360 s=9044 l=11863 e=361
+SP mod row k=64 vol=1 L=366 s=9108 l=11843 e=367
+SP mod row k=64 vol=1 L=372 s=9238 l=11889 e=373
+SP mod row k=64 vol=1 L=378 s=9200 l=11831 e=379
+SP mod row k=64 vol=1 L=384 s=9074 l=11713 e=385
+SP mod row k=64 vol=1 L=390 s=9084 l=11781 e=391
+SP mod row k=64 vol=1 L=396 s=9094 l=11725 e=397
+SP mod row k=64 vol=1 L=402 s=9122 l=11969 e=403
+SP mod row k=64 vol=1 L=408 s=9206 l=12045 e=409
+SP mod row k=64 vol=1 L=414 s=9044 l=11857 e=415
+SP mod row k=64 vol=1 L=420 s=9014 l=11841 e=421
+SP mod row k=64 vol=1 L=426 s=9132 l=11867 e=427
+SP mod row k=64 vol=1 L=432 s=9268 l=11963 e=433
+SP mod row k=64 vol=1 L=438 s=9154 l=11785 e=439
+SP mod row k=64 vol=1 L=444 s=9096 l=11753 e=445
+SP mod row k=64 vol=1 L=450 s=9186 l=11875 e=451
+SP mod row k=64 vol=1 L=456 s=9228 l=12093 e=457
+SP mod row k=64 vol=1 L=462 s=9042 l=11673 e=463
+SP mod row k=64 vol=1 L=468 s=9156 l=11995 e=469
+SP mod row k=64 vol=1 L=474 s=9090 l=11949 e=475
+SP mod row k=64 vol=1 L=480 s=9228 l=11911 e=481
+SP mod row k=64 vol=1 L=486 s=9270 l=11953 e=487
+SP mod row k=64 vol=1 L=492 s=9252 l=11919 e=493
+SP mod row k=64 vol=1 L=498 s=9102 l=11733 e=499
+SP mod row k=64 vol=1 L=504 s=9156 l=11821 e=505
+SP mod row k=64 vol=1 L=510 s=9088 l=11753 e=511
+SP mod row k=64 vol=1 L=516 s=9184 l=12013 e=517
+SP mod row k=64 vol=1 L=522 s=8264 l=10455 e=523
+SP mod col k=64 vol=k off L=0 s=5072 l=6871 e=1
+SP mod col k=64 vol=k off L=6 s=5082 l=6849 e=7
+SP mod col k=64 vol=k off L=12 s=5082 l=6841 e=13
+SP mod col k=64 vol=k off L=18 s=5084 l=6859 e=19
+SP mod col k=64 vol=k off L=24 s=5082 l=6849 e=25
+SP mod col k=64 vol=k off L=30 s=5082 l=6871 e=31
+SP mod col k=64 vol=k off L=36 s=5082 l=6831 e=37
+SP mod col k=64 vol=k off L=42 s=5082 l=6849 e=43
+SP mod col k=64 vol=k off L=48 s=5092 l=6891 e=49
+SP mod col k=64 vol=k off L=54 s=5082 l=6837 e=55
+SP mod col k=64 vol=k off L=60 s=5094 l=6861 e=61
+SP mod col k=64 vol=k off L=66 s=5082 l=6859 e=67
+SP mod col k=64 vol=k off L=72 s=5084 l=6851 e=73
+SP mod col k=64 vol=k off L=78 s=5082 l=6849 e=79
+SP mod col k=64 vol=k off L=84 s=5082 l=6855 e=85
+SP mod col k=64 vol=k off L=90 s=5082 l=6849 e=91
+SP mod col k=64 vol=k off L=96 s=5082 l=6865 e=97
+SP mod col k=64 vol=k off L=102 s=5082 l=6859 e=103
+SP mod col k=64 vol=k off L=108 s=5082 l=6849 e=109
+SP mod col k=64 vol=k off L=114 s=5082 l=6869 e=115
+SP mod col k=64 vol=k off L=120 s=5082 l=6841 e=121
+SP mod col k=64 vol=k off L=126 s=5082 l=6849 e=127
+SP mod col k=64 vol=k off L=132 s=5082 l=6871 e=133
+SP mod col k=64 vol=k off L=138 s=5082 l=6829 e=139
+SP mod col k=64 vol=k off L=144 s=5082 l=6849 e=145
+SP mod col k=64 vol=k off L=150 s=5082 l=6859 e=151
+SP mod col k=64 vol=k off L=156 s=5082 l=6831 e=157
+SP mod col k=64 vol=k off L=162 s=5082 l=6849 e=163
+SP mod col k=64 vol=k off L=168 s=5082 l=6855 e=169
+SP mod col k=64 vol=k off L=174 s=5084 l=6851 e=175
+SP mod col k=64 vol=k off L=180 s=5094 l=6861 e=181
+SP mod col k=64 vol=k off L=186 s=5098 l=6897 e=187
+SP mod col k=64 vol=k off L=192 s=5082 l=6849 e=193
+SP mod col k=64 vol=k off L=198 s=5082 l=6865 e=199
+SP mod col k=64 vol=k off L=204 s=5082 l=6835 e=205
+SP mod col k=64 vol=k off L=210 s=5104 l=6871 e=211
+SP mod col k=64 vol=k off L=216 s=5082 l=6863 e=217
+SP mod col k=64 vol=k off L=222 s=5082 l=6835 e=223
+SP mod col k=64 vol=k off L=228 s=5082 l=6849 e=229
+SP mod col k=64 vol=k off L=234 s=5082 l=6881 e=235
+SP mod col k=64 vol=k off L=240 s=5082 l=6837 e=241
+SP mod col k=64 vol=k off L=246 s=5082 l=6849 e=247
+SP mod col k=64 vol=k off L=252 s=5082 l=6855 e=253
+SP mod col k=64 vol=k off L=258 s=5082 l=6855 e=259
+SP mod col k=64 vol=k off L=264 s=5082 l=6875 e=265
+SP mod col k=64 vol=k off L=270 s=5082 l=6855 e=271
+SP mod col k=64 vol=k off L=276 s=5082 l=6849 e=277
+SP mod col k=64 vol=k off L=282 s=5082 l=6865 e=283
+SP mod col k=64 vol=k off L=288 s=5082 l=6829 e=289
+SP mod col k=64 vol=k off L=294 s=5104 l=6871 e=295
+SP mod col k=64 vol=k off L=300 s=5082 l=6857 e=301
+SP mod col k=64 vol=k off L=306 s=5082 l=6841 e=307
+SP mod col k=64 vol=k off L=312 s=5082 l=6849 e=313
+SP mod col k=64 vol=k off L=318 s=5082 l=6881 e=319
+SP mod col k=64 vol=k off L=324 s=5082 l=6833 e=325
+SP mod col k=64 vol=k off L=330 s=5082 l=6849 e=331
+SP mod col k=64 vol=k off L=336 s=5082 l=6859 e=337
+SP mod col k=64 vol=k off L=342 s=5096 l=6843 e=343
+SP mod col k=64 vol=k off L=348 s=5082 l=6875 e=349
+SP mod col k=64 vol=k off L=354 s=5082 l=6831 e=355
+SP mod col k=64 vol=k off L=360 s=5082 l=6849 e=361
+SP mod col k=64 vol=k off L=366 s=5082 l=6875 e=367
+SP mod col k=64 vol=k off L=372 s=5088 l=6847 e=373
+SP mod col k=64 vol=k off L=378 s=5110 l=6877 e=379
+SP mod col k=64 vol=k off L=384 s=5082 l=6855 e=385
+SP mod col k=64 vol=k off L=390 s=5082 l=6829 e=391
+SP mod col k=64 vol=k off L=396 s=5082 l=6849 e=397
+SP mod col k=64 vol=k off L=402 s=5082 l=6881 e=403
+SP mod col k=64 vol=k off L=408 s=5082 l=6833 e=409
+SP mod col k=64 vol=k off L=414 s=5082 l=6849 e=415
+SP mod col k=64 vol=k off L=420 s=5082 l=6845 e=421
+SP mod col k=64 vol=k off L=426 s=5092 l=6839 e=427
+SP mod col k=64 vol=k off L=432 s=5082 l=6875 e=433
+SP mod col k=64 vol=k off L=438 s=5082 l=6835 e=439
+SP mod col k=64 vol=k off L=444 s=5082 l=6839 e=445
+SP mod col k=64 vol=k off L=450 s=5082 l=6875 e=451
+SP mod col k=64 vol=k off L=456 s=5082 l=6841 e=457
+SP mod col k=64 vol=k off L=462 s=5106 l=6873 e=463
+SP mod col k=64 vol=k off L=468 s=5094 l=6861 e=469
+SP mod col k=64 vol=k off L=474 s=5094 l=6841 e=475
+SP mod col k=64 vol=k off L=480 s=5082 l=6849 e=481
+SP mod col k=64 vol=k off L=486 s=5082 l=6881 e=487
+SP mod col k=64 vol=k off L=492 s=5082 l=6841 e=493
+SP mod col k=64 vol=k off L=498 s=5082 l=6875 e=499
+SP mod col k=64 vol=k off L=504 s=5082 l=6855 e=505
+SP mod col k=64 vol=k off L=510 s=5082 l=6833 e=511
+SP mod col k=64 vol=k off L=516 s=5082 l=6875 e=517
+SP mod col k=64 vol=k off L=522 s=5082 l=6829 e=523
+SP mod col k=64 vol=k off L=0 s=5082 l=6829 e=1
+SP mod col k=64 vol=k off L=6 s=5082 l=6875 e=7
+SP mod col k=64 vol=k off L=12 s=5084 l=6833 e=13
+SP mod col k=64 vol=k off L=18 s=5082 l=6861 e=19
+SP mod col k=64 vol=k off L=24 s=5082 l=6849 e=25
+SP mod col k=64 vol=k off L=30 s=5082 l=6843 e=31
+SP mod col k=64 vol=k off L=36 s=5082 l=6859 e=37
+SP mod col k=64 vol=k off L=42 s=5082 l=6849 e=43
+SP mod col k=64 vol=k off L=48 s=5088 l=6835 e=49
+SP mod col k=64 vol=k off L=54 s=5082 l=6881 e=55
+SP mod col k=64 vol=k off L=60 s=5082 l=6849 e=61
+SP mod col k=64 vol=k off L=66 s=5082 l=6829 e=67
+SP mod col k=64 vol=k off L=72 s=5082 l=6875 e=73
+SP mod col k=64 vol=k off L=78 s=5082 l=6849 e=79
+SP mod col k=64 vol=k off L=84 s=5100 l=6859 e=85
+SP mod col k=64 vol=k off L=90 s=5082 l=6849 e=91
+SP mod col k=64 vol=k off L=96 s=5082 l=6829 e=97
+SP mod col k=64 vol=k off L=102 s=5082 l=6881 e=103
+SP mod col k=64 vol=k off L=108 s=5082 l=6875 e=109
+SP mod col k=64 vol=k off L=114 s=5088 l=6847 e=115
+SP mod col k=64 vol=k off L=120 s=5082 l=6865 e=121
+SP mod col k=64 vol=k off L=126 s=5082 l=6849 e=127
+SP mod col k=64 vol=k off L=132 s=5082 l=6841 e=133
+SP mod col k=64 vol=k off L=138 s=5082 l=6881 e=139
+SP mod col k=64 vol=k off L=144 s=5082 l=6849 e=145
+SP mod col k=64 vol=k off L=150 s=5082 l=6841 e=151
+SP mod col k=64 vol=k off L=156 s=5082 l=6881 e=157
+SP mod col k=64 vol=k off L=162 s=5082 l=6849 e=163
+SP mod col k=64 vol=k off L=168 s=5082 l=6841 e=169
+SP mod col k=64 vol=k off L=174 s=5082 l=6849 e=175
+SP mod col k=64 vol=k off L=180 s=5096 l=6863 e=181
+SP mod col k=64 vol=k off L=186 s=5082 l=6881 e=187
+SP mod col k=64 vol=k off L=192 s=5082 l=6823 e=193
+SP mod col k=64 vol=k off L=198 s=5082 l=6841 e=199
+SP mod col k=64 vol=k off L=204 s=5082 l=6865 e=205
+SP mod col k=64 vol=k off L=210 s=5082 l=6849 e=211
+SP mod col k=64 vol=k off L=216 s=5104 l=6863 e=217
+SP mod col k=64 vol=k off L=222 s=5082 l=6859 e=223
+SP mod col k=64 vol=k off L=228 s=5082 l=6849 e=229
+SP mod col k=64 vol=k off L=234 s=5082 l=6831 e=235
+SP mod col k=64 vol=k off L=240 s=5082 l=6855 e=241
+SP mod col k=64 vol=k off L=246 s=5082 l=6849 e=247
+SP mod col k=64 vol=k off L=252 s=5082 l=6829 e=253
+SP mod col k=64 vol=k off L=258 s=5082 l=6875 e=259
+SP mod col k=64 vol=k off L=264 s=5096 l=6863 e=265
+SP mod col k=64 vol=k off L=270 s=5082 l=6881 e=271
+SP mod col k=64 vol=k off L=276 s=5082 l=6823 e=277
+SP mod col k=64 vol=k off L=282 s=5082 l=6829 e=283
+SP mod col k=64 vol=k off L=288 s=5082 l=6863 e=289
+SP mod col k=64 vol=k off L=294 s=5082 l=6849 e=295
+SP mod col k=64 vol=k off L=300 s=5110 l=6859 e=301
+SP mod col k=64 vol=k off L=306 s=5082 l=6863 e=307
+SP mod col k=64 vol=k off L=312 s=5082 l=6849 e=313
+SP mod col k=64 vol=k off L=318 s=5082 l=6839 e=319
+SP mod col k=64 vol=k off L=324 s=5082 l=6861 e=325
+SP mod col k=64 vol=k off L=330 s=5082 l=6849 e=331
+SP mod col k=64 vol=k off L=336 s=5082 l=6829 e=337
+SP mod col k=64 vol=k off L=342 s=5082 l=6865 e=343
+SP mod col k=64 vol=k off L=348 s=5092 l=6859 e=349
+SP mod col k=64 vol=k off L=354 s=5082 l=6881 e=355
+SP mod col k=64 vol=k off L=360 s=5082 l=6823 e=361
+SP mod col k=64 vol=k off L=366 s=5082 l=6849 e=367
+SP mod col k=64 vol=k off L=372 s=5094 l=6893 e=373
+SP mod col k=64 vol=k off L=378 s=5082 l=6849 e=379
+SP mod col k=64 vol=k off L=384 s=5110 l=6857 e=385
+SP mod col k=64 vol=k off L=390 s=5082 l=6865 e=391
+SP mod col k=64 vol=k off L=396 s=5082 l=6849 e=397
+SP mod col k=64 vol=k off L=402 s=5082 l=6835 e=403
+SP mod col k=64 vol=k off L=408 s=5082 l=6857 e=409
+SP mod col k=64 vol=k off L=414 s=5082 l=6849 e=415
+SP mod col k=64 vol=k off L=420 s=5082 l=6867 e=421
+SP mod col k=64 vol=k off L=426 s=5082 l=6855 e=427
+SP mod col k=64 vol=k off L=432 s=5092 l=6859 e=433
+SP mod col k=64 vol=k off L=438 s=5082 l=6881 e=439
+SP mod col k=64 vol=k off L=444 s=5082 l=6855 e=445
+SP mod col k=64 vol=k off L=450 s=5094 l=6861 e=451
+SP mod col k=64 vol=k off L=456 s=5082 l=6881 e=457
+SP mod col k=64 vol=k off L=462 s=5082 l=6849 e=463
+SP mod col k=64 vol=k off L=468 s=5094 l=6851 e=469
+SP mod col k=64 vol=k off L=474 s=5082 l=6859 e=475
+SP mod col k=64 vol=k off L=480 s=5082 l=6849 e=481
+SP mod col k=64 vol=k off L=486 s=5082 l=6833 e=487
+SP mod col k=64 vol=k off L=492 s=5082 l=6863 e=493
+SP mod col k=64 vol=k off L=498 s=5082 l=6849 e=499
+SP mod col k=64 vol=k off L=504 s=5082 l=6857 e=505
+SP mod col k=64 vol=k off L=510 s=5082 l=6867 e=511
+SP mod col k=64 vol=k off L=516 s=5092 l=6859 e=517
+SP mod col k=64 vol=k off L=522 s=5082 l=6867 e=523
+SO tri alt k=16 w=0 s=2090 l=4051
+SO tri alt k=16 w=40 s=2024 l=4013
+SO tri alt k=16 w=80 s=2048 l=4067
+SO tri alt k=16 w=120 s=2048 l=4037
+SO tri alt k=16 w=160 s=2012 l=4047
+SO tri alt k=16 w=200 s=2012 l=4011
+SO tri alt k=16 w=240 s=2014 l=3977
+SO tri alt k=16 w=280 s=2060 l=4047
+SO tri alt k=16 w=320 s=2028 l=4227
+SO tri alt k=16 w=360 s=2056 l=4195
+SO tri alt k=16 w=400 s=2028 l=4197
+SO tri alt k=16 w=440 s=2018 l=4195
+SO tri alt k=16 w=480 s=2018 l=4145
+SO tri alt k=16 w=520 s=2058 l=4197
+SO tri alt k=16 w=560 s=2032 l=4177
+SO tri alt k=16 w=600 s=2046 l=4145
+SO tri alt k=16 w=640 s=2046 l=4185
+SO tri alt k=16 w=680 s=2022 l=4161
+SO tri alt k=16 w=720 s=2120 l=4131
+SO tri alt k=16 w=760 s=2226 l=4177
+SO tri alt k=16 w=800 s=2210 l=4207
+SO tri alt k=16 w=840 s=2194 l=4145
+SO tri alt k=16 w=880 s=2162 l=4171
+SO tri alt k=16 w=920 s=2212 l=4163
+SO tri alt k=16 w=960 s=2168 l=4105
+SO tri alt k=16 w=1000 s=2174 l=4125
+SO tri alt k=16 w=1040 s=2196 l=4153
+SO tri alt k=16 w=1080 s=2226 l=4307
+SO tri alt k=16 w=1120 s=2216 l=4335
+SO tri alt k=16 w=1160 s=2162 l=4295
+SO tri alt k=16 w=1200 s=2116 l=4255
+SO tri alt k=16 w=1240 s=2098 l=4231
+SO tri alt k=16 w=1280 s=2094 l=4221
+SO tri alt k=16 w=1320 s=2068 l=4201
+SO tri alt k=16 w=1360 s=2090 l=4213
+SO tri alt k=16 w=1400 s=2070 l=4177
+SO tri alt k=16 w=1440 s=2276 l=4271
+SO tri alt k=16 w=1480 s=2136 l=4269
+SO tri alt k=16 w=1520 s=2226 l=4235
+SO tri alt k=16 w=1560 s=2286 l=4237
+SO tri alt k=16 w=1600 s=2216 l=4225
+SO tri alt k=16 w=1640 s=2176 l=4127
+SO tri alt k=16 w=1680 s=2178 l=4199
+SO tri alt k=16 w=1720 s=2182 l=4159
+SO tri alt k=16 w=1760 s=2214 l=4161
+SO tri alt k=16 w=1800 s=2222 l=4173
+SO tri alt k=16 w=1840 s=2184 l=4167
+SO tri alt k=16 w=1880 s=2212 l=4163
+SO tri alt k=16 w=1920 s=2160 l=4143
+SO tri alt k=16 w=1960 s=2216 l=4193
+SO tri alt k=16 w=2000 s=2186 l=4117
+SO tri alt k=16 w=2040 s=2128 l=4105
+SO tri alt k=16 w=2080 s=2096 l=4079
+SO tri alt k=16 w=2120 s=2072 l=3971
+SO tri alt k=16 w=2160 s=2056 l=4041
+SO tri alt k=16 w=2200 s=2018 l=3995
+SO tri alt k=16 w=2240 s=2034 l=3991
+SO tri alt k=16 w=2280 s=2088 l=4039
+SO tri alt k=16 w=2320 s=2252 l=4091
+SO tri alt k=16 w=2360 s=2250 l=4045
+SO tri alt k=16 w=2400 s=2144 l=3997
+SO tri alt k=16 w=2440 s=2194 l=4041
+SO tri alt k=16 w=2480 s=2110 l=3927
+SO tri alt k=16 w=2520 s=2206 l=4001
+SO tri alt k=16 w=2560 s=2182 l=3983
+SO tri alt k=16 w=2600 s=2174 l=3969
+SO tri alt k=16 w=2640 s=2198 l=4007
+SO tri alt k=16 w=2680 s=2156 l=3951
+SO tri alt k=16 w=2720 s=2204 l=4031
+SO tri alt k=16 w=2760 s=2220 l=4041
+SO tri alt k=16 w=2800 s=2234 l=4067
+SO tri alt k=16 w=2840 s=2178 l=3947
+SO tri alt k=16 w=2880 s=2124 l=3951
+SO tri alt k=16 w=2920 s=2110 l=3905
+SO tri alt k=16 w=2960 s=2098 l=3877
+SO tri alt k=16 w=3000 s=2140 l=3909
+SO tri alt k=16 w=3040 s=2034 l=3817
+SO tri alt k=16 w=3080 s=2078 l=3847
+SO tri alt k=16 w=3120 s=2122 l=3959
+SO tri alt k=16 w=3160 s=2120 l=3915
+SO tri alt k=16 w=3200 s=2212 l=3867
+SO tri alt k=16 w=3240 s=2182 l=3873
+SO tri alt k=16 w=3280 s=2130 l=3809
+SO tri alt k=16 w=3320 s=2204 l=3843
+SO tri alt k=16 w=3360 s=2116 l=3813
+SO tri alt k=16 w=3400 s=2196 l=3861
+SO tri alt k=16 w=3440 s=2148 l=3793
+SO tri alt k=16 w=3480 s=2140 l=3805
+SO tri alt k=16 w=3520 s=2178 l=3823
+SO tri alt k=16 w=3560 s=2188 l=3827
+SO tri alt k=16 w=3600 s=2146 l=3833
+SO tri alt k=16 w=3640 s=2200 l=3865
+SO tri alt k=16 w=3680 s=2154 l=3801
+SO tri alt k=16 w=3720 s=2142 l=3833
+SO tri alt k=16 w=3760 s=2100 l=3745
+SO tri alt k=16 w=3800 s=2078 l=3717
+SO tri alt k=16 w=3840 s=2088 l=3759
+SO tri alt k=16 w=3880 s=2096 l=3735
+SO tri alt k=16 w=3920 s=2056 l=3717
+SO tri alt k=16 w=3960 s=2048 l=3713
+SO tri alt k=16 w=4000 s=2156 l=3957
+SO tri alt k=16 w=4040 s=2142 l=3937
+SO tri alt k=16 w=4080 s=2094 l=3929
+SO tri alt k=16 w=4120 s=2072 l=3893
+SO tri alt k=16 w=4160 s=2048 l=3851
+SO tri alt k=16 w=4200 s=2040 l=3861
+SO tri alt k=16 w=4240 s=2018 l=3845
+SO tri alt k=16 w=4280 s=2032 l=3853
+SO tri alt k=16 w=4320 s=2032 l=3859
+SO tri alt k=16 w=4360 s=2036 l=3857
+SO tri alt k=16 w=4400 s=2044 l=3883
+SO tri alt k=16 w=4440 s=2030 l=3851
+SO tri alt k=16 w=4480 s=2052 l=3865
+SO tri alt k=16 w=4520 s=2086 l=3907
+SO tri alt k=16 w=4560 s=1988 l=3821
+SO tri alt k=16 w=4600 s=1984 l=3779
+SO tri alt k=16 w=4640 s=1998 l=3825
+SO tri alt k=16 w=4680 s=1980 l=3801
+SO tri alt k=16 w=4720 s=1920 l=3725
+SO tri alt k=16 w=4760 s=1970 l=4005
+SO tri alt k=16 w=4800 s=1952 l=3987
+SO tri alt k=16 w=4840 s=1898 l=3693
+SO tri alt k=16 w=4880 s=2018 l=4017
+SO tri alt k=16 w=4920 s=1992 l=4027
+SO tri alt k=16 w=4960 s=1944 l=3931
+SO tri alt k=16 w=5000 s=1898 l=3907
+SO tri alt k=16 w=5040 s=1920 l=3929
+SO tri alt k=16 w=5080 s=1898 l=3897
+SO tri alt k=16 w=5120 s=1898 l=3917
+SO tri alt k=16 w=5160 s=1898 l=3933
+SO tri alt k=16 w=5200 s=1898 l=3897
+SO tri alt k=16 w=5240 s=1898 l=3891
+SO tri alt k=16 w=5280 s=1898 l=3909
+SO tri alt k=16 w=5320 s=1898 l=3887
+SO tri alt k=16 w=5360 s=1898 l=3889
+SO tri alt k=16 w=5400 s=1898 l=3881
+SO tri alt k=16 w=5440 s=1910 l=3867
+SO tri alt k=16 w=5480 s=1898 l=3871
+SO tri alt k=16 w=5520 s=1898 l=4063
+SO tri alt k=16 w=5560 s=1926 l=4091
+SO tri alt k=16 w=5600 s=1898 l=4063
+SO tri alt k=16 w=5640 s=1898 l=4053
+SO tri alt k=16 w=5680 s=1898 l=4037
+SO tri alt k=16 w=5720 s=1898 l=4069
+SO tri alt k=16 w=5760 s=1898 l=4037
+SO tri alt k=16 w=5800 s=1898 l=4041
+SO tri alt k=16 w=5840 s=1898 l=4041
+SO tri alt k=16 w=5880 s=1898 l=4077
+SO tri alt k=16 w=5920 s=2048 l=4051
+SO tri alt k=16 w=5960 s=2042 l=4041
+SO tri alt k=16 w=6000 s=2060 l=4011
+SO tri alt k=16 w=6040 s=2026 l=4049
+SO tri alt k=16 w=6080 s=2014 l=4017
+SO tri alt k=16 w=6120 s=2008 l=3991
+SO tri alt k=16 w=6160 s=2034 l=4011
+SO tri alt k=16 w=6200 s=2028 l=4013
+SO tri alt k=16 w=6240 s=2036 l=4169
+SO tri alt k=16 w=6280 s=2038 l=4209
+SO tri alt k=16 w=6320 s=2040 l=4173
+SO tri alt k=16 w=6360 s=2044 l=4157
+SO tri alt k=16 w=6400 s=2048 l=4207
+SO tri alt k=16 w=6440 s=2058 l=4197
+SO tri alt k=16 w=6480 s=2052 l=4159
+SO tri alt k=16 w=6520 s=2044 l=4215
+SO tri alt k=16 w=6560 s=2068 l=4201
+SO tri alt k=16 w=6600 s=2042 l=4163
+SO tri alt k=16 w=6640 s=2170 l=4173
+SO tri alt k=16 w=6680 s=2126 l=4139
+SO tri alt k=16 w=6720 s=2184 l=4161
+SO tri alt k=16 w=6760 s=2178 l=4165
+SO tri alt k=16 w=6800 s=2168 l=4145
+SO tri alt k=16 w=6840 s=2164 l=4099
+SO tri alt k=16 w=6880 s=2202 l=4153
+SO tri alt k=16 w=6920 s=2196 l=4153
+SO tri alt k=16 w=6960 s=2230 l=4311
+SO tri alt k=16 w=7000 s=2224 l=4351
+SO tri alt k=16 w=7040 s=2202 l=4335
+SO tri alt k=16 w=7080 s=2160 l=4299
+SO tri alt k=16 w=7120 s=2098 l=4231
+SO tri alt k=16 w=7160 s=2092 l=4213
+SO tri alt k=16 w=7200 s=2078 l=4159
+SO tri alt k=16 w=7240 s=2052 l=4179
+SO tri alt k=16 w=7280 s=2108 l=4241
+SO tri alt k=16 w=7320 s=2100 l=4173
+SO tri alt k=16 w=7360 s=2114 l=4273
+SO tri alt k=16 w=7400 s=2208 l=4201
+SO tri alt k=16 w=7440 s=2286 l=4237
+SO tri alt k=16 w=7480 s=2190 l=4187
+SO tri alt k=16 w=7520 s=2110 l=4113
+SO tri alt k=16 w=7560 s=2210 l=4221
+SO tri alt k=16 w=7600 s=2182 l=4159
+SO tri alt k=16 w=7640 s=2162 l=4145
+SO tri alt k=16 w=7680 s=2222 l=4173
+SO tri alt k=16 w=7720 s=2196 l=4143
+SO tri alt k=16 w=7760 s=2176 l=4101
+SO tri alt k=16 w=7800 s=2236 l=4427
+SO tri alt k=16 w=7840 s=2220 l=4401
+SO tri alt k=16 w=7880 s=2172 l=4299
+SO tri alt k=16 w=7920 s=2156 l=4315
+SO tri alt k=16 w=7960 s=2148 l=4299
+SO tri alt k=16 w=8000 s=2110 l=4217
+SO tri alt k=16 w=8040 s=2048 l=4187
+SO tri alt k=16 w=8080 s=2106 l=4239
+SO tri alt k=16 w=8120 s=2060 l=4183
+SO tri alt k=16 w=8160 s=2260 l=4295
+SO tri alt k=16 w=8200 s=2056 l=4201
+SO tri alt k=16 w=8240 s=2262 l=4255
+SO tri alt k=16 w=8280 s=2184 l=4199
+SO tri alt k=16 w=8320 s=2182 l=4211
+SO tri alt k=16 w=8360 s=2184 l=4149
+SO tri alt k=16 w=8400 s=2176 l=4165
+SO tri alt k=16 w=8440 s=2152 l=4135
+SO tri alt k=16 w=8480 s=2166 l=4143
+SO tri alt k=16 w=8520 s=2188 l=4201
+SO tri alt k=16 w=8560 s=2178 l=4161
+SO tri alt k=16 w=8600 s=2222 l=4181
+SO tri alt k=16 w=8640 s=2164 l=4155
+SO tri alt k=16 w=8680 s=2218 l=4229
+SO tri alt k=16 w=8720 s=2208 l=4191
+SO tri alt k=16 w=8760 s=2130 l=4139
+SO tri alt k=16 w=8800 s=2108 l=4101
+SO tri alt k=16 w=8840 s=2090 l=4047
+SO tri alt k=16 w=8880 s=2088 l=4085
+SO tri alt k=16 w=8920 s=2026 l=3987
+SO tri alt k=16 w=8960 s=2076 l=4033
+SO tri alt k=16 w=9000 s=2102 l=4059
+SO tri alt k=16 w=9040 s=2132 l=4089
+SO tri alt k=16 w=9080 s=2266 l=4105
+SO tri alt k=16 w=9120 s=2232 l=4111
+SO tri alt k=16 w=9160 s=2166 l=4001
+SO tri alt k=16 w=9200 s=2182 l=4009
+SO tri alt k=16 w=9240 s=2190 l=4031
+SO tri alt k=16 w=9280 s=2190 l=4003
+SO tri alt k=16 w=9320 s=2182 l=3983
+SO tri alt k=16 w=9360 s=2142 l=3995
+SO tri alt k=16 w=9400 s=2184 l=3985
+SO tri alt k=16 w=9440 s=2208 l=3993
+SO tri alt k=16 w=9480 s=2178 l=3987
+SO tri alt k=16 w=9520 s=2178 l=3953
+SO tri alt k=16 w=9560 s=2198 l=4015
+SO tri alt k=16 w=9600 s=2198 l=4057
+SO tri alt k=16 w=9640 s=2120 l=3881
+SO tri alt k=16 w=9680 s=2118 l=3927
+SO tri alt k=16 w=9720 s=2026 l=3879
+SO tri alt k=16 w=9760 s=2040 l=3841
+SO tri alt k=16 w=9800 s=2080 l=3889
+SO tri alt k=16 w=9840 s=2028 l=3861
+SO tri alt k=16 w=9880 s=2048 l=3861
+SO tri alt k=16 w=9920 s=2120 l=3947
+SO tri alt k=16 w=9960 s=2084 l=3939
+SO tri alt k=16 w=10000 s=2212 l=3867
+SO tri alt k=16 w=10040 s=2236 l=3875
+SO tri alt k=16 w=10080 s=2126 l=3831
+SO tri alt k=16 w=10120 s=2134 l=3809
+SO tri alt k=16 w=10160 s=2204 l=3853
+SO tri alt k=16 w=10200 s=2184 l=3849
+SO tri alt k=16 w=10240 s=2224 l=3855
+SO tri alt k=16 w=10280 s=2218 l=3857
+SO tri alt k=16 w=10320 s=2196 l=3855
+SO tri alt k=16 w=10360 s=2220 l=3859
+SO tri alt k=16 w=10400 s=2184 l=3855
+SO tri alt k=16 w=10440 s=2160 l=3825
+SO tri alt k=16 w=10480 s=2160 l=3805
+SO tri alt k=16 w=10520 s=2166 l=3831
+SO tri alt k=16 w=10560 s=2054 l=3729
+SO tri alt k=16 w=10600 s=2086 l=3725
+SO tri alt k=16 w=10640 s=2044 l=3723
+SO tri alt k=16 w=10680 s=2086 l=3907
+SO tri alt k=16 w=10720 s=2052 l=3683
+SO tri alt k=16 w=10760 s=2052 l=3873
+SO tri alt k=16 w=10800 s=2084 l=3885
+SO tri alt k=16 w=10840 s=2086 l=3881
+SO tri alt k=16 w=10880 s=2136 l=3953
+SO tri alt k=16 w=10920 s=2034 l=3855
+SO tri alt k=16 w=10960 s=2058 l=3869
+SO tri alt k=16 w=11000 s=2052 l=3873
+SO tri alt k=16 w=11040 s=2050 l=3877
+SO tri alt k=16 w=11080 s=2068 l=3889
+SO tri alt k=16 w=11120 s=2054 l=3883
+SO tri alt k=16 w=11160 s=2040 l=3835
+SO tri alt k=16 w=11200 s=2048 l=3831
+SO tri alt k=16 w=11240 s=2082 l=3877
+SO tri alt k=16 w=11280 s=2076 l=3909
+SO tri alt k=16 w=11320 s=2046 l=3841
+SO tri alt k=16 w=11360 s=1992 l=3799
+SO tri alt k=16 w=11400 s=1970 l=3791
+SO tri alt k=16 w=11440 s=1964 l=3765
+SO tri alt k=16 w=11480 s=1932 l=3753
+SO tri alt k=16 w=11520 s=1976 l=3943
+SO tri alt k=16 w=11560 s=1960 l=3911
+SO tri alt k=16 w=11600 s=2022 l=4007
+SO tri alt k=16 w=11640 s=1968 l=3945
+SO tri alt k=16 w=11680 s=1998 l=3957
+SO tri alt k=16 w=11720 s=1980 l=3983
+SO tri alt k=16 w=11760 s=1940 l=3913
+SO tri alt k=16 w=11800 s=1904 l=3855
+SO tri alt k=16 w=11840 s=1910 l=3931
+SO tri alt k=16 w=11880 s=1904 l=3855
+SO tri alt k=16 w=11920 s=1910 l=3879
+SO tri alt k=16 w=11960 s=1904 l=3907
+SO tri alt k=16 w=12000 s=1898 l=3855
+SO tri alt k=16 w=12040 s=1906 l=3857
+SO tri alt k=16 w=12080 s=1898 l=3881
+SO tri alt k=16 w=12120 s=1904 l=3855
+SO tri alt k=16 w=12160 s=1898 l=3889
+SO tri alt k=16 w=12200 s=1904 l=3855
+SO tri alt k=16 w=12240 s=1898 l=3803
+SO tri alt k=16 w=12280 s=1914 l=4047
+SO tri alt k=16 w=12320 s=1898 l=4063
+SO tri alt k=16 w=12360 s=1904 l=4011
+SO tri alt k=16 w=12400 s=1898 l=4025
+SO tri alt k=16 w=12440 s=1904 l=4037
+SO tri alt k=16 w=12480 s=1898 l=3989
+SO tri alt k=16 w=12520 s=1904 l=4011
+SO tri alt k=16 w=12560 s=1898 l=4013
+SO tri alt k=16 w=12600 s=1904 l=4011
+SO tri alt k=16 w=12640 s=2000 l=4019
+SO tri alt k=16 w=12680 s=2010 l=4013
+SO tri alt k=16 w=12720 s=2012 l=3975
+SO tri alt k=16 w=12760 s=2034 l=4037
+SO spr col k=16 w=0 s=1282 l=2895
+SO spr col k=16 w=40 s=1276 l=2897
+SO spr col k=16 w=80 s=1282 l=2895
+SO spr col k=16 w=120 s=1276 l=2895
+SO spr col k=16 w=160 s=1282 l=2895
+SO spr col k=16 w=200 s=1276 l=2849
+SO spr col k=16 w=240 s=1282 l=2843
+SO spr col k=16 w=280 s=1276 l=2823
+SO spr col k=16 w=320 s=1282 l=2765
+SO spr col k=16 w=360 s=1276 l=2791
+SO spr col k=16 w=400 s=1282 l=2765
+SO spr col k=16 w=440 s=1276 l=2833
+SO spr col k=16 w=480 s=1282 l=2869
+SO spr col k=16 w=520 s=1276 l=2845
+SO spr col k=16 w=560 s=1282 l=2843
+SO spr col k=16 w=600 s=1276 l=2853
+SO spr col k=16 w=640 s=1282 l=2843
+SO spr col k=16 w=680 s=1276 l=2987
+SO spr col k=16 w=720 s=1282 l=3025
+SO spr col k=16 w=760 s=1276 l=3013
+SO spr col k=16 w=800 s=1282 l=2999
+SO spr col k=16 w=840 s=1276 l=3051
+SO spr col k=16 w=880 s=1282 l=3025
+SO spr col k=16 w=920 s=1276 l=3013
+SO spr col k=16 w=960 s=1282 l=2947
+SO spr col k=16 w=1000 s=1276 l=2909
+SO spr col k=16 w=1040 s=1282 l=2921
+SO spr col k=16 w=1080 s=1276 l=2921
+SO spr col k=16 w=1120 s=1282 l=2895
+SO spr col k=16 w=1160 s=1286 l=3017
+SO spr col k=16 w=1200 s=1282 l=2947
+SO spr col k=16 w=1240 s=1276 l=2961
+SO spr col k=16 w=1280 s=1282 l=2999
+SO spr col k=16 w=1320 s=1276 l=2963
+SO spr col k=16 w=1360 s=1282 l=2947
+SO spr col k=16 w=1400 s=1276 l=3105
+SO spr col k=16 w=1440 s=1282 l=3161
+SO spr col k=16 w=1480 s=1276 l=3063
+SO spr col k=16 w=1520 s=1446 l=3201
+SO spr col k=16 w=1560 s=1422 l=3177
+SO spr col k=16 w=1600 s=1324 l=3073
+SO spr col k=16 w=1640 s=1364 l=3101
+SO spr col k=16 w=1680 s=1276 l=3011
+SO spr col k=16 w=1720 s=1294 l=3043
+SO spr col k=16 w=1760 s=1276 l=2999
+SO spr col k=16 w=1800 s=1276 l=2999
+SO spr col k=16 w=1840 s=1276 l=2863
+SO spr col k=16 w=1880 s=1276 l=2843
+SO spr col k=16 w=1920 s=1276 l=2879
+SO spr col k=16 w=1960 s=1284 l=2987
+SO spr col k=16 w=2000 s=1276 l=2973
+SO spr col k=16 w=2040 s=1276 l=2973
+SO spr col k=16 w=2080 s=1276 l=2999
+SO spr col k=16 w=2120 s=1276 l=2983
+SO spr col k=16 w=2160 s=1276 l=2951
+SO spr col k=16 w=2200 s=1276 l=2957
+SO spr col k=16 w=2240 s=1276 l=2925
+SO spr col k=16 w=2280 s=1282 l=2895
+SO spr col k=16 w=2320 s=1276 l=2895
+SO spr col k=16 w=2360 s=1452 l=3195
+SO spr col k=16 w=2400 s=1392 l=3115
+SO spr col k=16 w=2440 s=1412 l=3129
+SO spr col k=16 w=2480 s=1310 l=3085
+SO spr col k=16 w=2520 s=1334 l=3077
+SO spr col k=16 w=2560 s=1280 l=3031
+SO spr col k=16 w=2600 s=1282 l=2973
+SO spr col k=16 w=2640 s=1276 l=2999
+SO spr col k=16 w=2680 s=1282 l=2999
+SO spr col k=16 w=2720 s=1276 l=2899
+SO spr col k=16 w=2760 s=1304 l=2865
+SO spr col k=16 w=2800 s=1276 l=2873
+SO spr col k=16 w=2840 s=1290 l=2955
+SO spr col k=16 w=2880 s=1276 l=2999
+SO spr col k=16 w=2920 s=1282 l=2921
+SO spr col k=16 w=2960 s=1276 l=3001
+SO spr col k=16 w=3000 s=1282 l=2973
+SO spr col k=16 w=3040 s=1276 l=2957
+SO spr col k=16 w=3080 s=1282 l=2973
+SO spr col k=16 w=3120 s=1276 l=2947
+SO spr col k=16 w=3160 s=1282 l=2921
+SO spr col k=16 w=3200 s=1276 l=2923
+SO spr col k=16 w=3240 s=1444 l=3005
+SO spr col k=16 w=3280 s=1362 l=2929
+SO spr col k=16 w=3320 s=1350 l=2937
+SO spr col k=16 w=3360 s=1306 l=2859
+SO spr col k=16 w=3400 s=1282 l=2817
+SO spr col k=16 w=3440 s=1276 l=2817
+SO spr col k=16 w=3480 s=1282 l=2843
+SO spr col k=16 w=3520 s=1276 l=2823
+SO spr col k=16 w=3560 s=1282 l=2739
+SO spr col k=16 w=3600 s=1276 l=2687
+SO spr col k=16 w=3640 s=1282 l=2739
+SO spr col k=16 w=3680 s=1276 l=2713
+SO spr col k=16 w=3720 s=1282 l=2687
+SO spr col k=16 w=3760 s=1276 l=2795
+SO spr col k=16 w=3800 s=1282 l=2817
+SO spr col k=16 w=3840 s=1276 l=2803
+SO spr col k=16 w=3880 s=1282 l=2765
+SO spr col k=16 w=3920 s=1276 l=2817
+SO spr col k=16 w=3960 s=1282 l=2791
+SO spr col k=16 w=4000 s=1276 l=2749
+SO spr col k=16 w=4040 s=1354 l=2811
+SO spr col k=16 w=4080 s=1326 l=2763
+SO spr col k=16 w=4120 s=1404 l=2809
+SO spr col k=16 w=4160 s=1320 l=2741
+SO spr col k=16 w=4200 s=1284 l=2689
+SO spr col k=16 w=4240 s=1276 l=2673
+SO spr col k=16 w=4280 s=1282 l=2687
+SO spr col k=16 w=4320 s=1276 l=2661
+SO spr col k=16 w=4360 s=1282 l=2635
+SO spr col k=16 w=4400 s=1276 l=2669
+SO spr col k=16 w=4440 s=1282 l=2635
+SO spr col k=16 w=4480 s=1276 l=2689
+SO spr col k=16 w=4520 s=1282 l=2661
+SO spr col k=16 w=4560 s=1276 l=2671
+SO spr col k=16 w=4600 s=1282 l=2661
+SO spr col k=16 w=4640 s=1276 l=2635
+SO spr col k=16 w=4680 s=1282 l=2661
+SO spr col k=16 w=4720 s=1276 l=2687
+SO spr col k=16 w=4760 s=1282 l=2635
+SO spr col k=16 w=4800 s=1276 l=2687
+SO spr col k=16 w=4840 s=1282 l=2661
+SO spr col k=16 w=4880 s=1276 l=2661
+SO spr col k=16 w=4920 s=1282 l=2687
+SO spr col k=16 w=4960 s=1288 l=2871
+SO spr col k=16 w=5000 s=1294 l=2699
+SO spr col k=16 w=5040 s=1276 l=2661
+SO spr col k=16 w=5080 s=1282 l=2609
+SO spr col k=16 w=5120 s=1276 l=2559
+SO spr col k=16 w=5160 s=1282 l=2739
+SO spr col k=16 w=5200 s=1276 l=2723
+SO spr col k=16 w=5240 s=1282 l=2713
+SO spr col k=16 w=5280 s=1276 l=2703
+SO spr col k=16 w=5320 s=1282 l=2739
+SO spr col k=16 w=5360 s=1276 l=2691
+SO spr col k=16 w=5400 s=1282 l=2687
+SO spr col k=16 w=5440 s=1276 l=2743
+SO spr col k=16 w=5480 s=1282 l=2713
+SO spr col k=16 w=5520 s=1276 l=2713
+SO spr col k=16 w=5560 s=1282 l=2739
+SO spr col k=16 w=5600 s=1276 l=2691
+SO spr col k=16 w=5640 s=1282 l=2713
+SO spr col k=16 w=5680 s=1276 l=2713
+SO spr col k=16 w=5720 s=1282 l=2713
+SO spr col k=16 w=5760 s=1276 l=2697
+SO spr col k=16 w=5800 s=1282 l=2739
+SO spr col k=16 w=5840 s=1276 l=2869
+SO spr col k=16 w=5880 s=1282 l=2869
+SO spr col k=16 w=5920 s=1276 l=2895
+SO spr col k=16 w=5960 s=1292 l=2905
+SO spr col k=16 w=6000 s=1276 l=2921
+SO spr col k=16 w=6040 s=1282 l=2921
+SO spr col k=16 w=6080 s=1276 l=2871
+SO spr col k=16 w=6120 s=1290 l=2851
+SO spr col k=16 w=6160 s=1276 l=2853
+SO spr col k=16 w=6200 s=1282 l=2739
+SO spr col k=16 w=6240 s=1276 l=2793
+SO spr col k=16 w=6280 s=1276 l=2837
+SO spr col k=16 w=6320 s=1276 l=2843
+SO spr col k=16 w=6360 s=1276 l=2889
+SO spr col k=16 w=6400 s=1276 l=2869
+SO spr col k=16 w=6440 s=1276 l=2863
+SO spr col k=16 w=6480 s=1276 l=2885
+SO spr col k=16 w=6520 s=1276 l=3009
+SO spr col k=16 w=6560 s=1276 l=3005
+SO spr col k=16 w=6600 s=1276 l=3051
+SO spr col k=16 w=6640 s=1276 l=3007
+SO spr col k=16 w=6680 s=1276 l=2973
+SO spr col k=16 w=6720 s=1276 l=3011
+SO spr col k=16 w=6760 s=1276 l=2999
+SO spr col k=16 w=6800 s=1276 l=2987
+SO spr col k=16 w=6840 s=1276 l=2947
+SO spr col k=16 w=6880 s=1276 l=2951
+SO spr col k=16 w=6920 s=1276 l=2895
+SO spr col k=16 w=6960 s=1300 l=2887
+SO spr col k=16 w=7000 s=1276 l=2901
+SO spr col k=16 w=7040 s=1282 l=2973
+SO spr col k=16 w=7080 s=1276 l=2921
+SO spr col k=16 w=7120 s=1282 l=2947
+SO spr col k=16 w=7160 s=1276 l=2977
+SO spr col k=16 w=7200 s=1282 l=2999
+SO spr col k=16 w=7240 s=1276 l=2947
+SO spr col k=16 w=7280 s=1288 l=3109
+SO spr col k=16 w=7320 s=1276 l=3145
+SO spr col k=16 w=7360 s=1390 l=3159
+SO spr col k=16 w=7400 s=1368 l=3145
+SO spr col k=16 w=7440 s=1340 l=3135
+SO spr col k=16 w=7480 s=1382 l=3117
+SO spr col k=16 w=7520 s=1350 l=3067
+SO spr col k=16 w=7560 s=1332 l=3093
+SO spr col k=16 w=7600 s=1318 l=3061
+SO spr col k=16 w=7640 s=1276 l=3003
+SO spr col k=16 w=7680 s=1282 l=2999
+SO spr col k=16 w=7720 s=1276 l=2931
+SO spr col k=16 w=7760 s=1282 l=2843
+SO spr col k=16 w=7800 s=1276 l=2909
+SO spr col k=16 w=7840 s=1282 l=2947
+SO spr col k=16 w=7880 s=1276 l=2855
+SO spr col k=16 w=7920 s=1282 l=2973
+SO spr col k=16 w=7960 s=1276 l=2949
+SO spr col k=16 w=8000 s=1282 l=2999
+SO spr col k=16 w=8040 s=1276 l=2973
+SO spr col k=16 w=8080 s=1282 l=2921
+SO spr col k=16 w=8120 s=1276 l=2957
+SO spr col k=16 w=8160 s=1282 l=2921
+SO spr col k=16 w=8200 s=1276 l=2921
+SO spr col k=16 w=8240 s=1366 l=3161
+SO spr col k=16 w=8280 s=1426 l=3163
+SO spr col k=16 w=8320 s=1352 l=3095
+SO spr col k=16 w=8360 s=1370 l=3145
+SO spr col k=16 w=8400 s=1284 l=3027
+SO spr col k=16 w=8440 s=1276 l=2983
+SO spr col k=16 w=8480 s=1282 l=3025
+SO spr col k=16 w=8520 s=1276 l=3005
+SO spr col k=16 w=8560 s=1282 l=2947
+SO spr col k=16 w=8600 s=1276 l=2869
+SO spr col k=16 w=8640 s=1282 l=2895
+SO spr col k=16 w=8680 s=1276 l=2873
+SO spr col k=16 w=8720 s=1282 l=2869
+SO spr col k=16 w=8760 s=1276 l=2977
+SO spr col k=16 w=8800 s=1282 l=2921
+SO spr col k=16 w=8840 s=1276 l=2973
+SO spr col k=16 w=8880 s=1282 l=2947
+SO spr col k=16 w=8920 s=1276 l=2963
+SO spr col k=16 w=8960 s=1282 l=2947
+SO spr col k=16 w=9000 s=1276 l=3155
+SO spr col k=16 w=9040 s=1282 l=2921
+SO spr col k=16 w=9080 s=1276 l=3109
+SO spr col k=16 w=9120 s=1430 l=3173
+SO spr col k=16 w=9160 s=1442 l=3201
+SO spr col k=16 w=9200 s=1310 l=3079
+SO spr col k=16 w=9240 s=1302 l=3061
+SO spr col k=16 w=9280 s=1282 l=3025
+SO spr col k=16 w=9320 s=1276 l=3015
+SO spr col k=16 w=9360 s=1282 l=2999
+SO spr col k=16 w=9400 s=1276 l=3009
+SO spr col k=16 w=9440 s=1282 l=2999
+SO spr col k=16 w=9480 s=1276 l=2869
+SO spr col k=16 w=9520 s=1282 l=2869
+SO spr col k=16 w=9560 s=1276 l=2937
+SO spr col k=16 w=9600 s=1282 l=2973
+SO spr col k=16 w=9640 s=1276 l=2981
+SO spr col k=16 w=9680 s=1282 l=3025
+SO spr col k=16 w=9720 s=1276 l=2973
+SO spr col k=16 w=9760 s=1282 l=2947
+SO spr col k=16 w=9800 s=1276 l=2979
+SO spr col k=16 w=9840 s=1282 l=2973
+SO spr col k=16 w=9880 s=1276 l=3003
+SO spr col k=16 w=9920 s=1282 l=2999
+SO spr col k=16 w=9960 s=1362 l=2981
+SO spr col k=16 w=10000 s=1388 l=3001
+SO spr col k=16 w=10040 s=1348 l=2927
+SO spr col k=16 w=10080 s=1292 l=2879
+SO spr col k=16 w=10120 s=1296 l=2905
+SO spr col k=16 w=10160 s=1282 l=2869
+SO spr col k=16 w=10200 s=1276 l=2817
+SO spr col k=16 w=10240 s=1282 l=2869
+SO spr col k=16 w=10280 s=1276 l=2823
+SO spr col k=16 w=10320 s=1282 l=2765
+SO spr col k=16 w=10360 s=1276 l=2765
+SO spr col k=16 w=10400 s=1282 l=2765
+SO spr col k=16 w=10440 s=1276 l=2729
+SO spr col k=16 w=10480 s=1282 l=2843
+SO spr col k=16 w=10520 s=1276 l=2779
+SO spr col k=16 w=10560 s=1282 l=2765
+SO spr col k=16 w=10600 s=1276 l=2843
+SO spr col k=16 w=10640 s=1282 l=2817
+SO spr col k=16 w=10680 s=1276 l=2765
+SO spr col k=16 w=10720 s=1298 l=2833
+SO spr col k=16 w=10760 s=1368 l=2817
+SO spr col k=16 w=10800 s=1374 l=2831
+SO spr col k=16 w=10840 s=1414 l=2863
+SO spr col k=16 w=10880 s=1442 l=2847
+SO spr col k=16 w=10920 s=1384 l=2809
+SO spr col k=16 w=10960 s=1276 l=2707
+SO spr col k=16 w=11000 s=1312 l=2731
+SO spr col k=16 w=11040 s=1276 l=2681
+SO spr col k=16 w=11080 s=1276 l=2729
+SO spr col k=16 w=11120 s=1276 l=2681
+SO spr col k=16 w=11160 s=1276 l=2687
+SO spr col k=16 w=11200 s=1276 l=2707
+SO spr col k=16 w=11240 s=1276 l=2671
+SO spr col k=16 w=11280 s=1276 l=2655
+SO spr col k=16 w=11320 s=1276 l=2697
+SO spr col k=16 w=11360 s=1276 l=2681
+SO spr col k=16 w=11400 s=1276 l=2635
+SO spr col k=16 w=11440 s=1276 l=2707
+SO spr col k=16 w=11480 s=1276 l=2691
+SO spr col k=16 w=11520 s=1276 l=2681
+SO spr col k=16 w=11560 s=1290 l=2721
+SO spr col k=16 w=11600 s=1276 l=2681
+SO spr col k=16 w=11640 s=1282 l=2687
+SO spr col k=16 w=11680 s=1276 l=2707
+SO spr col k=16 w=11720 s=1322 l=2883
+SO spr col k=16 w=11760 s=1300 l=2867
+SO spr col k=16 w=11800 s=1286 l=2795
+SO spr col k=16 w=11840 s=1276 l=2603
+SO spr col k=16 w=11880 s=1282 l=2557
+SO spr col k=16 w=11920 s=1276 l=2727
+SO spr col k=16 w=11960 s=1300 l=2705
+SO spr col k=16 w=12000 s=1276 l=2697
+SO spr col k=16 w=12040 s=1300 l=2731
+SO spr col k=16 w=12080 s=1276 l=2713
+SO spr col k=16 w=12120 s=1282 l=2739
+SO spr col k=16 w=12160 s=1276 l=2725
+SO spr col k=16 w=12200 s=1282 l=2713
+SO spr col k=16 w=12240 s=1276 l=2713
+SO spr col k=16 w=12280 s=1282 l=2739
+SO spr col k=16 w=12320 s=1276 l=2693
+SO spr col k=16 w=12360 s=1282 l=2739
+SO spr col k=16 w=12400 s=1276 l=2701
+SO spr col k=16 w=12440 s=1282 l=2713
+SO spr col k=16 w=12480 s=1276 l=2743
+SO spr col k=16 w=12520 s=1282 l=2687
+SO spr col k=16 w=12560 s=1276 l=2691
+SO spr col k=16 w=12600 s=1282 l=2869
+SO spr col k=16 w=12640 s=1276 l=2869
+SO spr col k=16 w=12680 s=1282 l=2843
+SO spr col k=16 w=12720 s=1276 l=2881
+SO spr col k=16 w=12760 s=1282 l=2869

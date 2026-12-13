@@ -217,8 +217,8 @@ every object in the same tiles); the display on and off.
   in a tile whose entries are all older. An array object (triangle, sprite, modifier
   volume triangle) whose first tile is such a tile costs 44 cycles more: triangles by
   turns in tile rows 7 and 9 take 147 cycles each, in row 7 alone 105 (the CPU's pace).
-- With the display reading the framebuffer, a sprite or modifier volume triangle in a
-  few tiles costs 5-10 more; full-screen strips are held by the display's fetches by
+- With the display reading the framebuffer, array objects are held at their start by
+  the display's fetches (`ta_small_phase`, below), and full-screen strips throughout, by
   where in the frame they run (`ta_strip_phase`, below: what looked like some formats
   waiting and others not was where each case fell in the frame). A strip in tiles that
   hold entries, the display off, takes 3.4 a tile past its first 44 (1,060 cycles a
@@ -231,19 +231,19 @@ every object in the same tiles); the display on and off.
   untextured two-volume quads 15-30 more: a cost by the size of the stored parameters
   would fit all three as well; the model has the 32-word limit only.)
 
-The model (`ta::Ta::fe_room`, the job rates, `ARRAY_MOVE`, `SLOW_DISPLAY`, the
-display's bursts) holds the probe's 335 times to the console's range (one End Of List
-step, 192 cycles, either side for list ends) or 5% of its median, except 43 listed in
+The model (`ta::Ta::fe_room`, the job rates, `ARRAY_MOVE`, the display's bursts) holds
+the probe's 335 times to the console's range (one End Of List step, 192 cycles, either
+side for list ends) or 5% of its median, except 36 listed in
 `crates/accucast-hil/tests/ta_list_time.rs`. Since 2026-12-13 every case starts as
 `SPG_STATUS` turns to line 100; the earlier captures started wherever the frame was, so
 a display-on case could fall in the blanking (single triangles in tile row 7: the same
 time display on and off then, 9% more on line 100 now). Listed: 64-byte vertices 5-7%
-quick (6); sprites and modifier volume triangles each in a new tile row, and modifier
-volume triangles in empty rows about 40 cycles more each than sprites (16); small
-single triangles, sprites and modifier volume triangles in tiles that hold entries on
-the picture's lines, 5-15% slower than with the display off, which the model does not
-have (13, and two display off at the End Of List's new 3.2 a tile); 64 one-tile-high
-quads in a row; full-screen single triangles at 4.2 a tile (4); a volume's stores (2).
+quick (6); the list ends of sprites and modifier volume triangles each in a new tile row
+(9); small single triangles and sprites in tiles that hold entries, 5-6% quick on line
+100 (6, much of it with the display off too, and two display off at the End Of List);
+64 one-tile-high quads in a row; full-screen single triangles at 4.2 a tile (4); the
+stores of 16 full-screen sprites or modifier volume triangles (6, below); one volume of
+64 triangles each in a new row, its stores (2).
 
 ## The display's fetches (`hil/tests/ta_strip_phase`, 2026-12-13)
 
@@ -258,8 +258,8 @@ twice a run, three console runs (`hil/hw/ta_strip_phase*.txt`):
   display-off time; started on the picture's lines (`VO_STARTY` 40 on, `FB_R_SIZE`'s
   480) 16% longer, every vertex format alike (about 880 cycles a line). Every ~58 lines
   a few lines are slowed less (one quad: 1 hold instead of 2).
-- Single triangles, sprites and modifier volume triangles over the whole screen are not
-  slowed; only their End Of List is, by about 150 cycles.
+- Single triangles, sprites and modifier volume triangles over the whole screen are
+  hardly slowed (k = 16: not at all; their End Of List by about 150 cycles).
 - An empty list's End Of List (20 x 15 tiles) sent every 40 cycles across two lines
   from line 100 takes 1,142, about 1,300 or about 1,480 cycles: held by none, one or two
   bursts, each about 165 cycles (ending gradually where it starts inside one). With 1x1
@@ -276,7 +276,8 @@ kept between `BURST_FROM` (1,150) and `BURST_TO` (5,800) cycles of each picture 
 each holds the TA's writes to video memory 165 cycles (the rest of it for work that
 starts inside one): a strip's work (start, tiles, end) and an End Of List's write-out
 of its tiles (`TaClock::END_TILE_20`, 3.2 a tile; its first 100 cycles not). Single
-triangles, sprites and modifier volume triangles go on through them. Other modes scale
+triangles, sprites and modifier volume triangles go on through them but for their start
+(`ta_small_phase`, below). Other modes scale
 the grid by their line's length (measured on VGA only). The phase and the window's
 ends are fitted over the four TA probes; CPU reads of texture memory are not held
 (texture DMA is slowed too: a 4 KB CH2-DMA, 1,452-1,620 cycles unpinned, 1,414 every
@@ -286,10 +287,48 @@ either side: the ~58-line pattern is the grid's, but not to the line), with six 
 cases (64-byte vertices, one-tile-high quads, the stores of full-screen quads, one
 burst more at a few lines).
 
-Open: small single triangles, sprites and modifier volume triangles in tiles that hold
-entries are 5-15% slower on the picture's lines (`ta_list_time`), full-screen ones not;
-the 1x1 End Of List's 34 cycles; what the grid is (843 cycles is 114 pixel clocks; 1,280
-bytes a line over 7.52 bursts is 170 bytes).
+Open: the 1x1 End Of List's 34 cycles; what the grid is (843 cycles is 114 pixel
+clocks; 1,280 bytes a line over 7.52 bursts is 170 bytes).
+
+## Small objects and the display's fetches (`hil/tests/ta_small_phase`, 2026-12-13)
+
+`ta_list_time`, from line 100, found 64 small single triangles, sprites and modifier
+volume triangles in tiles that hold entries 5-15% slower than with the display off, but
+full-screen ones not. `ta_small_phase` starts them at every 6th line of the frame
+(`ta_list_time`'s shapes; 64 objects each, twice a run, three console runs,
+`hil/hw/ta_small_phase*.txt`), and 16 of two of them within two lines from line 100 by
+40 cycles:
+
+- In the blanking each takes its display-off time. On the picture's lines: triangles by
+  turns in tile rows 7 and 9 14% longer, sprites each in a new row 12%, sprites in one
+  tile column 13%, modifier volume triangles in a column 11%, each in a new row 10%;
+  sprites in tile row 7 8%, triangles there 6%, modifier volumes 5%; sprites in half a
+  row 8%; triangles in a column or half a row, and anything in 2 x 2 tiles, not at all
+  (the CPU's pace); full-screen ones under 1% (k = 16 not at all).
+- Per object that is 5-10 cycles where each is in the same tiles as the one before, and
+  13-19 where each moves to another row (`ARRAY_MOVE`): a burst running when the
+  binner's turn comes to an object (every 843 cycles, 165 long, 73% of a line: about 12
+  cycles on average), and bursts that come during the move, but not those that come
+  while it registers the tiles (a full-screen object's 1,200 cycles of tiles take one or
+  two bursts, and are not held by them).
+- Within the line the times follow where the bursts fall, as the model's do (16
+  triangles by turns in two rows: 1,900 cycles at the end of a line, up to 2,250 in it).
+
+The model (`ta::Ta::run_job`): an array object waits out a burst running at its start,
+and its move to a tile with older entries is held by bursts as strip work is; its tiles
+are not held. `crates/accucast-hil/tests/ta_small_phase.rs` holds the sweep to the
+console's range or 5% at each line (or two steps either side), a case allowed 4 lines
+of 88; listed: cases off with the display off too (`ta_list_time`'s), full-screen
+triangles' 4.2 a tile, and objects that leave the binner a little time over each, where
+the console's hold shows more or less than the model's (triangles in one row 6% against
+1%, sprites in half a row 8% against 0.4%; sprites and modifier volumes in one row 8%
+and 5% against 11%). The `SLOW_DISPLAY` compromise (4 cycles a sprite or modifier volume
+triangle while the display reads) is gone, and the display's read window with it.
+
+Also found by it: `Spg::field_starts` left out the field the display's bursts were
+being worked out from when a register write (here `FB_R_CTRL`, turning the display back
+on) had put the SPG's epoch inside that field, so for some 20 lists after the display
+came back on the TA saw no bursts at all.
 
 ## The binner (`hil/tests/ta_clip_time`, 2026-12-09)
 

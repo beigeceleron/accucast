@@ -128,15 +128,15 @@ fn picture_lines(regs: &RegDump) -> ([u64; 2], u64) {
     ([(starty & 0x3FF) as u64, (starty >> 16 & 0x3FF) as u64], lines)
 }
 
-/// How far ahead [`update_reads`] works out the display's reads (cycles: two frames and
-/// more), and how far back it keeps them.
+/// How far ahead [`update_reads`] works out the display's fetch bursts (cycles: two
+/// frames and more), and how far back it keeps them.
 const READS_AHEAD: u64 = 8_000_000;
 const READS_BEHIND: u64 = 1_000_000;
 
-/// Bring the TA's [`Ta::reads`] and [`Ta::bursts`] up to date: when the display reads the
-/// picture's lines and fetches, from a little before now to [`READS_AHEAD`] on; worked
-/// out again when the registers they follow have changed at a list init, and carried on
-/// from where they end when now is half way there (`drain_fifo` calls it then).
+/// Bring the TA's [`Ta::bursts`] up to date: when the display fetches on the picture's
+/// lines, from a little before now to [`READS_AHEAD`] on; worked out again when the
+/// registers they follow have changed at a list init, and carried on from where they end
+/// when now is half way there (`drain_fifo` calls it then).
 fn update_reads(dc: &Dreamcast, ta: &mut Ta) {
     ta.reads_check = false;
     let regs = RegDump(&dc.holly[HOLLY_PVR..HOLLY_PVR + r::PVR_REG_DUMP_SIZE]);
@@ -149,28 +149,17 @@ fn update_reads(dc: &Dreamcast, ta: &mut Ta) {
     let keep = now.saturating_sub(READS_BEHIND);
     let (lo, end) = (if fresh { keep } else { ta.reads_key.1 }, now + READS_AHEAD);
     if fresh {
-        ta.reads.clear();
         ta.bursts.clear();
     } else {
-        // (What is past: the bursts before `keep`, the reads' changes but the one in force.)
+        // (What is past: the bursts before `keep`.)
         let i = ta.bursts.partition_point(|&b| b < keep);
         ta.bursts.drain(..i);
-        let j = ta.reads.partition_point(|r| r.0 <= keep);
-        ta.reads.drain(..j.saturating_sub(1));
     }
     if key[0] & 1 == 0 {
         ta.reads_key = (key, u64::MAX);
         return;
     }
     let (first, lines) = picture_lines(&regs);
-    let mut t = lo;
-    while t < end {
-        let (r, next) = dc.spg.window_at(t, first, lines);
-        if ta.reads.last().is_none_or(|l| l.1 != r) {
-            ta.reads.push((t, r));
-        }
-        t = next;
-    }
     // The display's fetch bursts on the picture's lines (`crate::ta::BURST_EVERY`): a
     // grid from each field's start, kept between `BURST_FROM` and `BURST_TO` of a line.
     let lc = dc.spg.line_cycles();
@@ -368,9 +357,8 @@ impl System {
         }
         .with_regs(self.reg(r::TA_GLOB_TILE_CLIP), self.reg(r::TA_ALLOC_CTRL));
         let mut ta = Ta::new(cfg);
-        // (The display's reads and bursts carry on; their registers are looked at again.)
+        // (The display's bursts carry on; their registers are looked at again.)
         if let Some(old) = self.ta.as_mut() {
-            ta.reads = std::mem::take(&mut old.reads);
             ta.bursts = std::mem::take(&mut old.bursts);
             ta.reads_key = old.reads_key;
         }

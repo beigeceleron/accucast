@@ -26,40 +26,25 @@ const UNMODELLED: &[(&str, &str)] = &[
     ("v64 tr full k=64 n=16448 s", "64-byte vertices"),
     ("v64 tr full k=64 n=16448 l9", "64-byte vertices"),
     // Sprites and modifier volume triangles each in another tile row than the one before:
-    // quick in rows that hold entries, and modifier volume triangles in rows that hold none
-    // yet cost about 40 cycles more each than sprites do.
+    // their list ends quick (modifier volume triangles 16-19%, with the display off too).
     ("spr op row k=16 n=1088 l7", "objects in a new tile row each"),
-    ("spr op row k=64 n=4160 l7", "objects in a new tile row each"),
-    ("spr tr row k=16 n=1088 l9", "objects in a new tile row each"),
-    ("spr tr row k=64 n=4160 l9", "objects in a new tile row each"),
     ("mod om row k=16 vol=1 n=1568 l8", "objects in a new tile row each"),
     ("mod om row k=16 vol=k n=1120 l8", "objects in a new tile row each"),
-    ("mod om row k=64 vol=1 n=6176 s", "objects in a new tile row each"),
-    ("mod om row k=64 vol=1 n=6176 l8", "objects in a new tile row each"),
     ("mod om row k=64 vol=k n=4192 l8", "objects in a new tile row each"),
     ("mod tm row k=16 vol=1 n=1568 l10", "objects in a new tile row each"),
     ("mod tm row k=16 vol=k n=1120 l10", "objects in a new tile row each"),
-    ("mod tm row k=64 vol=1 n=6176 s", "objects in a new tile row each"),
-    ("mod tm row k=64 vol=1 n=6176 l10", "objects in a new tile row each"),
     ("mod tm row k=64 vol=k n=4192 l10", "objects in a new tile row each"),
     ("mod om row k=16 vol=1 off n=1568 l8", "objects in a new tile row each"),
     ("mod om row k=16 vol=k off n=1120 l8", "objects in a new tile row each"),
-    // Small single triangles, sprites and modifier volume triangles in tiles that hold
-    // entries, started on line 100: 5-15% slower than with the display off (triangles in
-    // one row 11 cycles each, by turns in two rows 25, sprites in 10-20 tiles 5-10); the
-    // display's bursts hold them somehow, but full-screen ones not (`ta_strip_phase`).
+    // Small single triangles and sprites in tiles that hold entries, started on line 100:
+    // the bursts' hold of their starts (`ARRAY_MOVE`, `hil/tests/ta_small_phase`) leaves
+    // them 5-6% quick here, of which 2-5% with the display off too.
     ("tri op row7 k=64 n=6208 s", "small objects and the display's bursts"),
     ("tri op row7 k=64 n=6208 l7", "small objects and the display's bursts"),
-    ("tri op alt k=64 n=6208 s", "small objects and the display's bursts"),
     ("tri op alt k=64 n=6208 l7", "small objects and the display's bursts"),
-    ("spr op row7 k=64 n=4160 s", "small objects and the display's bursts"),
     ("spr op half k=64 n=4160 s", "small objects and the display's bursts"),
-    ("spr op half k=64 n=4160 l7", "small objects and the display's bursts"),
     ("spr op col k=64 n=4160 s", "small objects and the display's bursts"),
     ("spr op col k=64 n=4160 l7", "small objects and the display's bursts"),
-    ("mod om half k=64 vol=k n=4192 l8", "small objects and the display's bursts"),
-    ("mod om col k=64 vol=k n=4192 s", "small objects and the display's bursts"),
-    ("mod om col k=64 vol=k n=4192 l8", "small objects and the display's bursts"),
     // The same with the display off, 5-6% quick: the End Of List's 3.2 a tile
     // (`ta_strip_phase`) leaves them short.
     ("tri op row7 k=64 off n=6208 l7", "small objects: the End Of List"),
@@ -71,9 +56,20 @@ const UNMODELLED: &[(&str, &str)] = &[
     ("tri op full k=64 n=6208 l7", "merged triangles: 4.2 a tile"),
     ("tri op full k=64 off n=6208 s", "merged triangles: 4.2 a tile"),
     ("tri op full k=64 off n=6208 l7", "merged triangles: 4.2 a tile"),
-    // A volume of 16 full-screen triangles: the CPU held 5.5% longer than on the console.
-    ("mod om full k=16 vol=k n=1120 s", "the FIFO with a volume's last header"),
-    ("mod tm full k=16 vol=k n=1120 s", "the FIFO with a volume's last header"),
+    // 16 full-screen sprites or modifier volume triangles: the CPU held 6-7% longer than on
+    // the console (3.5-5% with the display off), whose front end runs further ahead of the
+    // binner over full-screen objects: its stores of them see none of the display's bursts
+    // (`ta_small_phase`, `ta_strip_phase`: the same at every start line).
+    ("mod om full k=16 vol=k n=1120 s", "the stores of full-screen objects"),
+    ("mod tm full k=16 vol=k n=1120 s", "the stores of full-screen objects"),
+    ("mod om full k=16 vol=1 n=1568 s", "the stores of full-screen objects"),
+    ("mod tm full k=16 vol=1 n=1568 s", "the stores of full-screen objects"),
+    ("spr op full k=16 n=1088 s", "the stores of full-screen objects"),
+    ("spr tr full k=16 n=1088 s", "the stores of full-screen objects"),
+    // One volume of 64 modifier volume triangles each in another tile row: the CPU held 7-8%
+    // longer than on the console (each its own volume: right).
+    ("mod om row k=64 vol=k n=4192 s", "one volume over many rows"),
+    ("mod tm row k=64 vol=k n=4192 s", "one volume over many rows"),
 ];
 
 /// One step of an End Of List's time (cycles).

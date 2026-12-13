@@ -35,6 +35,10 @@ const UNMODELLED: &[(&str, &str)] = &[
     ("poly full k=16 s", "the stores of full-screen quads"),
     ("f64 full k=16 s", "the stores of full-screen quads"),
     ("v32m full k=16 l", "one burst more"),
+    // The CPU's stores of 16 full-screen modifier volume triangles: 4-6% long on the
+    // picture's lines, where the start of each is held now and then (`ta::ARRAY_MOVE`); the
+    // console's are the same at every line (its front end further ahead: `ta_list_time`).
+    ("mod full k=16 s", "the stores of full-screen objects"),
 ];
 
 /// (case, start line, time name) -> the times of each sweep.

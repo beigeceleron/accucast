@@ -229,12 +229,6 @@ const STRIP_FAST: u32 = 44;
 /// A strip's tile past the first `STRIP_FAST` in a tile that already holds entries, the
 /// display off (`hil/tests/ta_list_time`: runs of full-screen quads, 1,060 cycles each).
 const BIN_STRIP_USED: u64 = 68;
-/// What a sprite or a modifier volume triangle costs the binner at its start while the
-/// display reads the picture's lines (cycles; `hil/tests/ta_list_time`: in the same 10, 15
-/// or 20 tiles as the object before, 69, 85 and 103 cycles each with the display off, 5-10
-/// more started on line 100; full-screen ones in `ta_strip_phase` not at all, so this is
-/// a compromise: the mechanism is not known).
-const SLOW_DISPLAY: u64 = 4;
 /// A triangle-array entry's 2 a tile is for a tile that holds no entry yet (`ta_clip_time`
 /// bins one object after the list init) or whose last is the object before's (pvr_suite's
 /// `user_clip`, a triangle after a full-screen quad); in a tile whose entries are all older
@@ -249,14 +243,21 @@ pub const BIN_START: u64 = 22;
 /// binner more when its first tile holds entries, none of them the object before's
 /// (cycles): `hil/tests/ta_list_time`'s single triangles by turns in tile rows 7 and 9,
 /// 147 cycles each against 105 in the one row, the display on or off; sprites and modifier
-/// volume triangles each in another row than the last, about 160 against 110.
+/// volume triangles each in another row than the last, about 160 against 110. With the
+/// display on, the display's bursts hold it as they do strips' tiles, and an array object
+/// whose turn comes during a burst waits for its end: `hil/tests/ta_small_phase`, started
+/// at every 6th line, 64 sprites in one tile column 13% slower on the picture's lines,
+/// triangles by turns in two rows 14%, one-tile-high modifier volumes each in a new row
+/// 10%, full-screen sprites and triangles under 1% (each start waits ~8 cycles on average);
+/// small objects that leave the binner time over (half a row, 2 x 2 tiles) not at all.
 const ARRAY_MOVE: u64 = 44;
 /// Words the front end takes ahead of the binner ([`Ta::fe_room`]): four lines.
 pub const AHEAD_WORDS: usize = 32;
 pub const CLIP_TAKES: u64 = 0;
 /// The display fetches the framebuffer in bursts, and a burst holds the TA's writes to
 /// video memory (a strip partition's registering, an End Of List's write-out) while it
-/// runs; single triangles, sprites and modifier volume triangles go on through them.
+/// runs; array objects' tiles (single triangles, sprites, modifier volume triangles) go
+/// on through them, but not their start ([`ARRAY_MOVE`]).
 /// `hil/tests/ta_strip_phase`, VGA: uncached CPU reads of texture memory from line 100 on
 /// are held now and then, on a grid of [`BURST_EVERY`] cycles (from a place fixed in each
 /// field, not in each line: 7.52 a line), only between [`BURST_FROM`] and [`BURST_TO`]
@@ -277,6 +278,7 @@ pub const BURST_PHASE: f64 = 780.0;
 /// but `ta_dma_time`'s and `ta_list_time`'s runs of one-tile-high quads take it (fitted
 /// with the bursts over the four TA probes).
 const STRIP_END: u64 = 65;
+
 
 /// Words a stored polygon vertex has at most: x, y, z and four per volume.
 const VERTEX_WORDS: usize = 11;
@@ -338,14 +340,11 @@ pub struct Ta {
     bin_free: u64,
     /// The time of the parameter being taken (cycles; `None`: no time, all at once).
     now: Option<u64>,
-    /// When the display reads the picture's lines, which slows strips: from each cycle
-    /// on, whether it does, in order (set by `crate::system` from the SPG); and what that
-    /// was worked out from, and until when it holds.
-    #[serde(default)]
-    pub reads: Vec<(u64, bool)>,
+    /// What [`Ta::bursts`] was worked out from (the display's registers), and until when
+    /// it goes (set by `crate::system` from the SPG).
     #[serde(default)]
     pub reads_key: ([u32; 5], u64),
-    /// The registers `reads` follows are to be looked at again (a list init).
+    /// The registers `bursts` follows are to be looked at again (a list init).
     #[serde(default)]
     pub reads_check: bool,
     /// The cycles the display's fetch bursts start at, in order ([`BURST_HOLD`]).
@@ -464,7 +463,6 @@ impl Ta {
             jobs: Default::default(),
             bin_free: 0,
             now: None,
-            reads: Vec::new(),
             reads_key: ([0; 5], 0),
             reads_check: true,
             bursts: Vec::new(),
@@ -675,14 +673,6 @@ impl Ta {
         }
     }
 
-    /// Whether the display reads the picture's lines at cycle `t` ([`Ta::reads`]), and
-    /// the cycle that may change at.
-    pub fn reading(&self, t: u64) -> (bool, u64) {
-        let i = self.reads.partition_point(|&(c, _)| c <= t);
-        let until = self.reads.get(i).map_or(u64::MAX, |r| r.0);
-        (i > 0 && self.reads[i - 1].1, until)
-    }
-
     /// How long `c` of work started at `t` takes with the display's bursts: held
     /// [`BURST_HOLD`] by each that starts while it runs, and the rest of one running at
     /// `t`; all in 1/20 cycles. `at`: an index into [`Ta::bursts`] at or before the first
@@ -752,20 +742,22 @@ impl Ta {
                 }
                 None => {
                     let t0 = job.ready.max(self.bin_free);
-                    let mut t = t0 + if strip {
-                        burst = self.burst_index(t0 / 20);
-                        self.held(&mut burst, t0, BIN_START * 20)
-                    } else {
-                        BIN_START * 20
-                    };
                     let first = (job.r.y0 * across + job.r.x0) as usize;
-                    if matches!(job.kind, JobKind::Array { .. }) && self.stale(job.list, first, job.id) {
-                        t += ARRAY_MOVE * 20;
+                    burst = self.burst_index(t0 / 20);
+                    if strip {
+                        // The start held as the tiles are.
+                        t0 + self.held(&mut burst, t0, BIN_START * 20)
+                    } else {
+                        // An array object waits out a burst running when its turn comes,
+                        // and the move to a tile with older entries is held as strips'
+                        // tiles are ([`ARRAY_MOVE`]).
+                        let b = &mut burst;
+                        let mut t = t0 + self.held(b, t0, 0) + BIN_START * 20;
+                        if self.stale(job.list, first, job.id) {
+                            t += self.held(b, t, ARRAY_MOVE * 20);
+                        }
+                        t
                     }
-                    if matches!(job.kind, JobKind::Array { slow: true, .. }) {
-                        t += if self.reading(t / 20).0 { SLOW_DISPLAY * 20 } else { 0 };
-                    }
-                    t
                 }
             };
             while job.y <= job.r.y1 {
