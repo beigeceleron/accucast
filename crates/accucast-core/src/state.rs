@@ -48,18 +48,61 @@ type Result<T> = std::result::Result<T, Error>;
 
 /// `v` as bytes.
 pub fn to_bytes<T: Serialize + ?Sized>(v: &T) -> Result<Vec<u8>> {
-    let mut s = Ser { out: Vec::with_capacity(1 << 20), paths: None };
+    let mut s = Ser { out: Vec::with_capacity(1 << 20), paths: None, nums: None };
     v.serialize(&mut s)?;
     Ok(s.out)
+}
+
+/// Where a number is in what [`to_bytes_nums`] wrote: its offset and its width in bytes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Num {
+    pub at: u32,
+    pub width: u8,
+}
+
+thread_local! {
+    /// Whether what is being written is [`to_bytes_nums`]': memos ([`memo`]) are left out.
+    static LEAN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// [`to_bytes`] into `out` (cleared first), with memos left out ([`memo`]), and where each
+/// integer field is in it, into `nums`: everything else (lengths, `Option`s' and enums'
+/// tags, `bool`s, floats) is the state's shape. For a state to be moved on as a whole
+/// ([`crate::skip`]): the numbers by what they gain in a step, the shape kept. What it
+/// writes is read back by [`from_bytes`] as ever, with the memos empty.
+pub fn to_bytes_nums<T: Serialize + ?Sized>(v: &T, out: &mut Vec<u8>, nums: &mut Vec<Num>) -> Result<()> {
+    out.clear();
+    nums.clear();
+    let mut s = Ser { out: std::mem::take(out), paths: None, nums: Some(std::mem::take(nums)) };
+    LEAN.set(true);
+    let r = v.serialize(&mut s);
+    LEAN.set(false);
+    (*out, *nums) = (s.out, s.nums.unwrap());
+    r
+}
+
+/// `#[serde(serialize_with = "crate::state::memo")]` for a sequence that only remembers
+/// what can be worked out again: written whole in a state, empty for [`to_bytes_nums`].
+pub fn memo<S: ser::Serializer, T: Serialize>(v: &[T], s: S) -> std::result::Result<S::Ok, S::Error> {
+    if LEAN.get() { (&[] as &[T]).serialize(s) } else { v.serialize(s) }
 }
 
 /// [`to_bytes`], and where each field starts in them: (offset, path such as
 /// `bus.mem.mem.dc.spg.line`, with `[i]` for an element of a sequence of structures).
 /// For finding what differs between two states.
 pub fn to_bytes_with_paths<T: Serialize + ?Sized>(v: &T) -> Result<(Vec<u8>, Vec<(usize, String)>)> {
-    let mut s = Ser { out: Vec::new(), paths: Some(Paths::default()) };
+    let mut s = Ser { out: Vec::new(), paths: Some(Paths::default()), nums: None };
     v.serialize(&mut s)?;
     Ok((s.out, s.paths.unwrap().found))
+}
+
+/// [`to_bytes_with_paths`] as [`to_bytes_nums`] writes it (memos left out): for naming the
+/// numbers it finds.
+pub fn to_bytes_nums_paths<T: Serialize + ?Sized>(v: &T) -> Result<(Vec<u8>, Vec<(usize, String)>)> {
+    LEAN.set(true);
+    let r = to_bytes_with_paths(v);
+    LEAN.set(false);
+    r
 }
 
 #[derive(Default)]
@@ -99,6 +142,7 @@ pub fn from_bytes<'a, T: serde::Deserialize<'a>>(b: &'a [u8]) -> Result<T> {
 struct Ser {
     out: Vec<u8>,
     paths: Option<Paths>,
+    nums: Option<Vec<Num>>,
 }
 
 impl Ser {
@@ -107,9 +151,24 @@ impl Ser {
         self.out.extend((n as u64).to_le_bytes());
         Ok(())
     }
+    /// An enum's variant: shape, not a number.
+    fn tag(&mut self, i: u32) {
+        self.out.extend(i.to_le_bytes());
+    }
 }
 
 macro_rules! ser_num {
+    ($($f:ident $t:ty),*) => {$(
+        fn $f(self, v: $t) -> Result<()> {
+            if let Some(n) = &mut self.nums {
+                n.push(Num { at: self.out.len() as u32, width: size_of::<$t>() as u8 });
+            }
+            self.out.extend(v.to_le_bytes());
+            Ok(())
+        }
+    )*};
+}
+macro_rules! ser_raw {
     ($($f:ident $t:ty),*) => {$(
         fn $f(self, v: $t) -> Result<()> {
             self.out.extend(v.to_le_bytes());
@@ -129,9 +188,9 @@ impl<'a> ser::Serializer for &'a mut Ser {
     type SerializeStruct = Self;
     type SerializeStructVariant = Self;
 
-    ser_num!(serialize_i8 i8, serialize_i16 i16, serialize_i32 i32, serialize_i64 i64, serialize_i128 i128,
-             serialize_u8 u8, serialize_u16 u16, serialize_u32 u32, serialize_u64 u64, serialize_u128 u128,
-             serialize_f32 f32, serialize_f64 f64);
+    ser_num!(serialize_i8 i8, serialize_i16 i16, serialize_i32 i32, serialize_i64 i64,
+             serialize_u8 u8, serialize_u16 u16, serialize_u32 u32, serialize_u64 u64);
+    ser_raw!(serialize_i128 i128, serialize_u128 u128, serialize_f32 f32, serialize_f64 f64);
 
     fn serialize_bool(self, v: bool) -> Result<()> {
         self.out.push(v as u8);
@@ -163,13 +222,14 @@ impl<'a> ser::Serializer for &'a mut Ser {
         Ok(())
     }
     fn serialize_unit_variant(self, _: &'static str, i: u32, _: &'static str) -> Result<()> {
-        self.serialize_u32(i)
+        self.tag(i);
+        Ok(())
     }
     fn serialize_newtype_struct<T: Serialize + ?Sized>(self, _: &'static str, v: &T) -> Result<()> {
         v.serialize(self)
     }
     fn serialize_newtype_variant<T: Serialize + ?Sized>(self, _: &'static str, i: u32, _: &'static str, v: &T) -> Result<()> {
-        self.serialize_u32(i)?;
+        self.tag(i);
         v.serialize(self)
     }
     fn serialize_seq(self, n: Option<usize>) -> Result<Self> {
@@ -186,7 +246,7 @@ impl<'a> ser::Serializer for &'a mut Ser {
         Ok(self)
     }
     fn serialize_tuple_variant(self, _: &'static str, i: u32, _: &'static str, _: usize) -> Result<Self> {
-        self.serialize_u32(i)?;
+        self.tag(i);
         Ok(self)
     }
     fn serialize_map(self, n: Option<usize>) -> Result<Self> {
@@ -197,7 +257,7 @@ impl<'a> ser::Serializer for &'a mut Ser {
         Ok(self)
     }
     fn serialize_struct_variant(self, _: &'static str, i: u32, _: &'static str, _: usize) -> Result<Self> {
-        self.serialize_u32(i)?;
+        self.tag(i);
         Ok(self)
     }
     fn is_human_readable(&self) -> bool {

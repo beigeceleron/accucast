@@ -36,7 +36,7 @@ use crate::sh4::timing::Pipeline;
 use crate::sh4::{Cpu, decode_cached};
 
 // Machine::step looks for these only in the first 64 KB of system RAM.
-const fn low(a: u32) -> bool {
+pub(crate) const fn low(a: u32) -> bool {
     a & 0x1FFF_0000 == 0x0C00_0000
 }
 const _: () = assert!(low(dcload::ENTRY) && low(dcload::RESTART) && low(dcload::EXC_VBR + 0x600));
@@ -120,6 +120,10 @@ pub struct Machine<M: PhysMem> {
     pub quiet_runs: u64,
     #[serde(skip)]
     pub single_steps: u64,
+    /// Waiting loops: whether quiet runs stop for them, and what is done with them
+    /// ([`crate::skip`]).
+    #[serde(skip)]
+    pub skip: crate::skip::Skip,
 }
 
 /// The interrupt priority an IRL INTEVT code stands for: IRL 0-14 encode
@@ -130,7 +134,7 @@ fn irl_priority(code: u32) -> u32 {
 
 impl<M: PhysMem> Machine<M> {
     pub fn new(mem: M) -> Self {
-        Self { cpu: Cpu::new(), pipe: Pipeline::new(), bus: CacheBus::new(OnChip::new(mem)), dcload: Dcload::new(), bios: Bios::new(), steps: 0, cycles: 0, slept: 0, irq_log: None, irq_since: None, hle_dcload: false, hle_bios: false, stop_at_gdrom: false, fast: None, quiet_runs: 0, single_steps: 0 }
+        Self { cpu: Cpu::new(), pipe: Pipeline::new(), bus: CacheBus::new(OnChip::new(mem)), dcload: Dcload::new(), bios: Bios::new(), steps: 0, cycles: 0, slept: 0, irq_log: None, irq_since: None, hle_dcload: false, hle_bios: false, stop_at_gdrom: false, fast: None, quiet_runs: 0, single_steps: 0, skip: Default::default() }
     }
 
     /// The physical memory behind the caches and on-chip registers.
@@ -303,13 +307,20 @@ impl<M: PhysMem> Machine<M> {
             if left == 0 {
                 break Stop::Limit;
             }
-            let (n, stop) = self.run_quiet_fast(left);
+            let (n, stop, spun) = self.run_quiet_fast(left);
             if let Some(s) = stop.or_else(|| self.watched()) {
                 break s;
             }
+            left -= n;
+            if spun {
+                let (n, stop) = self.at_spin(left);
+                if let Some(s) = stop.or_else(|| self.watched()) {
+                    break s;
+                }
+                left -= n;
+            }
             if n > 0 {
                 self.quiet_runs += 1;
-                left -= n;
                 continue;
             }
             self.single_steps += 1;
@@ -342,7 +353,7 @@ impl<M: PhysMem> Machine<M> {
 
     /// What ends a quiet run from here, or `None` if the CPU would take an interrupt now
     /// (or sleeps).
-    fn quiet_limits(&mut self, max: u64) -> Option<crate::sh4::fast::Quiet> {
+    pub(crate) fn quiet_limits(&mut self, max: u64) -> Option<crate::sh4::fast::Quiet> {
         if self.cpu.sleeping {
             return None;
         }
@@ -364,28 +375,32 @@ impl<M: PhysMem> Machine<M> {
             io: self.bus.mem.io_writes(),
             watch_low: self.watch_low(),
             resume: true,
+            spin: Default::default(),
         })
     }
 
     /// [`Machine::run_quiet`] on the fast core.
-    fn run_quiet_fast(&mut self, max: u64) -> (u64, Option<Stop>) {
-        let Some(q) = self.quiet_limits(max) else { return (0, None) };
+    fn run_quiet_fast(&mut self, max: u64) -> (u64, Option<Stop>, bool) {
+        let Some(mut q) = self.quiet_limits(max) else { return (0, None, false) };
+        if self.skip.on() {
+            q.spin = crate::sh4::fast::Spin::watching(self.skip.ignore);
+        }
         let fast = self.fast.as_mut().expect("the fast core");
         let end = fast.quiet(&mut self.cpu, &mut self.bus, &mut self.pipe, &q);
         self.cycles = self.pipe.now();
         self.steps += end.steps;
         if let Some(pc) = end.reset {
-            return (end.steps, Some(Stop::ManualReset { cause: self.cpu.reset_cause, pc }));
+            return (end.steps, Some(Stop::ManualReset { cause: self.cpu.reset_cause, pc }), false);
         }
         if let Some(what) = self.bus.mem.locked_up() {
-            return (end.steps, Some(Stop::LockedUp(what)));
+            return (end.steps, Some(Stop::LockedUp(what)), false);
         }
         if self.bus.mem.io_writes() != q.io
             && let Some(r) = self.bus.mem.take_cpu_writes()
         {
             (self.cpu.tea, self.cpu.tra, self.cpu.expevt, self.cpu.intevt) = (r.tea, r.tra, r.expevt, r.intevt);
         }
-        (end.steps, None)
+        (end.steps, None, end.spun)
     }
 
     /// [`Machine::run`], calling `observe(cpu, steps)` before every step: the CPU as the

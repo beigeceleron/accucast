@@ -993,6 +993,7 @@ pub struct Pipeline {
     fetch_from: (u64, u32),
     /// [`shape`] of every opcode met so far: by opcode, and for the FPU's (0xFnnn) by
     /// FPSCR's PR, SZ and FR as well. `slots` is 0 where nothing is known yet.
+    #[serde(serialize_with = "crate::state::memo")]
     shapes: Vec<Shape>,
 }
 
@@ -1687,6 +1688,16 @@ impl Pipeline {
     /// leaves the program to the interpreter, which feeds them.
     pub fn tracks_blocks(&self) -> bool {
         self.shadow.is_some()
+    }
+
+    /// Take on `new`'s state, a copy of this pipeline's that [`crate::state::to_bytes_nums`]
+    /// wrote and was read back: all but what it leaves out, which stays (the memo of
+    /// shapes; the event sets, whose counts generated code holds the address of, folded
+    /// first ([`Pipeline::fold_events`])).
+    pub fn adopt(&mut self, mut new: Pipeline) {
+        std::mem::swap(&mut new.shapes, &mut self.shapes);
+        std::mem::swap(&mut new.ev, &mut self.ev);
+        *self = new;
     }
 
     /// For a translator answering an access to the performance counters ([`Timer::p4_read`],

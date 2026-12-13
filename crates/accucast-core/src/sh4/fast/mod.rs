@@ -63,6 +63,46 @@ pub struct Quiet {
     pub io: u64,
     pub watch_low: bool,
     pub resume: bool,
+    /// With `resume`: stop at an event if the PC was in the same stretch at the last few
+    /// ([`Spin`]).
+    pub spin: Spin,
+}
+
+/// How many device events in a row a quiet run must find the PC in one 64-byte stretch at
+/// to stop for it ([`Spin`]).
+pub const SPIN_EVENTS: u32 = 3;
+
+/// A quiet run's look for a loop that waits for something (a counter an interrupt moves):
+/// at [`SPIN_EVENTS`] device events in a row the PC was in the same 64 bytes of code, not
+/// one of the `ignore` stretches (the first address of each). The run stops there, at the
+/// event, before the devices are brought up to it, and says so ([`QuietEnd::spun`]), for
+/// the machine to see whether it can move such a loop on whole ([`crate::skip`]).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Spin {
+    pub on: bool,
+    pub ignore: [u32; 8],
+    at: u32,
+    seen: u32,
+    hit: bool,
+}
+
+impl Spin {
+    /// Watching, not stopping in `ignore`.
+    pub fn watching(ignore: [u32; 8]) -> Self {
+        Self { on: true, ignore, ..Self::default() }
+    }
+
+    /// At an event, the PC at `pc`: whether the run stops for it.
+    fn stops(&mut self, pc: u32) -> bool {
+        let at = pc & !63;
+        if at != self.at {
+            (self.at, self.seen) = (at, 1);
+            return false;
+        }
+        self.seen += 1;
+        self.hit = self.seen >= SPIN_EVENTS && !self.ignore.contains(&at);
+        self.hit
+    }
 }
 
 /// At the step boundary at `now` after a step that wrote outside memory: what the machine
@@ -87,8 +127,8 @@ fn resume_io<P: PhysMem>(cpu: &mut Cpu, bus: &mut CacheBus<P>, q: &mut Quiet, no
 
 /// At a step boundary at `now`, the clock at or past `q.until`: whether the run goes on
 /// ([`Quiet::resume`]), `q.until` then the next event.
-fn resume<P: PhysMem>(cpu: &Cpu, bus: &mut CacheBus<P>, q: &mut Quiet, now: u64) -> bool {
-    if !q.resume {
+fn resume<P: PhysMem>(cpu: &Cpu, bus: &mut CacheBus<P>, q: &mut Quiet, now: u64, pc: u32) -> bool {
+    if !q.resume || (q.spin.on && q.spin.stops(pc)) {
         return false;
     }
     bus.mem.advance(now);
@@ -117,6 +157,8 @@ pub const fn low(a: u32) -> bool {
 pub struct QuietEnd {
     pub steps: u64,
     pub reset: Option<u32>,
+    /// It stopped for a loop that may be waiting ([`Spin`]).
+    pub spun: bool,
 }
 
 fn go_on(cpu: &Cpu, now: u64, n: u64, q: &Quiet) -> bool {
@@ -138,7 +180,7 @@ pub fn quiet_ref<P: PhysMem>(cpu: &mut Cpu, bus: &mut CacheBus<P>, pipe: &mut Pi
     let q = &mut q;
     let mut n = 0;
     loop {
-        if pipe.now() >= q.until && !resume(cpu, bus, q, pipe.now()) {
+        if pipe.now() >= q.until && !resume(cpu, bus, q, pipe.now(), cpu.pc) {
             break;
         }
         if !go_on(cpu, pipe.now(), n, q) {
@@ -147,13 +189,13 @@ pub fn quiet_ref<P: PhysMem>(cpu: &mut Cpu, bus: &mut CacheBus<P>, pipe: &mut Pi
         let r = ref_step(cpu, bus, pipe);
         n += 1;
         if r.is_some() {
-            return QuietEnd { steps: n, reset: r };
+            return QuietEnd { steps: n, reset: r, spun: false };
         }
         if cpu.sr & GATE != q.gate || (bus.mem.io_writes() != q.io && !resume_io(cpu, bus, q, pipe.now())) {
             break;
         }
     }
-    QuietEnd { steps: n, reset: None }
+    QuietEnd { steps: n, reset: None, spun: q.spin.hit }
 }
 
 // ----- blocks ----------------------------------------------------------------------------
@@ -1039,7 +1081,7 @@ impl FastCore {
             }
             first = false;
             let now = if self.pipe_valid { pipe.now() } else { self.cyc + self.held };
-            if now >= q.until && !resume(cpu, bus, q, now) {
+            if now >= q.until && !resume(cpu, bus, q, now, cpu.pc) {
                 break None;
             }
             if !go_on(cpu, now, n, q) {
@@ -1080,7 +1122,7 @@ impl FastCore {
         if EACH {
             each(cpu, bus, pipe, n);
         }
-        QuietEnd { steps: n, reset: end }
+        QuietEnd { steps: n, reset: end, spun: q.spin.hit }
     }
 
     /// The block at `pc`, decoded (again) if the cache holds other code than it was made
@@ -1639,7 +1681,7 @@ impl FastCore {
                         halt = true;
                     }
                 }
-                if !halt && now >= q.until && !resume(cpu, bus, q, now) {
+                if !halt && now >= q.until && !resume(cpu, bus, q, now, at) {
                     halt = true;
                 }
                 if halt || r.ic {

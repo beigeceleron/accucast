@@ -1016,6 +1016,12 @@ impl<M: PhysMem> CacheBus<M> {
         self.mem.read32(self.phys(a))
     }
 
+    /// Whether addresses are translated (`MMUCR.AT`): every access then looks in the TLB,
+    /// and moves its replace counter.
+    pub fn translating(&self) -> bool {
+        self.at
+    }
+
     /// The instruction-cache line a fetch from `a` would hit, if it would (the cache on,
     /// `a` cacheable, the line there): what a translator decodes from. Nothing is counted.
     #[inline]

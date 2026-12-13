@@ -669,7 +669,7 @@ impl Sim {
             if left == 0 || self.pipe.now() >= self.irq_at {
                 continue;
             }
-            let q = Quiet { max: left, until: self.irq_at, gate: self.cpu.sr & GATE, io: 0, watch_low: false, resume: false };
+            let q = Quiet { max: left, until: self.irq_at, gate: self.cpu.sr & GATE, io: 0, watch_low: false, resume: false, spin: Default::default() };
             let e = match &mut self.fast {
                 Some(f) => f.quiet(&mut self.cpu, &mut self.bus, &mut self.pipe, &q),
                 None => quiet_ref(&mut self.cpu, &mut self.bus, &mut self.pipe, &q),
@@ -853,7 +853,7 @@ fn narrow(seed: u64, chunks: &[u64], k: u64, last: u64, code: Option<&[u16]>) ->
         if left == 0 || a.pipe.now() >= a.irq_at {
             continue;
         }
-        let q = Quiet { max: left, until: a.irq_at, gate: a.cpu.sr & GATE, io: 0, watch_low: false, resume: false };
+        let q = Quiet { max: left, until: a.irq_at, gate: a.cpu.sr & GATE, io: 0, watch_low: false, resume: false, spin: Default::default() };
         let mut found = None;
         let mut done = 0;
         let mut prev = (a.cpu.pc, format!("{:?}", a.pipe.carry()));

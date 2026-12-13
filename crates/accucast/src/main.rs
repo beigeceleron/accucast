@@ -80,6 +80,14 @@ fn new_machine(core: &str) -> Result<Machine<System>> {
         f.no_chain = std::env::var_os("ACCUCAST_NO_CHAIN").is_some();
         m.fast = Some(Box::new(f));
     }
+    // Waiting loops (`ACCUCAST_SKIP`: find, check; `ACCUCAST_SKIP_LOG` to say what is found).
+    m.skip.mode = match std::env::var("ACCUCAST_SKIP").as_deref() {
+        Ok("find") => accucast_core::skip::Mode::Find,
+        Ok("check") => accucast_core::skip::Mode::Check,
+        Ok("off") | Err(_) => accucast_core::skip::Mode::Off,
+        Ok(v) => anyhow::bail!("ACCUCAST_SKIP={v}: find, check or off"),
+    };
+    m.skip.log = std::env::var_os("ACCUCAST_SKIP_LOG").is_some();
     Ok(m)
 }
 
@@ -1209,14 +1217,17 @@ struct HostUse {
     /// The fast core's blocks decoded and compiled.
     decoded: u64,
     compiled: u64,
+    /// Waiting loops looked for and found.
+    skip: accucast_core::skip::SkipStats,
 }
 
 impl HostUse {
     fn now(m: &mut Machine<System>, t0: std::time::Instant) -> Self {
         let (cycles, insns, quiet_runs, single_steps, fpscr) = (m.cycles, m.cpu.insns, m.quiet_runs, m.single_steps, m.cpu.fpscr);
         let (decoded, compiled) = m.fast.as_ref().map_or((0, 0), |f| (f.stats.decoded, f.stats.compiled));
+        let skip = m.skip.stats;
         let sys = m.mem();
-        HostUse { wall: t0.elapsed().as_secs_f64(), cycles, insns, render: sys.render_time(), renders: sys.renders, aica: sys.dc.aica.host_time(), quiet_runs, single_steps, fpscr, drive: sys.dc.gdrom.stats, decoded, compiled }
+        HostUse { wall: t0.elapsed().as_secs_f64(), cycles, insns, render: sys.render_time(), renders: sys.renders, aica: sys.dc.aica.host_time(), quiet_runs, single_steps, fpscr, drive: sys.dc.gdrom.stats, decoded, compiled, skip }
     }
 
     /// One line (two with sound) on the time since `last`.
@@ -1266,6 +1277,22 @@ impl HostUse {
             self.decoded - last.decoded,
             self.compiled - last.compiled,
         );
+        let (k, j) = (&self.skip, &last.skip);
+        if k.spins > 0 {
+            let no: Vec<String> = accucast_core::skip::NO_NAMES.iter().zip(k.no.iter().zip(&j.no)).filter(|(_, (a, b))| a != b).map(|(n, (a, b))| format!("{n} {}", a - b)).collect();
+            eprintln!(
+                "    waiting loops: {} stops, {} loops ({}; {} cut short), {} steps looking, {:.3} s host; {} checks of {} passes ({} left early)",
+                k.spins - j.spins,
+                k.loops - j.loops,
+                if no.is_empty() { "none refused".to_string() } else { format!("refused: {}", no.join(", ")) },
+                k.ended - j.ended,
+                k.steps - j.steps,
+                s(k.host_ns, j.host_ns),
+                k.checks - j.checks,
+                k.checked_passes - j.checked_passes,
+                k.check_exits - j.check_exits,
+            );
+        }
         eprintln!("    AICA thread: {:5.1} s busy on {} messages ({:.0}% of the wall clock)", s(a.busy_ns, b.busy_ns), a.msgs - b.msgs, 100.0 * s(a.busy_ns, b.busy_ns) / wall.max(1e-9));
     }
 }

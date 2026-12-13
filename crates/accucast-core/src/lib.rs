@@ -38,6 +38,7 @@ pub mod flash;
 pub mod rtc;
 #[cfg(feature = "std")]
 pub mod sh4;
+pub mod skip;
 pub mod vram;
 
 /// Where what the repository does not hold is found: the toolchains (`toolchains/`),
