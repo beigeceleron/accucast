@@ -212,6 +212,56 @@ impl Spg {
         ((p - if second { self.g.field } else { 0 }) / self.g.line(), second)
     }
 
+    /// Whether the raster is at cycle `t` in lines `first[f]` to `first[f] + lines` of its
+    /// field `f` (as [`Spg::field_line_at`] counts them; `f` 1 the second field of an
+    /// interlaced frame), and the first cycle after `t` at which that may change.
+    pub fn window_at(&self, t: u64, first: [u64; 2], lines: u64) -> (bool, u64) {
+        let g = &self.g;
+        let h = self.h_at(t);
+        let p = h % g.frame;
+        let frame0 = h - p;
+        let second = g.interlace && p >= g.field;
+        let f0 = frame0 + if second { g.field } else { 0 };
+        let f_end = if g.interlace && !second { frame0 + g.field } else { frame0 + g.frame };
+        let k = (h - f0) / g.line();
+        let (a, b) = (first[second as usize], first[second as usize] + lines);
+        let inside = k >= a && k < b;
+        let next = if inside {
+            f0 + b * g.line()
+        } else if k < a {
+            f0 + a * g.line()
+        } else {
+            f_end
+        };
+        (inside, self.cycle_of(next.min(f_end).max(h + 1)).max(t + 1))
+    }
+
+    /// Each field that starts from the one the raster is in at cycle `t` until cycle
+    /// `until`: `f(second, start, end)`, `second` the second field of an interlaced frame,
+    /// `start` the cycle its line 0 (as [`Spg::field_line_at`] counts) starts at, which
+    /// may be before `t`, and `end` the next field's; a field's line `k` starts `k`
+    /// [`Spg::line_cycles`] after it.
+    pub fn field_starts(&self, t: u64, until: u64, mut f: impl FnMut(bool, f64, f64)) {
+        let g = &self.g;
+        let h = self.h_at(t);
+        let p = h % g.frame;
+        let frame0 = h - p;
+        let mut second = g.interlace && p >= g.field;
+        let mut f0 = frame0 + if second { g.field } else { 0 };
+        loop {
+            // (Exact to the cycle: the start's fraction kept.)
+            let at = |h: u64| self.epoch_cycle as f64 + (h - self.epoch_h) as f64 * CPU_HZ as f64 / g.rate as f64;
+            let c = at(f0);
+            if c >= until as f64 {
+                return;
+            }
+            let len = if g.interlace && !second { g.field } else if g.interlace { g.frame - g.field } else { g.frame };
+            f(second, c, at(f0 + len));
+            f0 += len;
+            second = g.interlace && !second;
+        }
+    }
+
     /// CPU cycles a whole line.
     pub fn line_cycles(&self) -> f64 {
         self.g.line() as f64 * CPU_HZ as f64 / self.g.rate as f64

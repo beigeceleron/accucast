@@ -23,20 +23,29 @@ const UNMODELLED: &[(&str, &str)] = &[
     ("ch2_tex n=32 d", "polls of ISTNRM held by the transfer's window"),
     ("ch2_tex n=64 d", "polls of ISTNRM held by the transfer's window"),
     ("ch2_tex n=128 d", "polls of ISTNRM held by the transfer's window"),
-    ("ch2_tex n=256 d", "polls of ISTNRM held by the transfer's window"),
-    ("ch2_ta tiny k=4 n=576 d", "polls of ISTNRM held by the transfer's window"),
-    // The DMA's end with 64 one-tile quads: 7% early (the lines the FIFO holds with the
-    // front end the bottleneck).
-    ("ch2_ta tiny k=64 n=8256 d", "the FIFO's lines with the front end the bottleneck"),
-    // An End Of List long after the list init takes 34 cycles more (1x1 tiles only).
-    ("eol tiles=1x1 wait=20000 l", "an End Of List long after the list init"),
+    ("ch2_ta tiny k=16 n=2112 d", "polls of ISTNRM held by the transfer's window"),
+    // One-tile-high quads by CH2-DMA, started on line 100: 4-10% slow, the DMA's end too
+    // (by store queue they fit: the DMA's pace into the FIFO with the display's bursts?).
+    ("ch2_ta row k=1 n=192 l", "one-tile-high quads by CH2-DMA"),
+    ("ch2_ta row k=4 n=576 d", "one-tile-high quads by CH2-DMA"),
+    ("ch2_ta row k=4 n=576 l", "one-tile-high quads by CH2-DMA"),
+    ("ch2_ta row k=16 n=2112 d", "one-tile-high quads by CH2-DMA"),
+    ("ch2_ta row k=16 n=2112 l", "one-tile-high quads by CH2-DMA"),
+    ("ch2_ta row k=64 n=8256 d", "one-tile-high quads by CH2-DMA"),
+    ("ch2_ta row k=64 n=8256 l", "one-tile-high quads by CH2-DMA"),
+    ("sq_ta row k=1 n=192 l", "one-tile-high quads"),
+    ("sq_ta tiny k=4 n=576 l", "one-tile quads"),
+    // End Of Lists alone, started on line 100: with 1x1 tiles 34 cycles more than in the
+    // blanking (not modelled); the others catch one burst of the display more or less
+    // than the model's (its bursts' grid is fitted to `ta_strip_phase`).
+    ("eol tiles=1x1 wait=0 l", "an End Of List on the picture's lines"),
+    ("eol tiles=1x1 wait=20000 l", "an End Of List on the picture's lines"),
+    ("eol tiles=10x8 wait=0 l", "an End Of List and the display's bursts"),
+    ("eol tiles=32x15 wait=0 l", "an End Of List and the display's bursts"),
     // The CPU's accesses between a DMA's windows: one access a gap, the DMA put back by
-    // what it overruns; uncached and missing loads under CH2 8-10% slow, under cycle-steal
-    // DMA 8-9% quick. Texture memory under CH2 also waits for Holly's own writes there.
-    ("cont unc ch2 b", "CPU accesses between CH2's groups"),
-    ("cont miss ch2 b", "CPU accesses between CH2's groups"),
+    // what it overruns; under cycle-steal DMA 8-9% quick. Texture memory under CH2 also
+    // waits for Holly's own writes there.
     ("cont vram ch2 b", "texture memory reads while CH2 writes texture memory"),
-    ("cont vram ch2 w", "texture memory reads while CH2 writes texture memory"),
     ("cont unc cs b", "CPU accesses between cycle-steal units"),
     ("cont miss cs b", "CPU accesses between cycle-steal units"),
 ];

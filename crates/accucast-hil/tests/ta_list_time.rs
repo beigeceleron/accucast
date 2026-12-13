@@ -18,42 +18,54 @@ use std::path::Path;
 
 /// Known misses: (case and time, why).
 const UNMODELLED: &[(&str, &str)] = &[
-    // Strips with the display on: the console's strips wait for the display's reads in some
-    // runs and not in others (the frame's phase; plain quads both ways, 64-byte two-volume
-    // quads always, untextured two-volume and float-colour quads never); the model takes
-    // the average.
-    ("poly op full k=16 n=2112 s", "strips and the display's reads"),
-    ("v32m op full k=16 n=2112 s", "strips and the display's reads"),
-    ("v32m op full k=16 n=2112 l7", "strips and the display's reads"),
-    ("f64 op full k=16 n=4160 s", "strips and the display's reads"),
-    ("f64 op full k=16 n=4160 l7", "strips and the display's reads"),
-    ("v32m op full k=64 n=8256 s", "strips and the display's reads"),
-    ("v32m op full k=64 n=8256 l7", "strips and the display's reads"),
-    ("f64 op full k=64 n=16448 s", "strips and the display's reads"),
-    ("f64 op full k=64 n=16448 l7", "strips and the display's reads"),
-    ("v64 op full k=64 n=16448 s", "strips and the display's reads"),
-    ("v64 op full k=64 n=16448 l7", "strips and the display's reads"),
-    ("v64 tr full k=1 n=320 l9", "strips and the display's reads"),
-    ("v64 tr full k=64 n=16448 s", "strips and the display's reads"),
-    ("v64 tr full k=64 n=16448 l9", "strips and the display's reads"),
+    // 64-byte vertices (textured two-volume): 5-7% quick (the front end's cost of them).
+    ("v64 op full k=16 n=4160 l7", "64-byte vertices"),
+    ("v64 op full k=64 n=16448 s", "64-byte vertices"),
+    ("v64 op full k=64 n=16448 l7", "64-byte vertices"),
+    ("v64 tr full k=16 n=4160 l9", "64-byte vertices"),
+    ("v64 tr full k=64 n=16448 s", "64-byte vertices"),
+    ("v64 tr full k=64 n=16448 l9", "64-byte vertices"),
     // Sprites and modifier volume triangles each in another tile row than the one before:
-    // 8-12% quick in rows that hold entries, and modifier volume triangles in rows that hold
-    // none yet cost about 40 cycles more each than sprites do (12-21% quick).
+    // quick in rows that hold entries, and modifier volume triangles in rows that hold none
+    // yet cost about 40 cycles more each than sprites do.
     ("spr op row k=16 n=1088 l7", "objects in a new tile row each"),
     ("spr op row k=64 n=4160 l7", "objects in a new tile row each"),
+    ("spr tr row k=16 n=1088 l9", "objects in a new tile row each"),
+    ("spr tr row k=64 n=4160 l9", "objects in a new tile row each"),
     ("mod om row k=16 vol=1 n=1568 l8", "objects in a new tile row each"),
     ("mod om row k=16 vol=k n=1120 l8", "objects in a new tile row each"),
+    ("mod om row k=64 vol=1 n=6176 s", "objects in a new tile row each"),
     ("mod om row k=64 vol=1 n=6176 l8", "objects in a new tile row each"),
     ("mod om row k=64 vol=k n=4192 l8", "objects in a new tile row each"),
     ("mod tm row k=16 vol=1 n=1568 l10", "objects in a new tile row each"),
     ("mod tm row k=16 vol=k n=1120 l10", "objects in a new tile row each"),
+    ("mod tm row k=64 vol=1 n=6176 s", "objects in a new tile row each"),
     ("mod tm row k=64 vol=1 n=6176 l10", "objects in a new tile row each"),
     ("mod tm row k=64 vol=k n=4192 l10", "objects in a new tile row each"),
     ("mod om row k=16 vol=1 off n=1568 l8", "objects in a new tile row each"),
     ("mod om row k=16 vol=k off n=1120 l8", "objects in a new tile row each"),
-    // Sprites in 10 or 15 tiles with the display on: 6-7% quick.
-    ("spr op half k=64 n=4160 l7", "small sprites with the display on"),
-    ("spr op col k=64 n=4160 l7", "small sprites with the display on"),
+    // Small single triangles, sprites and modifier volume triangles in tiles that hold
+    // entries, started on line 100: 5-15% slower than with the display off (triangles in
+    // one row 11 cycles each, by turns in two rows 25, sprites in 10-20 tiles 5-10); the
+    // display's bursts hold them somehow, but full-screen ones not (`ta_strip_phase`).
+    ("tri op row7 k=64 n=6208 s", "small objects and the display's bursts"),
+    ("tri op row7 k=64 n=6208 l7", "small objects and the display's bursts"),
+    ("tri op alt k=64 n=6208 s", "small objects and the display's bursts"),
+    ("tri op alt k=64 n=6208 l7", "small objects and the display's bursts"),
+    ("spr op row7 k=64 n=4160 s", "small objects and the display's bursts"),
+    ("spr op half k=64 n=4160 s", "small objects and the display's bursts"),
+    ("spr op half k=64 n=4160 l7", "small objects and the display's bursts"),
+    ("spr op col k=64 n=4160 s", "small objects and the display's bursts"),
+    ("spr op col k=64 n=4160 l7", "small objects and the display's bursts"),
+    ("mod om half k=64 vol=k n=4192 l8", "small objects and the display's bursts"),
+    ("mod om col k=64 vol=k n=4192 s", "small objects and the display's bursts"),
+    ("mod om col k=64 vol=k n=4192 l8", "small objects and the display's bursts"),
+    // The same with the display off, 5-6% quick: the End Of List's 3.2 a tile
+    // (`ta_strip_phase`) leaves them short.
+    ("tri op row7 k=64 off n=6208 l7", "small objects: the End Of List"),
+    ("spr op col k=64 off n=4160 l7", "small objects: the End Of List"),
+    // 64 one-tile-high quads in one row: 5.5% slow (`STRIP_END` fits the other probes).
+    ("poly op row7 k=64 n=8256 l7", "strips in one row"),
     // Full-screen single triangles in a row: 4.2 cycles a tile on the console, 4 here.
     ("tri op full k=64 n=6208 s", "merged triangles: 4.2 a tile"),
     ("tri op full k=64 n=6208 l7", "merged triangles: 4.2 a tile"),

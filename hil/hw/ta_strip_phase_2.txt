@@ -1,0 +1,3073 @@
+SV 020c0359 00280028 00177d3f 00800005 00150208
+SP poly full k=16 L=0 s=13292 l=18353 e=2
+SP poly full k=16 L=6 s=13286 l=18327 e=8
+SP poly full k=16 L=12 s=13296 l=18347 e=14
+SP poly full k=16 L=18 s=13282 l=18349 e=20
+SP poly full k=16 L=24 s=13296 l=18331 e=26
+SP poly full k=16 L=30 s=13296 l=18365 e=32
+SP poly full k=16 L=36 s=13324 l=18339 e=38
+SP poly full k=16 L=42 s=15264 l=21133 e=45
+SP poly full k=16 L=48 s=15424 l=21123 e=51
+SP poly full k=16 L=54 s=15442 l=21299 e=57
+SP poly full k=16 L=60 s=15452 l=21323 e=63
+SP poly full k=16 L=66 s=15438 l=21333 e=69
+SP poly full k=16 L=72 s=15446 l=21331 e=75
+SP poly full k=16 L=78 s=15402 l=21277 e=81
+SP poly full k=16 L=84 s=15460 l=21325 e=87
+SP poly full k=16 L=90 s=15440 l=21489 e=93
+SP poly full k=16 L=96 s=15318 l=21179 e=99
+SP poly full k=16 L=102 s=15232 l=21119 e=105
+SP poly full k=16 L=108 s=15410 l=21255 e=111
+SP poly full k=16 L=114 s=15446 l=21329 e=117
+SP poly full k=16 L=120 s=15430 l=21291 e=123
+SP poly full k=16 L=126 s=15416 l=21343 e=129
+SP poly full k=16 L=132 s=15370 l=21243 e=135
+SP poly full k=16 L=138 s=15426 l=21277 e=141
+SP poly full k=16 L=144 s=15436 l=21297 e=147
+SP poly full k=16 L=150 s=15254 l=21141 e=153
+SP poly full k=16 L=156 s=15260 l=21129 e=159
+SP poly full k=16 L=162 s=15250 l=21057 e=165
+SP poly full k=16 L=168 s=15448 l=21311 e=171
+SP poly full k=16 L=174 s=15436 l=21339 e=177
+SP poly full k=16 L=180 s=15430 l=21295 e=183
+SP poly full k=16 L=186 s=15422 l=21301 e=189
+SP poly full k=16 L=192 s=15436 l=21283 e=195
+SP poly full k=16 L=198 s=15448 l=21339 e=201
+SP poly full k=16 L=204 s=15462 l=21495 e=207
+SP poly full k=16 L=210 s=15196 l=21035 e=213
+SP poly full k=16 L=216 s=15278 l=21165 e=219
+SP poly full k=16 L=222 s=15452 l=21319 e=225
+SP poly full k=16 L=228 s=15420 l=21265 e=231
+SP poly full k=16 L=234 s=15430 l=21303 e=237
+SP poly full k=16 L=240 s=15454 l=21305 e=243
+SP poly full k=16 L=246 s=15466 l=21325 e=249
+SP poly full k=16 L=252 s=15456 l=21329 e=255
+SP poly full k=16 L=258 s=15422 l=21291 e=261
+SP poly full k=16 L=264 s=15418 l=21305 e=267
+SP poly full k=16 L=270 s=15276 l=21121 e=273
+SP poly full k=16 L=276 s=15264 l=21145 e=279
+SP poly full k=16 L=282 s=15444 l=21307 e=285
+SP poly full k=16 L=288 s=15410 l=21275 e=291
+SP poly full k=16 L=294 s=15412 l=21309 e=297
+SP poly full k=16 L=300 s=15448 l=21279 e=303
+SP poly full k=16 L=306 s=15460 l=21339 e=309
+SP poly full k=16 L=312 s=15432 l=21333 e=315
+SP poly full k=16 L=318 s=15466 l=21367 e=321
+SP poly full k=16 L=324 s=15272 l=21135 e=327
+SP poly full k=16 L=330 s=15258 l=21165 e=333
+SP poly full k=16 L=336 s=15464 l=21327 e=339
+SP poly full k=16 L=342 s=15394 l=21299 e=345
+SP poly full k=16 L=348 s=15396 l=21269 e=351
+SP poly full k=16 L=354 s=15422 l=21305 e=357
+SP poly full k=16 L=360 s=15430 l=21289 e=363
+SP poly full k=16 L=366 s=15416 l=21269 e=369
+SP poly full k=16 L=372 s=15342 l=21227 e=375
+SP poly full k=16 L=378 s=15424 l=21325 e=381
+SP poly full k=16 L=384 s=15290 l=21153 e=387
+SP poly full k=16 L=390 s=15270 l=21133 e=393
+SP poly full k=16 L=396 s=15422 l=21295 e=399
+SP poly full k=16 L=402 s=15478 l=21371 e=405
+SP poly full k=16 L=408 s=15430 l=21295 e=411
+SP poly full k=16 L=414 s=15422 l=21297 e=417
+SP poly full k=16 L=420 s=15460 l=21353 e=423
+SP poly full k=16 L=426 s=15476 l=21333 e=429
+SP poly full k=16 L=432 s=15430 l=21299 e=435
+SP poly full k=16 L=438 s=15402 l=21301 e=441
+SP poly full k=16 L=444 s=15276 l=21155 e=447
+SP poly full k=16 L=450 s=15242 l=21131 e=453
+SP poly full k=16 L=456 s=15450 l=21323 e=459
+SP poly full k=16 L=462 s=15454 l=21331 e=465
+SP poly full k=16 L=468 s=15428 l=21289 e=471
+SP poly full k=16 L=474 s=15420 l=21325 e=477
+SP poly full k=16 L=480 s=15454 l=21327 e=483
+SP poly full k=16 L=486 s=15454 l=21313 e=489
+SP poly full k=16 L=492 s=15412 l=21265 e=495
+SP poly full k=16 L=498 s=15284 l=21169 e=501
+SP poly full k=16 L=504 s=15320 l=21181 e=507
+SP poly full k=16 L=510 s=15236 l=21113 e=513
+SP poly full k=16 L=516 s=15434 l=21289 e=519
+SP poly full k=16 L=522 s=13314 l=18333 e=524
+SP poly full k=16 L=0 s=13286 l=18335 e=2
+SP poly full k=16 L=6 s=13284 l=18315 e=8
+SP poly full k=16 L=12 s=13290 l=18297 e=14
+SP poly full k=16 L=18 s=13296 l=18367 e=20
+SP poly full k=16 L=24 s=13286 l=18349 e=26
+SP poly full k=16 L=30 s=13292 l=18319 e=32
+SP poly full k=16 L=36 s=13296 l=18327 e=38
+SP poly full k=16 L=42 s=15262 l=21117 e=45
+SP poly full k=16 L=48 s=15440 l=21087 e=51
+SP poly full k=16 L=54 s=15448 l=21333 e=57
+SP poly full k=16 L=60 s=15456 l=21337 e=63
+SP poly full k=16 L=66 s=15456 l=21349 e=69
+SP poly full k=16 L=72 s=15362 l=21227 e=75
+SP poly full k=16 L=78 s=15388 l=21255 e=81
+SP poly full k=16 L=84 s=15458 l=21305 e=87
+SP poly full k=16 L=90 s=15438 l=21291 e=93
+SP poly full k=16 L=96 s=15268 l=21155 e=99
+SP poly full k=16 L=102 s=15450 l=21349 e=105
+SP poly full k=16 L=108 s=15404 l=21259 e=111
+SP poly full k=16 L=114 s=15458 l=21299 e=117
+SP poly full k=16 L=120 s=15414 l=21277 e=123
+SP poly full k=16 L=126 s=15434 l=21335 e=129
+SP poly full k=16 L=132 s=15454 l=21341 e=135
+SP poly full k=16 L=138 s=15402 l=21261 e=141
+SP poly full k=16 L=144 s=15396 l=21273 e=147
+SP poly full k=16 L=150 s=15244 l=21117 e=153
+SP poly full k=16 L=156 s=15304 l=21165 e=159
+SP poly full k=16 L=162 s=15244 l=21265 e=165
+SP poly full k=16 L=168 s=15440 l=21329 e=171
+SP poly full k=16 L=174 s=15416 l=21291 e=177
+SP poly full k=16 L=180 s=15398 l=21237 e=183
+SP poly full k=16 L=186 s=15440 l=21277 e=189
+SP poly full k=16 L=192 s=15444 l=21321 e=195
+SP poly full k=16 L=198 s=15444 l=21299 e=201
+SP poly full k=16 L=204 s=15412 l=21297 e=207
+SP poly full k=16 L=210 s=15246 l=21141 e=213
+SP poly full k=16 L=216 s=15286 l=21117 e=219
+SP poly full k=16 L=222 s=15454 l=21327 e=225
+SP poly full k=16 L=228 s=15456 l=21331 e=231
+SP poly full k=16 L=234 s=15430 l=21339 e=237
+SP poly full k=16 L=240 s=15422 l=21273 e=243
+SP poly full k=16 L=246 s=15420 l=21275 e=249
+SP poly full k=16 L=252 s=15424 l=21245 e=255
+SP poly full k=16 L=258 s=15448 l=21295 e=261
+SP poly full k=16 L=264 s=15366 l=21249 e=267
+SP poly full k=16 L=270 s=15276 l=21167 e=273
+SP poly full k=16 L=276 s=15296 l=21163 e=279
+SP poly full k=16 L=282 s=15426 l=21293 e=285
+SP poly full k=16 L=288 s=15396 l=21257 e=291
+SP poly full k=16 L=294 s=15442 l=21329 e=297
+SP poly full k=16 L=300 s=15434 l=21297 e=303
+SP poly full k=16 L=306 s=15444 l=21315 e=309
+SP poly full k=16 L=312 s=15448 l=21309 e=315
+SP poly full k=16 L=318 s=15446 l=21305 e=321
+SP poly full k=16 L=324 s=15294 l=21157 e=327
+SP poly full k=16 L=330 s=15260 l=21141 e=333
+SP poly full k=16 L=336 s=15494 l=21383 e=339
+SP poly full k=16 L=342 s=15450 l=21359 e=345
+SP poly full k=16 L=348 s=15372 l=21225 e=351
+SP poly full k=16 L=354 s=15430 l=21329 e=357
+SP poly full k=16 L=360 s=15440 l=21307 e=363
+SP poly full k=16 L=366 s=15438 l=21317 e=369
+SP poly full k=16 L=372 s=15420 l=21267 e=375
+SP poly full k=16 L=378 s=15440 l=21295 e=381
+SP poly full k=16 L=384 s=15320 l=21135 e=387
+SP poly full k=16 L=390 s=15282 l=21137 e=393
+SP poly full k=16 L=396 s=15442 l=21299 e=399
+SP poly full k=16 L=402 s=15492 l=21351 e=405
+SP poly full k=16 L=408 s=15450 l=21317 e=411
+SP poly full k=16 L=414 s=15428 l=21329 e=417
+SP poly full k=16 L=420 s=15444 l=21289 e=423
+SP poly full k=16 L=426 s=15450 l=21305 e=429
+SP poly full k=16 L=432 s=15454 l=21299 e=435
+SP poly full k=16 L=438 s=15434 l=21309 e=441
+SP poly full k=16 L=444 s=15274 l=21159 e=447
+SP poly full k=16 L=450 s=15234 l=21077 e=453
+SP poly full k=16 L=456 s=15406 l=21267 e=459
+SP poly full k=16 L=462 s=15460 l=21309 e=465
+SP poly full k=16 L=468 s=15472 l=21341 e=471
+SP poly full k=16 L=474 s=15414 l=21301 e=477
+SP poly full k=16 L=480 s=15432 l=21309 e=483
+SP poly full k=16 L=486 s=15454 l=21343 e=489
+SP poly full k=16 L=492 s=15412 l=21315 e=495
+SP poly full k=16 L=498 s=15226 l=21093 e=501
+SP poly full k=16 L=504 s=15494 l=21379 e=507
+SP poly full k=16 L=510 s=15262 l=21137 e=513
+SP poly full k=16 L=516 s=15436 l=21295 e=519
+SP poly full k=16 L=522 s=13296 l=18359 e=524
+SP v64 full k=16 L=0 s=15402 l=19505 e=3
+SP v64 full k=16 L=6 s=15420 l=19499 e=9
+SP v64 full k=16 L=12 s=15438 l=19517 e=15
+SP v64 full k=16 L=18 s=15410 l=19513 e=21
+SP v64 full k=16 L=24 s=15438 l=19499 e=27
+SP v64 full k=16 L=30 s=15438 l=19527 e=33
+SP v64 full k=16 L=36 s=15426 l=19493 e=39
+SP v64 full k=16 L=42 s=17888 l=22603 e=45
+SP v64 full k=16 L=48 s=17826 l=22615 e=51
+SP v64 full k=16 L=54 s=18012 l=22579 e=57
+SP v64 full k=16 L=60 s=17992 l=22537 e=63
+SP v64 full k=16 L=66 s=18038 l=22837 e=69
+SP v64 full k=16 L=72 s=18076 l=22827 e=75
+SP v64 full k=16 L=78 s=18066 l=22795 e=81
+SP v64 full k=16 L=84 s=17968 l=22671 e=87
+SP v64 full k=16 L=90 s=18048 l=22777 e=93
+SP v64 full k=16 L=96 s=17946 l=22679 e=99
+SP v64 full k=16 L=102 s=17880 l=22615 e=105
+SP v64 full k=16 L=108 s=17844 l=22601 e=111
+SP v64 full k=16 L=114 s=18068 l=22629 e=117
+SP v64 full k=16 L=120 s=18062 l=22583 e=123
+SP v64 full k=16 L=126 s=18014 l=22751 e=129
+SP v64 full k=16 L=132 s=18090 l=22807 e=135
+SP v64 full k=16 L=138 s=18006 l=22735 e=141
+SP v64 full k=16 L=144 s=17998 l=22757 e=147
+SP v64 full k=16 L=150 s=17912 l=22659 e=153
+SP v64 full k=16 L=156 s=17940 l=22659 e=159
+SP v64 full k=16 L=162 s=17800 l=22545 e=165
+SP v64 full k=16 L=168 s=18084 l=22691 e=171
+SP v64 full k=16 L=174 s=18060 l=22597 e=177
+SP v64 full k=16 L=180 s=18044 l=22773 e=183
+SP v64 full k=16 L=186 s=18054 l=22777 e=189
+SP v64 full k=16 L=192 s=18070 l=22795 e=195
+SP v64 full k=16 L=198 s=18058 l=22817 e=201
+SP v64 full k=16 L=204 s=18032 l=22765 e=207
+SP v64 full k=16 L=210 s=17926 l=22663 e=213
+SP v64 full k=16 L=216 s=17936 l=22667 e=219
+SP v64 full k=16 L=222 s=17852 l=22607 e=225
+SP v64 full k=16 L=228 s=18038 l=22585 e=231
+SP v64 full k=16 L=234 s=18098 l=22805 e=237
+SP v64 full k=16 L=240 s=17968 l=22733 e=243
+SP v64 full k=16 L=246 s=18062 l=22801 e=249
+SP v64 full k=16 L=252 s=18046 l=22775 e=255
+SP v64 full k=16 L=258 s=18038 l=22803 e=261
+SP v64 full k=16 L=264 s=18038 l=22767 e=267
+SP v64 full k=16 L=270 s=17902 l=22631 e=273
+SP v64 full k=16 L=276 s=17828 l=22591 e=279
+SP v64 full k=16 L=282 s=18058 l=22635 e=285
+SP v64 full k=16 L=288 s=18090 l=22645 e=291
+SP v64 full k=16 L=294 s=18134 l=22845 e=297
+SP v64 full k=16 L=300 s=18054 l=22783 e=303
+SP v64 full k=16 L=306 s=18024 l=22757 e=309
+SP v64 full k=16 L=312 s=18040 l=22727 e=315
+SP v64 full k=16 L=318 s=18040 l=22825 e=321
+SP v64 full k=16 L=324 s=17908 l=22639 e=327
+SP v64 full k=16 L=330 s=17882 l=22627 e=333
+SP v64 full k=16 L=336 s=17812 l=22573 e=339
+SP v64 full k=16 L=342 s=18090 l=22689 e=345
+SP v64 full k=16 L=348 s=18036 l=22583 e=351
+SP v64 full k=16 L=354 s=18074 l=22855 e=357
+SP v64 full k=16 L=360 s=18092 l=22833 e=363
+SP v64 full k=16 L=366 s=18128 l=22797 e=369
+SP v64 full k=16 L=372 s=17992 l=22711 e=375
+SP v64 full k=16 L=378 s=18062 l=22829 e=381
+SP v64 full k=16 L=384 s=17924 l=22651 e=387
+SP v64 full k=16 L=390 s=17878 l=22673 e=393
+SP v64 full k=16 L=396 s=17884 l=22625 e=399
+SP v64 full k=16 L=402 s=17916 l=22489 e=405
+SP v64 full k=16 L=408 s=18124 l=22827 e=411
+SP v64 full k=16 L=414 s=18048 l=22791 e=417
+SP v64 full k=16 L=420 s=18058 l=22779 e=423
+SP v64 full k=16 L=426 s=18088 l=22817 e=429
+SP v64 full k=16 L=432 s=18050 l=22805 e=435
+SP v64 full k=16 L=438 s=18058 l=22813 e=441
+SP v64 full k=16 L=444 s=17860 l=22605 e=447
+SP v64 full k=16 L=450 s=17820 l=22595 e=453
+SP v64 full k=16 L=456 s=18112 l=22689 e=459
+SP v64 full k=16 L=462 s=18022 l=22577 e=465
+SP v64 full k=16 L=468 s=18096 l=22877 e=471
+SP v64 full k=16 L=474 s=18028 l=22783 e=477
+SP v64 full k=16 L=480 s=18068 l=22799 e=483
+SP v64 full k=16 L=486 s=18012 l=22751 e=489
+SP v64 full k=16 L=492 s=18094 l=22831 e=495
+SP v64 full k=16 L=498 s=17912 l=22615 e=501
+SP v64 full k=16 L=504 s=17852 l=22577 e=507
+SP v64 full k=16 L=510 s=17822 l=22567 e=513
+SP v64 full k=16 L=516 s=18026 l=22573 e=519
+SP v64 full k=16 L=522 s=15430 l=19509 e=0
+SP v64 full k=16 L=0 s=15410 l=19515 e=3
+SP v64 full k=16 L=6 s=15438 l=19525 e=9
+SP v64 full k=16 L=12 s=15432 l=19499 e=15
+SP v64 full k=16 L=18 s=15432 l=19549 e=21
+SP v64 full k=16 L=24 s=15424 l=19501 e=27
+SP v64 full k=16 L=30 s=15416 l=19495 e=33
+SP v64 full k=16 L=36 s=15402 l=19503 e=39
+SP v64 full k=16 L=42 s=17898 l=22621 e=45
+SP v64 full k=16 L=48 s=17816 l=22583 e=51
+SP v64 full k=16 L=54 s=17970 l=22553 e=57
+SP v64 full k=16 L=60 s=18038 l=22569 e=63
+SP v64 full k=16 L=66 s=17984 l=22713 e=69
+SP v64 full k=16 L=72 s=18096 l=22827 e=75
+SP v64 full k=16 L=78 s=18064 l=22779 e=81
+SP v64 full k=16 L=84 s=17928 l=22679 e=87
+SP v64 full k=16 L=90 s=18032 l=22797 e=93
+SP v64 full k=16 L=96 s=17894 l=22649 e=99
+SP v64 full k=16 L=102 s=17822 l=22597 e=105
+SP v64 full k=16 L=108 s=17848 l=22609 e=111
+SP v64 full k=16 L=114 s=17980 l=22531 e=117
+SP v64 full k=16 L=120 s=18038 l=22819 e=123
+SP v64 full k=16 L=126 s=18022 l=22761 e=129
+SP v64 full k=16 L=132 s=17992 l=22697 e=135
+SP v64 full k=16 L=138 s=17996 l=22739 e=141
+SP v64 full k=16 L=144 s=18080 l=22833 e=147
+SP v64 full k=16 L=150 s=17878 l=22607 e=153
+SP v64 full k=16 L=156 s=17882 l=22615 e=159
+SP v64 full k=16 L=162 s=17824 l=22591 e=165
+SP v64 full k=16 L=168 s=18034 l=22607 e=171
+SP v64 full k=16 L=174 s=18088 l=22651 e=177
+SP v64 full k=16 L=180 s=18008 l=22767 e=183
+SP v64 full k=16 L=186 s=18048 l=22787 e=189
+SP v64 full k=16 L=192 s=18020 l=22757 e=195
+SP v64 full k=16 L=198 s=18072 l=22829 e=201
+SP v64 full k=16 L=204 s=18034 l=22763 e=207
+SP v64 full k=16 L=210 s=17858 l=22595 e=213
+SP v64 full k=16 L=216 s=17858 l=22595 e=219
+SP v64 full k=16 L=222 s=17840 l=22537 e=225
+SP v64 full k=16 L=228 s=18010 l=22557 e=231
+SP v64 full k=16 L=234 s=18074 l=22837 e=237
+SP v64 full k=16 L=240 s=18076 l=22821 e=243
+SP v64 full k=16 L=246 s=18064 l=22779 e=249
+SP v64 full k=16 L=252 s=18060 l=22737 e=255
+SP v64 full k=16 L=258 s=18034 l=22819 e=261
+SP v64 full k=16 L=264 s=18060 l=22801 e=267
+SP v64 full k=16 L=270 s=17878 l=22617 e=273
+SP v64 full k=16 L=276 s=17810 l=22589 e=279
+SP v64 full k=16 L=282 s=17842 l=22539 e=285
+SP v64 full k=16 L=288 s=18104 l=22665 e=291
+SP v64 full k=16 L=294 s=18022 l=22625 e=297
+SP v64 full k=16 L=300 s=18080 l=22811 e=303
+SP v64 full k=16 L=306 s=18070 l=22803 e=309
+SP v64 full k=16 L=312 s=18088 l=22829 e=315
+SP v64 full k=16 L=318 s=18074 l=22835 e=321
+SP v64 full k=16 L=324 s=17878 l=22599 e=327
+SP v64 full k=16 L=330 s=17876 l=22641 e=333
+SP v64 full k=16 L=336 s=17886 l=22641 e=339
+SP v64 full k=16 L=342 s=17856 l=22575 e=345
+SP v64 full k=16 L=348 s=17986 l=22577 e=351
+SP v64 full k=16 L=354 s=18078 l=22853 e=357
+SP v64 full k=16 L=360 s=18016 l=22739 e=363
+SP v64 full k=16 L=366 s=18070 l=22779 e=369
+SP v64 full k=16 L=372 s=17948 l=22707 e=375
+SP v64 full k=16 L=378 s=18064 l=22829 e=381
+SP v64 full k=16 L=384 s=17938 l=22677 e=387
+SP v64 full k=16 L=390 s=17930 l=22669 e=393
+SP v64 full k=16 L=396 s=18020 l=22613 e=399
+SP v64 full k=16 L=402 s=18020 l=22591 e=405
+SP v64 full k=16 L=408 s=18084 l=22859 e=411
+SP v64 full k=16 L=414 s=18110 l=22891 e=417
+SP v64 full k=16 L=420 s=18086 l=22815 e=423
+SP v64 full k=16 L=426 s=17974 l=22705 e=429
+SP v64 full k=16 L=432 s=18096 l=22845 e=435
+SP v64 full k=16 L=438 s=18010 l=22777 e=441
+SP v64 full k=16 L=444 s=17874 l=22591 e=447
+SP v64 full k=16 L=450 s=17914 l=22627 e=453
+SP v64 full k=16 L=456 s=17804 l=22513 e=459
+SP v64 full k=16 L=462 s=18042 l=22589 e=465
+SP v64 full k=16 L=468 s=18074 l=22845 e=471
+SP v64 full k=16 L=474 s=18062 l=22803 e=477
+SP v64 full k=16 L=480 s=18022 l=22755 e=483
+SP v64 full k=16 L=486 s=17982 l=22695 e=489
+SP v64 full k=16 L=492 s=18066 l=22815 e=495
+SP v64 full k=16 L=498 s=17924 l=22673 e=501
+SP v64 full k=16 L=504 s=17830 l=22573 e=507
+SP v64 full k=16 L=510 s=17820 l=22531 e=513
+SP v64 full k=16 L=516 s=18042 l=22615 e=519
+SP v64 full k=16 L=522 s=15386 l=19479 e=0
+SP v32m full k=16 L=0 s=13662 l=18779 e=3
+SP v32m full k=16 L=6 s=13672 l=18747 e=9
+SP v32m full k=16 L=12 s=13600 l=18701 e=15
+SP v32m full k=16 L=18 s=13702 l=18815 e=21
+SP v32m full k=16 L=24 s=13664 l=18791 e=27
+SP v32m full k=16 L=30 s=13662 l=18771 e=33
+SP v32m full k=16 L=36 s=13696 l=18781 e=39
+SP v32m full k=16 L=42 s=15772 l=21661 e=45
+SP v32m full k=16 L=48 s=15776 l=21719 e=51
+SP v32m full k=16 L=54 s=15740 l=21663 e=57
+SP v32m full k=16 L=60 s=15794 l=21737 e=63
+SP v32m full k=16 L=66 s=15798 l=21881 e=69
+SP v32m full k=16 L=72 s=16032 l=21933 e=75
+SP v32m full k=16 L=78 s=15998 l=21923 e=81
+SP v32m full k=16 L=84 s=15982 l=21945 e=87
+SP v32m full k=16 L=90 s=15966 l=21911 e=93
+SP v32m full k=16 L=96 s=15778 l=21717 e=99
+SP v32m full k=16 L=102 s=15794 l=21725 e=105
+SP v32m full k=16 L=108 s=15792 l=21749 e=111
+SP v32m full k=16 L=114 s=15766 l=21715 e=117
+SP v32m full k=16 L=120 s=15848 l=21901 e=123
+SP v32m full k=16 L=126 s=15778 l=21887 e=129
+SP v32m full k=16 L=132 s=15938 l=21887 e=135
+SP v32m full k=16 L=138 s=15922 l=21839 e=141
+SP v32m full k=16 L=144 s=15966 l=21911 e=147
+SP v32m full k=16 L=150 s=15764 l=21691 e=153
+SP v32m full k=16 L=156 s=15792 l=21707 e=159
+SP v32m full k=16 L=162 s=15756 l=21665 e=165
+SP v32m full k=16 L=168 s=15748 l=21707 e=171
+SP v32m full k=16 L=174 s=15786 l=21731 e=177
+SP v32m full k=16 L=180 s=15810 l=21733 e=183
+SP v32m full k=16 L=186 s=15780 l=21869 e=189
+SP v32m full k=16 L=192 s=15920 l=21827 e=195
+SP v32m full k=16 L=198 s=15962 l=21897 e=201
+SP v32m full k=16 L=204 s=15936 l=21871 e=207
+SP v32m full k=16 L=210 s=15784 l=21683 e=213
+SP v32m full k=16 L=216 s=15828 l=21763 e=219
+SP v32m full k=16 L=222 s=15774 l=21705 e=225
+SP v32m full k=16 L=228 s=15732 l=21679 e=231
+SP v32m full k=16 L=234 s=15780 l=21699 e=237
+SP v32m full k=16 L=240 s=15840 l=21909 e=243
+SP v32m full k=16 L=246 s=15944 l=21891 e=249
+SP v32m full k=16 L=252 s=15904 l=21871 e=255
+SP v32m full k=16 L=258 s=15990 l=21935 e=261
+SP v32m full k=16 L=264 s=16002 l=21927 e=267
+SP v32m full k=16 L=270 s=15776 l=21723 e=273
+SP v32m full k=16 L=276 s=15824 l=21751 e=279
+SP v32m full k=16 L=282 s=15794 l=21755 e=285
+SP v32m full k=16 L=288 s=15800 l=21723 e=291
+SP v32m full k=16 L=294 s=15734 l=21681 e=297
+SP v32m full k=16 L=300 s=16026 l=21975 e=303
+SP v32m full k=16 L=306 s=16010 l=21949 e=309
+SP v32m full k=16 L=312 s=15944 l=21893 e=315
+SP v32m full k=16 L=318 s=15958 l=21901 e=321
+SP v32m full k=16 L=324 s=15782 l=21655 e=327
+SP v32m full k=16 L=330 s=15770 l=21741 e=333
+SP v32m full k=16 L=336 s=15826 l=21753 e=339
+SP v32m full k=16 L=342 s=15824 l=21725 e=345
+SP v32m full k=16 L=348 s=15730 l=21669 e=351
+SP v32m full k=16 L=354 s=15754 l=21877 e=357
+SP v32m full k=16 L=360 s=15976 l=21923 e=363
+SP v32m full k=16 L=366 s=15978 l=21939 e=369
+SP v32m full k=16 L=372 s=15882 l=21841 e=375
+SP v32m full k=16 L=378 s=15982 l=21901 e=381
+SP v32m full k=16 L=384 s=15716 l=21675 e=387
+SP v32m full k=16 L=390 s=15774 l=21697 e=393
+SP v32m full k=16 L=396 s=15712 l=21675 e=399
+SP v32m full k=16 L=402 s=15792 l=21715 e=405
+SP v32m full k=16 L=408 s=15856 l=21719 e=411
+SP v32m full k=16 L=414 s=15792 l=21895 e=417
+SP v32m full k=16 L=420 s=15942 l=21895 e=423
+SP v32m full k=16 L=426 s=15944 l=21871 e=429
+SP v32m full k=16 L=432 s=15912 l=21861 e=435
+SP v32m full k=16 L=438 s=16054 l=21993 e=441
+SP v32m full k=16 L=444 s=15796 l=21747 e=447
+SP v32m full k=16 L=450 s=15756 l=21693 e=453
+SP v32m full k=16 L=456 s=15772 l=21683 e=459
+SP v32m full k=16 L=462 s=15798 l=21731 e=465
+SP v32m full k=16 L=468 s=15824 l=21889 e=471
+SP v32m full k=16 L=474 s=15962 l=21895 e=477
+SP v32m full k=16 L=480 s=15962 l=21889 e=483
+SP v32m full k=16 L=486 s=15954 l=21869 e=489
+SP v32m full k=16 L=492 s=15968 l=21905 e=495
+SP v32m full k=16 L=498 s=15778 l=21709 e=501
+SP v32m full k=16 L=504 s=15816 l=21741 e=507
+SP v32m full k=16 L=510 s=15746 l=21707 e=513
+SP v32m full k=16 L=516 s=15802 l=21751 e=519
+SP v32m full k=16 L=522 s=13684 l=18777 e=0
+SP v32m full k=16 L=0 s=13662 l=18803 e=3
+SP v32m full k=16 L=6 s=13654 l=18781 e=9
+SP v32m full k=16 L=12 s=13644 l=18721 e=15
+SP v32m full k=16 L=18 s=13598 l=18719 e=21
+SP v32m full k=16 L=24 s=13690 l=18783 e=27
+SP v32m full k=16 L=30 s=13662 l=18767 e=33
+SP v32m full k=16 L=36 s=13668 l=18787 e=39
+SP v32m full k=16 L=42 s=15802 l=21707 e=45
+SP v32m full k=16 L=48 s=15804 l=21753 e=51
+SP v32m full k=16 L=54 s=15798 l=21695 e=57
+SP v32m full k=16 L=60 s=15776 l=21695 e=63
+SP v32m full k=16 L=66 s=15796 l=21883 e=69
+SP v32m full k=16 L=72 s=15990 l=21957 e=75
+SP v32m full k=16 L=78 s=16022 l=21941 e=81
+SP v32m full k=16 L=84 s=15892 l=21843 e=87
+SP v32m full k=16 L=90 s=15942 l=21897 e=93
+SP v32m full k=16 L=96 s=15784 l=21687 e=99
+SP v32m full k=16 L=102 s=15776 l=21717 e=105
+SP v32m full k=16 L=108 s=15778 l=21705 e=111
+SP v32m full k=16 L=114 s=15746 l=21675 e=117
+SP v32m full k=16 L=120 s=15806 l=21757 e=123
+SP v32m full k=16 L=126 s=15780 l=21871 e=129
+SP v32m full k=16 L=132 s=15928 l=21857 e=135
+SP v32m full k=16 L=138 s=15878 l=21813 e=141
+SP v32m full k=16 L=144 s=15938 l=21901 e=147
+SP v32m full k=16 L=150 s=15792 l=21709 e=153
+SP v32m full k=16 L=156 s=15776 l=21719 e=159
+SP v32m full k=16 L=162 s=15810 l=21741 e=165
+SP v32m full k=16 L=168 s=15750 l=21699 e=171
+SP v32m full k=16 L=174 s=15796 l=21777 e=177
+SP v32m full k=16 L=180 s=15820 l=21709 e=183
+SP v32m full k=16 L=186 s=15976 l=21905 e=189
+SP v32m full k=16 L=192 s=15924 l=21827 e=195
+SP v32m full k=16 L=198 s=15956 l=21863 e=201
+SP v32m full k=16 L=204 s=16008 l=21935 e=207
+SP v32m full k=16 L=210 s=15722 l=21673 e=213
+SP v32m full k=16 L=216 s=15796 l=21723 e=219
+SP v32m full k=16 L=222 s=15798 l=21733 e=225
+SP v32m full k=16 L=228 s=15792 l=21743 e=231
+SP v32m full k=16 L=234 s=15726 l=21669 e=237
+SP v32m full k=16 L=240 s=15826 l=21845 e=243
+SP v32m full k=16 L=246 s=15964 l=21893 e=249
+SP v32m full k=16 L=252 s=15964 l=21913 e=255
+SP v32m full k=16 L=258 s=15960 l=21899 e=261
+SP v32m full k=16 L=264 s=15918 l=21873 e=267
+SP v32m full k=16 L=270 s=15802 l=21739 e=273
+SP v32m full k=16 L=276 s=15788 l=21693 e=279
+SP v32m full k=16 L=282 s=15786 l=21743 e=285
+SP v32m full k=16 L=288 s=15804 l=21705 e=291
+SP v32m full k=16 L=294 s=15766 l=21739 e=297
+SP v32m full k=16 L=300 s=15976 l=21923 e=303
+SP v32m full k=16 L=306 s=15938 l=21887 e=309
+SP v32m full k=16 L=312 s=15920 l=21825 e=315
+SP v32m full k=16 L=318 s=15974 l=21889 e=321
+SP v32m full k=16 L=324 s=15754 l=21699 e=327
+SP v32m full k=16 L=330 s=15772 l=21675 e=333
+SP v32m full k=16 L=336 s=15828 l=21739 e=339
+SP v32m full k=16 L=342 s=15812 l=21759 e=345
+SP v32m full k=16 L=348 s=15784 l=21727 e=351
+SP v32m full k=16 L=354 s=15780 l=21917 e=357
+SP v32m full k=16 L=360 s=15986 l=21935 e=363
+SP v32m full k=16 L=366 s=15984 l=21931 e=369
+SP v32m full k=16 L=372 s=15898 l=21845 e=375
+SP v32m full k=16 L=378 s=15982 l=21913 e=381
+SP v32m full k=16 L=384 s=15830 l=21763 e=387
+SP v32m full k=16 L=390 s=15792 l=21727 e=393
+SP v32m full k=16 L=396 s=15756 l=21693 e=399
+SP v32m full k=16 L=402 s=15750 l=21681 e=405
+SP v32m full k=16 L=408 s=15850 l=21749 e=411
+SP v32m full k=16 L=414 s=15808 l=21901 e=417
+SP v32m full k=16 L=420 s=15968 l=21905 e=423
+SP v32m full k=16 L=426 s=15938 l=21897 e=429
+SP v32m full k=16 L=432 s=15972 l=21875 e=435
+SP v32m full k=16 L=438 s=15934 l=21897 e=441
+SP v32m full k=16 L=444 s=15756 l=21723 e=447
+SP v32m full k=16 L=450 s=15806 l=21683 e=453
+SP v32m full k=16 L=456 s=15772 l=21719 e=459
+SP v32m full k=16 L=462 s=15788 l=21725 e=465
+SP v32m full k=16 L=468 s=15844 l=21715 e=471
+SP v32m full k=16 L=474 s=16030 l=21971 e=477
+SP v32m full k=16 L=480 s=16008 l=21937 e=483
+SP v32m full k=16 L=486 s=15968 l=21889 e=489
+SP v32m full k=16 L=492 s=15924 l=21837 e=495
+SP v32m full k=16 L=498 s=15798 l=21699 e=501
+SP v32m full k=16 L=504 s=15794 l=21757 e=507
+SP v32m full k=16 L=510 s=15790 l=21699 e=513
+SP v32m full k=16 L=516 s=15790 l=21769 e=519
+SP v32m full k=16 L=522 s=13670 l=18791 e=0
+SP f64 full k=16 L=0 s=14924 l=18969 e=3
+SP f64 full k=16 L=6 s=14970 l=18979 e=9
+SP f64 full k=16 L=12 s=14960 l=18977 e=15
+SP f64 full k=16 L=18 s=14960 l=18999 e=21
+SP f64 full k=16 L=24 s=14976 l=18993 e=27
+SP f64 full k=16 L=30 s=14976 l=18979 e=33
+SP f64 full k=16 L=36 s=14948 l=18991 e=39
+SP f64 full k=16 L=42 s=17404 l=21921 e=45
+SP f64 full k=16 L=48 s=17382 l=21919 e=51
+SP f64 full k=16 L=54 s=17438 l=22097 e=57
+SP f64 full k=16 L=60 s=17478 l=22151 e=63
+SP f64 full k=16 L=66 s=17408 l=22085 e=69
+SP f64 full k=16 L=72 s=17416 l=22083 e=75
+SP f64 full k=16 L=78 s=17632 l=22137 e=81
+SP f64 full k=16 L=84 s=17542 l=22045 e=87
+SP f64 full k=16 L=90 s=17590 l=22101 e=93
+SP f64 full k=16 L=96 s=17424 l=21939 e=99
+SP f64 full k=16 L=102 s=17448 l=21985 e=105
+SP f64 full k=16 L=108 s=17370 l=21927 e=111
+SP f64 full k=16 L=114 s=17424 l=22081 e=117
+SP f64 full k=16 L=120 s=17364 l=22041 e=123
+SP f64 full k=16 L=126 s=17462 l=22147 e=129
+SP f64 full k=16 L=132 s=17412 l=22091 e=135
+SP f64 full k=16 L=138 s=17420 l=22059 e=141
+SP f64 full k=16 L=144 s=17540 l=22057 e=147
+SP f64 full k=16 L=150 s=17240 l=21897 e=153
+SP f64 full k=16 L=156 s=17454 l=21949 e=159
+SP f64 full k=16 L=162 s=17372 l=21879 e=165
+SP f64 full k=16 L=168 s=17350 l=21883 e=171
+SP f64 full k=16 L=174 s=17420 l=22093 e=177
+SP f64 full k=16 L=180 s=17364 l=22045 e=183
+SP f64 full k=16 L=186 s=17442 l=22095 e=189
+SP f64 full k=16 L=192 s=17658 l=22137 e=195
+SP f64 full k=16 L=198 s=17386 l=22053 e=201
+SP f64 full k=16 L=204 s=17516 l=22049 e=207
+SP f64 full k=16 L=210 s=17428 l=21937 e=213
+SP f64 full k=16 L=216 s=17404 l=21941 e=219
+SP f64 full k=16 L=222 s=17404 l=22077 e=225
+SP f64 full k=16 L=228 s=17376 l=21889 e=231
+SP f64 full k=16 L=234 s=17386 l=22071 e=237
+SP f64 full k=16 L=240 s=17370 l=22027 e=243
+SP f64 full k=16 L=246 s=17428 l=22111 e=249
+SP f64 full k=16 L=252 s=17644 l=22139 e=255
+SP f64 full k=16 L=258 s=17592 l=22117 e=261
+SP f64 full k=16 L=264 s=17530 l=22013 e=267
+SP f64 full k=16 L=270 s=17410 l=21941 e=273
+SP f64 full k=16 L=276 s=17388 l=21905 e=279
+SP f64 full k=16 L=282 s=17416 l=21931 e=285
+SP f64 full k=16 L=288 s=17458 l=22141 e=291
+SP f64 full k=16 L=294 s=17422 l=22127 e=297
+SP f64 full k=16 L=300 s=17406 l=22037 e=303
+SP f64 full k=16 L=306 s=17442 l=22111 e=309
+SP f64 full k=16 L=312 s=17616 l=22139 e=315
+SP f64 full k=16 L=318 s=17492 l=22053 e=321
+SP f64 full k=16 L=324 s=17420 l=21917 e=327
+SP f64 full k=16 L=330 s=17422 l=21949 e=333
+SP f64 full k=16 L=336 s=17426 l=21973 e=339
+SP f64 full k=16 L=342 s=17438 l=22089 e=345
+SP f64 full k=16 L=348 s=17390 l=22083 e=351
+SP f64 full k=16 L=354 s=17456 l=22157 e=357
+SP f64 full k=16 L=360 s=17440 l=22103 e=363
+SP f64 full k=16 L=366 s=17414 l=22071 e=369
+SP f64 full k=16 L=372 s=17576 l=22107 e=375
+SP f64 full k=16 L=378 s=17594 l=22115 e=381
+SP f64 full k=16 L=384 s=17448 l=21969 e=387
+SP f64 full k=16 L=390 s=17458 l=22005 e=393
+SP f64 full k=16 L=396 s=17400 l=21925 e=399
+SP f64 full k=16 L=402 s=17416 l=22045 e=405
+SP f64 full k=16 L=408 s=17428 l=22079 e=411
+SP f64 full k=16 L=414 s=17450 l=22111 e=417
+SP f64 full k=16 L=420 s=17414 l=22065 e=423
+SP f64 full k=16 L=426 s=17440 l=22119 e=429
+SP f64 full k=16 L=432 s=17568 l=22089 e=435
+SP f64 full k=16 L=438 s=17522 l=22031 e=441
+SP f64 full k=16 L=444 s=17388 l=21917 e=447
+SP f64 full k=16 L=450 s=17414 l=21923 e=453
+SP f64 full k=16 L=456 s=17410 l=22099 e=459
+SP f64 full k=16 L=462 s=17358 l=22039 e=465
+SP f64 full k=16 L=468 s=17414 l=22091 e=471
+SP f64 full k=16 L=474 s=17454 l=22087 e=477
+SP f64 full k=16 L=480 s=17368 l=22063 e=483
+SP f64 full k=16 L=486 s=17604 l=22105 e=489
+SP f64 full k=16 L=492 s=17608 l=22089 e=495
+SP f64 full k=16 L=498 s=17480 l=21997 e=501
+SP f64 full k=16 L=504 s=17382 l=21903 e=507
+SP f64 full k=16 L=510 s=17434 l=21877 e=513
+SP f64 full k=16 L=516 s=17432 l=22089 e=519
+SP f64 full k=16 L=522 s=14972 l=18973 e=0
+SP f64 full k=16 L=0 s=14990 l=18997 e=3
+SP f64 full k=16 L=6 s=14954 l=18981 e=9
+SP f64 full k=16 L=12 s=14962 l=18979 e=15
+SP f64 full k=16 L=18 s=14972 l=18973 e=21
+SP f64 full k=16 L=24 s=14960 l=19013 e=27
+SP f64 full k=16 L=30 s=14988 l=18997 e=33
+SP f64 full k=16 L=36 s=14960 l=18961 e=39
+SP f64 full k=16 L=42 s=17430 l=21963 e=45
+SP f64 full k=16 L=48 s=17366 l=21891 e=51
+SP f64 full k=16 L=54 s=17422 l=21895 e=57
+SP f64 full k=16 L=60 s=17376 l=22043 e=63
+SP f64 full k=16 L=66 s=17350 l=22063 e=69
+SP f64 full k=16 L=72 s=17378 l=22025 e=75
+SP f64 full k=16 L=78 s=17442 l=22131 e=81
+SP f64 full k=16 L=84 s=17610 l=22149 e=87
+SP f64 full k=16 L=90 s=17594 l=22111 e=93
+SP f64 full k=16 L=96 s=17356 l=21903 e=99
+SP f64 full k=16 L=102 s=17466 l=21995 e=105
+SP f64 full k=16 L=108 s=17358 l=21881 e=111
+SP f64 full k=16 L=114 s=17398 l=22053 e=117
+SP f64 full k=16 L=120 s=17408 l=22083 e=123
+SP f64 full k=16 L=126 s=17450 l=22095 e=129
+SP f64 full k=16 L=132 s=17642 l=22105 e=135
+SP f64 full k=16 L=138 s=17424 l=22109 e=141
+SP f64 full k=16 L=144 s=17538 l=22037 e=147
+SP f64 full k=16 L=150 s=17476 l=21971 e=153
+SP f64 full k=16 L=156 s=17360 l=21883 e=159
+SP f64 full k=16 L=162 s=17384 l=21899 e=165
+SP f64 full k=16 L=168 s=17410 l=22101 e=171
+SP f64 full k=16 L=174 s=17444 l=22127 e=177
+SP f64 full k=16 L=180 s=17390 l=22031 e=183
+SP f64 full k=16 L=186 s=17378 l=22029 e=189
+SP f64 full k=16 L=192 s=17296 l=21979 e=195
+SP f64 full k=16 L=198 s=17648 l=22169 e=201
+SP f64 full k=16 L=204 s=17526 l=22037 e=207
+SP f64 full k=16 L=210 s=17398 l=21899 e=213
+SP f64 full k=16 L=216 s=17398 l=21947 e=219
+SP f64 full k=16 L=222 s=17406 l=21895 e=225
+SP f64 full k=16 L=228 s=17368 l=21867 e=231
+SP f64 full k=16 L=234 s=17384 l=22087 e=237
+SP f64 full k=16 L=240 s=17444 l=22069 e=243
+SP f64 full k=16 L=246 s=17414 l=22081 e=249
+SP f64 full k=16 L=252 s=17398 l=22085 e=255
+SP f64 full k=16 L=258 s=17576 l=22123 e=261
+SP f64 full k=16 L=264 s=17602 l=22083 e=267
+SP f64 full k=16 L=270 s=17366 l=21901 e=273
+SP f64 full k=16 L=276 s=17444 l=21973 e=279
+SP f64 full k=16 L=282 s=17424 l=21905 e=285
+SP f64 full k=16 L=288 s=17368 l=22045 e=291
+SP f64 full k=16 L=294 s=17410 l=22113 e=297
+SP f64 full k=16 L=300 s=17452 l=22135 e=303
+SP f64 full k=16 L=306 s=17386 l=22067 e=309
+SP f64 full k=16 L=312 s=17608 l=22137 e=315
+SP f64 full k=16 L=318 s=17566 l=22089 e=321
+SP f64 full k=16 L=324 s=17226 l=21851 e=327
+SP f64 full k=16 L=330 s=17350 l=21879 e=333
+SP f64 full k=16 L=336 s=17380 l=21901 e=339
+SP f64 full k=16 L=342 s=17432 l=22055 e=345
+SP f64 full k=16 L=348 s=17430 l=22107 e=351
+SP f64 full k=16 L=354 s=17466 l=22179 e=357
+SP f64 full k=16 L=360 s=17452 l=22105 e=363
+SP f64 full k=16 L=366 s=17392 l=22095 e=369
+SP f64 full k=16 L=372 s=17374 l=22051 e=375
+SP f64 full k=16 L=378 s=17592 l=22101 e=381
+SP f64 full k=16 L=384 s=17396 l=21925 e=387
+SP f64 full k=16 L=390 s=17364 l=21889 e=393
+SP f64 full k=16 L=396 s=17416 l=21945 e=399
+SP f64 full k=16 L=402 s=17420 l=22107 e=405
+SP f64 full k=16 L=408 s=17438 l=22105 e=411
+SP f64 full k=16 L=414 s=17474 l=22127 e=417
+SP f64 full k=16 L=420 s=17388 l=22091 e=423
+SP f64 full k=16 L=426 s=17452 l=22111 e=429
+SP f64 full k=16 L=432 s=17604 l=22101 e=435
+SP f64 full k=16 L=438 s=17602 l=22115 e=441
+SP f64 full k=16 L=444 s=17420 l=21925 e=447
+SP f64 full k=16 L=450 s=17456 l=21951 e=453
+SP f64 full k=16 L=456 s=17428 l=22079 e=459
+SP f64 full k=16 L=462 s=17444 l=22111 e=465
+SP f64 full k=16 L=468 s=17438 l=22113 e=471
+SP f64 full k=16 L=474 s=17440 l=22107 e=477
+SP f64 full k=16 L=480 s=17406 l=22095 e=483
+SP f64 full k=16 L=486 s=17382 l=22059 e=489
+SP f64 full k=16 L=492 s=17572 l=22067 e=495
+SP f64 full k=16 L=498 s=17452 l=22003 e=501
+SP f64 full k=16 L=504 s=17336 l=21883 e=507
+SP f64 full k=16 L=510 s=17438 l=21909 e=513
+SP f64 full k=16 L=516 s=17378 l=22055 e=519
+SP f64 full k=16 L=522 s=14954 l=18981 e=0
+SP poly full k=16 off L=0 s=13282 l=18343 e=2
+SP poly full k=16 off L=6 s=13310 l=18345 e=8
+SP poly full k=16 off L=12 s=13284 l=18331 e=14
+SP poly full k=16 off L=18 s=13286 l=18341 e=20
+SP poly full k=16 off L=24 s=13282 l=18323 e=26
+SP poly full k=16 off L=30 s=13302 l=18353 e=32
+SP poly full k=16 off L=36 s=13296 l=18337 e=38
+SP poly full k=16 off L=42 s=13286 l=18301 e=44
+SP poly full k=16 off L=48 s=13296 l=18335 e=50
+SP poly full k=16 off L=54 s=13314 l=18335 e=56
+SP poly full k=16 off L=60 s=13290 l=18351 e=62
+SP poly full k=16 off L=66 s=13298 l=18367 e=68
+SP poly full k=16 off L=72 s=13310 l=18329 e=74
+SP poly full k=16 off L=78 s=13286 l=18347 e=80
+SP poly full k=16 off L=84 s=13286 l=18353 e=86
+SP poly full k=16 off L=90 s=13292 l=18303 e=92
+SP poly full k=16 off L=96 s=13296 l=18343 e=98
+SP poly full k=16 off L=102 s=13296 l=18337 e=104
+SP poly full k=16 off L=108 s=13298 l=18327 e=110
+SP poly full k=16 off L=114 s=13284 l=18319 e=116
+SP poly full k=16 off L=120 s=13282 l=18333 e=122
+SP poly full k=16 off L=126 s=13296 l=18331 e=128
+SP poly full k=16 off L=132 s=13296 l=18355 e=134
+SP poly full k=16 off L=138 s=13310 l=18351 e=140
+SP poly full k=16 off L=144 s=13282 l=18329 e=146
+SP poly full k=16 off L=150 s=13286 l=18327 e=152
+SP poly full k=16 off L=156 s=13312 l=18353 e=158
+SP poly full k=16 off L=162 s=13286 l=18335 e=164
+SP poly full k=16 off L=168 s=13296 l=18343 e=170
+SP poly full k=16 off L=174 s=13298 l=18313 e=176
+SP poly full k=16 off L=180 s=13296 l=18345 e=182
+SP poly full k=16 off L=186 s=13290 l=18347 e=188
+SP poly full k=16 off L=192 s=13282 l=18301 e=194
+SP poly full k=16 off L=198 s=13296 l=18349 e=200
+SP poly full k=16 off L=204 s=13284 l=18331 e=206
+SP poly full k=16 off L=210 s=13286 l=18297 e=212
+SP poly full k=16 off L=216 s=13300 l=18357 e=218
+SP poly full k=16 off L=222 s=13326 l=18357 e=224
+SP poly full k=16 off L=228 s=13286 l=18335 e=230
+SP poly full k=16 off L=234 s=13282 l=18345 e=236
+SP poly full k=16 off L=240 s=13312 l=18351 e=242
+SP poly full k=16 off L=246 s=13290 l=18345 e=248
+SP poly full k=16 off L=252 s=13286 l=18335 e=254
+SP poly full k=16 off L=258 s=13282 l=18323 e=260
+SP poly full k=16 off L=264 s=13284 l=18349 e=266
+SP poly full k=16 off L=270 s=13290 l=18331 e=272
+SP poly full k=16 off L=276 s=13296 l=18315 e=278
+SP poly full k=16 off L=282 s=13296 l=18351 e=284
+SP poly full k=16 off L=288 s=13286 l=18353 e=290
+SP poly full k=16 off L=294 s=13286 l=18337 e=296
+SP poly full k=16 off L=300 s=13296 l=18343 e=302
+SP poly full k=16 off L=306 s=13312 l=18353 e=308
+SP poly full k=16 off L=312 s=13290 l=18357 e=314
+SP poly full k=16 off L=318 s=13290 l=18359 e=320
+SP poly full k=16 off L=324 s=13314 l=18335 e=326
+SP poly full k=16 off L=330 s=13284 l=18323 e=332
+SP poly full k=16 off L=336 s=13296 l=18365 e=338
+SP poly full k=16 off L=342 s=13286 l=18315 e=344
+SP poly full k=16 off L=348 s=13290 l=18359 e=350
+SP poly full k=16 off L=354 s=13286 l=18335 e=356
+SP poly full k=16 off L=360 s=13296 l=18321 e=362
+SP poly full k=16 off L=366 s=13296 l=18335 e=368
+SP poly full k=16 off L=372 s=13318 l=18333 e=374
+SP poly full k=16 off L=378 s=13282 l=18339 e=380
+SP poly full k=16 off L=384 s=13298 l=18351 e=386
+SP poly full k=16 off L=390 s=13312 l=18337 e=392
+SP poly full k=16 off L=396 s=13282 l=18331 e=398
+SP poly full k=16 off L=402 s=13296 l=18353 e=404
+SP poly full k=16 off L=408 s=13324 l=18343 e=410
+SP poly full k=16 off L=414 s=13296 l=18339 e=416
+SP poly full k=16 off L=420 s=13290 l=18343 e=422
+SP poly full k=16 off L=426 s=13290 l=18311 e=428
+SP poly full k=16 off L=432 s=13290 l=18357 e=434
+SP poly full k=16 off L=438 s=13290 l=18331 e=440
+SP poly full k=16 off L=444 s=13296 l=18323 e=446
+SP poly full k=16 off L=450 s=13286 l=18319 e=452
+SP poly full k=16 off L=456 s=13310 l=18337 e=458
+SP poly full k=16 off L=462 s=13296 l=18339 e=464
+SP poly full k=16 off L=468 s=13286 l=18339 e=470
+SP poly full k=16 off L=474 s=13314 l=18335 e=476
+SP poly full k=16 off L=480 s=13282 l=18333 e=482
+SP poly full k=16 off L=486 s=13296 l=18349 e=488
+SP poly full k=16 off L=492 s=13314 l=18355 e=494
+SP poly full k=16 off L=498 s=13296 l=18337 e=500
+SP poly full k=16 off L=504 s=13290 l=18341 e=506
+SP poly full k=16 off L=510 s=13282 l=18323 e=512
+SP poly full k=16 off L=516 s=13296 l=18363 e=518
+SP poly full k=16 off L=522 s=13284 l=18345 e=524
+SP poly full k=16 off L=0 s=13296 l=18349 e=2
+SP poly full k=16 off L=6 s=13296 l=18359 e=8
+SP poly full k=16 off L=12 s=13324 l=18353 e=14
+SP poly full k=16 off L=18 s=13296 l=18363 e=20
+SP poly full k=16 off L=24 s=13290 l=18339 e=26
+SP poly full k=16 off L=30 s=13290 l=18321 e=32
+SP poly full k=16 off L=36 s=13296 l=18347 e=38
+SP poly full k=16 off L=42 s=13282 l=18329 e=44
+SP poly full k=16 off L=48 s=13286 l=18307 e=50
+SP poly full k=16 off L=54 s=13296 l=18329 e=56
+SP poly full k=16 off L=60 s=13312 l=18343 e=62
+SP poly full k=16 off L=66 s=13282 l=18329 e=68
+SP poly full k=16 off L=72 s=13286 l=18331 e=74
+SP poly full k=16 off L=78 s=13324 l=18347 e=80
+SP poly full k=16 off L=84 s=13296 l=18343 e=86
+SP poly full k=16 off L=90 s=13284 l=18329 e=92
+SP poly full k=16 off L=96 s=13298 l=18323 e=98
+SP poly full k=16 off L=102 s=13284 l=18339 e=104
+SP poly full k=16 off L=108 s=13296 l=18335 e=110
+SP poly full k=16 off L=114 s=13282 l=18309 e=116
+SP poly full k=16 off L=120 s=13282 l=18323 e=122
+SP poly full k=16 off L=126 s=13286 l=18335 e=128
+SP poly full k=16 off L=132 s=13292 l=18309 e=134
+SP poly full k=16 off L=138 s=13296 l=18335 e=140
+SP poly full k=16 off L=144 s=13318 l=18325 e=146
+SP poly full k=16 off L=150 s=13282 l=18335 e=152
+SP poly full k=16 off L=156 s=13286 l=18345 e=158
+SP poly full k=16 off L=162 s=13324 l=18345 e=164
+SP poly full k=16 off L=168 s=13298 l=18339 e=170
+SP poly full k=16 off L=174 s=13286 l=18339 e=176
+SP poly full k=16 off L=180 s=13298 l=18329 e=182
+SP poly full k=16 off L=186 s=13282 l=18337 e=188
+SP poly full k=16 off L=192 s=13296 l=18341 e=194
+SP poly full k=16 off L=198 s=13282 l=18309 e=200
+SP poly full k=16 off L=204 s=13282 l=18327 e=206
+SP poly full k=16 off L=210 s=13312 l=18329 e=212
+SP poly full k=16 off L=216 s=13322 l=18373 e=218
+SP poly full k=16 off L=222 s=13284 l=18327 e=224
+SP poly full k=16 off L=228 s=13310 l=18337 e=230
+SP poly full k=16 off L=234 s=13290 l=18345 e=236
+SP poly full k=16 off L=240 s=13282 l=18343 e=242
+SP poly full k=16 off L=246 s=13310 l=18329 e=248
+SP poly full k=16 off L=252 s=13296 l=18351 e=254
+SP poly full k=16 off L=258 s=13296 l=18365 e=260
+SP poly full k=16 off L=264 s=13292 l=18311 e=266
+SP poly full k=16 off L=270 s=13296 l=18363 e=272
+SP poly full k=16 off L=276 s=13286 l=18315 e=278
+SP poly full k=16 off L=282 s=13286 l=18303 e=284
+SP poly full k=16 off L=288 s=13286 l=18327 e=290
+SP poly full k=16 off L=294 s=13312 l=18335 e=296
+SP poly full k=16 off L=300 s=13296 l=18347 e=302
+SP poly full k=16 off L=306 s=13282 l=18325 e=308
+SP poly full k=16 off L=312 s=13312 l=18353 e=314
+SP poly full k=16 off L=318 s=13296 l=18359 e=320
+SP poly full k=16 off L=324 s=13286 l=18353 e=326
+SP poly full k=16 off L=330 s=13324 l=18345 e=332
+SP poly full k=16 off L=336 s=13296 l=18337 e=338
+SP poly full k=16 off L=342 s=13286 l=18323 e=344
+SP poly full k=16 off L=348 s=13290 l=18309 e=350
+SP poly full k=16 off L=354 s=13282 l=18349 e=356
+SP poly full k=16 off L=360 s=13296 l=18341 e=362
+SP poly full k=16 off L=366 s=13296 l=18319 e=368
+SP poly full k=16 off L=372 s=13282 l=18335 e=374
+SP poly full k=16 off L=378 s=13310 l=18347 e=380
+SP poly full k=16 off L=384 s=13296 l=18349 e=386
+SP poly full k=16 off L=390 s=13282 l=18339 e=392
+SP poly full k=16 off L=396 s=13318 l=18331 e=398
+SP poly full k=16 off L=402 s=13320 l=18377 e=404
+SP poly full k=16 off L=408 s=13296 l=18363 e=410
+SP poly full k=16 off L=414 s=13310 l=18337 e=416
+SP poly full k=16 off L=420 s=13286 l=18331 e=422
+SP poly full k=16 off L=426 s=13290 l=18337 e=428
+SP poly full k=16 off L=432 s=13286 l=18325 e=434
+SP poly full k=16 off L=438 s=13296 l=18363 e=440
+SP poly full k=16 off L=444 s=13290 l=18335 e=446
+SP poly full k=16 off L=450 s=13286 l=18311 e=452
+SP poly full k=16 off L=456 s=13290 l=18341 e=458
+SP poly full k=16 off L=462 s=13324 l=18355 e=464
+SP poly full k=16 off L=468 s=13296 l=18347 e=470
+SP poly full k=16 off L=474 s=13296 l=18363 e=476
+SP poly full k=16 off L=480 s=13318 l=18329 e=482
+SP poly full k=16 off L=486 s=13282 l=18331 e=488
+SP poly full k=16 off L=492 s=13282 l=18323 e=494
+SP poly full k=16 off L=498 s=13310 l=18333 e=500
+SP poly full k=16 off L=504 s=13286 l=18339 e=506
+SP poly full k=16 off L=510 s=13290 l=18339 e=512
+SP poly full k=16 off L=516 s=13290 l=18331 e=518
+SP poly full k=16 off L=522 s=13296 l=18365 e=524
+SP poly full k=64 L=0 s=65956 l=70023 e=11
+SP poly full k=64 L=6 s=65950 l=70037 e=17
+SP poly full k=64 L=12 s=65954 l=70021 e=23
+SP poly full k=64 L=18 s=65976 l=70037 e=29
+SP poly full k=64 L=24 s=65954 l=70033 e=35
+SP poly full k=64 L=30 s=66652 l=71371 e=41
+SP poly full k=64 L=36 s=73070 l=77597 e=48
+SP poly full k=64 L=42 s=76794 l=81687 e=54
+SP poly full k=64 L=48 s=76792 l=81655 e=60
+SP poly full k=64 L=54 s=76762 l=81641 e=66
+SP poly full k=64 L=60 s=76744 l=81607 e=72
+SP poly full k=64 L=66 s=76848 l=81917 e=78
+SP poly full k=64 L=72 s=76826 l=81863 e=84
+SP poly full k=64 L=78 s=76780 l=81847 e=90
+SP poly full k=64 L=84 s=77000 l=81895 e=96
+SP poly full k=64 L=90 s=77104 l=81997 e=102
+SP poly full k=64 L=96 s=76762 l=81687 e=108
+SP poly full k=64 L=102 s=76942 l=81849 e=114
+SP poly full k=64 L=108 s=76782 l=81647 e=120
+SP poly full k=64 L=114 s=76856 l=81917 e=126
+SP poly full k=64 L=120 s=76852 l=81905 e=132
+SP poly full k=64 L=126 s=76870 l=81927 e=138
+SP poly full k=64 L=132 s=76758 l=81825 e=144
+SP poly full k=64 L=138 s=76900 l=81803 e=150
+SP poly full k=64 L=144 s=77034 l=81915 e=156
+SP poly full k=64 L=150 s=76796 l=81695 e=162
+SP poly full k=64 L=156 s=76768 l=81677 e=168
+SP poly full k=64 L=162 s=76780 l=81663 e=174
+SP poly full k=64 L=168 s=76832 l=81743 e=180
+SP poly full k=64 L=174 s=76706 l=81579 e=186
+SP poly full k=64 L=180 s=76876 l=81949 e=192
+SP poly full k=64 L=186 s=76744 l=81813 e=198
+SP poly full k=64 L=192 s=76902 l=81961 e=204
+SP poly full k=64 L=198 s=77082 l=81961 e=210
+SP poly full k=64 L=204 s=76868 l=81729 e=216
+SP poly full k=64 L=210 s=76814 l=81699 e=222
+SP poly full k=64 L=216 s=76908 l=81819 e=228
+SP poly full k=64 L=222 s=76864 l=81749 e=234
+SP poly full k=64 L=228 s=76844 l=81765 e=240
+SP poly full k=64 L=234 s=76746 l=81673 e=246
+SP poly full k=64 L=240 s=76838 l=81849 e=252
+SP poly full k=64 L=246 s=76814 l=81909 e=258
+SP poly full k=64 L=252 s=76836 l=81911 e=264
+SP poly full k=64 L=258 s=76962 l=81821 e=270
+SP poly full k=64 L=264 s=76904 l=81825 e=276
+SP poly full k=64 L=270 s=76666 l=81579 e=282
+SP poly full k=64 L=276 s=76866 l=81763 e=288
+SP poly full k=64 L=282 s=76778 l=81675 e=294
+SP poly full k=64 L=288 s=76804 l=81717 e=300
+SP poly full k=64 L=294 s=76772 l=81823 e=306
+SP poly full k=64 L=300 s=76716 l=81791 e=312
+SP poly full k=64 L=306 s=76912 l=81959 e=318
+SP poly full k=64 L=312 s=76890 l=81771 e=324
+SP poly full k=64 L=318 s=77044 l=81943 e=330
+SP poly full k=64 L=324 s=76772 l=81675 e=336
+SP poly full k=64 L=330 s=76818 l=81703 e=342
+SP poly full k=64 L=336 s=76916 l=81763 e=348
+SP poly full k=64 L=342 s=76728 l=81621 e=354
+SP poly full k=64 L=348 s=76800 l=81695 e=360
+SP poly full k=64 L=354 s=76844 l=81861 e=366
+SP poly full k=64 L=360 s=76884 l=81935 e=372
+SP poly full k=64 L=366 s=76876 l=81933 e=378
+SP poly full k=64 L=372 s=76976 l=81815 e=384
+SP poly full k=64 L=378 s=76990 l=81891 e=390
+SP poly full k=64 L=384 s=76842 l=81701 e=396
+SP poly full k=64 L=390 s=76858 l=81723 e=402
+SP poly full k=64 L=396 s=76790 l=81709 e=408
+SP poly full k=64 L=402 s=76854 l=81751 e=414
+SP poly full k=64 L=408 s=76802 l=81837 e=420
+SP poly full k=64 L=414 s=76746 l=81805 e=426
+SP poly full k=64 L=420 s=76824 l=81887 e=432
+SP poly full k=64 L=426 s=76858 l=81921 e=438
+SP poly full k=64 L=432 s=77064 l=81923 e=444
+SP poly full k=64 L=438 s=76848 l=81737 e=450
+SP poly full k=64 L=444 s=76838 l=81749 e=456
+SP poly full k=64 L=450 s=76754 l=81619 e=462
+SP poly full k=64 L=456 s=76728 l=81613 e=468
+SP poly full k=64 L=462 s=76718 l=81621 e=474
+SP poly full k=64 L=468 s=76966 l=81965 e=480
+SP poly full k=64 L=474 s=76746 l=81821 e=486
+SP poly full k=64 L=480 s=76792 l=81867 e=492
+SP poly full k=64 L=486 s=77038 l=81901 e=498
+SP poly full k=64 L=492 s=77066 l=81921 e=504
+SP poly full k=64 L=498 s=76816 l=81707 e=510
+SP poly full k=64 L=504 s=76714 l=81579 e=516
+SP poly full k=64 L=510 s=74690 l=78757 e=522
+SP poly full k=64 L=516 s=69366 l=73419 e=2
+SP poly full k=64 L=522 s=65936 l=70029 e=8
+SP poly full k=64 L=0 s=65928 l=69985 e=11
+SP poly full k=64 L=6 s=65998 l=70051 e=17
+SP poly full k=64 L=12 s=65986 l=70065 e=23
+SP poly full k=64 L=18 s=65982 l=70035 e=29
+SP poly full k=64 L=24 s=66006 l=70041 e=35
+SP poly full k=64 L=30 s=66654 l=71361 e=41
+SP poly full k=64 L=36 s=72984 l=77551 e=48
+SP poly full k=64 L=42 s=76726 l=81589 e=54
+SP poly full k=64 L=48 s=76770 l=81659 e=60
+SP poly full k=64 L=54 s=76918 l=81985 e=66
+SP poly full k=64 L=60 s=76904 l=81943 e=72
+SP poly full k=64 L=66 s=76714 l=81635 e=78
+SP poly full k=64 L=72 s=76838 l=81893 e=84
+SP poly full k=64 L=78 s=76884 l=81951 e=90
+SP poly full k=64 L=84 s=76980 l=81883 e=96
+SP poly full k=64 L=90 s=77076 l=81961 e=102
+SP poly full k=64 L=96 s=76620 l=81539 e=108
+SP poly full k=64 L=102 s=76828 l=81751 e=114
+SP poly full k=64 L=108 s=76826 l=81699 e=120
+SP poly full k=64 L=114 s=76820 l=81707 e=126
+SP poly full k=64 L=120 s=76872 l=81933 e=132
+SP poly full k=64 L=126 s=76838 l=81829 e=138
+SP poly full k=64 L=132 s=76788 l=81863 e=144
+SP poly full k=64 L=138 s=76942 l=81831 e=150
+SP poly full k=64 L=144 s=76968 l=81833 e=156
+SP poly full k=64 L=150 s=76690 l=81583 e=162
+SP poly full k=64 L=156 s=76794 l=81697 e=168
+SP poly full k=64 L=162 s=76766 l=81639 e=174
+SP poly full k=64 L=168 s=76926 l=81965 e=180
+SP poly full k=64 L=174 s=76946 l=81981 e=186
+SP poly full k=64 L=180 s=76858 l=81925 e=192
+SP poly full k=64 L=186 s=76722 l=81737 e=198
+SP poly full k=64 L=192 s=76818 l=81885 e=204
+SP poly full k=64 L=198 s=77050 l=81921 e=210
+SP poly full k=64 L=204 s=76866 l=81733 e=216
+SP poly full k=64 L=210 s=76778 l=81697 e=222
+SP poly full k=64 L=216 s=76960 l=81831 e=228
+SP poly full k=64 L=222 s=76800 l=81649 e=234
+SP poly full k=64 L=228 s=76794 l=81683 e=240
+SP poly full k=64 L=234 s=76852 l=81959 e=246
+SP poly full k=64 L=240 s=76908 l=81943 e=252
+SP poly full k=64 L=246 s=76914 l=81941 e=258
+SP poly full k=64 L=252 s=76800 l=81869 e=264
+SP poly full k=64 L=258 s=77054 l=81945 e=270
+SP poly full k=64 L=264 s=77076 l=81935 e=276
+SP poly full k=64 L=270 s=76848 l=81763 e=282
+SP poly full k=64 L=276 s=76960 l=81845 e=288
+SP poly full k=64 L=282 s=76802 l=81701 e=294
+SP poly full k=64 L=288 s=76832 l=81889 e=300
+SP poly full k=64 L=294 s=76752 l=81645 e=306
+SP poly full k=64 L=300 s=76856 l=81875 e=312
+SP poly full k=64 L=306 s=76832 l=81871 e=318
+SP poly full k=64 L=312 s=76938 l=81839 e=324
+SP poly full k=64 L=318 s=77036 l=81933 e=330
+SP poly full k=64 L=324 s=76776 l=81665 e=336
+SP poly full k=64 L=330 s=76826 l=81721 e=342
+SP poly full k=64 L=336 s=76872 l=81717 e=348
+SP poly full k=64 L=342 s=76852 l=81735 e=354
+SP poly full k=64 L=348 s=76816 l=81863 e=360
+SP poly full k=64 L=354 s=76852 l=81919 e=366
+SP poly full k=64 L=360 s=76920 l=81897 e=372
+SP poly full k=64 L=366 s=76772 l=81847 e=378
+SP poly full k=64 L=372 s=76858 l=81703 e=384
+SP poly full k=64 L=378 s=77032 l=81915 e=390
+SP poly full k=64 L=384 s=76792 l=81683 e=396
+SP poly full k=64 L=390 s=76854 l=81753 e=402
+SP poly full k=64 L=396 s=76854 l=81735 e=408
+SP poly full k=64 L=402 s=76838 l=81765 e=414
+SP poly full k=64 L=408 s=76694 l=81559 e=420
+SP poly full k=64 L=414 s=76806 l=81841 e=426
+SP poly full k=64 L=420 s=76874 l=81915 e=432
+SP poly full k=64 L=426 s=76816 l=81885 e=438
+SP poly full k=64 L=432 s=76870 l=81725 e=444
+SP poly full k=64 L=438 s=76872 l=81795 e=450
+SP poly full k=64 L=444 s=76716 l=81627 e=456
+SP poly full k=64 L=450 s=76880 l=81765 e=462
+SP poly full k=64 L=456 s=76814 l=81699 e=468
+SP poly full k=64 L=462 s=76760 l=81647 e=474
+SP poly full k=64 L=468 s=76910 l=81971 e=480
+SP poly full k=64 L=474 s=76798 l=81857 e=486
+SP poly full k=64 L=480 s=76894 l=81939 e=492
+SP poly full k=64 L=486 s=76964 l=81861 e=498
+SP poly full k=64 L=492 s=76890 l=81749 e=504
+SP poly full k=64 L=498 s=76786 l=81681 e=510
+SP poly full k=64 L=504 s=76802 l=81697 e=516
+SP poly full k=64 L=510 s=74722 l=78789 e=522
+SP poly full k=64 L=516 s=69276 l=73343 e=2
+SP poly full k=64 L=522 s=65968 l=70063 e=8
+SP poly full k=1 L=0 s=211 l=2193 e=0
+SP poly full k=1 L=6 s=211 l=2224 e=6
+SP poly full k=1 L=12 s=211 l=2224 e=12
+SP poly full k=1 L=18 s=211 l=2184 e=18
+SP poly full k=1 L=24 s=211 l=2216 e=24
+SP poly full k=1 L=30 s=211 l=2220 e=30
+SP poly full k=1 L=36 s=211 l=2190 e=36
+SP poly full k=1 L=42 s=211 l=2360 e=42
+SP poly full k=1 L=48 s=211 l=2374 e=48
+SP poly full k=1 L=54 s=211 l=2386 e=54
+SP poly full k=1 L=60 s=211 l=2372 e=60
+SP poly full k=1 L=66 s=211 l=2542 e=66
+SP poly full k=1 L=72 s=211 l=2532 e=72
+SP poly full k=1 L=78 s=211 l=2542 e=78
+SP poly full k=1 L=84 s=211 l=2522 e=84
+SP poly full k=1 L=90 s=211 l=2506 e=90
+SP poly full k=1 L=96 s=211 l=2384 e=96
+SP poly full k=1 L=102 s=211 l=2366 e=102
+SP poly full k=1 L=108 s=211 l=2382 e=108
+SP poly full k=1 L=114 s=211 l=2384 e=114
+SP poly full k=1 L=120 s=211 l=2366 e=120
+SP poly full k=1 L=126 s=211 l=2568 e=126
+SP poly full k=1 L=132 s=211 l=2534 e=132
+SP poly full k=1 L=138 s=211 l=2554 e=138
+SP poly full k=1 L=144 s=211 l=2540 e=144
+SP poly full k=1 L=150 s=211 l=2356 e=150
+SP poly full k=1 L=156 s=211 l=2372 e=156
+SP poly full k=1 L=162 s=211 l=2386 e=162
+SP poly full k=1 L=168 s=211 l=2366 e=168
+SP poly full k=1 L=174 s=211 l=2372 e=174
+SP poly full k=1 L=180 s=211 l=2556 e=180
+SP poly full k=1 L=186 s=211 l=2496 e=186
+SP poly full k=1 L=192 s=211 l=2538 e=192
+SP poly full k=1 L=198 s=211 l=2580 e=198
+SP poly full k=1 L=204 s=211 l=2548 e=204
+SP poly full k=1 L=210 s=211 l=2374 e=210
+SP poly full k=1 L=216 s=211 l=2360 e=216
+SP poly full k=1 L=222 s=211 l=2398 e=222
+SP poly full k=1 L=228 s=211 l=2376 e=228
+SP poly full k=1 L=234 s=211 l=2354 e=234
+SP poly full k=1 L=240 s=211 l=2528 e=240
+SP poly full k=1 L=246 s=211 l=2566 e=246
+SP poly full k=1 L=252 s=211 l=2528 e=252
+SP poly full k=1 L=258 s=211 l=2558 e=258
+SP poly full k=1 L=264 s=211 l=2540 e=264
+SP poly full k=1 L=270 s=211 l=2366 e=270
+SP poly full k=1 L=276 s=211 l=2380 e=276
+SP poly full k=1 L=282 s=211 l=2384 e=282
+SP poly full k=1 L=288 s=211 l=2366 e=288
+SP poly full k=1 L=294 s=211 l=2560 e=294
+SP poly full k=1 L=300 s=211 l=2502 e=300
+SP poly full k=1 L=306 s=211 l=2574 e=306
+SP poly full k=1 L=312 s=211 l=2532 e=312
+SP poly full k=1 L=318 s=211 l=2512 e=318
+SP poly full k=1 L=324 s=211 l=2398 e=324
+SP poly full k=1 L=330 s=211 l=2374 e=330
+SP poly full k=1 L=336 s=211 l=2346 e=336
+SP poly full k=1 L=342 s=211 l=2374 e=342
+SP poly full k=1 L=348 s=211 l=2372 e=348
+SP poly full k=1 L=354 s=211 l=2516 e=354
+SP poly full k=1 L=360 s=211 l=2544 e=360
+SP poly full k=1 L=366 s=211 l=2554 e=366
+SP poly full k=1 L=372 s=211 l=2548 e=372
+SP poly full k=1 L=378 s=211 l=2506 e=378
+SP poly full k=1 L=384 s=211 l=2352 e=384
+SP poly full k=1 L=390 s=211 l=2392 e=390
+SP poly full k=1 L=396 s=211 l=2382 e=396
+SP poly full k=1 L=402 s=211 l=2350 e=402
+SP poly full k=1 L=408 s=211 l=2398 e=408
+SP poly full k=1 L=414 s=211 l=2560 e=414
+SP poly full k=1 L=420 s=211 l=2530 e=420
+SP poly full k=1 L=426 s=211 l=2580 e=426
+SP poly full k=1 L=432 s=211 l=2558 e=432
+SP poly full k=1 L=438 s=211 l=2554 e=438
+SP poly full k=1 L=444 s=211 l=2374 e=444
+SP poly full k=1 L=450 s=211 l=2372 e=450
+SP poly full k=1 L=456 s=211 l=2392 e=456
+SP poly full k=1 L=462 s=211 l=2398 e=462
+SP poly full k=1 L=468 s=211 l=2362 e=468
+SP poly full k=1 L=474 s=211 l=2574 e=474
+SP poly full k=1 L=480 s=211 l=2540 e=480
+SP poly full k=1 L=486 s=211 l=2528 e=486
+SP poly full k=1 L=492 s=211 l=2548 e=492
+SP poly full k=1 L=498 s=211 l=2376 e=498
+SP poly full k=1 L=504 s=211 l=2348 e=504
+SP poly full k=1 L=510 s=211 l=2372 e=510
+SP poly full k=1 L=516 s=211 l=2380 e=516
+SP poly full k=1 L=522 s=211 l=2184 e=522
+SP poly full k=1 L=0 s=211 l=2216 e=0
+SP poly full k=1 L=6 s=211 l=2210 e=6
+SP poly full k=1 L=12 s=211 l=2190 e=12
+SP poly full k=1 L=18 s=211 l=2228 e=18
+SP poly full k=1 L=24 s=211 l=2210 e=24
+SP poly full k=1 L=30 s=211 l=2192 e=30
+SP poly full k=1 L=36 s=211 l=2230 e=36
+SP poly full k=1 L=42 s=211 l=2392 e=42
+SP poly full k=1 L=48 s=211 l=2354 e=48
+SP poly full k=1 L=54 s=211 l=2380 e=54
+SP poly full k=1 L=60 s=211 l=2366 e=60
+SP poly full k=1 L=66 s=211 l=2544 e=66
+SP poly full k=1 L=72 s=211 l=2532 e=72
+SP poly full k=1 L=78 s=211 l=2528 e=78
+SP poly full k=1 L=84 s=211 l=2528 e=84
+SP poly full k=1 L=90 s=211 l=2556 e=90
+SP poly full k=1 L=96 s=211 l=2360 e=96
+SP poly full k=1 L=102 s=211 l=2384 e=102
+SP poly full k=1 L=108 s=211 l=2384 e=108
+SP poly full k=1 L=114 s=211 l=2346 e=114
+SP poly full k=1 L=120 s=211 l=2554 e=120
+SP poly full k=1 L=126 s=211 l=2554 e=126
+SP poly full k=1 L=132 s=211 l=2512 e=132
+SP poly full k=1 L=138 s=211 l=2534 e=138
+SP poly full k=1 L=144 s=211 l=2522 e=144
+SP poly full k=1 L=150 s=211 l=2372 e=150
+SP poly full k=1 L=156 s=211 l=2374 e=156
+SP poly full k=1 L=162 s=211 l=2340 e=162
+SP poly full k=1 L=168 s=211 l=2386 e=168
+SP poly full k=1 L=174 s=211 l=2374 e=174
+SP poly full k=1 L=180 s=211 l=2502 e=180
+SP poly full k=1 L=186 s=211 l=2580 e=186
+SP poly full k=1 L=192 s=211 l=2544 e=192
+SP poly full k=1 L=198 s=211 l=2560 e=198
+SP poly full k=1 L=204 s=211 l=2528 e=204
+SP poly full k=1 L=210 s=211 l=2340 e=210
+SP poly full k=1 L=216 s=211 l=2386 e=216
+SP poly full k=1 L=222 s=211 l=2384 e=222
+SP poly full k=1 L=228 s=211 l=2340 e=228
+SP poly full k=1 L=234 s=211 l=2384 e=234
+SP poly full k=1 L=240 s=211 l=2560 e=240
+SP poly full k=1 L=246 s=211 l=2522 e=246
+SP poly full k=1 L=252 s=211 l=2530 e=252
+SP poly full k=1 L=258 s=211 l=2540 e=258
+SP poly full k=1 L=264 s=211 l=2522 e=264
+SP poly full k=1 L=270 s=211 l=2380 e=270
+SP poly full k=1 L=276 s=211 l=2376 e=276
+SP poly full k=1 L=282 s=211 l=2346 e=282
+SP poly full k=1 L=288 s=211 l=2384 e=288
+SP poly full k=1 L=294 s=211 l=2528 e=294
+SP poly full k=1 L=300 s=211 l=2540 e=300
+SP poly full k=1 L=306 s=211 l=2580 e=306
+SP poly full k=1 L=312 s=211 l=2506 e=312
+SP poly full k=1 L=318 s=211 l=2508 e=318
+SP poly full k=1 L=324 s=211 l=2376 e=324
+SP poly full k=1 L=330 s=211 l=2366 e=330
+SP poly full k=1 L=336 s=211 l=2372 e=336
+SP poly full k=1 L=342 s=211 l=2386 e=342
+SP poly full k=1 L=348 s=211 l=2366 e=348
+SP poly full k=1 L=354 s=211 l=2532 e=354
+SP poly full k=1 L=360 s=211 l=2534 e=360
+SP poly full k=1 L=366 s=211 l=2554 e=366
+SP poly full k=1 L=372 s=211 l=2528 e=372
+SP poly full k=1 L=378 s=211 l=2528 e=378
+SP poly full k=1 L=384 s=211 l=2398 e=384
+SP poly full k=1 L=390 s=211 l=2374 e=390
+SP poly full k=1 L=396 s=211 l=2366 e=396
+SP poly full k=1 L=402 s=211 l=2376 e=402
+SP poly full k=1 L=408 s=211 l=2378 e=408
+SP poly full k=1 L=414 s=211 l=2522 e=414
+SP poly full k=1 L=420 s=211 l=2530 e=420
+SP poly full k=1 L=426 s=211 l=2554 e=426
+SP poly full k=1 L=432 s=211 l=2496 e=432
+SP poly full k=1 L=438 s=211 l=2538 e=438
+SP poly full k=1 L=444 s=211 l=2374 e=444
+SP poly full k=1 L=450 s=211 l=2392 e=450
+SP poly full k=1 L=456 s=211 l=2386 e=456
+SP poly full k=1 L=462 s=211 l=2348 e=462
+SP poly full k=1 L=468 s=211 l=2372 e=468
+SP poly full k=1 L=474 s=211 l=2564 e=474
+SP poly full k=1 L=480 s=211 l=2518 e=480
+SP poly full k=1 L=486 s=211 l=2556 e=486
+SP poly full k=1 L=492 s=211 l=2542 e=492
+SP poly full k=1 L=498 s=211 l=2366 e=498
+SP poly full k=1 L=504 s=211 l=2372 e=504
+SP poly full k=1 L=510 s=211 l=2388 e=510
+SP poly full k=1 L=516 s=211 l=2366 e=516
+SP poly full k=1 L=522 s=211 l=2228 e=522
+SP poly row k=16 L=0 s=2394 l=3543 e=0
+SP poly row k=16 L=6 s=2394 l=3529 e=6
+SP poly row k=16 L=12 s=2400 l=3523 e=12
+SP poly row k=16 L=18 s=2394 l=3555 e=18
+SP poly row k=16 L=24 s=2394 l=3529 e=24
+SP poly row k=16 L=30 s=2400 l=3541 e=30
+SP poly row k=16 L=36 s=2394 l=3555 e=36
+SP poly row k=16 L=42 s=2394 l=3945 e=42
+SP poly row k=16 L=48 s=2418 l=3959 e=48
+SP poly row k=16 L=54 s=2394 l=3919 e=54
+SP poly row k=16 L=60 s=2394 l=3919 e=60
+SP poly row k=16 L=66 s=2394 l=3893 e=66
+SP poly row k=16 L=72 s=2394 l=3867 e=72
+SP poly row k=16 L=78 s=2400 l=4089 e=78
+SP poly row k=16 L=84 s=2394 l=4023 e=84
+SP poly row k=16 L=90 s=2394 l=3997 e=90
+SP poly row k=16 L=96 s=2400 l=3983 e=96
+SP poly row k=16 L=102 s=2394 l=3945 e=102
+SP poly row k=16 L=108 s=2394 l=3947 e=108
+SP poly row k=16 L=114 s=2412 l=3927 e=114
+SP poly row k=16 L=120 s=2394 l=3919 e=120
+SP poly row k=16 L=126 s=2394 l=3893 e=126
+SP poly row k=16 L=132 s=2400 l=3879 e=132
+SP poly row k=16 L=138 s=2394 l=4049 e=138
+SP poly row k=16 L=144 s=2394 l=4049 e=144
+SP poly row k=16 L=150 s=2394 l=3987 e=150
+SP poly row k=16 L=156 s=2394 l=3945 e=156
+SP poly row k=16 L=162 s=2394 l=3931 e=162
+SP poly row k=16 L=168 s=2394 l=3919 e=168
+SP poly row k=16 L=174 s=2394 l=3919 e=174
+SP poly row k=16 L=180 s=2400 l=3939 e=180
+SP poly row k=16 L=186 s=2394 l=4075 e=186
+SP poly row k=16 L=192 s=2394 l=3867 e=192
+SP poly row k=16 L=198 s=2400 l=4043 e=198
+SP poly row k=16 L=204 s=2394 l=4023 e=204
+SP poly row k=16 L=210 s=2394 l=3945 e=210
+SP poly row k=16 L=216 s=2400 l=3989 e=216
+SP poly row k=16 L=222 s=2394 l=3945 e=222
+SP poly row k=16 L=228 s=2394 l=3893 e=228
+SP poly row k=16 L=234 s=2400 l=3889 e=234
+SP poly row k=16 L=240 s=2394 l=3945 e=240
+SP poly row k=16 L=246 s=2394 l=3897 e=246
+SP poly row k=16 L=252 s=2394 l=4015 e=252
+SP poly row k=16 L=258 s=2394 l=4023 e=258
+SP poly row k=16 L=264 s=2394 l=4005 e=264
+SP poly row k=16 L=270 s=2394 l=3945 e=270
+SP poly row k=16 L=276 s=2394 l=3945 e=276
+SP poly row k=16 L=282 s=2400 l=3925 e=282
+SP poly row k=16 L=288 s=2394 l=3945 e=288
+SP poly row k=16 L=294 s=2394 l=3919 e=294
+SP poly row k=16 L=300 s=2414 l=4097 e=300
+SP poly row k=16 L=306 s=2394 l=4075 e=306
+SP poly row k=16 L=312 s=2394 l=4023 e=312
+SP poly row k=16 L=318 s=2400 l=4017 e=318
+SP poly row k=16 L=324 s=2394 l=3997 e=324
+SP poly row k=16 L=330 s=2394 l=3945 e=330
+SP poly row k=16 L=336 s=2394 l=3961 e=336
+SP poly row k=16 L=342 s=2394 l=3893 e=342
+SP poly row k=16 L=348 s=2394 l=3933 e=348
+SP poly row k=16 L=354 s=2394 l=3919 e=354
+SP poly row k=16 L=360 s=2394 l=3919 e=360
+SP poly row k=16 L=366 s=2404 l=4101 e=366
+SP poly row k=16 L=372 s=2394 l=4049 e=372
+SP poly row k=16 L=378 s=2394 l=4023 e=378
+SP poly row k=16 L=384 s=2400 l=4005 e=384
+SP poly row k=16 L=390 s=2394 l=3971 e=390
+SP poly row k=16 L=396 s=2394 l=3913 e=396
+SP poly row k=16 L=402 s=2406 l=3893 e=402
+SP poly row k=16 L=408 s=2394 l=3945 e=408
+SP poly row k=16 L=414 s=2394 l=3909 e=414
+SP poly row k=16 L=420 s=2400 l=4077 e=420
+SP poly row k=16 L=426 s=2394 l=4049 e=426
+SP poly row k=16 L=432 s=2394 l=4009 e=432
+SP poly row k=16 L=438 s=2394 l=4013 e=438
+SP poly row k=16 L=444 s=2394 l=3945 e=444
+SP poly row k=16 L=450 s=2394 l=3953 e=450
+SP poly row k=16 L=456 s=2394 l=3945 e=456
+SP poly row k=16 L=462 s=2394 l=3867 e=462
+SP poly row k=16 L=468 s=2400 l=3941 e=468
+SP poly row k=16 L=474 s=2394 l=3945 e=474
+SP poly row k=16 L=480 s=2394 l=3841 e=480
+SP poly row k=16 L=486 s=2406 l=4063 e=486
+SP poly row k=16 L=492 s=2394 l=4049 e=492
+SP poly row k=16 L=498 s=2394 l=3977 e=498
+SP poly row k=16 L=504 s=2400 l=3971 e=504
+SP poly row k=16 L=510 s=2394 l=3945 e=510
+SP poly row k=16 L=516 s=2394 l=3919 e=516
+SP poly row k=16 L=522 s=2418 l=3553 e=522
+SP poly row k=16 L=0 s=2394 l=3529 e=0
+SP poly row k=16 L=6 s=2394 l=3529 e=6
+SP poly row k=16 L=12 s=2394 l=3555 e=12
+SP poly row k=16 L=18 s=2394 l=3515 e=18
+SP poly row k=16 L=24 s=2394 l=3529 e=24
+SP poly row k=16 L=30 s=2394 l=3555 e=30
+SP poly row k=16 L=36 s=2400 l=3535 e=36
+SP poly row k=16 L=42 s=2394 l=3945 e=42
+SP poly row k=16 L=48 s=2394 l=3945 e=48
+SP poly row k=16 L=54 s=2418 l=3923 e=54
+SP poly row k=16 L=60 s=2394 l=3893 e=60
+SP poly row k=16 L=66 s=2394 l=3899 e=66
+SP poly row k=16 L=72 s=2400 l=3895 e=72
+SP poly row k=16 L=78 s=2394 l=4049 e=78
+SP poly row k=16 L=84 s=2394 l=4033 e=84
+SP poly row k=16 L=90 s=2420 l=4003 e=90
+SP poly row k=16 L=96 s=2394 l=3971 e=96
+SP poly row k=16 L=102 s=2394 l=3945 e=102
+SP poly row k=16 L=108 s=2394 l=3959 e=108
+SP poly row k=16 L=114 s=2394 l=3893 e=114
+SP poly row k=16 L=120 s=2394 l=3919 e=120
+SP poly row k=16 L=126 s=2394 l=3945 e=126
+SP poly row k=16 L=132 s=2394 l=4023 e=132
+SP poly row k=16 L=138 s=2400 l=4041 e=138
+SP poly row k=16 L=144 s=2394 l=4023 e=144
+SP poly row k=16 L=150 s=2394 l=3997 e=150
+SP poly row k=16 L=156 s=2412 l=3937 e=156
+SP poly row k=16 L=162 s=2394 l=3945 e=162
+SP poly row k=16 L=168 s=2394 l=3977 e=168
+SP poly row k=16 L=174 s=2400 l=3919 e=174
+SP poly row k=16 L=180 s=2394 l=3919 e=180
+SP poly row k=16 L=186 s=2394 l=3909 e=186
+SP poly row k=16 L=192 s=2418 l=4037 e=192
+SP poly row k=16 L=198 s=2394 l=4075 e=198
+SP poly row k=16 L=204 s=2394 l=4035 e=204
+SP poly row k=16 L=210 s=2394 l=3945 e=210
+SP poly row k=16 L=216 s=2394 l=3971 e=216
+SP poly row k=16 L=222 s=2418 l=3947 e=222
+SP poly row k=16 L=228 s=2394 l=3919 e=228
+SP poly row k=16 L=234 s=2394 l=3919 e=234
+SP poly row k=16 L=240 s=2400 l=3913 e=240
+SP poly row k=16 L=246 s=2394 l=4075 e=246
+SP poly row k=16 L=252 s=2394 l=4043 e=252
+SP poly row k=16 L=258 s=2428 l=4047 e=258
+SP poly row k=16 L=264 s=2394 l=4023 e=264
+SP poly row k=16 L=270 s=2394 l=3929 e=270
+SP poly row k=16 L=276 s=2400 l=3939 e=276
+SP poly row k=16 L=282 s=2394 l=3945 e=282
+SP poly row k=16 L=288 s=2394 l=3945 e=288
+SP poly row k=16 L=294 s=2394 l=3935 e=294
+SP poly row k=16 L=300 s=2394 l=3945 e=300
+SP poly row k=16 L=306 s=2394 l=4049 e=306
+SP poly row k=16 L=312 s=2394 l=4061 e=312
+SP poly row k=16 L=318 s=2394 l=4023 e=318
+SP poly row k=16 L=324 s=2400 l=3941 e=324
+SP poly row k=16 L=330 s=2394 l=3971 e=330
+SP poly row k=16 L=336 s=2394 l=3945 e=336
+SP poly row k=16 L=342 s=2400 l=3913 e=342
+SP poly row k=16 L=348 s=2394 l=3919 e=348
+SP poly row k=16 L=354 s=2394 l=3923 e=354
+SP poly row k=16 L=360 s=2400 l=3945 e=360
+SP poly row k=16 L=366 s=2394 l=4049 e=366
+SP poly row k=16 L=372 s=2394 l=4039 e=372
+SP poly row k=16 L=378 s=2410 l=4055 e=378
+SP poly row k=16 L=384 s=2394 l=3971 e=384
+SP poly row k=16 L=390 s=2394 l=3923 e=390
+SP poly row k=16 L=396 s=2394 l=3893 e=396
+SP poly row k=16 L=402 s=2394 l=3919 e=402
+SP poly row k=16 L=408 s=2418 l=3943 e=408
+SP poly row k=16 L=414 s=2394 l=3919 e=414
+SP poly row k=16 L=420 s=2394 l=3893 e=420
+SP poly row k=16 L=426 s=2400 l=4065 e=426
+SP poly row k=16 L=432 s=2394 l=4049 e=432
+SP poly row k=16 L=438 s=2394 l=4049 e=438
+SP poly row k=16 L=444 s=2416 l=3993 e=444
+SP poly row k=16 L=450 s=2394 l=3945 e=450
+SP poly row k=16 L=456 s=2394 l=3945 e=456
+SP poly row k=16 L=462 s=2400 l=3891 e=462
+SP poly row k=16 L=468 s=2394 l=3919 e=468
+SP poly row k=16 L=474 s=2394 l=3893 e=474
+SP poly row k=16 L=480 s=2394 l=3873 e=480
+SP poly row k=16 L=486 s=2394 l=4049 e=486
+SP poly row k=16 L=492 s=2394 l=4061 e=492
+SP poly row k=16 L=498 s=2394 l=3971 e=498
+SP poly row k=16 L=504 s=2394 l=3971 e=504
+SP poly row k=16 L=510 s=2400 l=3965 e=510
+SP poly row k=16 L=516 s=2394 l=3945 e=516
+SP poly row k=16 L=522 s=2394 l=3529 e=522
+SP tri full k=16 L=0 s=14374 l=20887 e=3
+SP tri full k=16 L=6 s=14374 l=20889 e=9
+SP tri full k=16 L=12 s=14374 l=20867 e=15
+SP tri full k=16 L=18 s=14374 l=20879 e=21
+SP tri full k=16 L=24 s=14374 l=20911 e=27
+SP tri full k=16 L=30 s=14374 l=20875 e=33
+SP tri full k=16 L=36 s=14374 l=20865 e=39
+SP tri full k=16 L=42 s=14374 l=21065 e=45
+SP tri full k=16 L=48 s=14374 l=21037 e=51
+SP tri full k=16 L=54 s=14374 l=21239 e=57
+SP tri full k=16 L=60 s=14374 l=21071 e=63
+SP tri full k=16 L=66 s=14374 l=21043 e=69
+SP tri full k=16 L=72 s=14374 l=21059 e=75
+SP tri full k=16 L=78 s=14374 l=21081 e=81
+SP tri full k=16 L=84 s=14374 l=21029 e=87
+SP tri full k=16 L=90 s=14374 l=21059 e=93
+SP tri full k=16 L=96 s=14374 l=21021 e=99
+SP tri full k=16 L=102 s=14374 l=21033 e=105
+SP tri full k=16 L=108 s=14374 l=21213 e=111
+SP tri full k=16 L=114 s=14374 l=21193 e=117
+SP tri full k=16 L=120 s=14384 l=21061 e=123
+SP tri full k=16 L=126 s=14374 l=21073 e=129
+SP tri full k=16 L=132 s=14374 l=21025 e=135
+SP tri full k=16 L=138 s=14374 l=21055 e=141
+SP tri full k=16 L=144 s=14374 l=21077 e=147
+SP tri full k=16 L=150 s=14374 l=21031 e=153
+SP tri full k=16 L=156 s=14374 l=21061 e=159
+SP tri full k=16 L=162 s=14374 l=21065 e=165
+SP tri full k=16 L=168 s=14374 l=21027 e=171
+SP tri full k=16 L=174 s=14374 l=21257 e=177
+SP tri full k=16 L=180 s=14374 l=21025 e=183
+SP tri full k=16 L=186 s=14374 l=21047 e=189
+SP tri full k=16 L=192 s=14374 l=21061 e=195
+SP tri full k=16 L=198 s=14374 l=21031 e=201
+SP tri full k=16 L=204 s=14374 l=21079 e=207
+SP tri full k=16 L=210 s=14374 l=21059 e=213
+SP tri full k=16 L=216 s=14374 l=21043 e=219
+SP tri full k=16 L=222 s=14374 l=21063 e=225
+SP tri full k=16 L=228 s=14374 l=21229 e=231
+SP tri full k=16 L=234 s=14374 l=20867 e=237
+SP tri full k=16 L=240 s=14374 l=21067 e=243
+SP tri full k=16 L=246 s=14374 l=21095 e=249
+SP tri full k=16 L=252 s=14374 l=21043 e=255
+SP tri full k=16 L=258 s=14374 l=21057 e=261
+SP tri full k=16 L=264 s=14374 l=21021 e=267
+SP tri full k=16 L=270 s=14374 l=21049 e=273
+SP tri full k=16 L=276 s=14374 l=21061 e=279
+SP tri full k=16 L=282 s=14374 l=21027 e=285
+SP tri full k=16 L=288 s=14374 l=21235 e=291
+SP tri full k=16 L=294 s=14374 l=21083 e=297
+SP tri full k=16 L=300 s=14374 l=21031 e=303
+SP tri full k=16 L=306 s=14384 l=21105 e=309
+SP tri full k=16 L=312 s=14374 l=21055 e=315
+SP tri full k=16 L=318 s=14374 l=21037 e=321
+SP tri full k=16 L=324 s=14374 l=21065 e=327
+SP tri full k=16 L=330 s=14374 l=21049 e=333
+SP tri full k=16 L=336 s=14374 l=21035 e=339
+SP tri full k=16 L=342 s=14374 l=21209 e=345
+SP tri full k=16 L=348 s=14374 l=21209 e=351
+SP tri full k=16 L=354 s=14374 l=21055 e=357
+SP tri full k=16 L=360 s=14374 l=21059 e=363
+SP tri full k=16 L=366 s=14374 l=21059 e=369
+SP tri full k=16 L=372 s=14374 l=21051 e=375
+SP tri full k=16 L=378 s=14374 l=21079 e=381
+SP tri full k=16 L=384 s=14374 l=21035 e=387
+SP tri full k=16 L=390 s=14374 l=21065 e=393
+SP tri full k=16 L=396 s=14374 l=21059 e=399
+SP tri full k=16 L=402 s=14374 l=21027 e=405
+SP tri full k=16 L=408 s=14374 l=20907 e=411
+SP tri full k=16 L=414 s=14374 l=21073 e=417
+SP tri full k=16 L=420 s=14374 l=21033 e=423
+SP tri full k=16 L=426 s=14374 l=21089 e=429
+SP tri full k=16 L=432 s=14374 l=21015 e=435
+SP tri full k=16 L=438 s=14374 l=21037 e=441
+SP tri full k=16 L=444 s=14374 l=21073 e=447
+SP tri full k=16 L=450 s=14374 l=21015 e=453
+SP tri full k=16 L=456 s=14374 l=21239 e=459
+SP tri full k=16 L=462 s=14374 l=21209 e=465
+SP tri full k=16 L=468 s=14374 l=21025 e=471
+SP tri full k=16 L=474 s=14374 l=21073 e=477
+SP tri full k=16 L=480 s=14374 l=21071 e=483
+SP tri full k=16 L=486 s=14374 l=21037 e=489
+SP tri full k=16 L=492 s=14374 l=21075 e=495
+SP tri full k=16 L=498 s=14374 l=21031 e=501
+SP tri full k=16 L=504 s=14374 l=21045 e=507
+SP tri full k=16 L=510 s=14374 l=21073 e=513
+SP tri full k=16 L=516 s=14374 l=21037 e=519
+SP tri full k=16 L=522 s=14374 l=20877 e=0
+SP tri full k=16 L=0 s=14374 l=20897 e=3
+SP tri full k=16 L=6 s=14374 l=20863 e=9
+SP tri full k=16 L=12 s=14374 l=20891 e=15
+SP tri full k=16 L=18 s=14380 l=20877 e=21
+SP tri full k=16 L=24 s=14374 l=20881 e=27
+SP tri full k=16 L=30 s=14374 l=20893 e=33
+SP tri full k=16 L=36 s=14374 l=20881 e=39
+SP tri full k=16 L=42 s=14374 l=21055 e=45
+SP tri full k=16 L=48 s=14374 l=21067 e=51
+SP tri full k=16 L=54 s=14374 l=21189 e=57
+SP tri full k=16 L=60 s=14374 l=20889 e=63
+SP tri full k=16 L=66 s=14374 l=21095 e=69
+SP tri full k=16 L=72 s=14374 l=21017 e=75
+SP tri full k=16 L=78 s=14374 l=21075 e=81
+SP tri full k=16 L=84 s=14374 l=21065 e=87
+SP tri full k=16 L=90 s=14374 l=21029 e=93
+SP tri full k=16 L=96 s=14374 l=21065 e=99
+SP tri full k=16 L=102 s=14374 l=21043 e=105
+SP tri full k=16 L=108 s=14374 l=21033 e=111
+SP tri full k=16 L=114 s=14374 l=21225 e=117
+SP tri full k=16 L=120 s=14374 l=21035 e=123
+SP tri full k=16 L=126 s=14374 l=21071 e=129
+SP tri full k=16 L=132 s=14374 l=21057 e=135
+SP tri full k=16 L=138 s=14374 l=21041 e=141
+SP tri full k=16 L=144 s=14374 l=21069 e=147
+SP tri full k=16 L=150 s=14374 l=21067 e=153
+SP tri full k=16 L=156 s=14374 l=21023 e=159
+SP tri full k=16 L=162 s=14374 l=21067 e=165
+SP tri full k=16 L=168 s=14374 l=21225 e=171
+SP tri full k=16 L=174 s=14374 l=21223 e=177
+SP tri full k=16 L=180 s=14374 l=21067 e=183
+SP tri full k=16 L=186 s=14374 l=21059 e=189
+SP tri full k=16 L=192 s=14374 l=21049 e=195
+SP tri full k=16 L=198 s=14374 l=21065 e=201
+SP tri full k=16 L=204 s=14384 l=21035 e=207
+SP tri full k=16 L=210 s=14374 l=21069 e=213
+SP tri full k=16 L=216 s=14374 l=21071 e=219
+SP tri full k=16 L=222 s=14374 l=21013 e=225
+SP tri full k=16 L=228 s=14374 l=21205 e=231
+SP tri full k=16 L=234 s=14374 l=21093 e=237
+SP tri full k=16 L=240 s=14374 l=21045 e=243
+SP tri full k=16 L=246 s=14374 l=21097 e=249
+SP tri full k=16 L=252 s=14374 l=21065 e=255
+SP tri full k=16 L=258 s=14374 l=21023 e=261
+SP tri full k=16 L=264 s=14374 l=21071 e=267
+SP tri full k=16 L=270 s=14374 l=21045 e=273
+SP tri full k=16 L=276 s=14374 l=21029 e=279
+SP tri full k=16 L=282 s=14374 l=21061 e=285
+SP tri full k=16 L=288 s=14374 l=21193 e=291
+SP tri full k=16 L=294 s=14374 l=20903 e=297
+SP tri full k=16 L=300 s=14374 l=21059 e=303
+SP tri full k=16 L=306 s=14398 l=21063 e=309
+SP tri full k=16 L=312 s=14374 l=21047 e=315
+SP tri full k=16 L=318 s=14374 l=21079 e=321
+SP tri full k=16 L=324 s=14374 l=21041 e=327
+SP tri full k=16 L=330 s=14374 l=21051 e=333
+SP tri full k=16 L=336 s=14374 l=21061 e=339
+SP tri full k=16 L=342 s=14374 l=21029 e=345
+SP tri full k=16 L=348 s=14374 l=21195 e=351
+SP tri full k=16 L=354 s=14374 l=21047 e=357
+SP tri full k=16 L=360 s=14374 l=21033 e=363
+SP tri full k=16 L=366 s=14374 l=21077 e=369
+SP tri full k=16 L=372 s=14374 l=21021 e=375
+SP tri full k=16 L=378 s=14374 l=21065 e=381
+SP tri full k=16 L=384 s=14374 l=21063 e=387
+SP tri full k=16 L=390 s=14374 l=21023 e=393
+SP tri full k=16 L=396 s=14374 l=21055 e=399
+SP tri full k=16 L=402 s=14374 l=21225 e=405
+SP tri full k=16 L=408 s=14382 l=20881 e=411
+SP tri full k=16 L=414 s=14374 l=21075 e=417
+SP tri full k=16 L=420 s=14374 l=21033 e=423
+SP tri full k=16 L=426 s=14374 l=21057 e=429
+SP tri full k=16 L=432 s=14374 l=21079 e=435
+SP tri full k=16 L=438 s=14374 l=21037 e=441
+SP tri full k=16 L=444 s=14374 l=21031 e=447
+SP tri full k=16 L=450 s=14374 l=21075 e=453
+SP tri full k=16 L=456 s=14374 l=21045 e=459
+SP tri full k=16 L=462 s=14374 l=21233 e=465
+SP tri full k=16 L=468 s=14374 l=20891 e=471
+SP tri full k=16 L=474 s=14374 l=21039 e=477
+SP tri full k=16 L=480 s=14374 l=21057 e=483
+SP tri full k=16 L=486 s=14374 l=21067 e=489
+SP tri full k=16 L=492 s=14374 l=21041 e=495
+SP tri full k=16 L=498 s=14374 l=21075 e=501
+SP tri full k=16 L=504 s=14374 l=21035 e=507
+SP tri full k=16 L=510 s=14374 l=21039 e=513
+SP tri full k=16 L=516 s=14374 l=21221 e=519
+SP tri full k=16 L=522 s=14374 l=20877 e=0
+SP spr full k=16 L=0 s=11850 l=20775 e=3
+SP spr full k=16 L=6 s=11850 l=20787 e=9
+SP spr full k=16 L=12 s=11850 l=20761 e=15
+SP spr full k=16 L=18 s=11850 l=20777 e=21
+SP spr full k=16 L=24 s=11850 l=20747 e=27
+SP spr full k=16 L=30 s=11850 l=20763 e=33
+SP spr full k=16 L=36 s=11850 l=20787 e=39
+SP spr full k=16 L=42 s=11850 l=20909 e=45
+SP spr full k=16 L=48 s=11850 l=20925 e=51
+SP spr full k=16 L=54 s=11850 l=20947 e=57
+SP spr full k=16 L=60 s=11850 l=20763 e=63
+SP spr full k=16 L=66 s=11850 l=20787 e=69
+SP spr full k=16 L=72 s=11850 l=20947 e=75
+SP spr full k=16 L=78 s=11850 l=20931 e=81
+SP spr full k=16 L=84 s=11850 l=20941 e=87
+SP spr full k=16 L=90 s=11850 l=20951 e=93
+SP spr full k=16 L=96 s=11850 l=20913 e=99
+SP spr full k=16 L=102 s=11850 l=20931 e=105
+SP spr full k=16 L=108 s=11850 l=20913 e=111
+SP spr full k=16 L=114 s=11850 l=20895 e=117
+SP spr full k=16 L=120 s=11850 l=20779 e=123
+SP spr full k=16 L=126 s=11850 l=20763 e=129
+SP spr full k=16 L=132 s=11850 l=20957 e=135
+SP spr full k=16 L=138 s=11850 l=20941 e=141
+SP spr full k=16 L=144 s=11850 l=20919 e=147
+SP spr full k=16 L=150 s=11850 l=20953 e=153
+SP spr full k=16 L=156 s=11850 l=20953 e=159
+SP spr full k=16 L=162 s=11850 l=20905 e=165
+SP spr full k=16 L=168 s=11850 l=20959 e=171
+SP spr full k=16 L=174 s=11850 l=21131 e=177
+SP spr full k=16 L=180 s=11850 l=20757 e=183
+SP spr full k=16 L=186 s=11850 l=20955 e=189
+SP spr full k=16 L=192 s=11850 l=20905 e=195
+SP spr full k=16 L=198 s=11850 l=20899 e=201
+SP spr full k=16 L=204 s=11850 l=20961 e=207
+SP spr full k=16 L=210 s=11850 l=20925 e=213
+SP spr full k=16 L=216 s=11850 l=20939 e=219
+SP spr full k=16 L=222 s=11850 l=20951 e=225
+SP spr full k=16 L=228 s=11850 l=20895 e=231
+SP spr full k=16 L=234 s=11850 l=20791 e=237
+SP spr full k=16 L=240 s=11850 l=20791 e=243
+SP spr full k=16 L=246 s=11850 l=20911 e=249
+SP spr full k=16 L=252 s=11850 l=20939 e=255
+SP spr full k=16 L=258 s=11850 l=20945 e=261
+SP spr full k=16 L=264 s=11850 l=20913 e=267
+SP spr full k=16 L=270 s=11850 l=20945 e=273
+SP spr full k=16 L=276 s=11850 l=20915 e=279
+SP spr full k=16 L=282 s=11850 l=20925 e=285
+SP spr full k=16 L=288 s=11850 l=20949 e=291
+SP spr full k=16 L=294 s=11850 l=20757 e=297
+SP spr full k=16 L=300 s=11850 l=20761 e=303
+SP spr full k=16 L=306 s=11850 l=20969 e=309
+SP spr full k=16 L=312 s=11850 l=20915 e=315
+SP spr full k=16 L=318 s=11850 l=20947 e=321
+SP spr full k=16 L=324 s=11850 l=20947 e=327
+SP spr full k=16 L=330 s=11850 l=20925 e=333
+SP spr full k=16 L=336 s=11850 l=20949 e=339
+SP spr full k=16 L=342 s=11850 l=20949 e=345
+SP spr full k=16 L=348 s=11850 l=20915 e=351
+SP spr full k=16 L=354 s=11850 l=20785 e=357
+SP spr full k=16 L=360 s=11850 l=20921 e=363
+SP spr full k=16 L=366 s=11850 l=20951 e=369
+SP spr full k=16 L=372 s=11850 l=20929 e=375
+SP spr full k=16 L=378 s=11850 l=20927 e=381
+SP spr full k=16 L=384 s=11850 l=20949 e=387
+SP spr full k=16 L=390 s=11850 l=20939 e=393
+SP spr full k=16 L=396 s=11850 l=20915 e=399
+SP spr full k=16 L=402 s=11850 l=20939 e=405
+SP spr full k=16 L=408 s=11850 l=20789 e=411
+SP spr full k=16 L=414 s=11850 l=20761 e=417
+SP spr full k=16 L=420 s=11850 l=20951 e=423
+SP spr full k=16 L=426 s=11850 l=20965 e=429
+SP spr full k=16 L=432 s=11850 l=20929 e=435
+SP spr full k=16 L=438 s=11850 l=20955 e=441
+SP spr full k=16 L=444 s=11850 l=20927 e=447
+SP spr full k=16 L=450 s=11850 l=20915 e=453
+SP spr full k=16 L=456 s=11850 l=20943 e=459
+SP spr full k=16 L=462 s=11850 l=20899 e=465
+SP spr full k=16 L=468 s=11850 l=20781 e=471
+SP spr full k=16 L=474 s=11850 l=20961 e=477
+SP spr full k=16 L=480 s=11850 l=20913 e=483
+SP spr full k=16 L=486 s=11850 l=20941 e=489
+SP spr full k=16 L=492 s=11850 l=20959 e=495
+SP spr full k=16 L=498 s=11850 l=20925 e=501
+SP spr full k=16 L=504 s=11850 l=20953 e=507
+SP spr full k=16 L=510 s=11850 l=20911 e=513
+SP spr full k=16 L=516 s=11850 l=20905 e=519
+SP spr full k=16 L=522 s=11850 l=20779 e=0
+SP spr full k=16 L=0 s=11850 l=20755 e=3
+SP spr full k=16 L=6 s=11850 l=20773 e=9
+SP spr full k=16 L=12 s=11850 l=20787 e=15
+SP spr full k=16 L=18 s=11868 l=20779 e=21
+SP spr full k=16 L=24 s=11850 l=20775 e=27
+SP spr full k=16 L=30 s=11850 l=20759 e=33
+SP spr full k=16 L=36 s=11850 l=20763 e=39
+SP spr full k=16 L=42 s=11850 l=20953 e=45
+SP spr full k=16 L=48 s=11850 l=20923 e=51
+SP spr full k=16 L=54 s=11850 l=20927 e=57
+SP spr full k=16 L=60 s=11850 l=20777 e=63
+SP spr full k=16 L=66 s=11850 l=20753 e=69
+SP spr full k=16 L=72 s=11850 l=20949 e=75
+SP spr full k=16 L=78 s=11850 l=20981 e=81
+SP spr full k=16 L=84 s=11850 l=20897 e=87
+SP spr full k=16 L=90 s=11850 l=20927 e=93
+SP spr full k=16 L=96 s=11850 l=20937 e=99
+SP spr full k=16 L=102 s=11860 l=20931 e=105
+SP spr full k=16 L=108 s=11850 l=20945 e=111
+SP spr full k=16 L=114 s=11850 l=20891 e=117
+SP spr full k=16 L=120 s=11850 l=20753 e=123
+SP spr full k=16 L=126 s=11850 l=20787 e=129
+SP spr full k=16 L=132 s=11850 l=20921 e=135
+SP spr full k=16 L=138 s=11850 l=20949 e=141
+SP spr full k=16 L=144 s=11850 l=20929 e=147
+SP spr full k=16 L=150 s=11850 l=20929 e=153
+SP spr full k=16 L=156 s=11850 l=20945 e=159
+SP spr full k=16 L=162 s=11850 l=20949 e=165
+SP spr full k=16 L=168 s=11850 l=20917 e=171
+SP spr full k=16 L=174 s=11850 l=21125 e=177
+SP spr full k=16 L=180 s=11850 l=20789 e=183
+SP spr full k=16 L=186 s=11850 l=20941 e=189
+SP spr full k=16 L=192 s=11850 l=20953 e=195
+SP spr full k=16 L=198 s=11850 l=20917 e=201
+SP spr full k=16 L=204 s=11868 l=20935 e=207
+SP spr full k=16 L=210 s=11850 l=20963 e=213
+SP spr full k=16 L=216 s=11850 l=20905 e=219
+SP spr full k=16 L=222 s=11850 l=20941 e=225
+SP spr full k=16 L=228 s=11850 l=20941 e=231
+SP spr full k=16 L=234 s=11850 l=20749 e=237
+SP spr full k=16 L=240 s=11850 l=20795 e=243
+SP spr full k=16 L=246 s=11850 l=20939 e=249
+SP spr full k=16 L=252 s=11850 l=20913 e=255
+SP spr full k=16 L=258 s=11850 l=20921 e=261
+SP spr full k=16 L=264 s=11850 l=20945 e=267
+SP spr full k=16 L=270 s=11850 l=20923 e=273
+SP spr full k=16 L=276 s=11850 l=20941 e=279
+SP spr full k=16 L=282 s=11850 l=20907 e=285
+SP spr full k=16 L=288 s=11856 l=20919 e=291
+SP spr full k=16 L=294 s=11850 l=20787 e=297
+SP spr full k=16 L=300 s=11850 l=20743 e=303
+SP spr full k=16 L=306 s=11850 l=20965 e=309
+SP spr full k=16 L=312 s=11850 l=20957 e=315
+SP spr full k=16 L=318 s=11850 l=20919 e=321
+SP spr full k=16 L=324 s=11850 l=20945 e=327
+SP spr full k=16 L=330 s=11850 l=20963 e=333
+SP spr full k=16 L=336 s=11850 l=20923 e=339
+SP spr full k=16 L=342 s=11850 l=20941 e=345
+SP spr full k=16 L=348 s=11850 l=20939 e=351
+SP spr full k=16 L=354 s=11850 l=20749 e=357
+SP spr full k=16 L=360 s=11850 l=20795 e=363
+SP spr full k=16 L=366 s=11850 l=20945 e=369
+SP spr full k=16 L=372 s=11850 l=20937 e=375
+SP spr full k=16 L=378 s=11850 l=20953 e=381
+SP spr full k=16 L=384 s=11850 l=20925 e=387
+SP spr full k=16 L=390 s=11874 l=20977 e=393
+SP spr full k=16 L=396 s=11850 l=20947 e=399
+SP spr full k=16 L=402 s=11850 l=20913 e=405
+SP spr full k=16 L=408 s=11850 l=20781 e=411
+SP spr full k=16 L=414 s=11850 l=20777 e=417
+SP spr full k=16 L=420 s=11850 l=20913 e=423
+SP spr full k=16 L=426 s=11850 l=20977 e=429
+SP spr full k=16 L=432 s=11850 l=20939 e=435
+SP spr full k=16 L=438 s=11850 l=20905 e=441
+SP spr full k=16 L=444 s=11850 l=20955 e=447
+SP spr full k=16 L=450 s=11850 l=20909 e=453
+SP spr full k=16 L=456 s=11850 l=20913 e=459
+SP spr full k=16 L=462 s=11850 l=20961 e=465
+SP spr full k=16 L=468 s=11850 l=20765 e=471
+SP spr full k=16 L=474 s=11850 l=21001 e=477
+SP spr full k=16 L=480 s=11850 l=20955 e=483
+SP spr full k=16 L=486 s=11850 l=20927 e=489
+SP spr full k=16 L=492 s=11850 l=20943 e=495
+SP spr full k=16 L=498 s=11850 l=20957 e=501
+SP spr full k=16 L=504 s=11850 l=20905 e=507
+SP spr full k=16 L=510 s=11850 l=20939 e=513
+SP spr full k=16 L=516 s=11850 l=20915 e=519
+SP spr full k=16 L=522 s=11850 l=20759 e=0
+SP mod full k=16 L=0 s=14266 l=20823 e=3
+SP mod full k=16 L=6 s=14260 l=20775 e=9
+SP mod full k=16 L=12 s=14260 l=20795 e=15
+SP mod full k=16 L=18 s=14260 l=20799 e=21
+SP mod full k=16 L=24 s=14260 l=20769 e=27
+SP mod full k=16 L=30 s=14260 l=20799 e=33
+SP mod full k=16 L=36 s=14260 l=20767 e=39
+SP mod full k=16 L=42 s=14260 l=20939 e=45
+SP mod full k=16 L=48 s=14260 l=20981 e=51
+SP mod full k=16 L=54 s=14260 l=20941 e=57
+SP mod full k=16 L=60 s=14260 l=20773 e=63
+SP mod full k=16 L=66 s=14260 l=20791 e=69
+SP mod full k=16 L=72 s=14260 l=20933 e=75
+SP mod full k=16 L=78 s=14260 l=20977 e=81
+SP mod full k=16 L=84 s=14260 l=20967 e=87
+SP mod full k=16 L=90 s=14260 l=20937 e=93
+SP mod full k=16 L=96 s=14260 l=20955 e=99
+SP mod full k=16 L=102 s=14260 l=20965 e=105
+SP mod full k=16 L=108 s=14260 l=20929 e=111
+SP mod full k=16 L=114 s=14260 l=21129 e=117
+SP mod full k=16 L=120 s=14260 l=20783 e=123
+SP mod full k=16 L=126 s=14260 l=20963 e=129
+SP mod full k=16 L=132 s=14260 l=20965 e=135
+SP mod full k=16 L=138 s=14260 l=20925 e=141
+SP mod full k=16 L=144 s=14260 l=20977 e=147
+SP mod full k=16 L=150 s=14260 l=20945 e=153
+SP mod full k=16 L=156 s=14260 l=20927 e=159
+SP mod full k=16 L=162 s=14260 l=20979 e=165
+SP mod full k=16 L=168 s=14260 l=20965 e=171
+SP mod full k=16 L=174 s=14260 l=20923 e=177
+SP mod full k=16 L=180 s=14260 l=20805 e=183
+SP mod full k=16 L=186 s=14260 l=20991 e=189
+SP mod full k=16 L=192 s=14260 l=20933 e=195
+SP mod full k=16 L=198 s=14260 l=20979 e=201
+SP mod full k=16 L=204 s=14260 l=20923 e=207
+SP mod full k=16 L=210 s=14260 l=20935 e=213
+SP mod full k=16 L=216 s=14260 l=20975 e=219
+SP mod full k=16 L=222 s=14260 l=20937 e=225
+SP mod full k=16 L=228 s=14260 l=20961 e=231
+SP mod full k=16 L=234 s=14260 l=20785 e=237
+SP mod full k=16 L=240 s=14260 l=20771 e=243
+SP mod full k=16 L=246 s=14260 l=20997 e=249
+SP mod full k=16 L=252 s=14260 l=20965 e=255
+SP mod full k=16 L=258 s=14260 l=20923 e=261
+SP mod full k=16 L=264 s=14260 l=20973 e=267
+SP mod full k=16 L=270 s=14260 l=20949 e=273
+SP mod full k=16 L=276 s=14260 l=20941 e=279
+SP mod full k=16 L=282 s=14260 l=20979 e=285
+SP mod full k=16 L=288 s=14270 l=20957 e=291
+SP mod full k=16 L=294 s=14260 l=20775 e=297
+SP mod full k=16 L=300 s=14260 l=20799 e=303
+SP mod full k=16 L=306 s=14260 l=20945 e=309
+SP mod full k=16 L=312 s=14260 l=20965 e=315
+SP mod full k=16 L=318 s=14260 l=20981 e=321
+SP mod full k=16 L=324 s=14260 l=20931 e=327
+SP mod full k=16 L=330 s=14260 l=20967 e=333
+SP mod full k=16 L=336 s=14260 l=20965 e=339
+SP mod full k=16 L=342 s=14260 l=20939 e=345
+SP mod full k=16 L=348 s=14260 l=21135 e=351
+SP mod full k=16 L=354 s=14260 l=20761 e=357
+SP mod full k=16 L=360 s=14260 l=20783 e=363
+SP mod full k=16 L=366 s=14260 l=20997 e=369
+SP mod full k=16 L=372 s=14260 l=20941 e=375
+SP mod full k=16 L=378 s=14260 l=20949 e=381
+SP mod full k=16 L=384 s=14260 l=20949 e=387
+SP mod full k=16 L=390 s=14260 l=20931 e=393
+SP mod full k=16 L=396 s=14260 l=20969 e=399
+SP mod full k=16 L=402 s=14260 l=20979 e=405
+SP mod full k=16 L=408 s=14260 l=20775 e=411
+SP mod full k=16 L=414 s=14260 l=20999 e=417
+SP mod full k=16 L=420 s=14260 l=20961 e=423
+SP mod full k=16 L=426 s=14260 l=20943 e=429
+SP mod full k=16 L=432 s=14260 l=20949 e=435
+SP mod full k=16 L=438 s=14260 l=20945 e=441
+SP mod full k=16 L=444 s=14260 l=20943 e=447
+SP mod full k=16 L=450 s=14260 l=20949 e=453
+SP mod full k=16 L=456 s=14260 l=20933 e=459
+SP mod full k=16 L=462 s=14260 l=20963 e=465
+SP mod full k=16 L=468 s=14260 l=20797 e=471
+SP mod full k=16 L=474 s=14266 l=20777 e=477
+SP mod full k=16 L=480 s=14260 l=20979 e=483
+SP mod full k=16 L=486 s=14260 l=20957 e=489
+SP mod full k=16 L=492 s=14260 l=20937 e=495
+SP mod full k=16 L=498 s=14260 l=20955 e=501
+SP mod full k=16 L=504 s=14260 l=20981 e=507
+SP mod full k=16 L=510 s=14260 l=20939 e=513
+SP mod full k=16 L=516 s=14260 l=20967 e=519
+SP mod full k=16 L=522 s=14260 l=20781 e=0
+SP mod full k=16 L=0 s=14284 l=20829 e=3
+SP mod full k=16 L=6 s=14260 l=20803 e=9
+SP mod full k=16 L=12 s=14260 l=20765 e=15
+SP mod full k=16 L=18 s=14260 l=20807 e=21
+SP mod full k=16 L=24 s=14260 l=20813 e=27
+SP mod full k=16 L=30 s=14260 l=20771 e=33
+SP mod full k=16 L=36 s=14260 l=20795 e=39
+SP mod full k=16 L=42 s=14260 l=20943 e=45
+SP mod full k=16 L=48 s=14260 l=20929 e=51
+SP mod full k=16 L=54 s=14260 l=20961 e=57
+SP mod full k=16 L=60 s=14260 l=20759 e=63
+SP mod full k=16 L=66 s=14260 l=20765 e=69
+SP mod full k=16 L=72 s=14260 l=20941 e=75
+SP mod full k=16 L=78 s=14260 l=20961 e=81
+SP mod full k=16 L=84 s=14260 l=20989 e=87
+SP mod full k=16 L=90 s=14260 l=20963 e=93
+SP mod full k=16 L=96 s=14260 l=20943 e=99
+SP mod full k=16 L=102 s=14260 l=20969 e=105
+SP mod full k=16 L=108 s=14260 l=20969 e=111
+SP mod full k=16 L=114 s=14260 l=20925 e=117
+SP mod full k=16 L=120 s=14260 l=20809 e=123
+SP mod full k=16 L=126 s=14260 l=20779 e=129
+SP mod full k=16 L=132 s=14260 l=20935 e=135
+SP mod full k=16 L=138 s=14260 l=20971 e=141
+SP mod full k=16 L=144 s=14260 l=20925 e=147
+SP mod full k=16 L=150 s=14260 l=20945 e=153
+SP mod full k=16 L=156 s=14260 l=20971 e=159
+SP mod full k=16 L=162 s=14260 l=20927 e=165
+SP mod full k=16 L=168 s=14260 l=20963 e=171
+SP mod full k=16 L=174 s=14260 l=21139 e=177
+SP mod full k=16 L=180 s=14260 l=20781 e=183
+SP mod full k=16 L=186 s=14270 l=20983 e=189
+SP mod full k=16 L=192 s=14260 l=20957 e=195
+SP mod full k=16 L=198 s=14260 l=20933 e=201
+SP mod full k=16 L=204 s=14260 l=20975 e=207
+SP mod full k=16 L=210 s=14260 l=20945 e=213
+SP mod full k=16 L=216 s=14260 l=20911 e=219
+SP mod full k=16 L=222 s=14260 l=20975 e=225
+SP mod full k=16 L=228 s=14260 l=20941 e=231
+SP mod full k=16 L=234 s=14260 l=20811 e=237
+SP mod full k=16 L=240 s=14260 l=20817 e=243
+SP mod full k=16 L=246 s=14260 l=20955 e=249
+SP mod full k=16 L=252 s=14260 l=20969 e=255
+SP mod full k=16 L=258 s=14260 l=20969 e=261
+SP mod full k=16 L=264 s=14260 l=20933 e=267
+SP mod full k=16 L=270 s=14260 l=20973 e=273
+SP mod full k=16 L=276 s=14260 l=20937 e=279
+SP mod full k=16 L=282 s=14260 l=20923 e=285
+SP mod full k=16 L=288 s=14260 l=20951 e=291
+SP mod full k=16 L=294 s=14260 l=20761 e=297
+SP mod full k=16 L=300 s=14260 l=20783 e=303
+SP mod full k=16 L=306 s=14260 l=20999 e=309
+SP mod full k=16 L=312 s=14260 l=20931 e=315
+SP mod full k=16 L=318 s=14260 l=20951 e=321
+SP mod full k=16 L=324 s=14260 l=20969 e=327
+SP mod full k=16 L=330 s=14260 l=20939 e=333
+SP mod full k=16 L=336 s=14260 l=20957 e=339
+SP mod full k=16 L=342 s=14260 l=20973 e=345
+SP mod full k=16 L=348 s=14260 l=20931 e=351
+SP mod full k=16 L=354 s=14260 l=20801 e=357
+SP mod full k=16 L=360 s=14260 l=20775 e=363
+SP mod full k=16 L=366 s=14260 l=20971 e=369
+SP mod full k=16 L=372 s=14260 l=20957 e=375
+SP mod full k=16 L=378 s=14260 l=20939 e=381
+SP mod full k=16 L=384 s=14260 l=20971 e=387
+SP mod full k=16 L=390 s=14260 l=20963 e=393
+SP mod full k=16 L=396 s=14260 l=20933 e=399
+SP mod full k=16 L=402 s=14260 l=21139 e=405
+SP mod full k=16 L=408 s=14260 l=20803 e=411
+SP mod full k=16 L=414 s=14260 l=20761 e=417
+SP mod full k=16 L=420 s=14260 l=20967 e=423
+SP mod full k=16 L=426 s=14260 l=20985 e=429
+SP mod full k=16 L=432 s=14260 l=20915 e=435
+SP mod full k=16 L=438 s=14260 l=20961 e=441
+SP mod full k=16 L=444 s=14260 l=20917 e=447
+SP mod full k=16 L=450 s=14260 l=20937 e=453
+SP mod full k=16 L=456 s=14260 l=20959 e=459
+SP mod full k=16 L=462 s=14260 l=20933 e=465
+SP mod full k=16 L=468 s=14260 l=20773 e=471
+SP mod full k=16 L=474 s=14260 l=20809 e=477
+SP mod full k=16 L=480 s=14260 l=20933 e=483
+SP mod full k=16 L=486 s=14260 l=20959 e=489
+SP mod full k=16 L=492 s=14260 l=20977 e=495
+SP mod full k=16 L=498 s=14260 l=20937 e=501
+SP mod full k=16 L=504 s=14260 l=20967 e=507
+SP mod full k=16 L=510 s=14260 l=20967 e=513
+SP mod full k=16 L=516 s=14260 l=20945 e=519
+SP mod full k=16 L=522 s=14260 l=20813 e=0
+SP spr full k=16 off L=0 s=11850 l=20761 e=3
+SP spr full k=16 off L=6 s=11850 l=20785 e=9
+SP spr full k=16 off L=12 s=11850 l=20781 e=15
+SP spr full k=16 off L=18 s=11850 l=20765 e=21
+SP spr full k=16 off L=24 s=11850 l=20779 e=27
+SP spr full k=16 off L=30 s=11850 l=20797 e=33
+SP spr full k=16 off L=36 s=11850 l=20761 e=39
+SP spr full k=16 off L=42 s=11850 l=20783 e=45
+SP spr full k=16 off L=48 s=11850 l=20759 e=51
+SP spr full k=16 off L=54 s=11850 l=20759 e=57
+SP spr full k=16 off L=60 s=11850 l=20775 e=63
+SP spr full k=16 off L=66 s=11850 l=20755 e=69
+SP spr full k=16 off L=72 s=11850 l=20767 e=75
+SP spr full k=16 off L=78 s=11850 l=20793 e=81
+SP spr full k=16 off L=84 s=11850 l=20757 e=87
+SP spr full k=16 off L=90 s=11850 l=20789 e=93
+SP spr full k=16 off L=96 s=11850 l=20777 e=99
+SP spr full k=16 off L=102 s=11850 l=20753 e=105
+SP spr full k=16 off L=108 s=11850 l=20787 e=111
+SP spr full k=16 off L=114 s=11850 l=20755 e=117
+SP spr full k=16 off L=120 s=11850 l=20741 e=123
+SP spr full k=16 off L=126 s=11850 l=20797 e=129
+SP spr full k=16 off L=132 s=11850 l=20743 e=135
+SP spr full k=16 off L=138 s=11850 l=20763 e=141
+SP spr full k=16 off L=144 s=11850 l=20785 e=147
+SP spr full k=16 off L=150 s=11850 l=20777 e=153
+SP spr full k=16 off L=156 s=11850 l=20793 e=159
+SP spr full k=16 off L=162 s=11850 l=20793 e=165
+SP spr full k=16 off L=168 s=11850 l=20757 e=171
+SP spr full k=16 off L=174 s=11850 l=20795 e=177
+SP spr full k=16 off L=180 s=11850 l=20779 e=183
+SP spr full k=16 off L=186 s=11850 l=20765 e=189
+SP spr full k=16 off L=192 s=11850 l=20783 e=195
+SP spr full k=16 off L=198 s=11850 l=20765 e=201
+SP spr full k=16 off L=204 s=11850 l=20761 e=207
+SP spr full k=16 off L=210 s=11850 l=20777 e=213
+SP spr full k=16 off L=216 s=11850 l=20759 e=219
+SP spr full k=16 off L=222 s=11850 l=20769 e=225
+SP spr full k=16 off L=228 s=11850 l=20787 e=231
+SP spr full k=16 off L=234 s=11850 l=20757 e=237
+SP spr full k=16 off L=240 s=11850 l=20791 e=243
+SP spr full k=16 off L=246 s=11850 l=20787 e=249
+SP spr full k=16 off L=252 s=11850 l=20755 e=255
+SP spr full k=16 off L=258 s=11850 l=20779 e=261
+SP spr full k=16 off L=264 s=11850 l=20793 e=267
+SP spr full k=16 off L=270 s=11850 l=20753 e=273
+SP spr full k=16 off L=276 s=11850 l=20797 e=279
+SP spr full k=16 off L=282 s=11850 l=20745 e=285
+SP spr full k=16 off L=288 s=11850 l=20757 e=291
+SP spr full k=16 off L=294 s=11850 l=20793 e=297
+SP spr full k=16 off L=300 s=11850 l=20743 e=303
+SP spr full k=16 off L=306 s=11850 l=20763 e=309
+SP spr full k=16 off L=312 s=11850 l=20783 e=315
+SP spr full k=16 off L=318 s=11850 l=20745 e=321
+SP spr full k=16 off L=324 s=11850 l=20797 e=327
+SP spr full k=16 off L=330 s=11850 l=20789 e=333
+SP spr full k=16 off L=336 s=11850 l=20759 e=339
+SP spr full k=16 off L=342 s=11850 l=20793 e=345
+SP spr full k=16 off L=348 s=11850 l=20785 e=351
+SP spr full k=16 off L=354 s=11850 l=20761 e=357
+SP spr full k=16 off L=360 s=11850 l=20781 e=363
+SP spr full k=16 off L=366 s=11850 l=20759 e=369
+SP spr full k=16 off L=372 s=11856 l=20759 e=375
+SP spr full k=16 off L=378 s=11850 l=20789 e=381
+SP spr full k=16 off L=384 s=11850 l=20763 e=387
+SP spr full k=16 off L=390 s=11850 l=20763 e=393
+SP spr full k=16 off L=396 s=11850 l=20795 e=399
+SP spr full k=16 off L=402 s=11850 l=20765 e=405
+SP spr full k=16 off L=408 s=11850 l=20789 e=411
+SP spr full k=16 off L=414 s=11850 l=20787 e=417
+SP spr full k=16 off L=420 s=11850 l=20763 e=423
+SP spr full k=16 off L=426 s=11850 l=20791 e=429
+SP spr full k=16 off L=432 s=11850 l=20797 e=435
+SP spr full k=16 off L=438 s=11850 l=20743 e=441
+SP spr full k=16 off L=444 s=11850 l=20795 e=447
+SP spr full k=16 off L=450 s=11850 l=20765 e=453
+SP spr full k=16 off L=456 s=11850 l=20771 e=459
+SP spr full k=16 off L=462 s=11850 l=20793 e=465
+SP spr full k=16 off L=468 s=11850 l=20755 e=471
+SP spr full k=16 off L=474 s=11850 l=20753 e=477
+SP spr full k=16 off L=480 s=11850 l=20789 e=483
+SP spr full k=16 off L=486 s=11850 l=20757 e=489
+SP spr full k=16 off L=492 s=11850 l=20791 e=495
+SP spr full k=16 off L=498 s=11850 l=20789 e=501
+SP spr full k=16 off L=504 s=11850 l=20745 e=507
+SP spr full k=16 off L=510 s=11850 l=20779 e=513
+SP spr full k=16 off L=516 s=11850 l=20771 e=519
+SP spr full k=16 off L=522 s=11850 l=20743 e=0
+SP spr full k=16 off L=0 s=11850 l=20783 e=3
+SP spr full k=16 off L=6 s=11850 l=20741 e=9
+SP spr full k=16 off L=12 s=11850 l=20795 e=15
+SP spr full k=16 off L=18 s=11850 l=20785 e=21
+SP spr full k=16 off L=24 s=11850 l=20755 e=27
+SP spr full k=16 off L=30 s=11850 l=20797 e=33
+SP spr full k=16 off L=36 s=11850 l=20759 e=39
+SP spr full k=16 off L=42 s=11850 l=20751 e=45
+SP spr full k=16 off L=48 s=11850 l=20787 e=51
+SP spr full k=16 off L=54 s=11850 l=20761 e=57
+SP spr full k=16 off L=60 s=11850 l=20751 e=63
+SP spr full k=16 off L=66 s=11850 l=20787 e=69
+SP spr full k=16 off L=72 s=11850 l=20755 e=75
+SP spr full k=16 off L=78 s=11850 l=20781 e=81
+SP spr full k=16 off L=84 s=11850 l=20785 e=87
+SP spr full k=16 off L=90 s=11850 l=20761 e=93
+SP spr full k=16 off L=96 s=11850 l=20799 e=99
+SP spr full k=16 off L=102 s=11850 l=20789 e=105
+SP spr full k=16 off L=108 s=11850 l=20757 e=111
+SP spr full k=16 off L=114 s=11850 l=20781 e=117
+SP spr full k=16 off L=120 s=11850 l=20753 e=123
+SP spr full k=16 off L=126 s=11850 l=20749 e=129
+SP spr full k=16 off L=132 s=11850 l=20797 e=135
+SP spr full k=16 off L=138 s=11850 l=20761 e=141
+SP spr full k=16 off L=144 s=11850 l=20765 e=147
+SP spr full k=16 off L=150 s=11850 l=20787 e=153
+SP spr full k=16 off L=156 s=11850 l=20763 e=159
+SP spr full k=16 off L=162 s=11850 l=20783 e=165
+SP spr full k=16 off L=168 s=11850 l=20789 e=171
+SP spr full k=16 off L=174 s=11850 l=20747 e=177
+SP spr full k=16 off L=180 s=11850 l=20781 e=183
+SP spr full k=16 off L=186 s=11850 l=20799 e=189
+SP spr full k=16 off L=192 s=11850 l=20749 e=195
+SP spr full k=16 off L=198 s=11850 l=20797 e=201
+SP spr full k=16 off L=204 s=11850 l=20755 e=207
+SP spr full k=16 off L=210 s=11850 l=20757 e=213
+SP spr full k=16 off L=216 s=11850 l=20797 e=219
+SP spr full k=16 off L=222 s=11850 l=20745 e=225
+SP spr full k=16 off L=228 s=11850 l=20759 e=231
+SP spr full k=16 off L=234 s=11850 l=20785 e=237
+SP spr full k=16 off L=240 s=11850 l=20751 e=243
+SP spr full k=16 off L=246 s=11850 l=20763 e=249
+SP spr full k=16 off L=252 s=11850 l=20797 e=255
+SP spr full k=16 off L=258 s=11850 l=20745 e=261
+SP spr full k=16 off L=264 s=11850 l=20791 e=267
+SP spr full k=16 off L=270 s=11860 l=20801 e=273
+SP spr full k=16 off L=276 s=11850 l=20743 e=279
+SP spr full k=16 off L=282 s=11850 l=20799 e=285
+SP spr full k=16 off L=288 s=11850 l=20741 e=291
+SP spr full k=16 off L=294 s=11850 l=20757 e=297
+SP spr full k=16 off L=300 s=11850 l=20797 e=303
+SP spr full k=16 off L=306 s=11850 l=20755 e=309
+SP spr full k=16 off L=312 s=11850 l=20767 e=315
+SP spr full k=16 off L=318 s=11850 l=20795 e=321
+SP spr full k=16 off L=324 s=11850 l=20763 e=327
+SP spr full k=16 off L=330 s=11850 l=20783 e=333
+SP spr full k=16 off L=336 s=11850 l=20817 e=339
+SP spr full k=16 off L=342 s=11850 l=20741 e=345
+SP spr full k=16 off L=348 s=11850 l=20781 e=351
+SP spr full k=16 off L=354 s=11850 l=20797 e=357
+SP spr full k=16 off L=360 s=11850 l=20743 e=363
+SP spr full k=16 off L=366 s=11850 l=20779 e=369
+SP spr full k=16 off L=372 s=11850 l=20751 e=375
+SP spr full k=16 off L=378 s=11850 l=20765 e=381
+SP spr full k=16 off L=384 s=11850 l=20779 e=387
+SP spr full k=16 off L=390 s=11850 l=20765 e=393
+SP spr full k=16 off L=396 s=11850 l=20769 e=399
+SP spr full k=16 off L=402 s=11850 l=20779 e=405
+SP spr full k=16 off L=408 s=11850 l=20757 e=411
+SP spr full k=16 off L=414 s=11850 l=20779 e=417
+SP spr full k=16 off L=420 s=11850 l=20783 e=423
+SP spr full k=16 off L=426 s=11850 l=20765 e=429
+SP spr full k=16 off L=432 s=11850 l=20791 e=435
+SP spr full k=16 off L=438 s=11850 l=20791 e=441
+SP spr full k=16 off L=444 s=11850 l=20757 e=447
+SP spr full k=16 off L=450 s=11850 l=20793 e=453
+SP spr full k=16 off L=456 s=11850 l=20745 e=459
+SP spr full k=16 off L=462 s=11850 l=20761 e=465
+SP spr full k=16 off L=468 s=11850 l=20797 e=471
+SP spr full k=16 off L=474 s=11850 l=20753 e=477
+SP spr full k=16 off L=480 s=11850 l=20747 e=483
+SP spr full k=16 off L=486 s=11850 l=20785 e=489
+SP spr full k=16 off L=492 s=11850 l=20763 e=495
+SP spr full k=16 off L=498 s=11850 l=20797 e=501
+SP spr full k=16 off L=504 s=11850 l=20781 e=507
+SP spr full k=16 off L=510 s=11850 l=20747 e=513
+SP spr full k=16 off L=516 s=11850 l=20791 e=519
+SP spr full k=16 off L=522 s=11850 l=20777 e=0
+SO eol 20x15 w=0 s=98 l=1148
+SO eol 20x15 w=40 s=75 l=1142
+SO eol 20x15 w=80 s=75 l=1158
+SO eol 20x15 w=120 s=75 l=1142
+SO eol 20x15 w=160 s=75 l=1138
+SO eol 20x15 w=200 s=75 l=1168
+SO eol 20x15 w=240 s=75 l=1138
+SO eol 20x15 w=280 s=75 l=1142
+SO eol 20x15 w=320 s=75 l=1148
+SO eol 20x15 w=360 s=75 l=1142
+SO eol 20x15 w=400 s=75 l=1148
+SO eol 20x15 w=440 s=75 l=1142
+SO eol 20x15 w=480 s=75 l=1148
+SO eol 20x15 w=520 s=75 l=1168
+SO eol 20x15 w=560 s=75 l=1148
+SO eol 20x15 w=600 s=75 l=1142
+SO eol 20x15 w=640 s=75 l=1180
+SO eol 20x15 w=680 s=75 l=1298
+SO eol 20x15 w=720 s=75 l=1304
+SO eol 20x15 w=760 s=75 l=1324
+SO eol 20x15 w=800 s=75 l=1288
+SO eol 20x15 w=840 s=75 l=1298
+SO eol 20x15 w=880 s=75 l=1336
+SO eol 20x15 w=920 s=75 l=1298
+SO eol 20x15 w=960 s=75 l=1278
+SO eol 20x15 w=1000 s=75 l=1298
+SO eol 20x15 w=1040 s=75 l=1280
+SO eol 20x15 w=1080 s=75 l=1298
+SO eol 20x15 w=1120 s=75 l=1330
+SO eol 20x15 w=1160 s=75 l=1298
+SO eol 20x15 w=1200 s=75 l=1290
+SO eol 20x15 w=1240 s=75 l=1324
+SO eol 20x15 w=1280 s=75 l=1290
+SO eol 20x15 w=1320 s=75 l=1298
+SO eol 20x15 w=1360 s=75 l=1524
+SO eol 20x15 w=1400 s=75 l=1480
+SO eol 20x15 w=1440 s=75 l=1492
+SO eol 20x15 w=1480 s=75 l=1506
+SO eol 20x15 w=1520 s=75 l=1468
+SO eol 20x15 w=1560 s=75 l=1454
+SO eol 20x15 w=1600 s=75 l=1434
+SO eol 20x15 w=1640 s=75 l=1376
+SO eol 20x15 w=1680 s=75 l=1346
+SO eol 20x15 w=1720 s=75 l=1350
+SO eol 20x15 w=1760 s=75 l=1314
+SO eol 20x15 w=1800 s=75 l=1324
+SO eol 20x15 w=1840 s=75 l=1338
+SO eol 20x15 w=1880 s=75 l=1298
+SO eol 20x15 w=1920 s=75 l=1318
+SO eol 20x15 w=1960 s=75 l=1350
+SO eol 20x15 w=2000 s=75 l=1330
+SO eol 20x15 w=2040 s=75 l=1350
+SO eol 20x15 w=2080 s=75 l=1356
+SO eol 20x15 w=2120 s=75 l=1298
+SO eol 20x15 w=2160 s=75 l=1520
+SO eol 20x15 w=2200 s=75 l=1480
+SO eol 20x15 w=2240 s=75 l=1486
+SO eol 20x15 w=2280 s=75 l=1506
+SO eol 20x15 w=2320 s=75 l=1468
+SO eol 20x15 w=2360 s=75 l=1480
+SO eol 20x15 w=2400 s=75 l=1492
+SO eol 20x15 w=2440 s=75 l=1454
+SO eol 20x15 w=2480 s=75 l=1414
+SO eol 20x15 w=2520 s=75 l=1402
+SO eol 20x15 w=2560 s=75 l=1342
+SO eol 20x15 w=2600 s=75 l=1298
+SO eol 20x15 w=2640 s=75 l=1330
+SO eol 20x15 w=2680 s=75 l=1298
+SO eol 20x15 w=2720 s=75 l=1318
+SO eol 20x15 w=2760 s=75 l=1324
+SO eol 20x15 w=2800 s=75 l=1314
+SO eol 20x15 w=2840 s=75 l=1298
+SO eol 20x15 w=2880 s=75 l=1324
+SO eol 20x15 w=2920 s=75 l=1298
+SO eol 20x15 w=2960 s=75 l=1298
+SO eol 20x15 w=3000 s=75 l=1324
+SO eol 20x15 w=3040 s=75 l=1298
+SO eol 20x15 w=3080 s=75 l=1454
+SO eol 20x15 w=3120 s=75 l=1480
+SO eol 20x15 w=3160 s=75 l=1462
+SO eol 20x15 w=3200 s=75 l=1454
+SO eol 20x15 w=3240 s=75 l=1494
+SO eol 20x15 w=3280 s=75 l=1454
+SO eol 20x15 w=3320 s=75 l=1350
+SO eol 20x15 w=3360 s=75 l=1402
+SO eol 20x15 w=3400 s=75 l=1298
+SO eol 20x15 w=3440 s=75 l=1298
+SO eol 20x15 w=3480 s=75 l=1324
+SO eol 20x15 w=3520 s=75 l=1298
+SO eol 20x15 w=3560 s=75 l=1298
+SO eol 20x15 w=3600 s=75 l=1324
+SO eol 20x15 w=3640 s=75 l=1308
+SO eol 20x15 w=3680 s=75 l=1298
+SO eol 20x15 w=3720 s=75 l=1330
+SO eol 20x15 w=3760 s=75 l=1298
+SO eol 20x15 w=3800 s=75 l=1304
+SO eol 20x15 w=3840 s=75 l=1324
+SO eol 20x15 w=3880 s=75 l=1294
+SO eol 20x15 w=3920 s=75 l=1480
+SO eol 20x15 w=3960 s=75 l=1490
+SO eol 20x15 w=4000 s=75 l=1480
+SO eol 20x15 w=4040 s=75 l=1486
+SO eol 20x15 w=4080 s=75 l=1480
+SO eol 20x15 w=4120 s=75 l=1460
+SO eol 20x15 w=4160 s=75 l=1428
+SO eol 20x15 w=4200 s=75 l=1382
+SO eol 20x15 w=4240 s=75 l=1324
+SO eol 20x15 w=4280 s=75 l=1332
+SO eol 20x15 w=4320 s=75 l=1298
+SO eol 20x15 w=4360 s=75 l=1304
+SO eol 20x15 w=4400 s=75 l=1324
+SO eol 20x15 w=4440 s=75 l=1304
+SO eol 20x15 w=4480 s=75 l=1298
+SO eol 20x15 w=4520 s=75 l=1342
+SO eol 20x15 w=4560 s=75 l=1298
+SO eol 20x15 w=4600 s=75 l=1282
+SO eol 20x15 w=4640 s=75 l=1324
+SO eol 20x15 w=4680 s=75 l=1304
+SO eol 20x15 w=4720 s=75 l=1298
+SO eol 20x15 w=4760 s=75 l=1340
+SO eol 20x15 w=4800 s=75 l=1298
+SO eol 20x15 w=4840 s=75 l=1304
+SO eol 20x15 w=4880 s=75 l=1324
+SO eol 20x15 w=4920 s=75 l=1306
+SO eol 20x15 w=4960 s=75 l=1298
+SO eol 20x15 w=5000 s=75 l=1330
+SO eol 20x15 w=5040 s=75 l=1272
+SO eol 20x15 w=5080 s=75 l=1210
+SO eol 20x15 w=5120 s=75 l=1168
+SO eol 20x15 w=5160 s=75 l=1148
+SO eol 20x15 w=5200 s=75 l=1142
+SO eol 20x15 w=5240 s=75 l=1174
+SO eol 20x15 w=5280 s=75 l=1142
+SO eol 20x15 w=5320 s=75 l=1138
+SO eol 20x15 w=5360 s=75 l=1168
+SO eol 20x15 w=5400 s=75 l=1150
+SO eol 20x15 w=5440 s=75 l=1142
+SO eol 20x15 w=5480 s=75 l=1176
+SO eol 20x15 w=5520 s=75 l=1142
+SO eol 20x15 w=5560 s=75 l=1148
+SO eol 20x15 w=5600 s=75 l=1168
+SO eol 20x15 w=5640 s=75 l=1148
+SO eol 20x15 w=5680 s=75 l=1142
+SO eol 20x15 w=5720 s=75 l=1158
+SO eol 20x15 w=5760 s=75 l=1142
+SO eol 20x15 w=5800 s=75 l=1154
+SO eol 20x15 w=5840 s=75 l=1168
+SO eol 20x15 w=5880 s=75 l=1154
+SO eol 20x15 w=5920 s=75 l=1142
+SO eol 20x15 w=5960 s=75 l=1178
+SO eol 20x15 w=6000 s=75 l=1142
+SO eol 20x15 w=6040 s=75 l=1152
+SO eol 20x15 w=6080 s=75 l=1168
+SO eol 20x15 w=6120 s=75 l=1132
+SO eol 20x15 w=6160 s=75 l=1142
+SO eol 20x15 w=6200 s=75 l=1174
+SO eol 20x15 w=6240 s=75 l=1142
+SO eol 20x15 w=6280 s=75 l=1148
+SO eol 20x15 w=6320 s=75 l=1142
+SO eol 20x15 w=6360 s=75 l=1148
+SO eol 20x15 w=6400 s=75 l=1168
+SO eol 20x15 w=6440 s=75 l=1126
+SO eol 20x15 w=6480 s=75 l=1142
+SO eol 20x15 w=6520 s=75 l=1344
+SO eol 20x15 w=6560 s=75 l=1142
+SO eol 20x15 w=6600 s=75 l=1304
+SO eol 20x15 w=6640 s=75 l=1324
+SO eol 20x15 w=6680 s=75 l=1290
+SO eol 20x15 w=6720 s=75 l=1298
+SO eol 20x15 w=6760 s=75 l=1342
+SO eol 20x15 w=6800 s=75 l=1298
+SO eol 20x15 w=6840 s=75 l=1294
+SO eol 20x15 w=6880 s=75 l=1324
+SO eol 20x15 w=6920 s=75 l=1288
+SO eol 20x15 w=6960 s=75 l=1298
+SO eol 20x15 w=7000 s=75 l=1330
+SO eol 20x15 w=7040 s=75 l=1298
+SO eol 20x15 w=7080 s=75 l=1304
+SO eol 20x15 w=7120 s=75 l=1324
+SO eol 20x15 w=7160 s=75 l=1304
+SO eol 20x15 w=7200 s=75 l=1298
+SO eol 20x15 w=7240 s=75 l=1338
+SO eol 20x15 w=7280 s=75 l=1480
+SO eol 20x15 w=7320 s=75 l=1480
+SO eol 20x15 w=7360 s=75 l=1506
+SO eol 20x15 w=7400 s=75 l=1480
+SO eol 20x15 w=7440 s=75 l=1480
+SO eol 20x15 w=7480 s=75 l=1532
+SO eol 20x15 w=7520 s=75 l=1454
+SO eol 20x15 w=7560 s=75 l=1376
+SO eol 20x15 w=7600 s=75 l=1376
+SO eol 20x15 w=7640 s=75 l=1324
+SO eol 20x15 w=7680 s=75 l=1324
+SO eol 20x15 w=7720 s=75 l=1324
+SO eol 20x15 w=7760 s=75 l=1324
+SO eol 20x15 w=7800 s=75 l=1324
+SO eol 20x15 w=7840 s=75 l=1350
+SO eol 20x15 w=7880 s=75 l=1324
+SO eol 20x15 w=7920 s=75 l=1324
+SO eol 20x15 w=7960 s=75 l=1350
+SO eol 20x15 w=8000 s=75 l=1324
+SO eol 20x15 w=8040 s=75 l=1506
+SO eol 20x15 w=8080 s=75 l=1350
+SO eol 20x15 w=8120 s=75 l=1480
+SO eol 20x15 w=8160 s=75 l=1512
+SO eol 20x15 w=8200 s=75 l=1480
+SO eol 20x15 w=8240 s=75 l=1490
+SO eol 20x15 w=8280 s=75 l=1480
+SO eol 20x15 w=8320 s=75 l=1462
+SO eol 20x15 w=8360 s=75 l=1454
+SO eol 20x15 w=8400 s=75 l=1356
+SO eol 20x15 w=8440 s=75 l=1324
+SO eol 20x15 w=8480 s=75 l=1304
+SO eol 20x15 w=8520 s=75 l=1324
+SO eol 20x15 w=8560 s=75 l=1308
+SO eol 20x15 w=8600 s=75 l=1298
+SO eol 20x15 w=8640 s=75 l=1320
+SO eol 20x15 w=8680 s=75 l=1298
+SO eol 20x15 w=8720 s=75 l=1310
+SO eol 20x15 w=8760 s=75 l=1324
+SO eol 20x15 w=8800 s=75 l=1304
+SO eol 20x15 w=8840 s=75 l=1298
+SO eol 20x15 w=8880 s=75 l=1330
+SO eol 20x15 w=8920 s=75 l=1298
+SO eol 20x15 w=8960 s=75 l=1304
+SO eol 20x15 w=9000 s=75 l=1480
+SO eol 20x15 w=9040 s=75 l=1450
+SO eol 20x15 w=9080 s=75 l=1480
+SO eol 20x15 w=9120 s=75 l=1472
+SO eol 20x15 w=9160 s=75 l=1454
+SO eol 20x15 w=9200 s=75 l=1464
+SO eol 20x15 w=9240 s=75 l=1428
+SO eol 20x15 w=9280 s=75 l=1340
+SO eol 20x15 w=9320 s=75 l=1298
+SO eol 20x15 w=9360 s=75 l=1330
+SO eol 20x15 w=9400 s=75 l=1298
+SO eol 20x15 w=9440 s=75 l=1316
+SO eol 20x15 w=9480 s=75 l=1324
+SO eol 20x15 w=9520 s=75 l=1310
+SO eol 20x15 w=9560 s=75 l=1298
+SO eol 20x15 w=9600 s=75 l=1316
+SO eol 20x15 w=9640 s=75 l=1298
+SO eol 20x15 w=9680 s=75 l=1278
+SO eol 20x15 w=9720 s=75 l=1324
+SO eol 20x15 w=9760 s=75 l=1304
+SO eol 20x15 w=9800 s=75 l=1298
+SO eol 20x15 w=9840 s=75 l=1474
+SO eol 20x15 w=9880 s=75 l=1480
+SO eol 20x15 w=9920 s=75 l=1486
+SO eol 20x15 w=9960 s=75 l=1506
+SO eol 20x15 w=10000 s=75 l=1466
+SO eol 20x15 w=10040 s=75 l=1428
+SO eol 20x15 w=10080 s=75 l=1460
+SO eol 20x15 w=10120 s=75 l=1298
+SO eol 20x15 w=10160 s=75 l=1340
+SO eol 20x15 w=10200 s=75 l=1298
+SO eol 20x15 w=10240 s=75 l=1304
+SO eol 20x15 w=10280 s=75 l=1324
+SO eol 20x15 w=10320 s=75 l=1292
+SO eol 20x15 w=10360 s=75 l=1298
+SO eol 20x15 w=10400 s=75 l=1318
+SO eol 20x15 w=10440 s=75 l=1298
+SO eol 20x15 w=10480 s=75 l=1292
+SO eol 20x15 w=10520 s=75 l=1324
+SO eol 20x15 w=10560 s=75 l=1304
+SO eol 20x15 w=10600 s=75 l=1298
+SO eol 20x15 w=10640 s=75 l=1520
+SO eol 20x15 w=10680 s=75 l=1298
+SO eol 20x15 w=10720 s=75 l=1492
+SO eol 20x15 w=10760 s=75 l=1506
+SO eol 20x15 w=10800 s=75 l=1464
+SO eol 20x15 w=10840 s=75 l=1480
+SO eol 20x15 w=10880 s=75 l=1514
+SO eol 20x15 w=10920 s=75 l=1454
+SO eol 20x15 w=10960 s=75 l=1356
+SO eol 20x15 w=11000 s=75 l=1350
+SO eol 20x15 w=11040 s=75 l=1330
+SO eol 20x15 w=11080 s=75 l=1298
+SO eol 20x15 w=11120 s=75 l=1344
+SO eol 20x15 w=11160 s=75 l=1324
+SO eol 20x15 w=11200 s=75 l=1304
+SO eol 20x15 w=11240 s=75 l=1350
+SO eol 20x15 w=11280 s=75 l=1310
+SO eol 20x15 w=11320 s=75 l=1324
+SO eol 20x15 w=11360 s=75 l=1362
+SO eol 20x15 w=11400 s=75 l=1298
+SO eol 20x15 w=11440 s=75 l=1304
+SO eol 20x15 w=11480 s=75 l=1324
+SO eol 20x15 w=11520 s=75 l=1336
+SO eol 20x15 w=11560 s=75 l=1298
+SO eol 20x15 w=11600 s=75 l=1330
+SO eol 20x15 w=11640 s=75 l=1324
+SO eol 20x15 w=11680 s=75 l=1332
+SO eol 20x15 w=11720 s=75 l=1350
+SO eol 20x15 w=11760 s=75 l=1332
+SO eol 20x15 w=11800 s=75 l=1246
+SO eol 20x15 w=11840 s=75 l=1202
+SO eol 20x15 w=11880 s=75 l=1168
+SO eol 20x15 w=11920 s=75 l=1152
+SO eol 20x15 w=11960 s=75 l=1168
+SO eol 20x15 w=12000 s=75 l=1142
+SO eol 20x15 w=12040 s=75 l=1142
+SO eol 20x15 w=12080 s=75 l=1152
+SO eol 20x15 w=12120 s=75 l=1142
+SO eol 20x15 w=12160 s=75 l=1142
+SO eol 20x15 w=12200 s=75 l=1142
+SO eol 20x15 w=12240 s=75 l=1142
+SO eol 20x15 w=12280 s=75 l=1168
+SO eol 20x15 w=12320 s=75 l=1142
+SO eol 20x15 w=12360 s=75 l=1142
+SO eol 20x15 w=12400 s=75 l=1168
+SO eol 20x15 w=12440 s=75 l=1142
+SO eol 20x15 w=12480 s=75 l=1142
+SO eol 20x15 w=12520 s=75 l=1168
+SO eol 20x15 w=12560 s=75 l=1142
+SO eol 20x15 w=12600 s=75 l=1142
+SO eol 20x15 w=12640 s=75 l=1168
+SO eol 20x15 w=12680 s=75 l=1142
+SO eol 20x15 w=12720 s=75 l=1142
+SO eol 20x15 w=12760 s=75 l=1168
+SO eol 1x1 w=0 s=75 l=180
+SO eol 1x1 w=40 s=75 l=180
+SO eol 1x1 w=80 s=75 l=180
+SO eol 1x1 w=120 s=75 l=180
+SO eol 1x1 w=160 s=75 l=180
+SO eol 1x1 w=200 s=75 l=180
+SO eol 1x1 w=240 s=75 l=180
+SO eol 1x1 w=280 s=75 l=180
+SO eol 1x1 w=320 s=75 l=180
+SO eol 1x1 w=360 s=75 l=180
+SO eol 1x1 w=400 s=75 l=180
+SO eol 1x1 w=440 s=75 l=180
+SO eol 1x1 w=480 s=75 l=180
+SO eol 1x1 w=520 s=75 l=180
+SO eol 1x1 w=560 s=75 l=180
+SO eol 1x1 w=600 s=75 l=180
+SO eol 1x1 w=640 s=75 l=180
+SO eol 1x1 w=680 s=75 l=180
+SO eol 1x1 w=720 s=75 l=180
+SO eol 1x1 w=760 s=75 l=180
+SO eol 1x1 w=800 s=75 l=180
+SO eol 1x1 w=840 s=75 l=180
+SO eol 1x1 w=880 s=75 l=180
+SO eol 1x1 w=920 s=75 l=180
+SO eol 1x1 w=960 s=75 l=180
+SO eol 1x1 w=1000 s=75 l=180
+SO eol 1x1 w=1040 s=75 l=180
+SO eol 1x1 w=1080 s=75 l=180
+SO eol 1x1 w=1120 s=75 l=180
+SO eol 1x1 w=1160 s=75 l=180
+SO eol 1x1 w=1200 s=75 l=196
+SO eol 1x1 w=1240 s=75 l=180
+SO eol 1x1 w=1280 s=75 l=196
+SO eol 1x1 w=1320 s=75 l=180
+SO eol 1x1 w=1360 s=75 l=188
+SO eol 1x1 w=1400 s=75 l=180
+SO eol 1x1 w=1440 s=75 l=164
+SO eol 1x1 w=1480 s=75 l=180
+SO eol 1x1 w=1520 s=75 l=164
+SO eol 1x1 w=1560 s=75 l=180
+SO eol 1x1 w=1600 s=75 l=180
+SO eol 1x1 w=1640 s=75 l=180
+SO eol 1x1 w=1680 s=75 l=180
+SO eol 1x1 w=1720 s=75 l=180
+SO eol 1x1 w=1760 s=75 l=180
+SO eol 1x1 w=1800 s=75 l=180
+SO eol 1x1 w=1840 s=75 l=180
+SO eol 1x1 w=1880 s=75 l=180
+SO eol 1x1 w=1920 s=75 l=180
+SO eol 1x1 w=1960 s=75 l=180
+SO eol 1x1 w=2000 s=75 l=180
+SO eol 1x1 w=2040 s=75 l=180
+SO eol 1x1 w=2080 s=75 l=180
+SO eol 1x1 w=2120 s=75 l=180
+SO eol 1x1 w=2160 s=75 l=180
+SO eol 1x1 w=2200 s=75 l=180
+SO eol 1x1 w=2240 s=75 l=180
+SO eol 1x1 w=2280 s=75 l=180
+SO eol 1x1 w=2320 s=75 l=180
+SO eol 1x1 w=2360 s=75 l=180
+SO eol 1x1 w=2400 s=75 l=180
+SO eol 1x1 w=2440 s=75 l=180
+SO eol 1x1 w=2480 s=75 l=180
+SO eol 1x1 w=2520 s=75 l=180
+SO eol 1x1 w=2560 s=75 l=180
+SO eol 1x1 w=2600 s=75 l=180
+SO eol 1x1 w=2640 s=75 l=180
+SO eol 1x1 w=2680 s=75 l=180
+SO eol 1x1 w=2720 s=75 l=180
+SO eol 1x1 w=2760 s=75 l=180
+SO eol 1x1 w=2800 s=75 l=180
+SO eol 1x1 w=2840 s=75 l=180
+SO eol 1x1 w=2880 s=75 l=180
+SO eol 1x1 w=2920 s=75 l=180
+SO eol 1x1 w=2960 s=75 l=180
+SO eol 1x1 w=3000 s=75 l=180
+SO eol 1x1 w=3040 s=75 l=180
+SO eol 1x1 w=3080 s=75 l=180
+SO eol 1x1 w=3120 s=75 l=180
+SO eol 1x1 w=3160 s=75 l=180
+SO eol 1x1 w=3200 s=75 l=180
+SO eol 1x1 w=3240 s=75 l=180
+SO eol 1x1 w=3280 s=75 l=180
+SO eol 1x1 w=3320 s=75 l=180
+SO eol 1x1 w=3360 s=75 l=180
+SO eol 1x1 w=3400 s=75 l=180
+SO eol 1x1 w=3440 s=75 l=180
+SO eol 1x1 w=3480 s=75 l=180
+SO eol 1x1 w=3520 s=75 l=180
+SO eol 1x1 w=3560 s=75 l=180
+SO eol 1x1 w=3600 s=75 l=180
+SO eol 1x1 w=3640 s=75 l=180
+SO eol 1x1 w=3680 s=75 l=180
+SO eol 1x1 w=3720 s=75 l=180
+SO eol 1x1 w=3760 s=75 l=180
+SO eol 1x1 w=3800 s=75 l=180
+SO eol 1x1 w=3840 s=75 l=180
+SO eol 1x1 w=3880 s=75 l=180
+SO eol 1x1 w=3920 s=75 l=180
+SO eol 1x1 w=3960 s=75 l=180
+SO eol 1x1 w=4000 s=75 l=180
+SO eol 1x1 w=4040 s=75 l=180
+SO eol 1x1 w=4080 s=75 l=180
+SO eol 1x1 w=4120 s=75 l=180
+SO eol 1x1 w=4160 s=75 l=180
+SO eol 1x1 w=4200 s=75 l=180
+SO eol 1x1 w=4240 s=75 l=180
+SO eol 1x1 w=4280 s=75 l=180
+SO eol 1x1 w=4320 s=75 l=180
+SO eol 1x1 w=4360 s=75 l=180
+SO eol 1x1 w=4400 s=75 l=180
+SO eol 1x1 w=4440 s=75 l=180
+SO eol 1x1 w=4480 s=75 l=180
+SO eol 1x1 w=4520 s=75 l=180
+SO eol 1x1 w=4560 s=75 l=180
+SO eol 1x1 w=4600 s=75 l=180
+SO eol 1x1 w=4640 s=75 l=180
+SO eol 1x1 w=4680 s=75 l=180
+SO eol 1x1 w=4720 s=75 l=180
+SO eol 1x1 w=4760 s=75 l=180
+SO eol 1x1 w=4800 s=109 l=214
+SO eol 1x1 w=4840 s=99 l=204
+SO eol 1x1 w=4880 s=75 l=180
+SO eol 1x1 w=4920 s=75 l=180
+SO eol 1x1 w=4960 s=75 l=180
+SO eol 1x1 w=5000 s=75 l=180
+SO eol 1x1 w=5040 s=75 l=180
+SO eol 1x1 w=5080 s=75 l=180
+SO eol 1x1 w=5120 s=75 l=180
+SO eol 1x1 w=5160 s=75 l=180
+SO eol 1x1 w=5200 s=75 l=180
+SO eol 1x1 w=5240 s=75 l=180
+SO eol 1x1 w=5280 s=75 l=180
+SO eol 1x1 w=5320 s=75 l=180
+SO eol 1x1 w=5360 s=75 l=180
+SO eol 1x1 w=5400 s=75 l=180
+SO eol 1x1 w=5440 s=75 l=180
+SO eol 1x1 w=5480 s=75 l=180
+SO eol 1x1 w=5520 s=75 l=180
+SO eol 1x1 w=5560 s=75 l=180
+SO eol 1x1 w=5600 s=75 l=180
+SO eol 1x1 w=5640 s=75 l=180
+SO eol 1x1 w=5680 s=75 l=180
+SO eol 1x1 w=5720 s=75 l=180
+SO eol 1x1 w=5760 s=75 l=180
+SO eol 1x1 w=5800 s=75 l=180
+SO eol 1x1 w=5840 s=75 l=180
+SO eol 1x1 w=5880 s=75 l=180
+SO eol 1x1 w=5920 s=75 l=180
+SO eol 1x1 w=5960 s=75 l=180
+SO eol 1x1 w=6000 s=75 l=180
+SO eol 1x1 w=6040 s=75 l=168
+SO eol 1x1 w=6080 s=75 l=180
+SO eol 1x1 w=6120 s=75 l=164
+SO eol 1x1 w=6160 s=75 l=180
+SO eol 1x1 w=6200 s=75 l=180
+SO eol 1x1 w=6240 s=75 l=180
+SO eol 1x1 w=6280 s=75 l=180
+SO eol 1x1 w=6320 s=75 l=180
+SO eol 1x1 w=6360 s=75 l=180
+SO eol 1x1 w=6400 s=75 l=180
+SO eol 1x1 w=6440 s=75 l=180
+SO eol 1x1 w=6480 s=75 l=180
+SO eol 1x1 w=6520 s=75 l=180
+SO eol 1x1 w=6560 s=75 l=180
+SO eol 1x1 w=6600 s=75 l=180
+SO eol 1x1 w=6640 s=75 l=180
+SO eol 1x1 w=6680 s=75 l=180
+SO eol 1x1 w=6720 s=75 l=180
+SO eol 1x1 w=6760 s=75 l=180
+SO eol 1x1 w=6800 s=75 l=180
+SO eol 1x1 w=6840 s=75 l=180
+SO eol 1x1 w=6880 s=75 l=180
+SO eol 1x1 w=6920 s=75 l=180
+SO eol 1x1 w=6960 s=75 l=180
+SO eol 1x1 w=7000 s=75 l=180
+SO eol 1x1 w=7040 s=75 l=180
+SO eol 1x1 w=7080 s=75 l=180
+SO eol 1x1 w=7120 s=75 l=180
+SO eol 1x1 w=7160 s=75 l=180
+SO eol 1x1 w=7200 s=75 l=180
+SO eol 1x1 w=7240 s=75 l=180
+SO eol 1x1 w=7280 s=75 l=180
+SO eol 1x1 w=7320 s=75 l=180
+SO eol 1x1 w=7360 s=75 l=180
+SO eol 1x1 w=7400 s=75 l=180
+SO eol 1x1 w=7440 s=75 l=180
+SO eol 1x1 w=7480 s=75 l=180
+SO eol 1x1 w=7520 s=75 l=180
+SO eol 1x1 w=7560 s=75 l=180
+SO eol 1x1 w=7600 s=75 l=180
+SO eol 1x1 w=7640 s=75 l=180
+SO eol 1x1 w=7680 s=75 l=180
+SO eol 1x1 w=7720 s=75 l=180
+SO eol 1x1 w=7760 s=75 l=180
+SO eol 1x1 w=7800 s=75 l=180
+SO eol 1x1 w=7840 s=75 l=180
+SO eol 1x1 w=7880 s=75 l=180
+SO eol 1x1 w=7920 s=75 l=180
+SO eol 1x1 w=7960 s=75 l=180
+SO eol 1x1 w=8000 s=75 l=180
+SO eol 1x1 w=8040 s=75 l=180
+SO eol 1x1 w=8080 s=75 l=180
+SO eol 1x1 w=8120 s=75 l=180
+SO eol 1x1 w=8160 s=75 l=180
+SO eol 1x1 w=8200 s=75 l=180
+SO eol 1x1 w=8240 s=75 l=180
+SO eol 1x1 w=8280 s=75 l=180
+SO eol 1x1 w=8320 s=75 l=180
+SO eol 1x1 w=8360 s=75 l=180
+SO eol 1x1 w=8400 s=75 l=180
+SO eol 1x1 w=8440 s=75 l=180
+SO eol 1x1 w=8480 s=75 l=180
+SO eol 1x1 w=8520 s=75 l=180
+SO eol 1x1 w=8560 s=75 l=180
+SO eol 1x1 w=8600 s=75 l=180
+SO eol 1x1 w=8640 s=75 l=180
+SO eol 1x1 w=8680 s=75 l=180
+SO eol 1x1 w=8720 s=75 l=180
+SO eol 1x1 w=8760 s=75 l=180
+SO eol 1x1 w=8800 s=75 l=180
+SO eol 1x1 w=8840 s=75 l=180
+SO eol 1x1 w=8880 s=75 l=180
+SO eol 1x1 w=8920 s=75 l=180
+SO eol 1x1 w=8960 s=75 l=180
+SO eol 1x1 w=9000 s=75 l=180
+SO eol 1x1 w=9040 s=75 l=180
+SO eol 1x1 w=9080 s=75 l=180
+SO eol 1x1 w=9120 s=75 l=180
+SO eol 1x1 w=9160 s=75 l=180
+SO eol 1x1 w=9200 s=75 l=180
+SO eol 1x1 w=9240 s=75 l=180
+SO eol 1x1 w=9280 s=75 l=180
+SO eol 1x1 w=9320 s=75 l=180
+SO eol 1x1 w=9360 s=75 l=180
+SO eol 1x1 w=9400 s=75 l=180
+SO eol 1x1 w=9440 s=75 l=180
+SO eol 1x1 w=9480 s=75 l=180
+SO eol 1x1 w=9520 s=75 l=180
+SO eol 1x1 w=9560 s=75 l=180
+SO eol 1x1 w=9600 s=75 l=180
+SO eol 1x1 w=9640 s=75 l=180
+SO eol 1x1 w=9680 s=75 l=180
+SO eol 1x1 w=9720 s=75 l=180
+SO eol 1x1 w=9760 s=75 l=180
+SO eol 1x1 w=9800 s=75 l=180
+SO eol 1x1 w=9840 s=75 l=180
+SO eol 1x1 w=9880 s=75 l=180
+SO eol 1x1 w=9920 s=75 l=180
+SO eol 1x1 w=9960 s=75 l=180
+SO eol 1x1 w=10000 s=75 l=180
+SO eol 1x1 w=10040 s=75 l=180
+SO eol 1x1 w=10080 s=75 l=180
+SO eol 1x1 w=10120 s=75 l=180
+SO eol 1x1 w=10160 s=75 l=180
+SO eol 1x1 w=10200 s=75 l=180
+SO eol 1x1 w=10240 s=75 l=180
+SO eol 1x1 w=10280 s=75 l=180
+SO eol 1x1 w=10320 s=75 l=180
+SO eol 1x1 w=10360 s=75 l=180
+SO eol 1x1 w=10400 s=75 l=180
+SO eol 1x1 w=10440 s=75 l=180
+SO eol 1x1 w=10480 s=75 l=180
+SO eol 1x1 w=10520 s=75 l=180
+SO eol 1x1 w=10560 s=75 l=186
+SO eol 1x1 w=10600 s=75 l=180
+SO eol 1x1 w=10640 s=75 l=174
+SO eol 1x1 w=10680 s=75 l=180
+SO eol 1x1 w=10720 s=75 l=170
+SO eol 1x1 w=10760 s=75 l=180
+SO eol 1x1 w=10800 s=75 l=188
+SO eol 1x1 w=10840 s=75 l=180
+SO eol 1x1 w=10880 s=75 l=166
+SO eol 1x1 w=10920 s=75 l=180
+SO eol 1x1 w=10960 s=75 l=180
+SO eol 1x1 w=11000 s=75 l=180
+SO eol 1x1 w=11040 s=75 l=180
+SO eol 1x1 w=11080 s=75 l=180
+SO eol 1x1 w=11120 s=75 l=180
+SO eol 1x1 w=11160 s=75 l=180
+SO eol 1x1 w=11200 s=75 l=180
+SO eol 1x1 w=11240 s=75 l=180
+SO eol 1x1 w=11280 s=75 l=180
+SO eol 1x1 w=11320 s=75 l=180
+SO eol 1x1 w=11360 s=75 l=180
+SO eol 1x1 w=11400 s=75 l=180
+SO eol 1x1 w=11440 s=75 l=180
+SO eol 1x1 w=11480 s=75 l=180
+SO eol 1x1 w=11520 s=75 l=180
+SO eol 1x1 w=11560 s=75 l=180
+SO eol 1x1 w=11600 s=75 l=180
+SO eol 1x1 w=11640 s=75 l=180
+SO eol 1x1 w=11680 s=75 l=180
+SO eol 1x1 w=11720 s=75 l=180
+SO eol 1x1 w=11760 s=75 l=180
+SO eol 1x1 w=11800 s=75 l=180
+SO eol 1x1 w=11840 s=75 l=180
+SO eol 1x1 w=11880 s=75 l=180
+SO eol 1x1 w=11920 s=75 l=180
+SO eol 1x1 w=11960 s=75 l=180
+SO eol 1x1 w=12000 s=75 l=180
+SO eol 1x1 w=12040 s=75 l=180
+SO eol 1x1 w=12080 s=75 l=180
+SO eol 1x1 w=12120 s=75 l=180
+SO eol 1x1 w=12160 s=75 l=180
+SO eol 1x1 w=12200 s=75 l=180
+SO eol 1x1 w=12240 s=75 l=180
+SO eol 1x1 w=12280 s=75 l=180
+SO eol 1x1 w=12320 s=75 l=180
+SO eol 1x1 w=12360 s=75 l=180
+SO eol 1x1 w=12400 s=75 l=180
+SO eol 1x1 w=12440 s=75 l=180
+SO eol 1x1 w=12480 s=75 l=180
+SO eol 1x1 w=12520 s=75 l=180
+SO eol 1x1 w=12560 s=75 l=180
+SO eol 1x1 w=12600 s=75 l=180
+SO eol 1x1 w=12640 s=75 l=180
+SO eol 1x1 w=12680 s=75 l=180
+SO eol 1x1 w=12720 s=75 l=180
+SO eol 1x1 w=12760 s=75 l=180
+SO poly full k=1 w=0 s=211 l=2374
+SO poly full k=1 w=40 s=211 l=2350
+SO poly full k=1 w=80 s=211 l=2378
+SO poly full k=1 w=120 s=211 l=2382
+SO poly full k=1 w=160 s=211 l=2370
+SO poly full k=1 w=200 s=211 l=2376
+SO poly full k=1 w=240 s=211 l=2396
+SO poly full k=1 w=280 s=211 l=2354
+SO poly full k=1 w=320 s=211 l=2552
+SO poly full k=1 w=360 s=211 l=2546
+SO poly full k=1 w=400 s=211 l=2526
+SO poly full k=1 w=440 s=211 l=2564
+SO poly full k=1 w=480 s=211 l=2578
+SO poly full k=1 w=520 s=211 l=2532
+SO poly full k=1 w=560 s=211 l=2578
+SO poly full k=1 w=600 s=211 l=2566
+SO poly full k=1 w=640 s=211 l=2552
+SO poly full k=1 w=680 s=211 l=2558
+SO poly full k=1 w=720 s=211 l=2578
+SO poly full k=1 w=760 s=211 l=2536
+SO poly full k=1 w=800 s=211 l=2578
+SO poly full k=1 w=840 s=211 l=2532
+SO poly full k=1 w=880 s=211 l=2552
+SO poly full k=1 w=920 s=211 l=2566
+SO poly full k=1 w=960 s=211 l=2708
+SO poly full k=1 w=1000 s=211 l=2714
+SO poly full k=1 w=1040 s=211 l=2734
+SO poly full k=1 w=1080 s=211 l=2718
+SO poly full k=1 w=1120 s=211 l=2682
+SO poly full k=1 w=1160 s=211 l=2714
+SO poly full k=1 w=1200 s=211 l=2734
+SO poly full k=1 w=1240 s=211 l=2730
+SO poly full k=1 w=1280 s=211 l=2734
+SO poly full k=1 w=1320 s=211 l=2694
+SO poly full k=1 w=1360 s=211 l=2734
+SO poly full k=1 w=1400 s=211 l=2716
+SO poly full k=1 w=1440 s=211 l=2682
+SO poly full k=1 w=1480 s=211 l=2688
+SO poly full k=1 w=1520 s=211 l=2708
+SO poly full k=1 w=1560 s=211 l=2716
+SO poly full k=1 w=1600 s=211 l=2578
+SO poly full k=1 w=1640 s=211 l=2584
+SO poly full k=1 w=1680 s=211 l=2552
+SO poly full k=1 w=1720 s=211 l=2548
+SO poly full k=1 w=1760 s=211 l=2578
+SO poly full k=1 w=1800 s=211 l=2724
+SO poly full k=1 w=1840 s=211 l=2746
+SO poly full k=1 w=1880 s=211 l=2720
+SO poly full k=1 w=1920 s=211 l=2714
+SO poly full k=1 w=1960 s=211 l=2688
+SO poly full k=1 w=2000 s=211 l=2720
+SO poly full k=1 w=2040 s=211 l=2696
+SO poly full k=1 w=2080 s=211 l=2716
+SO poly full k=1 w=2120 s=211 l=2740
+SO poly full k=1 w=2160 s=211 l=2694
+SO poly full k=1 w=2200 s=211 l=2722
+SO poly full k=1 w=2240 s=211 l=2728
+SO poly full k=1 w=2280 s=211 l=2700
+SO poly full k=1 w=2320 s=211 l=2718
+SO poly full k=1 w=2360 s=211 l=2720
+SO poly full k=1 w=2400 s=211 l=2614
+SO poly full k=1 w=2440 s=211 l=2614
+SO poly full k=1 w=2480 s=211 l=2534
+SO poly full k=1 w=2520 s=211 l=2564
+SO poly full k=1 w=2560 s=211 l=2534
+SO poly full k=1 w=2600 s=211 l=2536
+SO poly full k=1 w=2640 s=211 l=2510
+SO poly full k=1 w=2680 s=211 l=2534
+SO poly full k=1 w=2720 s=211 l=2702
+SO poly full k=1 w=2760 s=211 l=2688
+SO poly full k=1 w=2800 s=211 l=2716
+SO poly full k=1 w=2840 s=211 l=2696
+SO poly full k=1 w=2880 s=211 l=2688
+SO poly full k=1 w=2920 s=211 l=2688
+SO poly full k=1 w=2960 s=211 l=2696
+SO poly full k=1 w=3000 s=211 l=2688
+SO poly full k=1 w=3040 s=211 l=2696
+SO poly full k=1 w=3080 s=211 l=2702
+SO poly full k=1 w=3120 s=211 l=2678
+SO poly full k=1 w=3160 s=211 l=2688
+SO poly full k=1 w=3200 s=211 l=2688
+SO poly full k=1 w=3240 s=211 l=2636
+SO poly full k=1 w=3280 s=211 l=2612
+SO poly full k=1 w=3320 s=211 l=2610
+SO poly full k=1 w=3360 s=211 l=2510
+SO poly full k=1 w=3400 s=211 l=2522
+SO poly full k=1 w=3440 s=211 l=2542
+SO poly full k=1 w=3480 s=211 l=2512
+SO poly full k=1 w=3520 s=211 l=2506
+SO poly full k=1 w=3560 s=211 l=2532
+SO poly full k=1 w=3600 s=211 l=2532
+SO poly full k=1 w=3640 s=211 l=2558
+SO poly full k=1 w=3680 s=211 l=2558
+SO poly full k=1 w=3720 s=211 l=2562
+SO poly full k=1 w=3760 s=211 l=2548
+SO poly full k=1 w=3800 s=211 l=2534
+SO poly full k=1 w=3840 s=211 l=2546
+SO poly full k=1 w=3880 s=211 l=2532
+SO poly full k=1 w=3920 s=211 l=2514
+SO poly full k=1 w=3960 s=211 l=2548
+SO poly full k=1 w=4000 s=211 l=2548
+SO poly full k=1 w=4040 s=211 l=2480
+SO poly full k=1 w=4080 s=211 l=2506
+SO poly full k=1 w=4120 s=211 l=2458
+SO poly full k=1 w=4160 s=211 l=2402
+SO poly full k=1 w=4200 s=211 l=2376
+SO poly full k=1 w=4240 s=211 l=2356
+SO poly full k=1 w=4280 s=211 l=2350
+SO poly full k=1 w=4320 s=211 l=2376
+SO poly full k=1 w=4360 s=211 l=2380
+SO poly full k=1 w=4400 s=211 l=2350
+SO poly full k=1 w=4440 s=211 l=2376
+SO poly full k=1 w=4480 s=211 l=2376
+SO poly full k=1 w=4520 s=211 l=2364
+SO poly full k=1 w=4560 s=211 l=2392
+SO poly full k=1 w=4600 s=211 l=2382
+SO poly full k=1 w=4640 s=211 l=2364
+SO poly full k=1 w=4680 s=211 l=2380
+SO poly full k=1 w=4720 s=211 l=2362
+SO poly full k=1 w=4760 s=211 l=2370
+SO poly full k=1 w=4800 s=211 l=2380
+SO poly full k=1 w=4840 s=211 l=2396
+SO poly full k=1 w=4880 s=211 l=2314
+SO poly full k=1 w=4920 s=211 l=2344
+SO poly full k=1 w=4960 s=211 l=2354
+SO poly full k=1 w=5000 s=211 l=2318
+SO poly full k=1 w=5040 s=211 l=2246
+SO poly full k=1 w=5080 s=211 l=2240
+SO poly full k=1 w=5120 s=211 l=2182
+SO poly full k=1 w=5160 s=211 l=2214
+SO poly full k=1 w=5200 s=211 l=2220
+SO poly full k=1 w=5240 s=211 l=2188
+SO poly full k=1 w=5280 s=211 l=2220
+SO poly full k=1 w=5320 s=211 l=2214
+SO poly full k=1 w=5360 s=211 l=2206
+SO poly full k=1 w=5400 s=211 l=2214
+SO poly full k=1 w=5440 s=211 l=2222
+SO poly full k=1 w=5480 s=211 l=2370
+SO poly full k=1 w=5520 s=211 l=2382
+SO poly full k=1 w=5560 s=211 l=2370
+SO poly full k=1 w=5600 s=211 l=2358
+SO poly full k=1 w=5640 s=211 l=2396
+SO poly full k=1 w=5680 s=211 l=2360
+SO poly full k=1 w=5720 s=211 l=2370
+SO poly full k=1 w=5760 s=211 l=2376
+SO poly full k=1 w=5800 s=211 l=2370
+SO poly full k=1 w=5840 s=211 l=2382
+SO poly full k=1 w=5880 s=211 l=2396
+SO poly full k=1 w=5920 s=211 l=2350
+SO poly full k=1 w=5960 s=211 l=2370
+SO poly full k=1 w=6000 s=211 l=2392
+SO poly full k=1 w=6040 s=211 l=2370
+SO poly full k=1 w=6080 s=211 l=2384
+SO poly full k=1 w=6120 s=211 l=2396
+SO poly full k=1 w=6160 s=211 l=2548
+SO poly full k=1 w=6200 s=211 l=2552
+SO poly full k=1 w=6240 s=211 l=2540
+SO poly full k=1 w=6280 s=211 l=2526
+SO poly full k=1 w=6320 s=211 l=2560
+SO poly full k=1 w=6360 s=211 l=2578
+SO poly full k=1 w=6400 s=211 l=2536
+SO poly full k=1 w=6440 s=211 l=2578
+SO poly full k=1 w=6480 s=211 l=2562
+SO poly full k=1 w=6520 s=211 l=2552
+SO poly full k=1 w=6560 s=211 l=2544
+SO poly full k=1 w=6600 s=211 l=2552
+SO poly full k=1 w=6640 s=211 l=2532
+SO poly full k=1 w=6680 s=211 l=2552
+SO poly full k=1 w=6720 s=211 l=2558
+SO poly full k=1 w=6760 s=211 l=2526
+SO poly full k=1 w=6800 s=211 l=2548
+SO poly full k=1 w=6840 s=211 l=2558
+SO poly full k=1 w=6880 s=211 l=2714
+SO poly full k=1 w=6920 s=211 l=2730
+SO poly full k=1 w=6960 s=211 l=2740
+SO poly full k=1 w=7000 s=211 l=2678
+SO poly full k=1 w=7040 s=211 l=2714
+SO poly full k=1 w=7080 s=211 l=2702
+SO poly full k=1 w=7120 s=211 l=2714
+SO poly full k=1 w=7160 s=211 l=2728
+SO poly full k=1 w=7200 s=211 l=2670
+SO poly full k=1 w=7240 s=211 l=2698
+SO poly full k=1 w=7280 s=211 l=2720
+SO poly full k=1 w=7320 s=211 l=2714
+SO poly full k=1 w=7360 s=211 l=2688
+SO poly full k=1 w=7400 s=211 l=2716
+SO poly full k=1 w=7440 s=211 l=2668
+SO poly full k=1 w=7480 s=211 l=2662
+SO poly full k=1 w=7520 s=211 l=2620
+SO poly full k=1 w=7560 s=211 l=2562
+SO poly full k=1 w=7600 s=211 l=2542
+SO poly full k=1 w=7640 s=211 l=2558
+SO poly full k=1 w=7680 s=211 l=2520
+SO poly full k=1 w=7720 s=211 l=2548
+SO poly full k=1 w=7760 s=211 l=2730
+SO poly full k=1 w=7800 s=211 l=2714
+SO poly full k=1 w=7840 s=211 l=2702
+SO poly full k=1 w=7880 s=211 l=2718
+SO poly full k=1 w=7920 s=211 l=2694
+SO poly full k=1 w=7960 s=211 l=2722
+SO poly full k=1 w=8000 s=211 l=2702
+SO poly full k=1 w=8040 s=211 l=2694
+SO poly full k=1 w=8080 s=211 l=2730
+SO poly full k=1 w=8120 s=211 l=2720
+SO poly full k=1 w=8160 s=211 l=2714
+SO poly full k=1 w=8200 s=211 l=2690
+SO poly full k=1 w=8240 s=211 l=2688
+SO poly full k=1 w=8280 s=211 l=2672
+SO poly full k=1 w=8320 s=211 l=2642
+SO poly full k=1 w=8360 s=211 l=2662
+SO poly full k=1 w=8400 s=211 l=2532
+SO poly full k=1 w=8440 s=211 l=2532
+SO poly full k=1 w=8480 s=211 l=2532
+SO poly full k=1 w=8520 s=211 l=2506
+SO poly full k=1 w=8560 s=211 l=2562
+SO poly full k=1 w=8600 s=211 l=2532
+SO poly full k=1 w=8640 s=211 l=2688
+SO poly full k=1 w=8680 s=211 l=2714
+SO poly full k=1 w=8720 s=211 l=2716
+SO poly full k=1 w=8760 s=211 l=2662
+SO poly full k=1 w=8800 s=211 l=2720
+SO poly full k=1 w=8840 s=211 l=2714
+SO poly full k=1 w=8880 s=211 l=2678
+SO poly full k=1 w=8920 s=211 l=2688
+SO poly full k=1 w=8960 s=211 l=2714
+SO poly full k=1 w=9000 s=211 l=2688
+SO poly full k=1 w=9040 s=211 l=2690
+SO poly full k=1 w=9080 s=211 l=2704
+SO poly full k=1 w=9120 s=211 l=2676
+SO poly full k=1 w=9160 s=211 l=2624
+SO poly full k=1 w=9200 s=211 l=2578
+SO poly full k=1 w=9240 s=211 l=2560
+SO poly full k=1 w=9280 s=211 l=2552
+SO poly full k=1 w=9320 s=211 l=2560
+SO poly full k=1 w=9360 s=211 l=2552
+SO poly full k=1 w=9400 s=211 l=2544
+SO poly full k=1 w=9440 s=211 l=2552
+SO poly full k=1 w=9480 s=211 l=2532
+SO poly full k=1 w=9520 s=211 l=2708
+SO poly full k=1 w=9560 s=211 l=2714
+SO poly full k=1 w=9600 s=211 l=2734
+SO poly full k=1 w=9640 s=211 l=2730
+SO poly full k=1 w=9680 s=211 l=2682
+SO poly full k=1 w=9720 s=211 l=2700
+SO poly full k=1 w=9760 s=211 l=2734
+SO poly full k=1 w=9800 s=211 l=2714
+SO poly full k=1 w=9840 s=211 l=2734
+SO poly full k=1 w=9880 s=211 l=2714
+SO poly full k=1 w=9920 s=211 l=2708
+SO poly full k=1 w=9960 s=211 l=2688
+SO poly full k=1 w=10000 s=211 l=2656
+SO poly full k=1 w=10040 s=211 l=2626
+SO poly full k=1 w=10080 s=211 l=2604
+SO poly full k=1 w=10120 s=211 l=2534
+SO poly full k=1 w=10160 s=211 l=2552
+SO poly full k=1 w=10200 s=211 l=2560
+SO poly full k=1 w=10240 s=211 l=2552
+SO poly full k=1 w=10280 s=211 l=2532
+SO poly full k=1 w=10320 s=211 l=2552
+SO poly full k=1 w=10360 s=211 l=2562
+SO poly full k=1 w=10400 s=211 l=2552
+SO poly full k=1 w=10440 s=211 l=2532
+SO poly full k=1 w=10480 s=211 l=2552
+SO poly full k=1 w=10520 s=211 l=2532
+SO poly full k=1 w=10560 s=211 l=2578
+SO poly full k=1 w=10600 s=211 l=2558
+SO poly full k=1 w=10640 s=211 l=2526
+SO poly full k=1 w=10680 s=211 l=2558
+SO poly full k=1 w=10720 s=211 l=2578
+SO poly full k=1 w=10760 s=211 l=2546
+SO poly full k=1 w=10800 s=211 l=2578
+SO poly full k=1 w=10840 s=211 l=2540
+SO poly full k=1 w=10880 s=211 l=2448
+SO poly full k=1 w=10920 s=211 l=2428
+SO poly full k=1 w=10960 s=211 l=2396
+SO poly full k=1 w=11000 s=211 l=2376
+SO poly full k=1 w=11040 s=211 l=2370
+SO poly full k=1 w=11080 s=211 l=2402
+SO poly full k=1 w=11120 s=211 l=2370
+SO poly full k=1 w=11160 s=211 l=2408
+SO poly full k=1 w=11200 s=211 l=2396
+SO poly full k=1 w=11240 s=211 l=2378
+SO poly full k=1 w=11280 s=211 l=2396
+SO poly full k=1 w=11320 s=211 l=2402
+SO poly full k=1 w=11360 s=245 l=2404
+SO poly full k=1 w=11400 s=235 l=2426
+SO poly full k=1 w=11440 s=211 l=2396
+SO poly full k=1 w=11480 s=211 l=2376
+SO poly full k=1 w=11520 s=211 l=2396
+SO poly full k=1 w=11560 s=211 l=2380
+SO poly full k=1 w=11600 s=211 l=2396
+SO poly full k=1 w=11640 s=211 l=2388
+SO poly full k=1 w=11680 s=211 l=2344
+SO poly full k=1 w=11720 s=211 l=2304
+SO poly full k=1 w=11760 s=211 l=2292
+SO poly full k=1 w=11800 s=211 l=2220
+SO poly full k=1 w=11840 s=211 l=2214
+SO poly full k=1 w=11880 s=211 l=2226
+SO poly full k=1 w=11920 s=211 l=2188
+SO poly full k=1 w=11960 s=211 l=2234
+SO poly full k=1 w=12000 s=211 l=2214
+SO poly full k=1 w=12040 s=211 l=2194
+SO poly full k=1 w=12080 s=211 l=2214
+SO poly full k=1 w=12120 s=211 l=2220
+SO poly full k=1 w=12160 s=211 l=2188
+SO poly full k=1 w=12200 s=211 l=2234
+SO poly full k=1 w=12240 s=211 l=2382
+SO poly full k=1 w=12280 s=211 l=2334
+SO poly full k=1 w=12320 s=211 l=2376
+SO poly full k=1 w=12360 s=211 l=2378
+SO poly full k=1 w=12400 s=211 l=2332
+SO poly full k=1 w=12440 s=211 l=2376
+SO poly full k=1 w=12480 s=211 l=2376
+SO poly full k=1 w=12520 s=211 l=2356
+SO poly full k=1 w=12560 s=211 l=2384
+SO poly full k=1 w=12600 s=211 l=2376
+SO poly full k=1 w=12640 s=211 l=2352
+SO poly full k=1 w=12680 s=211 l=2378
+SO poly full k=1 w=12720 s=211 l=2392
+SO poly full k=1 w=12760 s=211 l=2336

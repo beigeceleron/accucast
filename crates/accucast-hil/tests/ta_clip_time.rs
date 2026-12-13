@@ -26,18 +26,23 @@ use std::path::Path;
 
 /// Known misses: (case and d, why).
 const UNMODELLED: &[(&str, &str)] = &[
-    // Strips with the display on bin at the average of a rate the display's reads slow
-    // at random; where all six console samples fell to one side of it:
-    ("in quad d=700", "the display's reads of video memory"),
-    ("in quad d=800", "the display's reads of video memory"),
-    ("mode quad d=620", "the display's reads of video memory"),
-    ("rect quad d=360", "the display's reads of video memory"),
-    ("rect quad d=400", "the display's reads of video memory"),
-    ("rect quad d=500", "the display's reads of video memory"),
-    ("rect quad d=900", "the display's reads of video memory"),
-    // Display off: the strip's pauses (every 50 or so cycles) taken as an average rate.
-    ("mode six off d=400", "a strip's pauses"),
-    ("mode six off d=560", "a strip's pauses"),
+    // Strips with the display on, started at a line's start (101-400): the console's are
+    // held by the display's bursts less than the model's (5-15% fewer tiles registered by
+    // `d`, where all nine console samples fell to one side; where in the line the first
+    // burst falls?).
+    ("in quad d=820", "the display's bursts"),
+    ("in quad d=900", "the display's bursts"),
+    ("in quad d=980", "the display's bursts"),
+    ("mode six d=700", "the display's bursts"),
+    ("mode six d=740", "the display's bursts"),
+    ("mode six d=800", "the display's bursts"),
+    ("mode six d=840", "the display's bursts"),
+    ("mode six d=920", "the display's bursts"),
+    ("mode six d=960", "the display's bursts"),
+    ("rect quad d=780", "the display's bursts"),
+    ("rect quad d=840", "the display's bursts"),
+    ("rect quad d=880", "the display's bursts"),
+    ("rect quad d=900", "the display's bursts"),
 ];
 
 /// (case, d) -> the registrations of each repeat but the first.

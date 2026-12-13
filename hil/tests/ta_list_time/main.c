@@ -42,6 +42,9 @@
  *   grep -a '^DL ' out.txt > hil/hw/ta_list_time.txt
  *
  * ta_list_time_emu.elf (make emu) prints the lines instead, for the emulator.
+ *
+ * Each case's sends start as SPG_STATUS turns to line 100 (since 2026-12-13: before,
+ * wherever the frame was, and the display's fetches, which hold strips, fell differently).
  */
 #include <kos.h>
 #include <dc/pvr.h>
@@ -222,6 +225,15 @@ static uint32_t __attribute__((noinline)) sq_send(uint32_t src, uint32_t n, uint
     return PMCTR1L - *t0;
 }
 
+/* Every TA case starts as SPG_STATUS turns to line 100, inside the picture's lines (VGA
+ * 40-519), so that the display's fetches, which hold the TA's strips (ta_strip_phase),
+ * meet it at the same place on the console and in the emulator. */
+#define SPG_STATUS_AT R32(0xA05F810Cu)
+static void at_line(void) {
+    while((SPG_STATUS_AT & 0x3FF) == 100) {}
+    while((SPG_STATUS_AT & 0x3FF) != 100) {}
+}
+
 /* Send the stream built (`at` bytes) REPS times; `want` the list end bits to wait for.
  * The line: the case name, then the times. */
 static void run(const char *name, uint32_t want, int off) {
@@ -235,6 +247,7 @@ static void run(const char *name, uint32_t want, int off) {
         for(uint32_t i = 0; i < n; i += 4) (void)R32(src + i);
         ISTERR = 0xFFFFFFFFu;
         ISTNRM = LISTBITS;
+        at_line();
         TA_LIST_INIT = 0x80000000u;
         (void)TA_LIST_INIT;
         uint32_t t0;

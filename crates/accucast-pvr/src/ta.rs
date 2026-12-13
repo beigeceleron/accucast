@@ -230,10 +230,11 @@ const STRIP_FAST: u32 = 44;
 /// display off (`hil/tests/ta_list_time`: runs of full-screen quads, 1,060 cycles each).
 const BIN_STRIP_USED: u64 = 68;
 /// What a sprite or a modifier volume triangle costs the binner at its start while the
-/// display reads the framebuffer (cycles; `hil/tests/ta_list_time`: in the same 10, 15 or
-/// 20 tiles as the object before, 69, 85 and 103 cycles each with the display off, 77-80,
-/// 96-99 and 109-113 with it on).
-const SLOW_DISPLAY: u64 = 8;
+/// display reads the picture's lines (cycles; `hil/tests/ta_list_time`: in the same 10, 15
+/// or 20 tiles as the object before, 69, 85 and 103 cycles each with the display off, 5-10
+/// more started on line 100; full-screen ones in `ta_strip_phase` not at all, so this is
+/// a compromise: the mechanism is not known).
+const SLOW_DISPLAY: u64 = 4;
 /// A triangle-array entry's 2 a tile is for a tile that holds no entry yet (`ta_clip_time`
 /// bins one object after the list init) or whose last is the object before's (pvr_suite's
 /// `user_clip`, a triangle after a full-screen quad); in a tile whose entries are all older
@@ -253,16 +254,29 @@ const ARRAY_MOVE: u64 = 44;
 /// Words the front end takes ahead of the binner ([`Ta::fe_room`]): four lines.
 pub const AHEAD_WORDS: usize = 32;
 pub const CLIP_TAKES: u64 = 0;
-/// A strip partition's tile past the first `STRIP_FAST` while the display reads the
-/// framebuffer (`FB_R_CTRL` bit 0): it waits for the display's reads of video memory
-/// now and then (`ta_clip_time` with the display on: tiles 0-150 later than with it
-/// off, from one run to the next); this is the average, which `ta_dma_time`'s runs of
-/// quads fit (1/20 cycles).
-const BIN_STRIP_DISPLAY: u64 = 80;
+/// The display fetches the framebuffer in bursts, and a burst holds the TA's writes to
+/// video memory (a strip partition's registering, an End Of List's write-out) while it
+/// runs; single triangles, sprites and modifier volume triangles go on through them.
+/// `hil/tests/ta_strip_phase`, VGA: uncached CPU reads of texture memory from line 100 on
+/// are held now and then, on a grid of [`BURST_EVERY`] cycles (from a place fixed in each
+/// field, not in each line: 7.52 a line), only between [`BURST_FROM`] and [`BURST_TO`]
+/// cycles into a picture line (none in the blanking), so 5 or 6 a line by where the grid
+/// falls (6 every ~58 lines: the line sweep's strips started there are slowed less); an
+/// empty list's End Of List (20 x 15 tiles, 1,142 cycles) sent every 40 cycles across two
+/// lines takes 1,142, ~1,300 or ~1,480 by how many bursts come while it runs, held
+/// [`BURST_HOLD`] by each (the rest of one already running). Strips lose 16% over a line.
+/// Cycles of a VGA line; other modes scaled by their line's length.
+pub const BURST_EVERY: f64 = 843.36;
+pub const BURST_FROM: f64 = 1150.0;
+pub const BURST_TO: f64 = 5800.0;
+pub const BURST_HOLD: u64 = 165;
+/// Where the grid is at the start of a field's line 0 (cycles).
+pub const BURST_PHASE: f64 = 780.0;
 /// What a strip partition of more than one tile costs the binner after its last tile
-/// (cycles): unseen in `ta_clip_time`, which bins one object, but `ta_dma_time`'s runs of
-/// one-tile-high quads take it.
-const STRIP_END: u64 = 80;
+/// (cycles), the display's bursts aside: unseen in `ta_clip_time`, which bins one object,
+/// but `ta_dma_time`'s and `ta_list_time`'s runs of one-tile-high quads take it (fitted
+/// with the bursts over the four TA probes).
+const STRIP_END: u64 = 65;
 
 /// Words a stored polygon vertex has at most: x, y, z and four per volume.
 const VERTEX_WORDS: usize = 11;
@@ -324,8 +338,19 @@ pub struct Ta {
     bin_free: u64,
     /// The time of the parameter being taken (cycles; `None`: no time, all at once).
     now: Option<u64>,
-    /// The display reads the framebuffer (`FB_R_CTRL` bit 0), which slows strips.
-    pub display: bool,
+    /// When the display reads the picture's lines, which slows strips: from each cycle
+    /// on, whether it does, in order (set by `crate::system` from the SPG); and what that
+    /// was worked out from, and until when it holds.
+    #[serde(default)]
+    pub reads: Vec<(u64, bool)>,
+    #[serde(default)]
+    pub reads_key: ([u32; 5], u64),
+    /// The registers `reads` follows are to be looked at again (a list init).
+    #[serde(default)]
+    pub reads_check: bool,
+    /// The cycles the display's fetch bursts start at, in order ([`BURST_HOLD`]).
+    #[serde(default)]
+    pub bursts: Vec<u64>,
     /// Words the front end has taken since it last finished an object ([`Ta::fe_room`]).
     ahead: usize,
     /// Objects handed to the binner since the list init ([`Job::id`]).
@@ -439,7 +464,10 @@ impl Ta {
             jobs: Default::default(),
             bin_free: 0,
             now: None,
-            display: false,
+            reads: Vec::new(),
+            reads_key: ([0; 5], 0),
+            reads_check: true,
+            bursts: Vec::new(),
             ahead: 0,
             job_ids: 0,
             pending: Vec::new(),
@@ -647,6 +675,53 @@ impl Ta {
         }
     }
 
+    /// Whether the display reads the picture's lines at cycle `t` ([`Ta::reads`]), and
+    /// the cycle that may change at.
+    pub fn reading(&self, t: u64) -> (bool, u64) {
+        let i = self.reads.partition_point(|&(c, _)| c <= t);
+        let until = self.reads.get(i).map_or(u64::MAX, |r| r.0);
+        (i > 0 && self.reads[i - 1].1, until)
+    }
+
+    /// How long `c` of work started at `t` takes with the display's bursts: held
+    /// [`BURST_HOLD`] by each that starts while it runs, and the rest of one running at
+    /// `t`; all in 1/20 cycles. `at`: an index into [`Ta::bursts`] at or before the first
+    /// burst not over by `t`, moved on.
+    #[inline]
+    pub fn held(&self, at: &mut usize, t: u64, c: u64) -> u64 {
+        // (Most work ends before the next burst.)
+        match self.bursts.get(*at) {
+            Some(&b) if b * 20 >= t + c => c,
+            None => c,
+            _ => self.held_slow(at, t, c),
+        }
+    }
+
+    #[inline(never)]
+    fn held_slow(&self, at: &mut usize, t: u64, mut c: u64) -> u64 {
+        let hold = BURST_HOLD * 20;
+        while self.bursts.get(*at).is_some_and(|&b| b * 20 + hold <= t) {
+            *at += 1;
+        }
+        while let Some(&b) = self.bursts.get(*at) {
+            let b = b * 20;
+            if b <= t {
+                c += b + hold - t;
+            } else if b < t + c {
+                c += hold;
+            } else {
+                break;
+            }
+            *at += 1;
+        }
+        c
+    }
+
+    /// The index of the first of [`Ta::bursts`] not over by cycle `t`.
+    pub fn burst_index(&self, t: u64) -> usize {
+        self.bursts.partition_point(|&b| b + BURST_HOLD <= t)
+    }
+
     /// Whether tile `ti` of `list` holds entries, none of them from the object before job
     /// `id` ([`ARRAY_MOVE`]).
     fn stale(&self, list: usize, ti: usize, id: u32) -> bool {
@@ -665,16 +740,30 @@ impl Ta {
     fn run_job(&mut self, vram: &mut Vram, mut job: Job, until: u64) -> Option<Job> {
         {
             let across = self.cfg.tile_x_max + 1;
+            // The display's next burst ([`Ta::held`]), for a strip.
+            let strip = matches!(job.kind, JobKind::Strip { .. });
+            let mut burst = 0;
             let mut time = match job.time {
-                Some(t) => t,
+                Some(t) => {
+                    if strip {
+                        burst = self.burst_index(t / 20);
+                    }
+                    t
+                }
                 None => {
-                    let mut t = job.ready.max(self.bin_free) + BIN_START * 20;
+                    let t0 = job.ready.max(self.bin_free);
+                    let mut t = t0 + if strip {
+                        burst = self.burst_index(t0 / 20);
+                        self.held(&mut burst, t0, BIN_START * 20)
+                    } else {
+                        BIN_START * 20
+                    };
                     let first = (job.r.y0 * across + job.r.x0) as usize;
                     if matches!(job.kind, JobKind::Array { .. }) && self.stale(job.list, first, job.id) {
                         t += ARRAY_MOVE * 20;
                     }
                     if matches!(job.kind, JobKind::Array { slow: true, .. }) {
-                        t += if self.display { SLOW_DISPLAY * 20 } else { 0 };
+                        t += if self.reading(t / 20).0 { SLOW_DISPLAY * 20 } else { 0 };
                     }
                     t
                 }
@@ -699,10 +788,16 @@ impl Ta {
                     JobKind::Array { slow: true, .. } => BIN_SLOW,
                     JobKind::Array { .. } if merged || stale => BIN_MERGE,
                     JobKind::Array { .. } => BIN_ARRAY,
-                    JobKind::Strip { .. } if job.done < STRIP_FAST => BIN_STRIP_FAST,
-                    JobKind::Strip { .. } if self.display => BIN_STRIP_DISPLAY,
-                    JobKind::Strip { .. } if stale || last_was_us => BIN_STRIP_USED,
-                    JobKind::Strip { .. } => BIN_STRIP,
+                    JobKind::Strip { .. } => {
+                        let c = if job.done < STRIP_FAST {
+                            BIN_STRIP_FAST
+                        } else if stale || last_was_us {
+                            BIN_STRIP_USED
+                        } else {
+                            BIN_STRIP
+                        };
+                        self.held(&mut burst, time, c)
+                    }
                 };
                 job.done += 1;
                 if x == job.r.x1 {
@@ -713,7 +808,7 @@ impl Ta {
                 }
             }
             if matches!(job.kind, JobKind::Strip { .. }) && job.done > 1 {
-                time += STRIP_END * 20;
+                time += self.held(&mut burst, time, STRIP_END * 20);
             }
             self.bin_free = time;
         }

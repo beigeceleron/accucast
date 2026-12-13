@@ -26,6 +26,9 @@
  * shape: tiny (inside one tile), row (one tile high, the screen wide), full (the whole
  * screen, a quad). The lists are never rendered.
  *
+ * The TA cases (ch2_ta, sq_ta, eol) start as SPG_STATUS turns to line 100 (since
+ * 2026-12-13: before, wherever the frame was, and the display's fetches fell differently).
+ *
  *   make -C hil/tests/ta_dma_time
  *   hil/tools/spg_fetch.sh hil/tests/ta_dma_time/ta_dma_time.elf log.txt out.txt
  *   grep -a '^DT ' out.txt > hil/hw/ta_dma_time.txt
@@ -117,7 +120,18 @@ static void build_list(const char *shape, int k) {
     list_len = at + 32;
 }
 
+/* Every TA case (not the texture memory ones) starts as SPG_STATUS turns to line 100,
+ * inside the picture's lines (VGA 40-519), so that the display's fetches, which hold the
+ * TA's strips (ta_strip_phase), meet it at the same place on the console and in the
+ * emulator. */
+#define SPG_STATUS_AT R32(0xA05F810Cu)
+static void at_line(void) {
+    while((SPG_STATUS_AT & 0x3FF) == 100) {}
+    while((SPG_STATUS_AT & 0x3FF) != 100) {}
+}
+
 static void ta_init(void) {
+    at_line();
     ISTERR = 0xFFFFFFFFu;
     ISTNRM = END_OP | END_CH2;
     TA_LIST_INIT = 0x80000000u;

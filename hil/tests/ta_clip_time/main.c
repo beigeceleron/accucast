@@ -34,6 +34,10 @@
  *   grep -a '^D[CK] ' out.txt > hil/hw/ta_clip_time.txt
  *
  * ta_clip_time_emu.elf prints the lines instead, for the emulator.
+ *
+ * Each case's sends start as SPG_STATUS turns to a new line from 101 to 400 (since
+ * 2026-12-13: before, wherever the frame was, and the display's fetches, which hold
+ * strips, fell differently).
  */
 #include <kos.h>
 #include <dc/pvr.h>
@@ -231,7 +235,19 @@ static uint32_t __attribute__((noinline)) send_split(uint32_t src, uint32_t d) {
     return t1 - t;
 }
 
+/* Every TA case starts as SPG_STATUS turns to a new line from 101 to 400, inside the
+ * picture's lines (VGA 40-519), so that the display's fetches, which hold the TA's strips
+ * (ta_strip_phase), meet it at the same place in a line on the console and in the
+ * emulator. (Not one line: its 3,288 cases would wait a frame each.) */
+#define SPG_STATUS_AT R32(0xA05F810Cu)
+static void at_line(void) {
+    uint32_t l;
+    do l = SPG_STATUS_AT & 0x3FF; while(l < 100 || l >= 400);
+    while((SPG_STATUS_AT & 0x3FF) == l) {}
+}
+
 static void ta_init(void) {
+    at_line();
     ISTERR = 0xFFFFFFFFu;
     ISTNRM = END_OP;
     TA_LIST_INIT = 0x80000000u;

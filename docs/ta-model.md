@@ -175,17 +175,21 @@ read from when `ISTNRM` bit 7 comes up and from how long the DMA or the stores a
   whole screen (300 tiles) 1,250. A store queue flush or a DMA line waits for room in
   the FIFO, about 12 lines the TA has not taken: a list of full-screen quads holds the
   CPU (or CH2-DMA) to the TA's pace.
-- An End Of List costs about 3.7 cycles a tile of the tile area (`TA_GLOB_TILE_CLIP`):
-  150 cycles for 1x1 tiles, 1,140-1,500 for 20x15, 1,690-2,170 for 32x15; it varies by
-  steps of 160-190 from run to run (other users of texture memory, probably the
-  display's reads). The TA writes the end word into every tile's list.
+- An End Of List costs about 3.2 cycles a tile of the tile area (`TA_GLOB_TILE_CLIP`)
+  and about 100 more: 150-184 cycles for 1x1 tiles, 1,140-1,500 for 20x15, 1,690-2,170
+  for 32x15; it varies by steps of about 165 by where in the frame it runs: the
+  display's fetches (below, `ta_strip_phase`). The TA writes the end word into every
+  tile's list.
 - An End Of List with no list opened since the list init still raises the opaque
   list's bit 7.
 
 The model (`TaClock` with the binner below) holds the probe's times inside the
 console's range or within 5% of its median except where listed in
-`crates/accucast-hil/tests/ta_dma_time.rs` (one: the DMA's end with 64 one-tile quads,
-7% early). Sprites, modifier volumes, 64-byte vertices, headers alone and the other
+`crates/accucast-hil/tests/ta_dma_time.rs`. Since 2026-12-13 the probe starts every TA
+case as `SPG_STATUS` turns to line 100 (the captures before started wherever the frame
+was, and the display's fetches fell where they fell); listed: one-tile-high quads by
+CH2-DMA 4-10% slow, End Of Lists alone (1x1 tiles 34 cycles more on the picture's
+lines than in the blanking; others a burst more or less than the model). Sprites, modifier volumes, 64-byte vertices, headers alone and the other
 lists: `hil/tests/ta_list_time`, below. Not measured: `TA_LIST_INIT` while the TA is
 busy.
 
@@ -213,12 +217,12 @@ every object in the same tiles); the display on and off.
   in a tile whose entries are all older. An array object (triangle, sprite, modifier
   volume triangle) whose first tile is such a tile costs 44 cycles more: triangles by
   turns in tile rows 7 and 9 take 147 cycles each, in row 7 alone 105 (the CPU's pace).
-- With the display reading the framebuffer, a sprite or modifier volume triangle costs
-  about 8 more; strips wait for the display's reads in some runs and not in others: of
-  full-screen quads, the plain ones either way from run to run, the textured two-volume
-  ones every time, the untextured two-volume and float-colour ones never. A strip in
-  tiles that hold entries, the display off, takes 3.4 a tile past its first 44 (1,060
-  cycles a full-screen quad).
+- With the display reading the framebuffer, a sprite or modifier volume triangle in a
+  few tiles costs 5-10 more; full-screen strips are held by the display's fetches by
+  where in the frame they run (`ta_strip_phase`, below: what looked like some formats
+  waiting and others not was where each case fell in the frame). A strip in tiles that
+  hold entries, the display off, takes 3.4 a tile past its first 44 (1,060 cycles a
+  full-screen quad).
 - The front end takes up to 32 words (four lines) past the object being registered,
   however many objects that is: the CPU's stores of sprites (two lines each) run two
   sprites further ahead of the binner than those of quads, and a full-screen quad of
@@ -227,14 +231,65 @@ every object in the same tiles); the display on and off.
   untextured two-volume quads 15-30 more: a cost by the size of the stored parameters
   would fit all three as well; the model has the 32-word limit only.)
 
-The model (`ta::Ta::fe_room`, the job rates, `ARRAY_MOVE`, `SLOW_DISPLAY`) holds the
-probe's 335 times to the console's range (one End Of List step, 192 cycles, either side
-for list ends) or 5% of its median, except 34 listed in
-`crates/accucast-hil/tests/ta_list_time.rs`: strips and the display's reads (14);
-sprites and modifier volume triangles each in a new tile row, 8-12% quick, and modifier
-volume triangles in empty rows about 40 cycles more each than sprites (12); full-screen
-single triangles at 4.2 a tile (4); two small sprite shapes with the display on and a
-volume's stores (4).
+The model (`ta::Ta::fe_room`, the job rates, `ARRAY_MOVE`, `SLOW_DISPLAY`, the
+display's bursts) holds the probe's 335 times to the console's range (one End Of List
+step, 192 cycles, either side for list ends) or 5% of its median, except 43 listed in
+`crates/accucast-hil/tests/ta_list_time.rs`. Since 2026-12-13 every case starts as
+`SPG_STATUS` turns to line 100; the earlier captures started wherever the frame was, so
+a display-on case could fall in the blanking (single triangles in tile row 7: the same
+time display on and off then, 9% more on line 100 now). Listed: 64-byte vertices 5-7%
+quick (6); sprites and modifier volume triangles each in a new tile row, and modifier
+volume triangles in empty rows about 40 cycles more each than sprites (16); small
+single triangles, sprites and modifier volume triangles in tiles that hold entries on
+the picture's lines, 5-15% slower than with the display off, which the model does not
+have (13, and two display off at the End Of List's new 3.2 a tile); 64 one-tile-high
+quads in a row; full-screen single triangles at 4.2 a tile (4); a volume's stores (2).
+
+## The display's fetches (`hil/tests/ta_strip_phase`, 2026-12-13)
+
+`ta_list_time`'s full-screen strips with the display on took 17% longer in some
+repeats than in others, the same ones in every run: its program starts after a vertical
+blank, so each case falls at the same place in the frame every run. `ta_strip_phase`
+starts full-screen quads (32- and 64-byte vertices, k = 1, 16, 64), one-tile-high quads,
+single triangles, sprites and modifier volume triangles at every 6th line of the frame,
+twice a run, three console runs (`hil/hw/ta_strip_phase*.txt`):
+
+- Started in VGA's vertical blanking (lines 0-36 and 522-524) a strip takes its
+  display-off time; started on the picture's lines (`VO_STARTY` 40 on, `FB_R_SIZE`'s
+  480) 16% longer, every vertex format alike (about 880 cycles a line). Every ~58 lines
+  a few lines are slowed less (one quad: 1 hold instead of 2).
+- Single triangles, sprites and modifier volume triangles over the whole screen are not
+  slowed; only their End Of List is, by about 150 cycles.
+- An empty list's End Of List (20 x 15 tiles) sent every 40 cycles across two lines
+  from line 100 takes 1,142, about 1,300 or about 1,480 cycles: held by none, one or two
+  bursts, each about 165 cycles (ending gradually where it starts inside one). With 1x1
+  tiles 180 cycles everywhere on the picture's lines.
+- Uncached CPU reads of texture memory, one after another for 64 lines from line 100,
+  are held 70-120 cycles now and then: on a grid of 843.36 cycles (7.52 a VGA line, not
+  locked to the line but the same from field to field), only between about 1,150 and
+  5,900 cycles into a line, none in the blanking; about half the grid's places hold a
+  CPU read (by bank?).
+
+The model (`ta::BURST_*`, `system::update_reads`): the display fetches the framebuffer
+in bursts on that grid, from a place fixed in each field (`BURST_PHASE` at line 0),
+kept between `BURST_FROM` (1,150) and `BURST_TO` (5,800) cycles of each picture line;
+each holds the TA's writes to video memory 165 cycles (the rest of it for work that
+starts inside one): a strip's work (start, tiles, end) and an End Of List's write-out
+of its tiles (`TaClock::END_TILE_20`, 3.2 a tile; its first 100 cycles not). Single
+triangles, sprites and modifier volume triangles go on through them. Other modes scale
+the grid by their line's length (measured on VGA only). The phase and the window's
+ends are fitted over the four TA probes; CPU reads of texture memory are not held
+(texture DMA is slowed too: a 4 KB CH2-DMA, 1,452-1,620 cycles unpinned, 1,414 every
+time from line 100's start). `crates/accucast-hil/tests/ta_strip_phase.rs` holds the
+line sweep to the console's range or 5% at each start line (or the range two steps
+either side: the ~58-line pattern is the grid's, but not to the line), with six listed
+cases (64-byte vertices, one-tile-high quads, the stores of full-screen quads, one
+burst more at a few lines).
+
+Open: small single triangles, sprites and modifier volume triangles in tiles that hold
+entries are 5-15% slower on the picture's lines (`ta_list_time`), full-screen ones not;
+the 1x1 End Of List's 34 cycles; what the grid is (843 cycles is 114 pixel clocks; 1,280
+bytes a line over 7.52 bursts is 170 bytes).
 
 ## The binner (`hil/tests/ta_clip_time`, 2026-12-09)
 
@@ -254,9 +309,10 @@ own inside rectangle); then it reads which tiles the polygon is in. Three consol
   entry takes 4 a tile.
 - A strip of two or six triangles takes 2 a tile for its first ~44 tiles, then 3.15 on
   average: it pauses now and then (about every 50 cycles, in time, not by tile).
-- With the display reading the framebuffer, strips also wait for its reads of texture
-  memory, by 0-150 tiles' worth from run to run; triangles do not. With `FB_R_CTRL` bit 0
-  clear the strip times repeat to a tile.
+- With the display reading the framebuffer, strips also wait for its fetches, by 0-150
+  tiles' worth from run to run in the first captures (by where in the frame each
+  started; `ta_strip_phase`); triangles do not. With `FB_R_CTRL` bit 0 clear the strip
+  times repeat to a tile.
 - The front end waits for the binner only to hand it the next object: the quad's two
   triangles sent as two strips, with the change after the second, leave the first
   triangle whole and the second clipped from its first tile until the change comes
@@ -268,14 +324,15 @@ tile at the rates above, and a clip change taken by the front end applies from t
 tile. The front end goes on while the binner works within the limits `ta_list_time`
 found (below): 32 words past the object being registered, and a control parameter (a
 header, a user clip) only once no finished object waits for the binner, which is what
-`two` shows. With the display on, a
-strip's tiles past the 44th cost 4.0 cycles, the average that `ta_dma_time`'s runs of
-quads (display on) need, and a strip of more than one tile 80 more at its end (runs of
-one-tile-high quads); the FIFO that the front end's taking of the next object's
-vertices leaves is 8 lines. Held by `crates/accucast-hil/tests/ta_clip_time.rs`: all
-triangle cases to the console's range or 5%, strips with the display off within 20
-registrations or 8%, with it on within the console's range widened by 20, nine listed
-misses (the display's reads, a strip's pauses). Without times (`Ta::feed`, the replay
+`two` shows. A strip's work (its start, tiles and end) waits for the display's fetch
+bursts (`ta_strip_phase`, below), and a strip of more than one tile costs 65 more at
+its end (runs of one-tile-high quads); the FIFO that the front end's taking of the next
+object's vertices leaves is 8 lines. Held by `crates/accucast-hil/tests/ta_clip_time.rs`:
+all triangle cases to the console's range or 5%, strips with the display off within 20
+registrations or 8%, with it on within the console's range widened by 20. Since
+2026-12-13 every case starts as `SPG_STATUS` turns to a new line from 101 to 400; twelve
+listed misses, strips on the picture's lines that the console registers 5-15% further
+than the model by `d` (the bursts at the start of a line). Without times (`Ta::feed`, the replay
 tests) every object is registered at once, as before.
 
 `user_clip` itself: the console's three runs of the scene (its records' tiles, `DK`

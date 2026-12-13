@@ -78,8 +78,9 @@ impl TaClock {
     const VERTEX: u64 = 16;
     const PARAM: u64 = 16;
     const END: u64 = 100;
-    /// 3.7 a tile, in 1/20s.
-    const END_TILE_20: u64 = 74;
+    /// 3.2 a tile, in 1/20s, the display's bursts aside (`hil/tests/ta_strip_phase`: an
+    /// empty list's End Of List, 1x1 tiles 180 cycles and 20 x 15 1,142, between bursts).
+    const END_TILE_20: u64 = 64;
 
     /// The first cycle from `at` a line can go into the FIFO.
     fn ready(&mut self, at: u64) -> u64 {
@@ -117,6 +118,86 @@ impl TaClock {
     fn spend(&mut self, c: u64) {
         self.free += c;
     }
+}
+
+/// The lines of each field the display reads the framebuffer on: the first of each
+/// (`VO_STARTY`), and how many (`FB_R_SIZE`'s, twice each with line doubling).
+fn picture_lines(regs: &RegDump) -> ([u64; 2], u64) {
+    let (starty, fb_r_ctrl) = (regs.get(r::VO_STARTY), regs.get(r::FB_R_CTRL));
+    let lines = (((regs.get(r::FB_R_SIZE) >> 10) & 0x3FF) as u64 + 1) << (fb_r_ctrl >> 1 & 1);
+    ([(starty & 0x3FF) as u64, (starty >> 16 & 0x3FF) as u64], lines)
+}
+
+/// How far ahead [`update_reads`] works out the display's reads (cycles: two frames and
+/// more), and how far back it keeps them.
+const READS_AHEAD: u64 = 8_000_000;
+const READS_BEHIND: u64 = 1_000_000;
+
+/// Bring the TA's [`Ta::reads`] and [`Ta::bursts`] up to date: when the display reads the
+/// picture's lines and fetches, from a little before now to [`READS_AHEAD`] on; worked
+/// out again when the registers they follow have changed at a list init, and carried on
+/// from where they end when now is half way there (`drain_fifo` calls it then).
+fn update_reads(dc: &Dreamcast, ta: &mut Ta) {
+    ta.reads_check = false;
+    let regs = RegDump(&dc.holly[HOLLY_PVR..HOLLY_PVR + r::PVR_REG_DUMP_SIZE]);
+    let key = [r::FB_R_CTRL, r::VO_STARTY, r::FB_R_SIZE, r::SPG_LOAD, r::SPG_CONTROL].map(|a| regs.get(a));
+    let now = dc.now();
+    let fresh = ta.reads_key.0 != key;
+    if !fresh && now + READS_AHEAD / 2 < ta.reads_key.1 {
+        return;
+    }
+    let keep = now.saturating_sub(READS_BEHIND);
+    let (lo, end) = (if fresh { keep } else { ta.reads_key.1 }, now + READS_AHEAD);
+    if fresh {
+        ta.reads.clear();
+        ta.bursts.clear();
+    } else {
+        // (What is past: the bursts before `keep`, the reads' changes but the one in force.)
+        let i = ta.bursts.partition_point(|&b| b < keep);
+        ta.bursts.drain(..i);
+        let j = ta.reads.partition_point(|r| r.0 <= keep);
+        ta.reads.drain(..j.saturating_sub(1));
+    }
+    if key[0] & 1 == 0 {
+        ta.reads_key = (key, u64::MAX);
+        return;
+    }
+    let (first, lines) = picture_lines(&regs);
+    let mut t = lo;
+    while t < end {
+        let (r, next) = dc.spg.window_at(t, first, lines);
+        if ta.reads.last().is_none_or(|l| l.1 != r) {
+            ta.reads.push((t, r));
+        }
+        t = next;
+    }
+    // The display's fetch bursts on the picture's lines (`crate::ta::BURST_EVERY`): a
+    // grid from each field's start, kept between `BURST_FROM` and `BURST_TO` of a line.
+    let lc = dc.spg.line_cycles();
+    let scale = lc / crate::timing::VGA_LINE;
+    let (every, from, to, phase) = (crate::ta::BURST_EVERY * scale, crate::ta::BURST_FROM * scale, crate::ta::BURST_TO * scale, crate::ta::BURST_PHASE * scale);
+    let bursts = &mut ta.bursts;
+    let (lo_t, hi_t) = (lo as f64, end as f64);
+    dc.spg.field_starts(lo, end, |second, field, next| {
+        let k0 = first[second as usize] as f64;
+        let grid = field + phase;
+        // The first of the field's picture lines that ends after `lo`.
+        let mut k = ((lo_t - to - field) / lc - k0).floor().max(0.0);
+        while k < lines as f64 {
+            let start = field + (k0 + k) * lc;
+            if start >= hi_t || start >= next {
+                break;
+            }
+            let (a, z) = ((start + from).max(lo_t), (start + to).min(hi_t));
+            let mut b = grid + ((a - grid) / every).ceil() * every;
+            while b < z {
+                bursts.push(b.round() as u64);
+                b += every;
+            }
+            k += 1.0;
+        }
+    });
+    ta.reads_key = (key, end);
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -287,6 +368,12 @@ impl System {
         }
         .with_regs(self.reg(r::TA_GLOB_TILE_CLIP), self.reg(r::TA_ALLOC_CTRL));
         let mut ta = Ta::new(cfg);
+        // (The display's reads and bursts carry on; their registers are looked at again.)
+        if let Some(old) = self.ta.as_mut() {
+            ta.reads = std::mem::take(&mut old.reads);
+            ta.bursts = std::mem::take(&mut old.bursts);
+            ta.reads_key = old.reads_key;
+        }
         ta.list_init(&mut self.dc.vram);
         self.dc.ta_poly.clear();
         self.ta = Some(ta);
@@ -310,9 +397,10 @@ impl System {
             self.dc.ta_poly.clear();
             return;
         };
+        if ta.reads_check || self.dc.now() + READS_AHEAD / 2 >= ta.reads_key.1 {
+            update_reads(&self.dc, ta);
+        }
         let words = &self.dc.ta_poly;
-        let o = HOLLY_PVR + r::FB_R_CTRL as usize;
-        ta.display = self.dc.holly[o] & 1 != 0;
         let mut at = 0;
         while at < words.len() {
             let w0 = words[at];
@@ -324,7 +412,11 @@ impl System {
             if w0 >> 29 == 0 {
                 // End Of List: once the binner is done, the tile area's ends are written.
                 c.free = c.free.max(ta.bin_done_at(&mut self.dc.vram));
-                c.spend(TaClock::END + ta.cfg.tiles() as u64 * TaClock::END_TILE_20 / 20);
+                // (Its tiles' write-out, after `END`, waits for the display's bursts.)
+                c.spend(TaClock::END);
+                let tiles = ta.cfg.tiles() as u64 * TaClock::END_TILE_20;
+                let held = ta.held(&mut ta.burst_index(c.free), c.free * 20, tiles);
+                c.spend(held.div_ceil(20));
                 ta.feed_at(&mut self.dc.vram, &words[at..at + n], c.free);
             } else {
                 // The front end may first wait for the binner (`fe_room`): the parameter's
@@ -498,12 +590,10 @@ impl System {
         // doubling (`hil/tests/pvr_timing` round 13: PAL's renders are slowed from count 90
         // to 570 interlaced and line 45 to 285 at 240 lines, VGA's 320x240 from 40 to 520;
         // not `SPG_VBLANK`'s range).
-        let regs = RegDump(&self.dc.holly[HOLLY_PVR..HOLLY_PVR + r::PVR_REG_DUMP_SIZE]);
-        let (starty, fb_r_ctrl) = (regs.get(r::VO_STARTY), regs.get(r::FB_R_CTRL));
-        let lines = (((regs.get(r::FB_R_SIZE) >> 10) & 0x3FF) as u64 + 1) << (fb_r_ctrl >> 1 & 1);
+        let (first, lines) = picture_lines(&RegDump(&self.dc.holly[HOLLY_PVR..HOLLY_PVR + r::PVR_REG_DUMP_SIZE]));
         let reading = |t: u64| {
             let (k, second) = spg.field_line_at(t);
-            let first = (if second { starty >> 16 } else { starty } & 0x3FF) as u64;
+            let first = first[second as usize];
             c.display && k >= first && k < first + lines
         };
         // (And as often as the lines come: `timing::VGA_LINE` cycles apart on VGA.)
