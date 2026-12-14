@@ -29,10 +29,6 @@ const UNMODELLED: &[(&str, &str)] = &[
     ("mod tm row k=64 vol=k n=4192 l10", "objects in a new tile row each"),
     ("mod om row k=16 vol=1 off n=1568 l8", "objects in a new tile row each"),
     ("mod om row k=16 vol=k off n=1120 l8", "objects in a new tile row each"),
-    // 64 one-tile-high quads in one row, the display on: 8% slow (with it off, right: the
-    // display's bursts hold them more than the console's).
-    ("poly op row7 k=64 n=8256 l7", "strips in one row"),
-    ("poly op row7 k=64 n=8256 s", "strips in one row"),
     // 64 modifier volume triangles in one tile row, one volume, the display on: 5% slow
     // (`ta_small_phase`: on the picture's lines the console's 5% longer, here 11%).
     ("mod om row7 k=64 vol=k n=4192 s", "one-row volumes on the picture's lines"),

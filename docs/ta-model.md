@@ -187,8 +187,9 @@ The model (`TaClock` with the binner below) holds the probe's times inside the
 console's range or within 5% of its median except where listed in
 `crates/accucast-hil/tests/ta_dma_time.rs`. Since 2026-12-13 the probe starts every TA
 case as `SPG_STATUS` turns to line 100 (the captures before started wherever the frame
-was, and the display's fetches fell where they fell); listed: one-tile-high quads by
-CH2-DMA 4-10% slow, End Of Lists alone (1x1 tiles 34 cycles more on the picture's
+was, and the display's fetches fell where they fell); listed: lists of a few
+one-tile-high quads, whose list end is 5-16% late (on the console one row quad's list
+ends when a one-tile quad's does), End Of Lists alone (1x1 tiles 34 cycles more on the picture's
 lines than in the blanking; others a burst more or less than the model). Sprites, modifier volumes, 64-byte vertices, headers alone and the other
 lists: `hil/tests/ta_list_time`, below. Not measured: `TA_LIST_INIT` while the TA is
 busy.
@@ -257,13 +258,12 @@ every object in the same tiles); the display on and off.
 
 The model (`ta::Ta::fe_room`, the job rates, `ARRAY_MOVE`, the display's bursts) holds
 the probe's 335 times to the console's range (one End Of List step, 192 cycles, either
-side for list ends) or 5% of its median, except 15 listed in
+side for list ends) or 5% of its median, except 13 listed in
 `crates/accucast-hil/tests/ta_list_time.rs`. Since 2026-12-13 every case starts as
 `SPG_STATUS` turns to line 100; the earlier captures started wherever the frame was, so
 a display-on case could fall in the blanking (single triangles in tile row 7: the same
 time display on and off then, 9% more on line 100 now). Listed: the list ends of sprites
-and modifier volume triangles each in a new tile row (9); 64 one-tile-high quads in a
-row with the display on (2); 64 modifier volume triangles in one row, one volume, with
+and modifier volume triangles each in a new tile row (9); 64 modifier volume triangles in one row, one volume, with
 the display on (2, as in `ta_small_phase`); one volume of 64 triangles each in a new row,
 its stores (2).
 
@@ -296,7 +296,7 @@ The model (`ta::BURST_*`, `system::update_reads`): the display fetches the frame
 in bursts on that grid, from a place fixed in each field (`BURST_PHASE` at line 0),
 kept between `BURST_FROM` (1,150) and `BURST_TO` (5,800) cycles of each picture line;
 each holds the TA's writes to video memory 165 cycles (the rest of it for work that
-starts inside one): a strip's work (start, tiles, end) and an End Of List's write-out
+starts inside one): the strips' write queue (below) and an End Of List's write-out
 of its tiles (`TaClock::END_TILE_20`, 3.2 a tile; its first 100 cycles not). Single
 triangles, sprites and modifier volume triangles go on through them but for their start
 (`ta_small_phase`, below). Other modes scale
@@ -305,11 +305,41 @@ ends are fitted over the four TA probes; CPU reads of texture memory are not hel
 (texture DMA is slowed too: a 4 KB CH2-DMA, 1,452-1,620 cycles unpinned, 1,414 every
 time from line 100's start). `crates/accucast-hil/tests/ta_strip_phase.rs` holds the
 line sweep to the console's range or 5% at each start line (or the range two steps
-either side: the ~58-line pattern is the grid's, but not to the line), with two listed
-cases (one-tile-high quads, one burst more at a few lines).
+either side: the ~58-line pattern is the grid's, but not to the line), with one listed
+case (one full-screen quad, one burst more at a few lines).
 
 Open: the 1x1 End Of List's 34 cycles; what the grid is (843 cycles is 114 pixel
 clocks; 1,280 bytes a line over 7.52 bursts is 170 bytes).
+
+## The strips' write queue (2026-12-13)
+
+A model in which the display's bursts held the binner's strip work (its start, each
+tile, its end) had 64 one-tile-high quads in one tile row 8% slow with the display on
+(`ta_list_time`, row 7: the console's 1% slower than with it off, 9,030 cycles of
+stores against 8,928) and the same quads by CH2-DMA 6%; and in `ta_clip_time` it held
+13 cases (one full-screen quad, a burst near its end) that the console does not: there
+a quad's tiles are registered by `d` as with the display off (598 of 600 at `d` = 860
+either way). Yet runs of full-screen quads lose the bursts' whole time (16 quads: 13
+bursts, 2,140 cycles of stores, `ta_strip_phase`), and one-tile-high quads each in a new
+row are held by them.
+
+The model (`ta::WRITE_QUEUE`): the binner registers a strip's tiles at its display-off
+rates (2 cycles for the first 44, then 3.15, or 3.25 in a tile that holds entries) and
+hands each entry to a queue of 48 that writes it to video memory at 3.15 or 3.25; the
+strip's parameters go to the queue too (56 cycles at its end, 2 a stored word beyond
+the plain format's at its start). The bursts hold the queue's writes, not the binner,
+which waits only when the queue is full; an End Of List starts once the queue is done.
+A burst in one quad fills the queue's slack and is paid at the list's end; full-screen
+quads keep the queue busy, so a run of them fills it and pays every burst; one-row quads
+leave it idle half the time and it catches up. 48 fits best of 48, 64, 96 and 128; 56
+of 50-65. Over the five TA probes: `ta_list_time` (row 7 now right), `ta_dma_time` (the
+k = 64 row pair now right; four-quad rows by store queue, at the console range's edge
+before, now 13% long), `ta_strip_phase` (one-row quads now right), `ta_clip_time` (all
+13 now right), `ta_small_phase` (unchanged). The squared error over the strip cases fell
+from 1,033 to 873 (`ta_list_time`) and from 1,116 to 945 (`ta_dma_time`).
+
+Still open: a list of one to sixteen one-tile-high quads ends 5-16% late (on the console
+one such quad's list ends when a one-tile quad's does, ~100 cycles before the model's).
 
 ## Small objects and the display's fetches (`hil/tests/ta_small_phase`, 2026-12-13)
 
@@ -383,15 +413,16 @@ tile at the rates above, and a clip change taken by the front end applies from t
 tile. The front end goes on while the binner works within the limits `ta_list_time`
 found (below): 32 words past the object being registered, and a control parameter (a
 header, a user clip) only once no finished object waits for the binner, which is what
-`two` shows. A strip's work (its start, tiles and end) waits for the display's fetch
-bursts (`ta_strip_phase`, below), and a strip of more than one tile costs 65 more at
+`two` shows. A strip's tiles go to video memory through a write queue that the
+display's fetch bursts hold (below), and a strip of more than one tile costs 65 more at
 its end (runs of one-tile-high quads); the FIFO that the front end's taking of the next
 object's vertices leaves is 8 lines. Held by `crates/accucast-hil/tests/ta_clip_time.rs`:
 all triangle cases to the console's range or 5%, strips with the display off within 20
 registrations or 8%, with it on within the console's range widened by 20. Since
-2026-12-13 every case starts as `SPG_STATUS` turns to a new line from 101 to 400; twelve
-listed misses, strips on the picture's lines that the console registers 5-15% further
-than the model by `d` (the bursts at the start of a line). Without times (`Ta::feed`, the replay
+2026-12-13 every case starts as `SPG_STATUS` turns to a new line from 101 to 400. The
+13 cases where a model that held the binner itself by the bursts registered 5-15% fewer
+tiles than the console by `d` (a burst near the quad's end) are right with the write
+queue; none is listed. Without times (`Ta::feed`, the replay
 tests) every object is registered at once, as before.
 
 `user_clip` itself: the console's three runs of the scene (its records' tiles, `DK`

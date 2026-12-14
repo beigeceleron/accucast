@@ -284,8 +284,9 @@ pub const BIN_START: u64 = 22;
 /// small objects that leave the binner time over (half a row, 2 x 2 tiles) not at all.
 const ARRAY_MOVE: u64 = 44;
 /// What the binner takes at an object's start for each word of its stored parameters
-/// beyond a header of 3 words and vertices of 4 (x, y, z, a packed colour), held by the
-/// display's bursts (1/20 cycles). `hil/tests/ta_list_time`, full-screen quads, k = 64:
+/// beyond a header of 3 words and vertices of 4 (x, y, z, a packed colour), and a strip's
+/// write queue as much ([`WRITE_QUEUE`]); an array object's held by the display's bursts
+/// (1/20 cycles). `hil/tests/ta_list_time`, full-screen quads, k = 64:
 /// over those of 32-byte vertices (19 words stored), untextured two-volume quads (25)
 /// take 17 cycles more each, textured float-colour quads (64-byte vertices, 27) 52, and
 /// textured two-volume quads (64-byte, 41) 93: about 1 a word of the CPU's beyond 32
@@ -297,9 +298,9 @@ const STORE_WORD: u64 = 40;
 pub const AHEAD_WORDS: usize = 32;
 pub const CLIP_TAKES: u64 = 0;
 /// The display fetches the framebuffer in bursts, and a burst holds the TA's writes to
-/// video memory (a strip partition's registering, an End Of List's write-out) while it
-/// runs; array objects' tiles (single triangles, sprites, modifier volume triangles) go
-/// on through them, but not their start ([`ARRAY_MOVE`]).
+/// video memory (the strips' write queue, [`WRITE_QUEUE`]; an End Of List's write-out)
+/// while it runs; array objects' tiles (single triangles, sprites, modifier volume
+/// triangles) go on through them, but not their start ([`ARRAY_MOVE`]).
 /// `hil/tests/ta_strip_phase`, VGA: uncached CPU reads of texture memory from line 100 on
 /// are held now and then, on a grid of [`BURST_EVERY`] cycles (from a place fixed in each
 /// field, not in each line: 7.52 a line), only between [`BURST_FROM`] and [`BURST_TO`]
@@ -316,10 +317,28 @@ pub const BURST_HOLD: u64 = 165;
 /// Where the grid is at the start of a field's line 0 (cycles).
 pub const BURST_PHASE: f64 = 780.0;
 /// What a strip partition of more than one tile costs the binner after its last tile
-/// (cycles), the display's bursts aside: unseen in `ta_clip_time`, which bins one object,
-/// but `ta_dma_time`'s and `ta_list_time`'s runs of one-tile-high quads take it (fitted
-/// with the bursts over the four TA probes).
+/// (cycles): unseen in `ta_clip_time`, which bins one object, but `ta_dma_time`'s and
+/// `ta_list_time`'s runs of one-tile-high quads take it. And what it gives the write
+/// queue then (its parameters?), fitted over the five TA probes.
 const STRIP_END: u64 = 65;
+const STRIP_WRITE: u64 = 56;
+/// A strip's tile entries go to video memory through a write queue of this many: the
+/// binner registers a tile at its own pace (the rates above, `ta_clip_time`'s with the
+/// display off) and waits only when the queue is full; the queue writes each at
+/// [`BIN_STRIP`] or [`BIN_STRIP_USED`], and a strip's parameters ([`STRIP_WRITE`],
+/// [`STORE_WORD`]) between them; the display's bursts hold its writes, not the binner; an
+/// End Of List waits for it to be done. On the console a burst near the end of one
+/// full-screen quad does not delay its tiles (`ta_clip_time`, display on and off alike:
+/// the 13 cases the bursts held in the model are right with it); one-tile-high quads in
+/// one row lose 1% with the display on, not the 8% of a model that held the binner
+/// (`ta_list_time`, `ta_dma_time`: the queue is idle half the time and catches up); runs
+/// of full-screen quads, whose queue never catches up, still lose the bursts' 16%
+/// (`ta_strip_phase`). 48 fits best of 48, 64, 96 and 128.
+const WRITE_QUEUE: usize = 48;
+
+fn write_queue() -> Vec<u64> {
+    vec![0; WRITE_QUEUE]
+}
 
 
 /// Words a stored polygon vertex has at most: x, y, z and four per volume.
@@ -399,6 +418,15 @@ pub struct Ta {
     /// Object list blocks linked since the list init ([`BLOCK_LINK`]).
     #[serde(default)]
     links: u64,
+    /// When each of the write queue's last [`WRITE_QUEUE`] tile entries is written (1/20
+    /// cycles), by [`Ta::wq_n`] modulo [`WRITE_QUEUE`]; and when it is done with all it
+    /// has been given.
+    #[serde(default = "write_queue")]
+    wq: Vec<u64>,
+    #[serde(default)]
+    wq_n: u32,
+    #[serde(default)]
+    wq_last: u64,
 }
 
 /// `ISTERR` bit 2: the parameters reached `TA_ISP_LIMIT`.
@@ -514,6 +542,9 @@ impl Ta {
             ahead: 0,
             job_ids: 0,
             links: 0,
+            wq: write_queue(),
+            wq_n: 0,
+            wq_last: 0,
             pending: Vec::new(),
             ignored: 0,
             list_done: Vec::new(),
@@ -702,7 +733,7 @@ impl Ta {
     /// When the binner is done with all it has been given, in cycles (rounded up).
     pub fn bin_done_at(&mut self, vram: &mut Vram) -> u64 {
         self.finish(vram);
-        self.bin_free.div_ceil(20)
+        self.bin_free.max(self.wq_last).div_ceil(20)
     }
 
     /// Register the tiles whose turn comes before `until` (1/20 cycles).
@@ -753,6 +784,12 @@ impl Ta {
         c
     }
 
+    /// The write queue takes `c` of writes at `t` (1/20 cycles), after those before.
+    fn write(&mut self, t: u64, c: u64) {
+        let w = t.max(self.wq_last);
+        self.wq_last = w + self.held(&mut self.burst_index(w / 20), w, c);
+    }
+
     /// The index of the first of [`Ta::bursts`] not over by cycle `t`.
     pub fn burst_index(&self, t: u64) -> usize {
         self.bursts.partition_point(|&b| b + BURST_HOLD <= t)
@@ -776,28 +813,22 @@ impl Ta {
     fn run_job(&mut self, vram: &mut Vram, mut job: Job, until: u64) -> Option<Job> {
         {
             let across = self.cfg.tile_x_max + 1;
-            // The display's next burst ([`Ta::held`]), for a strip.
-            let strip = matches!(job.kind, JobKind::Strip { .. });
-            let mut burst = 0;
             let mut time = match job.time {
-                Some(t) => {
-                    if strip {
-                        burst = self.burst_index(t / 20);
-                    }
-                    t
-                }
+                Some(t) => t,
                 None => {
                     let t0 = job.ready.max(self.bin_free);
                     let first = (job.r.y0 * across + job.r.x0) as usize;
-                    burst = self.burst_index(t0 / 20);
                     if let JobKind::Strip { extra, .. } = job.kind {
-                        // The start held as the tiles are.
-                        t0 + self.held(&mut burst, t0, BIN_START * 20 + STORE_WORD * extra as u64)
+                        // The stored words beyond the plain format's are written by the
+                        // write queue ([`WRITE_QUEUE`]); the binner goes on meanwhile.
+                        let words = STORE_WORD * extra as u64;
+                        self.write(t0, words);
+                        t0 + BIN_START * 20 + words
                     } else {
                         // An array object waits out a burst running when its turn comes,
-                        // and the move to a tile with older entries is held as strips'
-                        // tiles are ([`ARRAY_MOVE`]).
-                        let b = &mut burst;
+                        // and the move to a tile with older entries is held as the write
+                        // queue's writes are ([`ARRAY_MOVE`]).
+                        let b = &mut self.burst_index(t0 / 20);
                         let mut t = t0 + self.held(b, t0, 0) + BIN_START * 20;
                         if let JobKind::Array { extra: e @ 1.., .. } = job.kind {
                             t += self.held(b, t, STORE_WORD * e as u64);
@@ -809,6 +840,8 @@ impl Ta {
                     }
                 }
             };
+            // The display's next burst ([`Ta::held`]) for the write queue.
+            let mut wburst = self.burst_index(self.wq_last.max(time) / 20);
             while job.y <= job.r.y1 {
                 if time >= until {
                     job.time = Some(time);
@@ -841,14 +874,16 @@ impl Ta {
                     JobKind::Array { .. } if merged || stale => BIN_MERGE,
                     JobKind::Array { .. } => BIN_ARRAY,
                     JobKind::Strip { .. } => {
-                        let c = if job.done < STRIP_FAST {
-                            BIN_STRIP_FAST
-                        } else if stale || last_was_us {
-                            BIN_STRIP_USED
-                        } else {
-                            BIN_STRIP
-                        };
-                        self.held(&mut burst, time, c)
+                        // The binner hands the entry to the write queue, waiting for room.
+                        let used = stale || last_was_us;
+                        let write = if used { BIN_STRIP_USED } else { BIN_STRIP };
+                        let slot = self.wq_n as usize % WRITE_QUEUE;
+                        let t = (time + if job.done < STRIP_FAST { BIN_STRIP_FAST } else { write }).max(self.wq[slot]);
+                        let w = t.max(self.wq_last);
+                        self.wq_last = w + self.held(&mut wburst, w, write);
+                        self.wq[slot] = self.wq_last;
+                        self.wq_n = self.wq_n.wrapping_add(1);
+                        t - time
                     }
                 };
                 job.done += 1;
@@ -860,7 +895,8 @@ impl Ta {
                 }
             }
             if matches!(job.kind, JobKind::Strip { .. }) && job.done > 1 {
-                time += self.held(&mut burst, time, STRIP_END * 20);
+                self.write(time, STRIP_WRITE * 20);
+                time += STRIP_END * 20;
             }
             self.bin_free = time;
         }

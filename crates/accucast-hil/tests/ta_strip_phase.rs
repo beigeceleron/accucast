@@ -24,8 +24,6 @@ use std::path::Path;
 /// Known misses: (case and time, why), at some start lines or all; one is reported as
 /// now right when it misses at none.
 const UNMODELLED: &[(&str, &str)] = &[
-    // One-tile-high quads, 16 in tile rows 0-15: 5% slow on the picture's lines.
-    ("poly row k=16 l", "one-tile-high quads"),
     // One full-screen quad: one burst more than the console at a few lines.
     ("poly full k=1 l", "one burst more"),
 ];

@@ -24,16 +24,17 @@ const UNMODELLED: &[(&str, &str)] = &[
     ("ch2_tex n=64 d", "polls of ISTNRM held by the transfer's window"),
     ("ch2_tex n=128 d", "polls of ISTNRM held by the transfer's window"),
     ("ch2_ta tiny k=16 n=2112 d", "polls of ISTNRM held by the transfer's window"),
-    // One-tile-high quads by CH2-DMA, started on line 100: 4-10% slow, the DMA's end too
-    // (by store queue they fit: the DMA's pace into the FIFO with the display's bursts?).
-    ("ch2_ta row k=1 n=192 l", "one-tile-high quads by CH2-DMA"),
-    ("ch2_ta row k=4 n=576 d", "one-tile-high quads by CH2-DMA"),
-    ("ch2_ta row k=4 n=576 l", "one-tile-high quads by CH2-DMA"),
-    ("ch2_ta row k=16 n=2112 d", "one-tile-high quads by CH2-DMA"),
-    ("ch2_ta row k=16 n=2112 l", "one-tile-high quads by CH2-DMA"),
-    ("ch2_ta row k=64 n=8256 d", "one-tile-high quads by CH2-DMA"),
-    ("ch2_ta row k=64 n=8256 l", "one-tile-high quads by CH2-DMA"),
-    ("sq_ta row k=1 n=192 l", "one-tile-high quads"),
+    // A few one-tile-high quads, started on line 100: the list's end 5-16% late, by CH2-DMA
+    // or store queue (on the console one row quad's list ends when a one-tile quad's
+    // does, ~100 cycles before the model's: the End Of List goes on while it is binned?);
+    // 16 by CH2-DMA, the DMA's end 6% late too. Runs of 64 fit.
+    ("ch2_ta row k=1 n=192 l", "a few one-tile-high quads"),
+    ("ch2_ta row k=4 n=576 d", "a few one-tile-high quads"),
+    ("ch2_ta row k=4 n=576 l", "a few one-tile-high quads"),
+    ("ch2_ta row k=16 n=2112 d", "a few one-tile-high quads"),
+    ("ch2_ta row k=16 n=2112 l", "a few one-tile-high quads"),
+    ("sq_ta row k=1 n=192 l", "a few one-tile-high quads"),
+    ("sq_ta row k=4 n=576 l", "a few one-tile-high quads"),
     ("sq_ta tiny k=4 n=576 l", "one-tile quads"),
     // End Of Lists alone, started on line 100: with 1x1 tiles 34 cycles more than in the
     // blanking (not modelled); the others catch one burst of the display more or less

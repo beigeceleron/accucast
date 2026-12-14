@@ -15,6 +15,8 @@
 //! And pvr_suite's `user_clip` scene sent by KOS (`DK` lines): each record's tiles within
 //! the console's range, widened by 5.
 //!
+//! `TA_CLIP_TIME_PRINT=1` prints the emulator's lines.
+//!
 //! The ELF is a build product (`make -C hil/tests/ta_clip_time`, whose `_emu` build prints
 //! its records); without it the test is skipped with a note.
 
@@ -25,25 +27,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 /// Known misses: (case and d, why).
-const UNMODELLED: &[(&str, &str)] = &[
-    // Strips with the display on, started at a line's start (101-400): the console's are
-    // held by the display's bursts less than the model's (5-15% fewer tiles registered by
-    // `d`, where all nine console samples fell to one side; where in the line the first
-    // burst falls?).
-    ("in quad d=820", "the display's bursts"),
-    ("in quad d=900", "the display's bursts"),
-    ("in quad d=980", "the display's bursts"),
-    ("mode six d=700", "the display's bursts"),
-    ("mode six d=740", "the display's bursts"),
-    ("mode six d=800", "the display's bursts"),
-    ("mode six d=840", "the display's bursts"),
-    ("mode six d=920", "the display's bursts"),
-    ("mode six d=960", "the display's bursts"),
-    ("rect quad d=780", "the display's bursts"),
-    ("rect quad d=840", "the display's bursts"),
-    ("rect quad d=880", "the display's bursts"),
-    ("rect quad d=900", "the display's bursts"),
-];
+const UNMODELLED: &[(&str, &str)] = &[];
 
 /// (case, d) -> the registrations of each repeat but the first.
 type Counts = BTreeMap<(String, u32), Vec<u32>>;
@@ -89,6 +73,9 @@ fn a_user_clip_change_reaches_the_tiles_not_yet_registered() {
     let console = String::from_utf8_lossy(&m.dcload.console).into_owned();
     assert_eq!(stop, Stop::Exit, "{}", &console[console.len().saturating_sub(2000)..]);
     let (emu, emu_k) = parse(&console);
+    if std::env::var_os("TA_CLIP_TIME_PRINT").is_some() {
+        eprintln!("{console}");
+    }
     let (mut hw, mut hw_k) = (Counts::new(), BTreeMap::<String, Vec<u32>>::new());
     for name in ["ta_clip_time.txt", "ta_clip_time_2.txt", "ta_clip_time_3.txt"] {
         let (c, k) = parse(&std::fs::read_to_string(root.join("hil/hw").join(name)).unwrap());
