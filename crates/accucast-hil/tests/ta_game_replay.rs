@@ -23,10 +23,10 @@ const TOLERANCE: u64 = 20;
 /// Known misses: (record kind, kind and time, or recording and kind, why); reported as now
 /// right when none of its times misses.
 const UNMODELLED: &[(&str, &str)] = &[
-    // Dead or Alive 2 as fast as the TA takes it (2026-12-13): the fights' characters (strips
-    // of ~7 textured float-colour 64-byte vertices) take the model ~40% longer than the
-    // console, the arenas and the title (short strips of textured packed-colour 32-byte
-    // vertices) ~10-20% less: whole frames -10% to +29%, the display on or off.
+    // Dead or Alive 2 as fast as the TA takes it: the fights within 3% since strips' records
+    // go through the write queue (2026-12-14; they were -10% to +29%), but the title
+    // (short strips of textured 32-byte vertices in the intensity colour modes, a header
+    // every ~4 strips) 13% quick.
     ("TB", "the TA's pace on a game's strips"),
     // At the game's pace, the ~10,000 small CH2-DMAs' own times summed: 2.2-2.5% quick in
     // three frames of seven (~9 cycles a DMA); the list ends and the last DMA's end right.

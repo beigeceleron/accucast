@@ -526,11 +526,54 @@ cycles to the end over three builds of the same probe, the console 9.44M each ti
 is the CPU's or the bus's timing (the CPU reading the event table from RAM while the DMAs
 read the lines), not the TA's; listed for that frame, not looked into yet.
 
+(2026-12-14: strips' records through the write queue and the front end's vertex costs by
+format, `ta_strip_cost` below, bring the fights as fast as the TA takes them to within 3%,
+the title to -13%.)
+
 So in the game itself the TA's model costs about 1-2% of the list ends' times, because
 the game feeds the TA slower than either TA takes it; where a game feeds it faster, the
 model's pace on real strips is what matters, and it is 10-40% off by vertex format and
 strip length. The recordings come from the disc: they, the ELFs and the console's
 records stay in `hil/out/ta_game_replay` and the test is skipped without them.
+
+## What a strip costs (`hil/tests/ta_strip_cost`, 2026-12-14)
+
+The game replay's chunk fit pointed at strips' costs; `ta_strip_cost` takes them apart.
+Strips of 3-16 vertices (untextured and textured 32-byte, textured float-colour 64-byte),
+each over a box of 1, 2 or 4 tiles (and 8-64 with Strip_Len 6), a header before each or one
+for all, the headers' Strip_Len 2 (KOS's), 6, 4 and 1, as many as make 1,500 lines, sent by
+one CH2-DMA with the display off and timed to the list's end; three console runs
+(`hil/hw/ta_strip_cost*.txt`):
+
+- A strip costs the console the writes of its parts' stored records, about 20 cycles and 2
+  a stored word each: with Strip_Len 2 an untextured 32-byte part of two triangles 58
+  cycles (3 + 4 x 4 words), a textured one 74, a 64-byte one 81; a strip of 16 untextured
+  vertices, seven parts, 412. The tiles of a part's box (1, 2 or 4) cost it about 3 each.
+  So where a strip's part ends shows: an odd vertex count (a part of one triangle) costs
+  about 8 less than the next even one.
+- With Strip_Len 4 and 6 the console pays at each part's end more than its record: a strip
+  of 8 untextured vertices (one part of six triangles) 112 cycles, of 10 (two parts) 194,
+  of 12 197 (the front end runs only a few vertices past the part being written).
+- The front end takes a polygon's untextured 32-byte vertex in 16 cycles (as before), a
+  textured one in about 20 and a 64-byte one in about 24, not 32: a strip of four 64-byte
+  vertices takes 98 cycles in all.
+- Boxes of 16 tiles cost the console about 5.6 a tile; of 36 and 64 (where the probe's
+  boxes overlap so much that the middle tiles' blocks overflow) much more: not used.
+
+The model (`ta::PARAM_WRITE`, `system::TaClock::VERTEX_TEX`, `VERTEX_64`): a strip's part
+gives its record to the write queue as an array object does (20 and 2 a word, held by the
+display's bursts), the binner going on at once (22 cycles in, as before); the 65 cycles
+at a part's end only for parts over 4 tiles (`ta::STRIP_END_TILES`: runs of one-tile-high
+and full-screen quads still pay them); the strip's own write (56) and the 2 a stored word
+past the plain format are gone. Over the probe the model was 46% off (RMS, cases' list
+ends), now 11%; on average over each vertex format and Strip_Len within 4.4% but for
+Strip_Len 1 (single triangles, 15-17% slow), which
+`crates/accucast-hil/tests/ta_strip_cost.rs` holds; single cases still miss by up to 20%
+(the front end's lead over the part being written, above, unmodelled). Over Dead or Alive
+2's frames as fast as the TA takes them the fights went from -10..+29% to -3.1..+0.3%, the
+title to -12.7%; the other TA probes hold, `ta_dma_time` and `ta_strip_phase` each with
+a known miss now right (three), `ta_clip_time` with two display-on cases newly listed
+(their start lines moved with the model's pace).
 
 ## The binner (`hil/tests/ta_clip_time`, 2026-12-09)
 

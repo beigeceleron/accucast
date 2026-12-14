@@ -23,10 +23,7 @@ use std::path::Path;
 
 /// Known misses: (case and time, why), at some start lines or all; one is reported as
 /// now right when it misses at none.
-const UNMODELLED: &[(&str, &str)] = &[
-    // One full-screen quad: one burst more than the console at a few lines.
-    ("poly full k=1 l", "one burst more"),
-];
+const UNMODELLED: &[(&str, &str)] = &[];
 
 /// (case, start line, time name) -> the times of each sweep.
 type Times = BTreeMap<(String, u64, &'static str), Vec<u64>>;

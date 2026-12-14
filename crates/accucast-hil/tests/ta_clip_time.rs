@@ -27,7 +27,13 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 /// Known misses: (case and d, why).
-const UNMODELLED: &[(&str, &str)] = &[];
+const UNMODELLED: &[(&str, &str)] = &[
+    // Display on: each case's start falls on another line whenever the model's pace
+    // changes (here strips' records through the write queue, 2026-12-14), and these two
+    // then meet a burst the console's do not: 30-46 cycles quick.
+    ("mode six d=740", "where the display's bursts fall"),
+    ("rect quad d=840", "where the display's bursts fall"),
+];
 
 /// (case, d) -> the registrations of each repeat but the first.
 type Counts = BTreeMap<(String, u32), Vec<u32>>;

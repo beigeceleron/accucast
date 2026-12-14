@@ -30,12 +30,6 @@ const UNMODELLED: &[(&str, &str)] = &[
     ("ch2_ta row k=4 n=576 l", "a few one-tile-high quads by CH2-DMA"),
     ("ch2_ta row k=16 n=2112 d", "a few one-tile-high quads by CH2-DMA"),
     ("ch2_ta row k=16 n=2112 l", "a few one-tile-high quads by CH2-DMA"),
-    // 64 one-tile-high quads by store queue: the CPU's stores 5% quick, where
-    // `ta_list_time`'s same quads are right (the emulator 6% apart on them, the console 2%).
-    ("sq_ta row k=64 n=8256 s", "one-tile-high quads by store queue"),
-    // 64 one-tile quads by CH2-DMA: the End Of List after them catches a burst of the
-    // display fewer than the console's.
-    ("ch2_ta tiny k=64 n=8256 l", "an End Of List and the display's bursts"),
     ("sq_ta tiny k=4 n=576 l", "one-tile quads"),
     // End Of Lists alone, started on line 100: with 1x1 tiles 184 cycles on the console,
     // 149 here (`ta_eol_phase`'s same End Of List, at every line of the frame and with

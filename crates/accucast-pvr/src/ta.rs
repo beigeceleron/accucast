@@ -185,8 +185,8 @@ enum JobKind {
     /// volume triangle, [`BIN_SLOW`] a tile. `extra`: [`STORE_WORD`]'s words.
     Array { entry: u32, rec_words: u32, slow: bool, extra: u32 },
     /// A strip partition: each triangle's box (those whose bit is in `on`, the first
-    /// 0x20), and the entry's other bits.
-    Strip { rects: [Rect; 6], on: u32, bits: u32, extra: u32 },
+    /// 0x20), the entry's other bits, and the words of its stored record ([`PARAM_WRITE`]).
+    Strip { rects: [Rect; 6], on: u32, bits: u32, rec_words: u32 },
 }
 
 /// What registering an object in a tile did to its entries ([`Ta::bin_tile`]).
@@ -283,10 +283,11 @@ pub const BIN_START: u64 = 22;
 /// modifier volumes each in a new row 10%, sprites in half a row 8%, modifier volume
 /// triangles in it 2%; full-screen sprites and triangles under 1%.
 const ARRAY_MOVE: u64 = 44;
-/// What the binner takes at an object's start for each word of its stored parameters
-/// beyond a header of 3 words and vertices of 4 (x, y, z, a packed colour), and a strip's
-/// write queue as much ([`WRITE_QUEUE`]); an array object's held by the display's bursts
-/// (1/20 cycles). `hil/tests/ta_list_time`, full-screen quads, k = 64:
+/// What the binner takes at a single triangle's start for each word of its stored
+/// parameters beyond a header of 3 words and vertices of 4 (x, y, z, a packed colour),
+/// held by the display's bursts (1/20 cycles); a strip's are in its record's write
+/// ([`PARAM_WRITE`]). First measured on strips, which until 2026-12-14 paid it so:
+/// `hil/tests/ta_list_time`, full-screen quads, k = 64:
 /// over those of 32-byte vertices (19 words stored), untextured two-volume quads (25)
 /// take 17 cycles more each, textured float-colour quads (64-byte vertices, 27) 52, and
 /// textured two-volume quads (64-byte, 41) 93: about 1 a word of the CPU's beyond 32
@@ -294,18 +295,25 @@ const ARRAY_MOVE: u64 = 44;
 /// times too. Only the words beyond the plain format's count: `ta_clip_time`'s strips of
 /// six triangles (35 words stored) reach their first tile as quads (19) do.
 const STORE_WORD: u64 = 40;
-/// What an array object's parameters (a triangle's, a sprite's, a modifier volume
-/// triangle's) cost the write queue ([`WRITE_QUEUE`]): `PARAM_WRITE` and `PARAM_WORD` a
-/// stored word (1/20 cycles); the binner starts an object once the queue has written what
-/// came before. `hil/tests/ta_array_hold`: 64 objects each in the same n tiles, with the
+/// What an object's stored record (a strip partition's, a single triangle's, a sprite's, a
+/// modifier volume triangle's) costs the write queue ([`WRITE_QUEUE`]): `PARAM_WRITE` and
+/// `PARAM_WORD` a stored word (1/20 cycles); the binner starts an array object once the
+/// queue has written what came before, a strip partition at once.
+/// `hil/tests/ta_array_hold`: 64 objects each in the same n tiles, with the
 /// display on, take longer by what their parameters store, not by n: to their list's end
 /// single triangles about 90 cycles, modifier volume triangles (12 words) 240, sprites
 /// (19) 410, textured sprites (23) 710 and their CPU's stores 300 (the queue backs up into
 /// the FIFO), all however many tiles each covers while the binner keeps up with the CPU;
 /// where it does not, the bigger the objects the less they are held (sprites of 14, 17,
 /// 20 tiles 695, 658, 514 cycles; modifier volume triangles 512, 456, 339), as when the
-/// display holds the queue the binner has its own tiles to go on with. A strip's
-/// parameters cost the queue about as much ([`STRIP_WRITE`], [`STORE_WORD`]).
+/// display holds the queue the binner has its own tiles to go on with.
+/// `hil/tests/ta_strip_cost` (strips of 3-16 vertices over 1-4 tiles, Strip_Len 1-6, by one
+/// CH2-DMA, the display off): a strip costs the console about the writes of its parts'
+/// records, 20 and 2 a word each (with Strip_Len 2 an untextured part of two triangles 58,
+/// a textured 32-byte one 74; with Strip_Len 6, 90), and its tiles hardly anything; the
+/// model with a strip's start and end costs instead was 46% off over the probe (now 11%),
+/// and 10% quick to 29% slow over Dead or Alive 2's frames (`hil/tests/ta_game_replay`'s
+/// TA-bound replay; now its fights within 3%).
 const PARAM_WRITE: u64 = 400;
 const PARAM_WORD: u64 = 40;
 /// What an array object costs the binner more (1/20 cycles) for each tile row past its
@@ -337,17 +345,18 @@ pub const BURST_TO: f64 = 5800.0;
 pub const BURST_HOLD: u64 = 165;
 /// Where the grid is at the start of a field's line 0 (cycles).
 pub const BURST_PHASE: f64 = 780.0;
-/// What a strip partition of more than one tile costs the binner after its last tile
-/// (cycles): unseen in `ta_clip_time`, which bins one object, but `ta_dma_time`'s and
-/// `ta_list_time`'s runs of one-tile-high quads take it. And what it gives the write
-/// queue then (its parameters?), fitted over the five TA probes.
+/// What a strip partition of more than `STRIP_END_TILES` tiles costs the binner after its
+/// last tile (cycles): unseen in `ta_clip_time`, which bins one object, but runs of
+/// one-tile-high and full-screen quads take it (`ta_dma_time`, `ta_list_time`), and
+/// `hil/tests/ta_strip_cost`'s strips of 1-4 tiles do not (a two-triangle part of 1, 2 or
+/// 4 tiles costs the console about the same).
 const STRIP_END: u64 = 65;
-const STRIP_WRITE: u64 = 56;
+const STRIP_END_TILES: u32 = 4;
 /// A strip's tile entries go to video memory through a write queue of this many: the
 /// binner registers a tile at its own pace (the rates above, `ta_clip_time`'s with the
 /// display off) and waits only when the queue is full; the queue writes each at
-/// [`BIN_STRIP`] or [`BIN_STRIP_USED`], and a strip's parameters ([`STRIP_WRITE`],
-/// [`STORE_WORD`]) between them; the display's bursts hold its writes, not the binner; an
+/// [`BIN_STRIP`] or [`BIN_STRIP_USED`], and the objects' records ([`PARAM_WRITE`]) between
+/// them; the display's bursts hold its writes, not the binner; an
 /// End Of List writes its tiles once it is done. On the console a burst near the end of one
 /// full-screen quad does not delay its tiles (`ta_clip_time`, display on and off alike:
 /// the 13 cases the bursts held in the model are right with it); one-tile-high quads in
@@ -689,6 +698,16 @@ impl Ta {
         self.cfg.ol_base + 4 * (before * tiles + self.cfg.opb_words[l] * t)
     }
 
+    /// Whether the polygons' vertices are textured (the header in hand).
+    pub fn textured(&self) -> bool {
+        self.hdr.texture
+    }
+
+    /// Whether the vertices in hand are a polygon's (not a sprite's or a modifier volume's).
+    pub fn polygon(&self) -> bool {
+        matches!(self.hdr.kind, Kind::Poly)
+    }
+
     /// Words in the next parameter, given its first word. Vertex parameters
     /// need the header state: 64 bytes for sprites, modifier volumes,
     /// textured floating-colour polygons and textured two-volume polygons.
@@ -850,12 +869,11 @@ impl Ta {
                 None => {
                     let t0 = job.ready.max(self.bin_free);
                     let first = (job.r.y0 * across + job.r.x0) as usize;
-                    if let JobKind::Strip { extra, .. } = job.kind {
-                        // The stored words beyond the plain format's are written by the
-                        // write queue ([`WRITE_QUEUE`]); the binner goes on meanwhile.
-                        let words = STORE_WORD * extra as u64;
-                        self.write(t0, words);
-                        t0 + BIN_START * 20 + words
+                    if let JobKind::Strip { rec_words, .. } = job.kind {
+                        // The partition's record goes to the write queue
+                        // ([`PARAM_WRITE`]); the binner goes on meanwhile.
+                        self.write(t0, PARAM_WRITE + PARAM_WORD * rec_words as u64);
+                        t0 + BIN_START * 20
                     } else {
                         // An array object starts once the write queue has written what
                         // came before, and hands it its parameters ([`PARAM_WRITE`]); the
@@ -935,8 +953,7 @@ impl Ta {
                 }
             }
             self.last_strip = matches!(job.kind, JobKind::Strip { .. });
-            if matches!(job.kind, JobKind::Strip { .. }) && job.done > 1 {
-                self.write(time, STRIP_WRITE * 20);
+            if matches!(job.kind, JobKind::Strip { .. }) && job.done > STRIP_END_TILES {
                 time += STRIP_END * 20;
             }
             self.bin_free = time;
@@ -1453,7 +1470,8 @@ impl Ta {
                 self.end_record(end);
                 let word = ((addr - self.cfg.param_base) >> 2) & 0x1F_FFFF;
                 let rec_words = hw + (cnt as u32 + 2) * vw as u32;
-                // The words stored beyond a header of 3 and vertices of 4 ([`STORE_WORD`]).
+                // The words stored beyond a header of 3 and vertices of 4 ([`STORE_WORD`]):
+                // a single triangle's.
                 let extra = (hw - 3) + (cnt as u32 + 2) * (vw as u32 - 4);
                 // The cache bypass goes by the tiles the partition covers before the
                 // user clip (z_cmp's full-screen quads clipped to one tile do not get
@@ -1473,7 +1491,7 @@ impl Ta {
                     // The tiles any triangle touches, in row-major order, each with the
                     // triangles whose boxes hold it: those that reach both its column
                     // and its row (all of them, when there is one tile).
-                    self.bin(vram, list, all, JobKind::Strip { rects, on, bits: ctl | word, extra });
+                    self.bin(vram, list, all, JobKind::Strip { rects, on, bits: ctl | word, rec_words });
                 }
             }
             start += cnt;
@@ -1814,3 +1832,4 @@ mod tests {
         assert_eq!(t.isp_cur, 0x1000);
     }
 }
+
