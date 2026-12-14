@@ -217,6 +217,60 @@ pub struct System {
     counting: Option<Counting>,
     /// The TA's YUV converter ([`Yuv`]).
     pub yuv: Yuv,
+    /// `ACCUCAST_TA_RECORD` ([`TaRecord`]): list inits so far, the stream being recorded,
+    /// and whether the TA's lines come by CH2-DMA now ([`PhysMem::ch2_lines`]).
+    #[serde(skip)]
+    list_inits: u32,
+    #[serde(skip)]
+    ta_rec: Option<TaRecord>,
+    #[serde(skip)]
+    ch2: bool,
+    /// The cycle the last line for the TA's FIFO was sent, before any wait for room.
+    #[serde(skip)]
+    ta_issue: u64,
+}
+
+/// `ACCUCAST_TA_RECORD=DIR:N,M,...`: the TA's input from list init N (counted from 1) to
+/// the next, written to `DIR/ta_N.bin` for `hil/tests/ta_game_replay` to send on the console
+/// at the game's pace. Little-endian u32s: `TARP`, 2, the SPG line of the list init and
+/// the cycles into it, the entries' count, the PVR registers at the list init (0x2000
+/// bytes from 0x005F8000), then 11 words an entry: the cycle from the list init it was
+/// sent (a line by the CPU: before any wait for the FIFO to have room), the cycle it was
+/// taken, its kind, 8 words. Kinds: 0 a line by the CPU (a store queue's burst), 1 a line by
+/// CH2-DMA, 2 a word by the CPU (the first), 3 a CH2-DMA starting (its bytes, its lines
+/// the kind-1 entries after it), 4 a TA register written (its offset, the value).
+struct TaRecord {
+    path: std::path::PathBuf,
+    t0: u64,
+    line: u32,
+    into: u32,
+    regs: Vec<u8>,
+    entries: Vec<[u32; 11]>,
+}
+
+impl TaRecord {
+    fn push(&mut self, sent: u64, taken: u64, kind: u32, w: &[u32]) {
+        let mut e = [0u32; 11];
+        let rel = |t: u64| t.saturating_sub(self.t0).min(u32::MAX as u64) as u32;
+        (e[0], e[1], e[2]) = (rel(sent), rel(taken), kind);
+        e[3..3 + w.len()].copy_from_slice(w);
+        self.entries.push(e);
+    }
+
+    fn write(&self) {
+        let mut b = Vec::with_capacity(20 + self.regs.len() + self.entries.len() * 44);
+        for w in [u32::from_le_bytes(*b"TARP"), 2, self.line, self.into, self.entries.len() as u32] {
+            b.extend(w.to_le_bytes());
+        }
+        b.extend(&self.regs);
+        for e in &self.entries {
+            for w in e {
+                b.extend(w.to_le_bytes());
+            }
+        }
+        let r = std::fs::write(&self.path, b);
+        eprintln!("ta record: {} entries to {} ({:?})", self.entries.len(), self.path.display(), r.is_ok());
+    }
 }
 
 /// The TA's YUV-data converter (arch.txt 3.8.1 and `TA_YUV_TEX_*`): macroblocks of YUV420
@@ -321,7 +375,7 @@ impl System {
     /// Vulkan device the renderer can use (`accucast vk-probe` lists them).
     pub fn new() -> anyhow::Result<Self> {
         let renderer = Worker::new().map_err(|e| anyhow::anyhow!("the PVR renders through Vulkan, and no usable device was found: {e:#}"))?;
-        let mut s = Self { dc: Dreamcast::new(), ta: None, ta_clock: TaClock::default(), bus_s: None, ta_words: 0, renders: 0, renderer, check: u64::MAX, counting: None, last_display: true, yuv: Yuv::default() };
+        let mut s = Self { dc: Dreamcast::new(), ta: None, ta_clock: TaClock::default(), bus_s: None, ta_words: 0, renders: 0, renderer, check: u64::MAX, counting: None, last_display: true, yuv: Yuv::default(), list_inits: 0, ta_rec: None, ch2: false, ta_issue: 0 };
         s.set_reg(r::ID, r::HOLLY_PVR_ID);
         s.set_reg(r::REVISION, 0x11);
         Ok(s)
@@ -342,7 +396,36 @@ impl System {
         self.dc.holly[o..o + 4].copy_from_slice(&v.to_le_bytes());
     }
 
+    /// `ACCUCAST_TA_RECORD` ([`TaRecord`]): at a list init, write the stream recorded
+    /// since the last, and start recording if this one is wanted.
+    fn record_list_init(&mut self) {
+        if let Some(rec) = self.ta_rec.take() {
+            rec.write();
+        }
+        let Ok(v) = std::env::var("ACCUCAST_TA_RECORD") else { return };
+        let Some((dir, which)) = v.rsplit_once(':') else { return };
+        self.list_inits += 1;
+        let n = self.list_inits;
+        if !which.split(',').any(|w| w.trim().parse::<u32>().ok() == Some(n)) {
+            return;
+        }
+        let _ = std::fs::create_dir_all(dir);
+        let t0 = self.dc.now();
+        let spg = &self.dc.spg;
+        let line = spg.line_at(t0);
+        let into = (1..8192).find(|&d| t0 < d || spg.line_at(t0 - d) != line).unwrap_or(1) - 1;
+        self.ta_rec = Some(TaRecord {
+            path: std::path::Path::new(dir).join(format!("ta_{n}.bin")),
+            t0,
+            line: line as u32,
+            into: into as u32,
+            regs: self.dc.holly[HOLLY_PVR..HOLLY_PVR + r::PVR_REG_DUMP_SIZE].to_vec(),
+            entries: Vec::new(),
+        });
+    }
+
     fn list_init(&mut self) {
+        self.record_list_init();
         if let Some(ta) = self.ta.as_mut() {
             ta.finish(&mut self.dc.vram);
         }
@@ -633,6 +716,12 @@ impl System {
 
     /// A 32-bit write landed in the PVR register block.
     fn pvr_write(&mut self, off: u32, v: u32) {
+        if let Some(rec) = self.ta_rec.as_mut() {
+            if (r::TA_OL_BASE..=r::TA_NEXT_OPB_INIT).contains(&off) && off != r::TA_LIST_INIT {
+                let now = self.dc.now();
+                rec.push(now, now, 4, &[off, v]);
+            }
+        }
         match off {
             // Both read back as 0 on the console (tri_textured's register dump).
             r::TA_LIST_INIT => {
@@ -673,6 +762,12 @@ impl System {
 }
 
 impl PhysMem for System {
+    fn ch2_lines(&mut self, start: Option<(u64, u32)>) {
+        self.ch2 = start.is_some();
+        if let (Some((t, n)), Some(rec)) = (start, self.ta_rec.as_mut()) {
+            rec.push(t, t, 3, &[n]);
+        }
+    }
     fn irl(&self, imask: u32) -> Option<u32> {
         self.dc.irl(imask)
     }
@@ -725,6 +820,7 @@ impl PhysMem for System {
     }
     fn bus_ready(&mut self, p: u32, n: usize, write: bool, at: u64) -> u64 {
         if write && in_ta_fifo(p & 0x1FFF_FFFF) {
+            self.ta_issue = at;
             return self.ta_clock.ready(at);
         }
         if write && in_yuv_fifo(p & 0x1FFF_FFFF) {
@@ -761,6 +857,10 @@ impl PhysMem for System {
             self.dc.write_line(a, d);
             self.ta_words += (accucast_core::sh4::cache::LINE / 4) as u64;
             let t = self.bus_s.take().unwrap_or_else(|| self.dc.now());
+            if let Some(rec) = self.ta_rec.as_mut() {
+                let w: Vec<u32> = d.chunks_exact(4).map(|w| u32::from_le_bytes(w.try_into().unwrap())).collect();
+                rec.push(if self.ch2 { t } else { self.ta_issue.min(t) }, t, self.ch2 as u32, &w);
+            }
             self.ta_clock.arrive(t);
             self.drain_fifo();
         } else if (PVR_BASE..PVR_END).contains(&p) {
@@ -789,6 +889,9 @@ impl PhysMem for System {
             self.ta_words += 1;
             // Single words: the FIFO counts a line when its eighth word is in.
             let t = self.bus_s.take().unwrap_or_else(|| self.dc.now());
+            if let Some(rec) = self.ta_rec.as_mut() {
+                rec.push(self.ta_issue.min(t), t, 2, &[v]);
+            }
             if self.ta_words % 8 == 0 {
                 self.ta_clock.arrive(t);
             }

@@ -461,6 +461,48 @@ being worked out from when a register write (here `FB_R_CTRL`, turning the displ
 on) had put the SPG's epoch inside that field, so for some 20 lists after the display
 came back on the TA saw no bursts at all.
 
+## A game's input replayed (`hil/tests/ta_game_replay`, 2026-12-13)
+
+The probes send made-up objects. To see how near the model is on a game's, the emulator
+records the TA's input of a list init and what follows it (`ACCUCAST_TA_RECORD=DIR:N,...`,
+`system::TaRecord`: each line with the cycle it was sent and the cycle the TA took it, by
+the CPU or by CH2-DMA, the TA's register writes, the registers at the list init and its
+SPG line), `hil/tools/ta_game_replay_pack.py` packs it and `hil/tests/ta_game_replay`
+sends it on the console and on the emulator alike (`hil/tools/ta_game_replay.sh` builds
+and runs it, three runs a recording), from the game's line and cycle into it:
+
+- At the game's pace (`TR`): each run of lines the game's CPU sent less than 64 cycles
+  apart goes by CH2-DMA when the game sent it, later by as much as the TA here took the
+  last line later than the game's TA did; the game's own CH2-DMAs so too. The CPU cannot
+  replay the lines with stores: reading them from RAM costs it about 88 cycles a line,
+  where the game makes them in its registers 8-80 cycles apart.
+- As fast as the TA takes it (`TB`): all the lines by CH2-DMAs of 512 lines one after
+  another: the TA's own pace on the game's objects.
+
+Dead or Alive 2 (USA), seven frames of its title and attract demo (`--clock 1795737600`
+with `hil/inputs/doa2_start.input`: list inits 1585, 2765, 3245, 3485, 3965, 4445, 5177).
+88% of its lines come by the CPU's store queues, the rest in three CH2-DMAs late in the
+frame; it writes the next frame's TA registers just before the next list init. A frame
+sends 9,000-36,000 lines over 3.3M cycles (6.6M at 30 frames a second), the TA mostly
+waiting for them:
+
+- At the game's pace the emulator is within 0.1-1.7% of the console to each list's end
+  and to the last DMA's end, display on or off; the small DMAs' own times summed 2.2-2.5%
+  quick in three frames (listed). The console raises `ISTERR` bit 3 there as the model
+  does (the game's `TA_OL_LIMIT` write for the next frame, near `TA_NEXT_OPB`).
+- As fast as the TA takes it the model is far off: whole frames -10% (the title) to +29%,
+  the display on or off alike. The fights' characters, strips of about 7 textured
+  float-colour 64-byte vertices, take the model about 40% longer than the console (15
+  cycles a line on the console, 21.5 here); the arenas' and the title's short strips (4-5
+  vertices) of textured packed-colour 32-byte vertices about 10-20% less. Listed in
+  `crates/accucast-hil/tests/ta_game_replay.rs`.
+
+So in the game itself the TA's model costs about 1-2% of the list ends' times, because
+the game feeds the TA slower than either TA takes it; where a game feeds it faster, the
+model's pace on real strips is what matters, and it is 10-40% off by vertex format and
+strip length. The recordings come from the disc: they, the ELFs and the console's
+records stay in `hil/out/ta_game_replay` and the test is skipped without them.
+
 ## The binner (`hil/tests/ta_clip_time`, 2026-12-09)
 
 The TA registers an object in its tiles one after another, row-major, while its front

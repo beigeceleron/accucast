@@ -349,6 +349,7 @@ impl<M: PhysMem> OnChip<M> {
                 let ram = |a: u32, n: u32| a >= 0x0C00_0000 && a.checked_add(n).is_some_and(|e| e <= 0x1000_0000);
                 const LINE: u32 = super::cache::LINE as u32;
                 let lines = if (src | dst) % LINE == 0 && n > 0 && ram(src, n) { n / LINE * LINE } else { 0 };
+                self.mem.ch2_lines(Some((self.now, n)));
                 let mut t = self.now + CH2_START;
                 let mut windows = Vec::new();
                 let mut w0 = t;
@@ -381,6 +382,7 @@ impl<M: PhysMem> OnChip<M> {
                     let v = self.mem.read32(src + off);
                     self.mem.write32(dst + off, v);
                 }
+                self.mem.ch2_lines(None);
                 self.ch2_run = Some((t + CH2_END, req, n));
                 // Into a destination that held it (the TA's FIFO), the transfer goes at the
                 // destination's pace, which the CPU's accesses do not change.
@@ -623,6 +625,9 @@ impl<M: PhysMem> PhysMem for OnChip<M> {
     }
     fn bus_start(&mut self, s: u64) {
         self.mem.bus_start(s)
+    }
+    fn ch2_lines(&mut self, start: Option<(u64, u32)>) {
+        self.mem.ch2_lines(start)
     }
     fn read_held(&mut self) -> u64 {
         self.mem.read_held()

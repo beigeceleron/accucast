@@ -85,6 +85,9 @@ pub trait PhysMem {
     /// The access just asked about with [`PhysMem::bus_ready`] starts at cycle `s`; the
     /// read or write itself follows.
     fn bus_start(&mut self, _s: u64) {}
+    /// A CH2-DMA of `n` bytes asked for at cycle `t` starts sending (`Some((t, n))`), or
+    /// it is done (`None`): what the lines between come by (a recording of the TA's input).
+    fn ch2_lines(&mut self, _start: Option<(u64, u32)>) {}
     /// A DMA transfer began: the windows it has the bus in and how long the bus takes to
     /// go back to it after an access between two ([`super::bsc::Bsc::dma_begin`]); taken.
     fn take_dma(&mut self) -> Option<(Vec<(u64, u64)>, Option<u64>)> {
