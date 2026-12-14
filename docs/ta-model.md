@@ -195,8 +195,9 @@ console's range or within 5% of its median except where listed in
 case as `SPG_STATUS` turns to line 100 (the captures before started wherever the frame
 was, and the display's fetches fell where they fell); listed: four and sixteen
 one-tile-high quads by CH2-DMA (list end 6-9% late), 64 by store queue (stores 5%
-quick), End Of Lists alone (1x1 tiles 34 cycles more on the picture's
-lines than in the blanking; others a burst more or less than the model). Sprites, modifier volumes, 64-byte vertices, headers alone and the other
+quick), End Of Lists alone (1x1 tiles 184 cycles, the model 149, where
+`ta_eol_phase` finds the same End Of List 166 at every line and the model 164; others a
+burst more or less than the model). Sprites, modifier volumes, 64-byte vertices, headers alone and the other
 lists: `hil/tests/ta_list_time`, below. Not measured: `TA_LIST_INIT` while the TA is
 busy.
 
@@ -314,8 +315,38 @@ line sweep to the console's range or 5% at each start line (or the range two ste
 either side: the ~58-line pattern is the grid's, but not to the line), with one listed
 case (one full-screen quad, one burst more at a few lines).
 
-Open: the 1x1 End Of List's 34 cycles; what the grid is (843 cycles is 114 pixel
-clocks; 1,280 bytes a line over 7.52 bursts is 170 bytes).
+Open: what the grid is (843 cycles is 114 pixel clocks; 1,280 bytes a line over 7.52
+bursts is 170 bytes).
+
+## The End Of List across the frame (`hil/tests/ta_eol_phase`, 2026-12-13)
+
+`ta_dma_time` found an empty list's End Of List with 1x1 tiles by CH2-DMA 184 cycles from
+line 100, against about 150 where its earlier captures fell, and took it for a cost of
+the picture's lines. `ta_eol_phase` starts an empty list (the End Of List alone, or after
+an opaque header; by CH2-DMA or store queue; 1x1 or 20x15 tiles) at every 3rd line of the
+frame, twice a run, three console runs (`hil/hw/ta_eol_phase*.txt`, which agree to the
+cycle), and with the display off for two:
+
+- With 1x1 tiles the End Of List takes the same time at every line, in the blanking or
+  not, the display on or off: by CH2-DMA 166 cycles from the DMA's start (its end 84),
+  174 after a header (92); by store queue 131 from the first store (the stores 41), 165
+  after a header (75). There is no cost of the picture's lines: `ta_dma_time`'s 184 is
+  something of that probe's before it (the model has 149 there, 164 here).
+- After a store queue's line the End Of List ends ~35 cycles sooner than after a DMA's
+  (the DMA's line reaches the TA near the DMA's end?); in the model ~8 later. With the
+  probe's polls ~33 cycles apart, the model's store-queue cases are one poll late; a
+  shorter `TaClock::END` (60-80) with CH2-DMA lines reaching the TA 20-45 cycles later
+  puts them right but moves `ta_dma_time`'s short DMAs and strips the wrong way, so the
+  model is as it was.
+- With 20x15 tiles the End Of List is 1,091-1,162 cycles by path, with two values ~33
+  apart from line to line and run to run, and a burst of the display holds it (+150)
+  only where it runs past ~1,150 cycles into a line (from a line's start: by DMA at 14%
+  of the picture's lines, by store queue 3-20%).
+
+`crates/accucast-hil/tests/ta_eol_phase.rs` holds the sweep to the console's range or 5%
+at each line (or two steps either side), a case allowed 8 lines of 175; listed: the
+store queue's End Of Lists (1x1 one poll late; 20x15 at the upper of the two values),
+and a two-line DMA's end (92 on the console, 84 here).
 
 ## The strips' write queue (2026-12-13)
 

@@ -37,9 +37,11 @@ const UNMODELLED: &[(&str, &str)] = &[
     // display fewer than the console's.
     ("ch2_ta tiny k=64 n=8256 l", "an End Of List and the display's bursts"),
     ("sq_ta tiny k=4 n=576 l", "one-tile quads"),
-    // End Of Lists alone, started on line 100: with 1x1 tiles 34 cycles more than in the
-    // blanking (not modelled); the others catch one burst of the display more or less
-    // than the model's (its bursts' grid is fitted to `ta_strip_phase`).
+    // End Of Lists alone, started on line 100: with 1x1 tiles 184 cycles on the console,
+    // 149 here (`ta_eol_phase`'s same End Of List, at every line of the frame and with
+    // the display off, takes 166 on the console and 164 here: something of this probe's
+    // before it); the others catch one burst of the display more or less than the
+    // model's (its bursts' grid is fitted to `ta_strip_phase`).
     ("eol tiles=1x1 wait=0 l", "an End Of List on the picture's lines"),
     ("eol tiles=1x1 wait=20000 l", "an End Of List on the picture's lines"),
     ("eol tiles=10x8 wait=0 l", "an End Of List and the display's bursts"),
