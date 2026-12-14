@@ -70,6 +70,10 @@ pub enum Target {
     /// The running console's VMU card: written to a 128 KB image, or replaced by one.
     VmuSave,
     VmuLoad,
+    /// A script to write from the controllers' input (`crate::record_input_to`): from
+    /// the running console as it is now, or from power-on, the console booted again.
+    InputRecord,
+    InputRecordRestart,
 }
 
 /// What the menu asks of the window.
@@ -82,6 +86,8 @@ pub enum Action {
     /// Save the running console's state to its quick slot, or load it from there.
     QuickSave,
     QuickLoad,
+    /// End the input recording under way.
+    StopRecording,
     /// The window's size: the 640x480 picture at this scale.
     Scale(f32),
     /// Which gamepad drives port A (SDL's ids).
@@ -291,7 +297,7 @@ impl Form {
                 self.record = true;
                 self.video = text;
             }
-            Target::SaveState | Target::LoadState | Target::VmuSave | Target::VmuLoad => {}
+            Target::SaveState | Target::LoadState | Target::VmuSave | Target::VmuLoad | Target::InputRecord | Target::InputRecordRestart => {}
         }
     }
 

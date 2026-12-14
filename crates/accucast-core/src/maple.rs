@@ -109,6 +109,19 @@ pub trait MapleDevice {
         let _ = state;
         Ok(())
     }
+
+    /// A transfer starts. A controller takes what its pad holds now, and answers with
+    /// that until the next transfer: what a player does reaches the console at a known
+    /// cycle, where a [`script::Recorder`] can write it down. The state taken, for a
+    /// controller.
+    fn latch(&mut self) -> Option<controller::PadState> {
+        None
+    }
+
+    /// The state last taken ([`MapleDevice::latch`]), for a controller.
+    fn pad_seen(&self) -> Option<controller::PadState> {
+        None
+    }
 }
 
 /// CPU cycles from the start of a transfer to its first entry.
@@ -150,11 +163,20 @@ pub struct Maple {
     /// Controller input played at set times ([`script`]), applied as each transfer starts.
     #[serde(skip)]
     pub script: Option<script::Script>,
+    /// The controllers' input written down as it is read ([`script::Recorder`]).
+    #[serde(skip)]
+    pub record: Option<script::Recorder>,
 }
 
 impl Maple {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// What each port's controller last gave a transfer (nothing pressed where there is
+    /// none): where a [`script::Recorder`] starts from.
+    pub fn pads_seen(&self) -> [controller::PadState; 4] {
+        std::array::from_fn(|p| self.ports[p].as_ref().and_then(|d| d.pad_seen()).unwrap_or_default())
     }
 
     pub fn busy(&self) -> bool {
@@ -179,6 +201,14 @@ impl Maple {
         }
         if let Some(s) = &mut self.script {
             s.apply(now);
+        }
+        // The pads are read here, once a transfer, whoever writes them.
+        for (port, dev) in self.ports.iter_mut().enumerate() {
+            if let Some(s) = dev.as_mut().and_then(|d| d.latch())
+                && let Some(r) = &mut self.record
+            {
+                r.see(now, port, s);
+            }
         }
         let timeout = (msys >> 16) as u64;
         let mut t = now + START;
@@ -354,5 +384,49 @@ mod tests {
         }
         assert_eq!(m.read32(0x0C80_0100), 0x1C00_2005 | 0x4000);
         assert_eq!(m.read32(0x0C80_0000), NO_RESPONSE);
+    }
+
+    /// A controller's pad is read once as a transfer starts; a recorder writes each
+    /// change down at that transfer's cycle, and the script it makes, played on another
+    /// console, gives the same answers at the same transfers.
+    #[test]
+    fn input_is_recorded_at_the_transfer_that_reads_it() {
+        use controller::{Controller, PadState, button};
+        let held = |b| PadState { buttons: b, ..Default::default() };
+        // One GETCOND to port A, the reply to 0x0C80_0000.
+        let poll = |mp: &mut Maple, now: u64| {
+            let mut m = Mem::default();
+            m.write32(0x0C70_0000, 0x8000_0001);
+            m.write32(0x0C70_0004, 0x0C80_0000);
+            m.write32(0x0C70_0008, 0x0100_2009);
+            m.write32(0x0C70_000C, controller::FUNC_CONTROLLER);
+            mp.start(&mut m, 0x0C70_0000, 0xC350_0000, now);
+            while let Some(t) = mp.next_event() {
+                mp.advance(&mut m, t);
+            }
+            m.read32(0x0C80_0008)
+        };
+        let play = [(1_000_000, 0), (2_000_000, button::A), (3_000_000, button::A), (4_000_000, button::A | button::LEFT), (5_000_000, 0)];
+        let mut mp = Maple::new();
+        let (c, pad) = Controller::new();
+        mp.ports[0] = Some(Box::new(c));
+        mp.record = Some(script::Recorder::new("a.input".into(), "", mp.pads_seen()));
+        let mut answers = Vec::new();
+        for (now, b) in play {
+            pad.set(held(b));
+            answers.push(poll(&mut mp, now));
+        }
+        assert_eq!(mp.pads_seen()[0], held(0));
+        let r = mp.record.as_mut().unwrap();
+        assert_eq!(r.events().iter().map(|e| e.at).collect::<Vec<_>>(), [2_000_000, 4_000_000, 5_000_000]);
+        let Some(script::Output::Replace(text)) = r.take_output() else { panic!() };
+
+        let mut mp = Maple::new();
+        let (c, pad) = Controller::new();
+        mp.ports[0] = Some(Box::new(c));
+        mp.script = Some(script::Script::new(script::parse(&text).unwrap(), [Some(pad), None, None, None]));
+        let again: Vec<u32> = play.iter().map(|&(now, _)| poll(&mut mp, now)).collect();
+        assert_eq!(again, answers);
+        assert_eq!(answers[3] & 0xFFFF, (0xFFFF & !(button::A | button::LEFT)) as u32);
     }
 }

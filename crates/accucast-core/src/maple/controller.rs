@@ -153,6 +153,8 @@ impl Firmware {
 
 pub struct Controller {
     pad: Pad,
+    /// What the pad held as the last transfer started: what the console is told.
+    seen: PadState,
     firmware: Firmware,
 }
 
@@ -192,7 +194,7 @@ impl Controller {
     /// A controller driven by `pad`, a handle kept elsewhere (for plugging one in again,
     /// or into another port, with the same input).
     pub fn with_pad(pad: Pad) -> Controller {
-        Controller { pad, firmware: Firmware::default() }
+        Controller { pad, seen: PadState::default(), firmware: Firmware::default() }
     }
 
     /// The same controller running `firmware`.
@@ -217,7 +219,7 @@ impl Controller {
     }
 
     fn condition(&self) -> [u32; 2] {
-        let s = self.pad.get();
+        let s = self.seen;
         let wire = !s.buttons;
         [
             wire as u32 | (s.rtrig as u32) << 16 | (s.ltrig as u32) << 24,
@@ -229,11 +231,21 @@ impl Controller {
 impl MapleDevice for Controller {
     /// What is pressed (the window or script that writes the pad keeps its handle).
     fn save(&self) -> Vec<u8> {
-        crate::state::to_bytes(&self.pad.get()).unwrap()
+        crate::state::to_bytes(&self.seen).unwrap()
     }
     fn load(&mut self, state: &[u8]) -> Result<(), crate::state::Error> {
-        self.pad.set(crate::state::from_bytes(state)?);
+        self.seen = crate::state::from_bytes(state)?;
+        self.pad.set(self.seen);
         Ok(())
+    }
+
+    fn latch(&mut self) -> Option<PadState> {
+        self.seen = self.pad.get();
+        Some(self.seen)
+    }
+
+    fn pad_seen(&self) -> Option<PadState> {
+        Some(self.seen)
     }
 
     fn frame(&mut self, f: &[u32]) -> Option<Vec<u32>> {
@@ -332,6 +344,7 @@ mod tests {
         let cond = |s: PadState| {
             let (mut c, pad) = Controller::new();
             pad.set(s);
+            c.latch();
             let r = c.frame(&[req(9, 1), FUNC_CONTROLLER]).unwrap();
             (r[2], r[3])
         };
@@ -383,10 +396,20 @@ mod tests {
         let (mut c, pad) = Controller::new();
         let idle = c.frame(&[req(9, 1), FUNC_CONTROLLER]).unwrap();
         assert_eq!(idle, vec![8 | 0x20 << 16 | 3 << 24, FUNC_CONTROLLER, 0x0000_FFFF, 0x8080_8080]);
-        pad.set(PadState { buttons: button::A | button::START, rtrig: 0x40, ltrig: 0xFF, joy: (0, 0xFF), joy2: (0x80, 0x80) });
+        let held = PadState { buttons: button::A | button::START, rtrig: 0x40, ltrig: 0xFF, joy: (0, 0xFF), joy2: (0x80, 0x80) };
+        pad.set(held);
+        // The pad is read as a transfer starts, not as each frame is answered.
+        assert_eq!(c.frame(&[req(9, 1), FUNC_CONTROLLER]).unwrap(), idle);
+        assert_eq!(c.latch(), Some(held));
+        pad.set(PadState::default());
         let r = c.frame(&[req(9, 1), FUNC_CONTROLLER]).unwrap();
         assert_eq!(r[2], (0xFFFF & !(button::A | button::START)) as u32 | 0x40 << 16 | 0xFF << 24);
         assert_eq!(r[3], 0x8080_FF00);
+        // A save state holds what the console was told, and a load gives it back.
+        assert_eq!(c.pad_seen(), Some(held));
+        let (mut d, pad2) = Controller::new();
+        d.load(&c.save()).unwrap();
+        assert_eq!((d.pad_seen(), pad2.get()), (Some(held), held));
     }
 
     #[test]
@@ -403,6 +426,7 @@ mod tests {
         let (mut c, pad) = Controller::new();
         let p = pad.clone();
         std::thread::spawn(move || p.set(PadState { buttons: button::B, ..Default::default() })).join().unwrap();
+        c.latch();
         let r = c.frame(&[req(9, 1), FUNC_CONTROLLER]).unwrap();
         assert_eq!(r[2] & 0xFFFF, (0xFFFF & !button::B) as u32);
 
@@ -420,7 +444,9 @@ mod tests {
             .collect();
         threads.into_iter().for_each(|t| t.join().unwrap());
         assert_eq!(pad.get().buttons, 0xFF);
-        let r = Controller::with_pad(pad).frame(&[req(9, 1), FUNC_CONTROLLER]).unwrap();
+        let mut c = Controller::with_pad(pad);
+        c.latch();
+        let r = c.frame(&[req(9, 1), FUNC_CONTROLLER]).unwrap();
         assert_eq!(r[2] & 0xFFFF, 0xFF00);
     }
 

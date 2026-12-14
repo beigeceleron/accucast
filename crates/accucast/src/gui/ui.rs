@@ -54,6 +54,8 @@ pub struct View<'a> {
     /// The gamepad driving port A now.
     pub driving: Option<u32>,
     pub fullscreen: bool,
+    /// The controllers' input is being written down as a script.
+    pub recording: bool,
     /// The hardware encoders that work, by label (`None`: still being looked for).
     pub encoders: Option<&'a Result<Vec<String>, String>>,
 }
@@ -220,6 +222,17 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
                 actions.push(Action::Browse(Target::VmuLoad));
             }
             ui.separator();
+            // The player's input as an `--input` script, to the SH-4 cycle.
+            if ui.menu_item_config("Record input...").enabled(running && !view.recording).build() {
+                actions.push(Action::Browse(Target::InputRecord));
+            }
+            if ui.menu_item_config("Restart and record input...").enabled(view.running.is_some()).build() {
+                actions.push(Action::Browse(Target::InputRecordRestart));
+            }
+            if ui.menu_item_config("Stop recording input").enabled(running && view.recording).build() {
+                actions.push(Action::StopRecording);
+            }
+            ui.separator();
             if let Some(o) = view.running
                 && ui.menu_item("Restart (same settings)")
             {
@@ -273,7 +286,7 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
         let status = match view.state {
             State::Idle => "no console running".to_string(),
             State::Running { paused: true, .. } => "paused".to_string(),
-            State::Running { speed, host, .. } => format!("{:.0}% speed (host)   {:.0}% of real time   Esc hides this menu", host * 100.0, speed * 100.0),
+            State::Running { speed, host, .. } => format!("{}{:.0}% speed (host)   {:.0}% of real time   Esc hides this menu", if view.recording { "recording input   " } else { "" }, host * 100.0, speed * 100.0),
             State::Ended => "the run has ended".to_string(),
             State::Failed(_) => "the console stopped with an error".to_string(),
         };
@@ -468,7 +481,27 @@ mod tests {
     static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
     fn view<'a>(state: &'a State, running: Option<&'a Options>) -> View<'a> {
-        View { state, running, gamepads: &[], gamepad: Choice::First, driving: None, fullscreen: false, encoders: None }
+        View { state, running, gamepads: &[], gamepad: Choice::First, driving: None, fullscreen: false, recording: false, encoders: None }
+    }
+
+    /// While the controllers' input is being recorded the bar says so.
+    #[test]
+    fn the_bar_says_input_is_recorded() {
+        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut ui, _) = Ui::new(None);
+        let o = Options::no_disc("ref");
+        let mut menu = Menu::new(&o, true);
+        let state = State::Running { paused: false, speed: 1.0, host: 1.0 };
+        let mut drawn = |recording| {
+            let v = View { recording, ..view(&state, Some(&o)) };
+            ui.frame([960.0, 720.0], [1.0, 1.0], &mut menu, &v);
+            let (overlay, actions) = ui.frame([960.0, 720.0], [1.0, 1.0], &mut menu, &v);
+            assert!(actions.is_empty());
+            overlay.indices.len()
+        };
+        let (plain, recording) = (drawn(false), drawn(true));
+        // "recording input   ": 14 letters more, two triangles each.
+        assert_eq!(recording, plain + 14 * 6);
     }
 
     /// A frame: the menu bar is drawn, all its triangles index vertices there are, and

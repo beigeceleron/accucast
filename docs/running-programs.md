@@ -97,6 +97,49 @@ pads (once a field under KOS), so a run repeats cycle for cycle with the same sc
 both go to port A's pad. A program sent with dc-tool starts when dc-tool's transfer
 ends, which depends on the host: give it a margin.
 
+A time can also be `@` and the SH-4 cycle itself, which is exact (seconds are rounded
+to a cycle):
+
+    @3591699251  press START
+
+### Scripts from play
+
+`boot --record-input FILE` writes the controllers' input down as such a script, each
+change at the cycle of the Maple transfer that first read it. A controller takes its
+pad's state once as each transfer starts, so the console sees a change at that cycle
+and no other; played back, the script gives every transfer what it had, and the run
+repeats cycle for cycle. With the window or `--realtime` it records what the player
+does. With `--input` it records that script with its times made exact.
+
+The file's first lines are comments giving the command that plays it back: this boot's
+flags that the run depends on (disc, boot ROM, flash, drive, pads, the clock's
+reading), and its last line how long it ran:
+
+    # To play it back (the last line here says how long it ran):
+    #   accucast boot --bios ... --disc ... --clock 1795737600 --input FILE --seconds S
+    @3591699251 press START                 # 18.0035 s
+    @3611662389 release START               # 18.1036 s
+    # stopped at @4795023918: --seconds 24.0353 runs to here
+
+- From power-on with a VMU, the card as the console found it is copied beside the
+  script (`.vmu`) and named in the command. A replay in which the game saves writes
+  that file: play back from a copy.
+- Started later (`--load-state`, or in the window while a game runs), the console's
+  state at that moment is written beside the script (`.state`), and the command starts
+  from it. A save state is tied to the emulator's version; a recording from power-on
+  is not.
+- In the window, the Console menu has "Record input..." (from now), "Restart and
+  record input..." (from power-on) and "Stop recording input".
+- Loading a state that was saved during the recording (quick save and load, F5 and F8)
+  takes the script back to that moment and the recording goes on from there, so a
+  passage can be played again until it is right. Loading any other state ends the
+  recording: its script does not lead there.
+
+The times are exact for the emulator that recorded them. After a change to the
+emulator's timing the transfers fall on other cycles; each change then reaches the
+first transfer at or after its time, as with a script written by hand, and the game
+may go another way.
+
 ## Time
 
 `Machine::cycles` counts CPU cycles at one per instruction. That is a

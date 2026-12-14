@@ -21,9 +21,27 @@
 //! ```
 //!
 //! Buttons: A B C D X Y Z START UP DOWN LEFT RIGHT. Times need not be in order.
+//!
+//! A time is console seconds, or `@` and the SH-4 cycle itself, which is exact:
+//!
+//! ```text
+//! @3591000000  press START     # 18 s to the cycle
+//! ```
+//!
+//! # Scripts from play
+//!
+//! A [`Recorder`] writes such a script from what a player does. A controller takes its
+//! pad's state once as each Maple transfer starts ([`super::MapleDevice::latch`]), so
+//! what the console reads of it changes only there; the recorder is shown each state
+//! taken and writes down what changed, at that transfer's cycle. Played back, each
+//! change reaches the pad at the transfer it was first read in: the console is given
+//! the input it had, cycle for cycle. A recording that starts after power-on goes with
+//! a save state of that moment; loading a state saved while recording takes the script
+//! back to there ([`Recorder::loaded`]), so a passage can be played again.
 
 use super::controller::{Pad, PadState, button};
 use crate::spg::CPU_HZ;
+use std::path::{Path, PathBuf};
 
 /// What one line does to the pad's state.
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,6 +75,161 @@ pub struct Event {
     pub at: u64,
     pub port: usize,
     pub change: Change,
+}
+
+/// The buttons' names, by bit.
+const NAMES: [(u16, &str); 12] = [
+    (button::A, "A"),
+    (button::B, "B"),
+    (button::C, "C"),
+    (button::D, "D"),
+    (button::X, "X"),
+    (button::Y, "Y"),
+    (button::Z, "Z"),
+    (button::START, "START"),
+    (button::UP, "UP"),
+    (button::DOWN, "DOWN"),
+    (button::LEFT, "LEFT"),
+    (button::RIGHT, "RIGHT"),
+];
+
+/// The event as a script's line, its time in cycles: [`parse`] reads it back the same.
+impl std::fmt::Display for Event {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "@{}", self.at)?;
+        if self.port != 0 {
+            write!(f, " {}", (b'A' + self.port as u8) as char)?;
+        }
+        let held = |f: &mut std::fmt::Formatter<'_>, what: &str, b: u16| {
+            write!(f, " {what}")?;
+            NAMES.iter().filter(|n| b & n.0 != 0).try_for_each(|n| write!(f, " {}", n.1))
+        };
+        match self.change {
+            Change::Press(b) => held(f, "press", b),
+            Change::Release(b) => held(f, "release", b),
+            Change::Hold(b) => held(f, "hold", b),
+            Change::Stick(x, y) => write!(f, " stick {x} {y}"),
+            Change::Stick2(x, y) => write!(f, " stick2 {x} {y}"),
+            Change::Ltrig(v) => write!(f, " ltrig {v}"),
+            Change::Rtrig(v) => write!(f, " rtrig {v}"),
+        }
+    }
+}
+
+/// What to do with a [`Recorder`]'s text ([`Recorder::take_output`]).
+#[derive(Debug, PartialEq, Eq)]
+pub enum Output {
+    /// Add it to the end of the file.
+    Append(String),
+    /// It is the whole file, from its first line.
+    Replace(String),
+}
+
+/// A script being written from play: the changes in what the controllers gave the
+/// console, each at the cycle of the Maple transfer that first read it.
+pub struct Recorder {
+    /// The file the script goes to (whoever runs the machine writes it,
+    /// [`Recorder::take_output`]).
+    pub path: PathBuf,
+    /// The file's first lines: comments saying what the script was recorded with.
+    header: String,
+    /// What each port's pad last gave.
+    last: [PadState; 4],
+    events: Vec<Event>,
+    /// The states saved while recording: (file, cycle, events by then).
+    saved: Vec<(PathBuf, u64, usize)>,
+    /// Events already given out, and whether the file must be written whole.
+    written: usize,
+    whole: bool,
+    /// Lines for the end of the file not yet given out (comments).
+    notes: String,
+}
+
+impl Recorder {
+    /// A recording to `path` that starts with the pads as `pads` (at power-on, nothing
+    /// pressed; later, [`super::Maple::pads_seen`]). `header` is put first, each line a
+    /// comment.
+    pub fn new(path: PathBuf, header: &str, pads: [PadState; 4]) -> Self {
+        let header = header.lines().map(|l| if l.starts_with('#') { format!("{l}\n") } else { format!("# {l}\n") }).collect();
+        Self { path, header, last: pads, events: Vec::new(), saved: Vec::new(), written: 0, whole: true, notes: String::new() }
+    }
+
+    /// The pad in `port` gave `s` to the transfer starting at cycle `now`.
+    pub fn see(&mut self, now: u64, port: usize, s: PadState) {
+        let was = std::mem::replace(&mut self.last[port], s);
+        if was == s {
+            return;
+        }
+        let mut push = |change| self.events.push(Event { at: now, port, change });
+        let (down, up) = (s.buttons & !was.buttons, was.buttons & !s.buttons);
+        if up != 0 {
+            push(Change::Release(up));
+        }
+        if down != 0 {
+            push(Change::Press(down));
+        }
+        if s.joy != was.joy {
+            push(Change::Stick(s.joy.0, s.joy.1));
+        }
+        if s.joy2 != was.joy2 {
+            push(Change::Stick2(s.joy2.0, s.joy2.1));
+        }
+        if s.ltrig != was.ltrig {
+            push(Change::Ltrig(s.ltrig));
+        }
+        if s.rtrig != was.rtrig {
+            push(Change::Rtrig(s.rtrig));
+        }
+    }
+
+    /// The changes written down so far, in time order.
+    pub fn events(&self) -> &[Event] {
+        &self.events
+    }
+
+    /// The console's state at cycle `now` was saved to `file`: loading it later takes
+    /// the recording back to here.
+    pub fn saved(&mut self, file: &Path, now: u64) {
+        self.saved.retain(|s| s.0 != file);
+        self.saved.push((file.to_path_buf(), now, self.events.len()));
+    }
+
+    /// The state in `file` was loaded, which put the console at cycle `now` with its
+    /// pads as `pads`. If it was saved during this recording, the script goes back to
+    /// what it was then and the recording goes on from there (true). Any other state
+    /// is not one this script leads to: false, and the recording is over.
+    pub fn loaded(&mut self, file: &Path, now: u64, pads: [PadState; 4]) -> bool {
+        let Some(&(_, _, n)) = self.saved.iter().find(|s| s.0 == file && s.1 == now) else { return false };
+        // States saved after that one are of a future that is gone.
+        self.saved.retain(|s| s.2 <= n && s.1 <= now);
+        if n < self.written {
+            self.whole = true;
+        }
+        self.events.truncate(n);
+        self.written = self.written.min(n);
+        self.last = pads;
+        true
+    }
+
+    /// A comment for the end of the file (lost if the recording goes back past it).
+    pub fn note(&mut self, text: &str) {
+        self.notes += &format!("# {text}\n");
+    }
+
+    /// The text not yet given out, and where it goes; `None` if there is nothing new.
+    pub fn take_output(&mut self) -> Option<Output> {
+        if !self.whole && self.written == self.events.len() && self.notes.is_empty() {
+            return None;
+        }
+        let from = if self.whole { 0 } else { self.written };
+        let mut text = if self.whole { self.header.clone() } else { String::new() };
+        for e in &self.events[from..] {
+            text += &format!("{:<39} # {:.4} s\n", e.to_string(), e.at as f64 / CPU_HZ as f64);
+        }
+        text += &std::mem::take(&mut self.notes);
+        self.written = self.events.len();
+        Some(if std::mem::take(&mut self.whole) { Output::Replace(text) } else { Output::Append(text) })
+    }
 }
 
 /// The script being played: its events in time order, the next one due, and the pads
@@ -134,6 +307,15 @@ fn seconds(s: &str) -> Result<u64, String> {
     }
 }
 
+/// A line's time as a CPU cycle: console seconds (`20.5`), or `@` and the cycle itself
+/// (`@4089750000`).
+pub fn time(s: &str) -> Result<u64, String> {
+    match s.strip_prefix('@') {
+        Some(c) => c.parse().map_err(|_| format!("{s:?} is not a time in cycles (@ and a whole number)")),
+        None => seconds(s).map_err(|_| format!("{s:?} is not a time (seconds, or @cycles)")),
+    }
+}
+
 /// Read a script's text into its events (errors name the line).
 pub fn parse(text: &str) -> Result<Vec<Event>, String> {
     let mut out = Vec::new();
@@ -144,7 +326,7 @@ pub fn parse(text: &str) -> Result<Vec<Event>, String> {
         }
         let err = |e: String| format!("line {}: {e}", i + 1);
         let w: Vec<&str> = line.split_whitespace().collect();
-        let at = seconds(w[0]).map_err(err)?;
+        let at = time(w[0]).map_err(err)?;
         let (port, rest) = match w.get(1).map(|p| p.to_ascii_uppercase()) {
             Some(p) if matches!(p.as_str(), "A" | "B" | "C" | "D") && w.len() > 2 && !w[2].chars().all(|c| c.is_ascii_digit()) => ((p.as_bytes()[0] - b'A') as usize, &w[2..]),
             _ => (0, &w[1..]),
@@ -234,7 +416,8 @@ mod tests {
     #[test]
     fn errors_name_the_line() {
         assert_eq!(parse("1 press X\n2 press Q").unwrap_err(), "line 2: no button \"Q\" (A B C D X Y Z START UP DOWN LEFT RIGHT)");
-        assert_eq!(parse("x press A").unwrap_err(), "line 1: \"x\" is not a time in seconds");
+        assert_eq!(parse("x press A").unwrap_err(), "line 1: \"x\" is not a time (seconds, or @cycles)");
+        assert_eq!(parse("@1.5 press A").unwrap_err(), "line 1: \"@1.5\" is not a time in cycles (@ and a whole number)");
         assert_eq!(parse("1 stick 300 0").unwrap_err(), "line 1: \"300\" is not 0-255");
         assert_eq!(parse("1 jump").unwrap_err(), "line 1: no action \"jump\" (press, release, hold, tap, stick, stick2, ltrig, rtrig)");
         assert_eq!(parse("1").unwrap_err(), "line 1: nothing to do");
@@ -251,5 +434,87 @@ mod tests {
         s.apply(3 * S);
         assert_eq!(pad.get(), PadState { buttons: button::Y, joy: (0, 255), ..Default::default() });
         assert_eq!(s.left(), 0);
+    }
+
+    #[test]
+    fn times_in_cycles_are_exact() {
+        assert_eq!(parse("@3591000001 press A\n@7 B stick 1 2").unwrap(), vec![Event { at: 3_591_000_001, port: 0, change: Change::Press(button::A) }, Event { at: 7, port: 1, change: Change::Stick(1, 2) }]);
+        assert_eq!(time("18"), Ok(18 * S));
+        assert_eq!(time("@18"), Ok(18));
+    }
+
+    #[test]
+    fn an_event_reads_back_as_written() {
+        let all = NAMES.iter().fold(0, |m, n| m | n.0);
+        for change in [Change::Press(button::A), Change::Press(all), Change::Release(button::START | button::UP), Change::Hold(0), Change::Hold(button::Z), Change::Stick(0, 255), Change::Stick2(128, 7), Change::Ltrig(255), Change::Rtrig(0)] {
+            for port in 0..4 {
+                let e = Event { at: 123_456_789_012, port, change };
+                assert_eq!(parse(&e.to_string()), Ok(vec![e]), "{e}");
+            }
+        }
+        assert_eq!(Event { at: 5, port: 1, change: Change::Press(button::B | button::X) }.to_string(), "@5 B press B X");
+    }
+
+    /// What a recorder writes, played back at the same transfers, gives each transfer
+    /// the pad state it had.
+    #[test]
+    fn a_recording_plays_back_as_it_was_read() {
+        let states = [
+            (100, PadState::default()),
+            (200, PadState { buttons: button::A | button::UP, ..Default::default() }),
+            (300, PadState { buttons: button::UP | button::X, joy: (0, 200), ..Default::default() }),
+            (400, PadState { buttons: button::UP | button::X, joy: (0, 200), ..Default::default() }),
+            (500, PadState { buttons: 0, joy: (128, 128), joy2: (1, 2), ltrig: 9, rtrig: 255 }),
+            (600, PadState::default()),
+        ];
+        let mut r = Recorder::new("a.input".into(), "made by a test\n# and so on", Default::default());
+        for (t, s) in states {
+            r.see(t, 0, s);
+        }
+        let Some(Output::Replace(text)) = r.take_output() else { panic!() };
+        assert!(text.starts_with("# made by a test\n# and so on\n@200 press A UP"), "{text}");
+        assert_eq!(r.take_output(), None);
+        let pad = Pad::new();
+        let mut s = Script::new(parse(&text).unwrap(), [Some(pad.clone()), None, None, None]);
+        for (t, want) in states {
+            s.apply(t);
+            assert_eq!(pad.get(), want, "at {t}");
+        }
+        // More comes as an addition.
+        r.see(700, 0, PadState { buttons: button::B, ..Default::default() });
+        r.note("the end");
+        assert_eq!(r.take_output(), Some(Output::Append(format!("{:<40}# 0.0000 s\n# the end\n", "@700 press B"))));
+    }
+
+    /// Loading a state saved while recording takes the script back to it; one from
+    /// elsewhere ends the recording.
+    #[test]
+    fn a_state_loaded_takes_the_recording_back() {
+        let a = PadState { buttons: button::A, ..Default::default() };
+        let b = PadState { buttons: button::B, ..Default::default() };
+        let mut r = Recorder::new("a.input".into(), "", Default::default());
+        r.see(100, 0, a);
+        r.saved(Path::new("q.state"), 150);
+        assert!(matches!(r.take_output(), Some(Output::Replace(_))));
+        // Nothing written since the save: going back changes nothing in the file.
+        assert!(r.loaded(Path::new("q.state"), 150, [a; 4]));
+        assert_eq!(r.take_output(), None);
+        r.see(200, 0, b);
+        r.see(300, 0, a);
+        assert!(matches!(r.take_output(), Some(Output::Append(_))));
+        assert_eq!(r.events().len(), 5);
+        // Back to the save: the pad is as it was then (A held), and what comes next is
+        // written against that.
+        assert!(r.loaded(Path::new("q.state"), 150, [a; 4]));
+        assert_eq!(r.events(), [Event { at: 100, port: 0, change: Change::Press(button::A) }]);
+        r.see(210, 0, a);
+        r.see(220, 0, PadState::default());
+        let Some(Output::Replace(text)) = r.take_output() else { panic!() };
+        assert_eq!(parse(&text).unwrap(), vec![Event { at: 100, port: 0, change: Change::Press(button::A) }, Event { at: 220, port: 0, change: Change::Release(button::A) }]);
+        // The same file saved again at another time: only the later save counts.
+        r.saved(Path::new("q.state"), 250);
+        assert!(!r.loaded(Path::new("q.state"), 150, [a; 4]));
+        assert!(!r.loaded(Path::new("other.state"), 250, [a; 4]));
+        assert!(r.loaded(Path::new("q.state"), 250, Default::default()));
     }
 }

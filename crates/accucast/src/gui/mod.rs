@@ -78,7 +78,7 @@ mod window {
     use sdl3::joystick::JoystickId;
     use std::path::PathBuf;
     use std::sync::Arc;
-    use std::sync::atomic::Ordering;
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::{Sender, channel};
     use std::time::{Duration, Instant};
 
@@ -177,11 +177,12 @@ mod window {
             Target::Bios | Target::Flash | Target::Vmu | Target::VmuSave | Target::VmuLoad => &[DialogFileFilter { name: "Images (.bin)", pattern: "bin" }, DialogFileFilter { name: "All files", pattern: "*" }],
             Target::Video => &[DialogFileFilter { name: "Videos (.mp4, .mkv)", pattern: "mp4;mkv;mov" }],
             Target::SaveState | Target::LoadState => &[DialogFileFilter { name: "Save states (.state)", pattern: "state" }, DialogFileFilter { name: "All files", pattern: "*" }],
+            Target::InputRecord | Target::InputRecordRestart => &[DialogFileFilter { name: "Input scripts (.input)", pattern: "input" }, DialogFileFilter { name: "All files", pattern: "*" }],
             Target::DiscFolder => &[],
         };
         let r = match target {
             Target::DiscFolder => Ok(show_open_folder_dialog(at, false, window, answer)),
-            Target::Video | Target::SaveState | Target::VmuSave => show_save_file_dialog(filters, at, window, answer),
+            Target::Video | Target::SaveState | Target::VmuSave | Target::InputRecord | Target::InputRecordRestart => show_save_file_dialog(filters, at, window, answer),
             _ => show_open_file_dialog(filters, at, false, window, answer),
         };
         if let Err(e) = r {
@@ -210,18 +211,55 @@ mod window {
         });
     }
 
-    /// Put the running console in the state `path` holds, on the emulation thread.
-    fn load_state(session: &Session<Machine<System>>, path: PathBuf, notes: &Sender<String>) {
-        let tx = notes.clone();
+    /// Put the running console in the state `path` holds, on the emulation thread. An
+    /// input recording under way goes back to that state if it was saved during the
+    /// recording, and ends otherwise (`recording` follows).
+    fn load_state(session: &Session<Machine<System>>, path: PathBuf, notes: &Sender<String>, recording: &Arc<AtomicBool>) {
+        let (tx, recording) = (notes.clone(), recording.clone());
         session.with(move |m| {
+            let was = m.mem().dc.maple.record.is_some();
             let r = crate::read_state(m, &path);
+            let now = m.mem().dc.maple.record.is_some();
+            recording.store(now, Ordering::Relaxed);
             let _ = tx.send(match r {
+                Ok(()) if was && now => format!("loaded the state from {}: the input recording goes on from there", path.display()),
+                Ok(()) if was => format!("loaded the state from {}: not one saved during the input recording, which has ended", path.display()),
                 Ok(()) => format!("loaded the state from {}", path.display()),
                 // A state that does not fit the run is found before anything changes; one
                 // whose data is bad can fail after the console's parts were moved.
                 Err(e) if m.mem().dc.rom.is_empty() => format!("loading the state failed: {e:#}; the console is broken now: restart it"),
                 Err(e) => format!("loading the state failed (the console runs on as it was): {e:#}"),
             });
+        });
+    }
+
+    /// Start writing the running console's controller input to `path` as a script
+    /// (`crate::record_input_to`), on the emulation thread.
+    fn record_input(session: &Session<Machine<System>>, path: PathBuf, notes: &Sender<String>, recording: &Arc<AtomicBool>) {
+        let Some(o) = session.options().cloned() else { return };
+        let (tx, recording) = (notes.clone(), recording.clone());
+        session.with(move |m| {
+            let r = crate::record_input_to(m, &path, &o);
+            recording.store(m.mem().dc.maple.record.is_some(), Ordering::Relaxed);
+            let _ = tx.send(r.unwrap_or_else(|e| format!("recording input failed: {e:#}")));
+        });
+    }
+
+    /// Have `recording` say whether the console just booted records its input (the
+    /// command line's `--record-input` starts one with every boot).
+    fn recording_of(session: &Session<Machine<System>>, recording: &Arc<AtomicBool>) {
+        recording.store(false, Ordering::Relaxed);
+        let recording = recording.clone();
+        session.with(move |m| recording.store(m.mem().dc.maple.record.is_some(), Ordering::Relaxed));
+    }
+
+    /// End the input recording under way, on the emulation thread.
+    fn stop_recording(session: &Session<Machine<System>>, notes: &Sender<String>, recording: &Arc<AtomicBool>) {
+        let (tx, recording) = (notes.clone(), recording.clone());
+        session.with(move |m| {
+            let note = crate::stop_input(m);
+            recording.store(false, Ordering::Relaxed);
+            let _ = tx.send(note.unwrap_or_else(|| "no input was being recorded".into()));
         });
     }
 
@@ -282,12 +320,12 @@ mod window {
     }
 
     /// Quick save (`save`) or load, if a console runs and there is a slot.
-    fn quick(session: &Session<Machine<System>>, slot: &Option<PathBuf>, save: bool, notes: &Sender<String>) {
+    fn quick(session: &Session<Machine<System>>, slot: &Option<PathBuf>, save: bool, notes: &Sender<String>, recording: &Arc<AtomicBool>) {
         let Some(p) = slot.clone().filter(|_| session.state().running()) else { return };
         if save {
             save_state(session, p, notes);
         } else if p.exists() {
-            load_state(session, p, notes);
+            load_state(session, p, notes, recording);
         } else {
             let _ = notes.send(format!("no quick save yet ({})", p.display()));
         }
@@ -361,6 +399,11 @@ mod window {
         let text = video.text_input();
         let (answers, dialogs) = channel();
         let (notes_tx, notes) = channel::<String>();
+        // An input recording is under way (the emulation thread says).
+        let recording = Arc::new(AtomicBool::new(false));
+        // Where the last one went: the next dialog starts there.
+        let mut recorded = String::new();
+        recording_of(&session, &recording);
 
         let mut events = sdl.event_pump().map_err(|e| anyhow!("SDL's events: {e}"))?;
         let mut keys = Keys::default();
@@ -437,8 +480,8 @@ mod window {
                                 session.pause(!paused);
                             }
                         }
-                        Key::QuickSave if !repeat => quick(&session, &menu_quick(&session), true, &notes_tx),
-                        Key::QuickLoad if !repeat => quick(&session, &menu_quick(&session), false, &notes_tx),
+                        Key::QuickSave if !repeat => quick(&session, &menu_quick(&session), true, &notes_tx, &recording),
+                        Key::QuickLoad if !repeat => quick(&session, &menu_quick(&session), false, &notes_tx, &recording),
                         Key::Fullscreen if !repeat => {
                             let full = window.fullscreen_state() != sdl3::video::FullscreenType::Off;
                             let _ = window.set_fullscreen(!full);
@@ -459,7 +502,25 @@ mod window {
             while let Ok(a) = dialogs.try_recv() {
                 match a {
                     Ok((Target::SaveState, path)) => save_state(&session, path, &notes_tx),
-                    Ok((Target::LoadState, path)) => load_state(&session, path, &notes_tx),
+                    Ok((Target::LoadState, path)) => load_state(&session, path, &notes_tx, &recording),
+                    Ok((Target::InputRecord, path)) => {
+                        recorded = path.display().to_string();
+                        record_input(&session, path, &notes_tx, &recording);
+                    }
+                    // From power-on: the console booted again as it was, the recording
+                    // started before its first cycle.
+                    Ok((Target::InputRecordRestart, path)) => {
+                        if let Some(o) = session.options().cloned() {
+                            recording.store(false, Ordering::Relaxed);
+                            match session.boot(o) {
+                                Ok(()) => {
+                                    recorded = path.display().to_string();
+                                    record_input(&session, path, &notes_tx, &recording);
+                                }
+                                Err(e) => menu.message = Some(format!("{e:#}")),
+                            }
+                        }
+                    }
                     Ok((Target::VmuSave, path)) => vmu_save(&session, path, &notes_tx),
                     Ok((Target::VmuLoad, path)) => vmu_load(&session, path, &notes_tx),
                     Ok((target, path)) => menu.form.chosen(target, path),
@@ -473,6 +534,7 @@ mod window {
                 touched = true;
             }
             if let Some(r) = session.poll(false) {
+                recording.store(false, Ordering::Relaxed);
                 if from_cli && r.is_err() {
                     result = r;
                     break;
@@ -530,6 +592,7 @@ mod window {
                 gamepad,
                 driving: pads.open.as_ref().map(|(id, _)| id.raw()),
                 fullscreen: window.fullscreen_state() != sdl3::video::FullscreenType::Off,
+                recording: recording.load(Ordering::Relaxed),
                 encoders: encoders.get(),
             };
             let mut actions = Vec::new();
@@ -555,6 +618,7 @@ mod window {
                 match a {
                     Action::Boot(o) => match session.boot(o.clone()) {
                         Ok(()) => {
+                            recording_of(&session, &recording);
                             keep(&o);
                             from_cli = false;
                             menu.message = None;
@@ -563,8 +627,9 @@ mod window {
                         Err(e) => menu.message = Some(format!("{e:#}")),
                     },
                     Action::Pause(p) => session.pause(p),
-                    Action::QuickSave => quick(&session, &menu_quick(&session), true, &notes_tx),
-                    Action::QuickLoad => quick(&session, &menu_quick(&session), false, &notes_tx),
+                    Action::QuickSave => quick(&session, &menu_quick(&session), true, &notes_tx, &recording),
+                    Action::QuickLoad => quick(&session, &menu_quick(&session), false, &notes_tx, &recording),
+                    Action::StopRecording => stop_recording(&session, &notes_tx, &recording),
                     Action::Fullscreen(f) => {
                         let _ = window.set_fullscreen(f);
                     }
@@ -589,6 +654,8 @@ mod window {
                             Target::Vmu | Target::VmuSave | Target::VmuLoad => &menu.form.vmu_path,
                             Target::Video => &menu.form.video,
                             Target::SaveState | Target::LoadState => &slot,
+                            Target::InputRecord | Target::InputRecordRestart if !recorded.is_empty() => &recorded,
+                            Target::InputRecord | Target::InputRecordRestart => &slot,
                         };
                         browse(&window, t, current, &answers);
                     }

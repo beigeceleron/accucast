@@ -460,6 +460,7 @@ impl Dreamcast {
         self.maple.ports = std::mem::take(&mut run.maple.ports);
         self.maple.slots = std::mem::take(&mut run.maple.slots);
         self.maple.script = run.maple.script.take();
+        self.maple.record = run.maple.record.take();
         if let Some(s) = &mut self.maple.script {
             s.skip_to(self.now);
         }
