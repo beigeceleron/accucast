@@ -528,7 +528,8 @@ read the lines), not the TA's; listed for that frame, not looked into yet.
 
 (2026-12-14: strips' records through the write queue and the front end's vertex costs by
 format, `ta_strip_cost` below, bring the fights as fast as the TA takes them to within 3%,
-the title to -13%.)
+the title to -13%; then the tile entries' SDRAM rows, `ta_box_cost` and `ta_ol_addr`
+below, all seven to within 2.2%.)
 
 So in the game itself the TA's model costs about 1-2% of the list ends' times, because
 the game feeds the TA slower than either TA takes it; where a game feeds it faster, the
@@ -574,6 +575,83 @@ Strip_Len 1 (single triangles, 15-17% slow), which
 title to -12.7%; the other TA probes hold, `ta_dma_time` and `ta_strip_phase` each with
 a known miss now right (three), `ta_clip_time` with two display-on cases newly listed
 (their start lines moved with the model's pace).
+
+## Where the tile entries go (`hil/tests/ta_box_cost`, `ta_ol_addr`, 2026-12-14)
+
+Crazy Taxi's and Jet Grind Radio's frames, replayed as Dead or Alive 2's were (four and
+three recordings, `hil/out/ta_game_replay_ct`, `_jgr`), were 5-12% quick in the model as
+fast as the TA takes them, the display off, and 4-7% slower in the model with the display
+on where the console's time does not change. Two probes found why.
+
+**The display's bursts hold the TA only in its own chip pair.** The games' lists are at
+0x400000 while the framebuffer shown is at 0x200000; Dead or Alive 2's lists are at 0, and
+its frames lose 6-8% to the display showing the framebuffer at 0x17A000 and nothing
+showing 0x57A000's. Video memory is two pairs of SDRAM chips (4 MB each on the 32-bit
+path); the display's fetches hold writes to the pair the framebuffer is in.
+`system::update_reads` takes the display as off for the TA otherwise.
+
+**A tile entry's write costs by its SDRAM row** (`ta::OL_ROW`). `ta_box_cost`: strips of
+four untextured vertices over boxes of 1 to 300 tiles, every strip in the same tiles or
+each a tile on from the last (along the row and down, along the row, down), each case at
+two counts so that the difference is the strips between; three console runs, 456 records
+each. Strips in the same tiles cost 57 + about 3 a tile (60, 62, 68, 83, 107 for 1, 2, 4,
+8, 16 tiles; 289 for 64; 1,103 for 300); each a tile on from the last, up to twice that
+(8 x 8: 507; 4 x 8: 322 against 182), and less so along the row than down a tile row for
+small boxes. A quad filling the box and a zigzag (each triangle's box two thirds of it)
+cost the same. `ta_ol_addr` sets the registers itself: the parameters and the object
+lists in nine places, blocks of 8, 16 and 32 words, strips of 1, 2 or 4 tiles in the same
+tiles, along a row or by turns in 2-15 tile rows, never linking a block; 1,350 records a
+run:
+
+- With the object lists in another 2 MB of video memory than the parameters (lists at
+  2 MB or 4 MB, or the parameters at 2 MB), every case costs 57 cycles a strip: the
+  entries' writes cost nothing, whatever the tiles.
+- In the same 2 MB (a pair's bank; KallistiOS with a 512 KB vertex buffer, and Sega's
+  library: the three games have parameters and lists within 1.4 MB) a strip in the same
+  tiles costs 57 + 2.8 a tile, and strips by turns in n tile rows 0.6 an entry more for
+  each row beyond the first (n = 15: 11.4 an entry), the same for rows next to each other
+  and 14 apart, up to 18 a strip more. With 8-word blocks, where two tile rows share
+  1 KB, as many tile rows cost what half of them do with 16-word blocks.
+
+So, in the parameters' bank, the entries are written in batches of about 30 between the
+parameters' records: 2 cycles an entry and 18 for each SDRAM row (1 KB) the batch has
+entries in. Blocks linked later lie in the order their tiles filled, which is why strips
+that move cost more: a box moving along the row links a column at a time, and then each
+tile of a tile row is in a SDRAM row of its own. A Python model of just this (57 a strip,
+2 an entry, 18 a row a batch, with the blocks' real addresses) is within 1.5% RMS of both
+probes' 477 strip cases, the worst 8%.
+
+**The model.** A strip's tile entries (and a block's link) cost `OL_ENTRY` and `OL_ROW` by
+their addresses; in another bank than the parameters they are written beside them. A
+strip's parts are stored and registered as they fill, not at the strip's end, and the
+front end waits with a part that waits for the write queue (`Ta::fe_room`), so a strip
+costs its records' and entries' writes one after the other wherever those take longer
+than its vertices: that is what made `ta_strip_cost`'s strips with Strip_Len 2 cost 58
+cycles a further part and those with Strip_Len 6 stall at each part's end. With it the
+flat 3.15 a tile, the 65 cycles at a part's end and the front end's 16 a vertex (which
+had the entries' writes in it) are gone: the front end takes an untextured polygon vertex
+in 14, a textured one in 20 (18 on the probe; 20 fits the games), a 64-byte one in 25; a
+part's record costs 18 + 2 a word.
+
+| | before | now |
+|---|---|---|
+| `ta_box_cost`, strips (152 cases, RMS; worst) | 19.9%; -50% | 4.1%; +11% |
+| `ta_ol_addr` (401 cases of 100 strips or more) | 11.7%; +26% | 1.8%; -5% |
+| `ta_strip_cost` (312 cases) | 10.7%; +33% | 6.4%; +20% |
+| Dead or Alive 2, 7 frames as fast as the TA takes them | -13% to +0.3% | -2.2% to -0.3% |
+| Crazy Taxi, 3 frames in the game; the title | -6% to -12%; -10% | -4.2% to -5.1%; -11% |
+| Jet Grind Radio, 3 frames | -4.5% to -8% | -2.8% to -6.3% |
+
+(Games: display off; display on is now the same wherever the console's is.) At the games'
+own pace, where the CPU sets it, Crazy Taxi's and Jet Grind Radio's frames are within
+0.2% and Dead or Alive 2's within 1.4%, but for frame 2765's known 5%.
+
+Open: single triangles, sprites and modifier volume triangles are array objects and keep
+their flat costs (`ta_box_cost`'s triangles each elsewhere: 13% RMS, +40% in one tile;
+Jet Grind Radio's 7,000 modifier volume triangles a frame are most of its miss); Crazy
+Taxi's long strips of intensity-colour vertices are still 4-5% quick; 64 one-tile-high
+quads with the display on take the CPU 5% longer than on the console (the model's writes
+leave the bursts less room); what the batches of 30 are.
 
 ## The binner (`hil/tests/ta_clip_time`, 2026-12-09)
 

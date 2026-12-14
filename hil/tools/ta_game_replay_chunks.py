@@ -32,11 +32,14 @@ def f32(w):
     return struct.unpack('<f', struct.pack('<I', w))[0]
 
 
-FEATURES = ['lines', 'hdr', 'v32', 'v32t', 'v64', 'strips', 'tris', 'tri_tiles', 'parts', 'part_tiles',
+FEATURES = ['lines', 'hdr', 'hdr64', 'v32', 'v32f', 'v32i', 'v32t', 'v32ti', 'v64', 'strips', 'tris', 'tri_tiles', 'parts', 'part_tiles',
             'single', 'spr', 'spr_tiles', 'mod', 'mod_tiles', 'eol']
 # Fitted: `parts` would be nearly `strips` (short strips), so the parts past a strip's first;
 # triangles are the vertices less two a strip.
-FIT = ['hdr', 'v32', 'v32t', 'v64', 'strips', 'more_parts', 'part_tiles', 'single', 'spr',
+# Vertices by format: 32-byte untextured with a packed colour (`v32`), floats (`v32f`) or an
+# intensity (`v32i`), 32-byte textured with a packed colour (`v32t`) or an intensity
+# (`v32ti`), 64-byte (`v64`); `hdr64` a header of two lines.
+FIT = ['hdr', 'hdr64', 'v32', 'v32f', 'v32i', 'v32t', 'v32ti', 'v64', 'strips', 'more_parts', 'part_tiles', 'single', 'spr',
        'spr_tiles', 'mod', 'mod_tiles', 'eol']
 
 
@@ -44,7 +47,7 @@ def features(lines, tx=20, ty=15):
     """Per chunk of SMALL lines: a dict of counts (what a parameter's last line falls in)."""
     n = len(lines)
     out = [dict.fromkeys(FEATURES, 0) for _ in range((n + SMALL - 1) // SMALL)]
-    kind, vsize, vclass = 'poly', 8, 'v32'
+    kind, vsize, vclass, slen = 'poly', 8, 'v32', 6
     strip = []
     i = 0
 
@@ -64,8 +67,8 @@ def features(lines, tx=20, ty=15):
         c['tris'] += len(tris)
         for t in tris:
             c['tri_tiles'] += box(t)[0]
-        for p in range(0, len(tris), 6):
-            part = tris[p:p + 6]
+        for p in range(0, len(tris), slen):
+            part = tris[p:p + slen]
             c['parts'] += 1
             if len(part) == 1:
                 c['single'] += 1
@@ -86,8 +89,10 @@ def features(lines, tx=20, ty=15):
             else:
                 kind = 'poly'
                 vsize = 16 if tex and (col == 1 or vol) else 8
-                vclass = 'v64' if vsize == 16 else ('v32t' if tex else 'v32')
-            c['hdr'] += 1
+                vclass = 'v64' if vsize == 16 else ('v32t' if tex else 'v32') + ('', 'f', 'i', 'i')[col]
+            if w[0] >> 23 & 1:
+                slen = (1, 2, 4, 6)[w[0] >> 18 & 3]
+            c['hdr64' if two else 'hdr'] += 1
             c['lines'] += 2 if two else 1
             i += 2 if two else 1
             strip = []

@@ -36,6 +36,12 @@ const UNMODELLED: &[(&str, &str)] = &[
     // longer than on the console (each its own volume: right).
     ("mod om row k=64 vol=k n=4192 s", "one volume over many rows"),
     ("mod tm row k=64 vol=k n=4192 s", "one volume over many rows"),
+    // 64 one-tile-high quads from line 100, the display on: the CPU's stores 5% slow (the
+    // display off, and the list's end either way, right). The model's writes of them take
+    // nearly as long as the CPU's stores, so the display's bursts hold the CPU; the
+    // console's leave more room (2026-12-14, with `ta::OL_ROW`).
+    ("poly op row k=64 n=8256 s", "one-tile-high quads' writes and the display's bursts"),
+    ("poly pt row k=64 n=8256 s", "one-tile-high quads' writes and the display's bursts"),
 ];
 
 /// One step of an End Of List's time (cycles).

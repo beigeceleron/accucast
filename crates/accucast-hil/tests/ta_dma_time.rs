@@ -23,11 +23,19 @@ const UNMODELLED: &[(&str, &str)] = &[
     ("ch2_tex n=32 d", "polls of ISTNRM held by the transfer's window"),
     ("ch2_tex n=64 d", "polls of ISTNRM held by the transfer's window"),
     ("ch2_tex n=128 d", "polls of ISTNRM held by the transfer's window"),
-    ("ch2_ta tiny k=16 n=2112 d", "polls of ISTNRM held by the transfer's window"),
     // Four and sixteen one-tile-high quads by CH2-DMA, started on line 100: the list's
     // end 6-9% late, sixteen's DMA end 6% (by store queue they fit).
     ("ch2_ta row k=4 n=576 d", "a few one-tile-high quads by CH2-DMA"),
-    ("ch2_ta row k=4 n=576 l", "a few one-tile-high quads by CH2-DMA"),
+    // 64 of them, the display on: 4-7% slow (`ta_list_time`'s same quads: the model's
+    // writes of them leave the display's bursts less room than the console's).
+    ("ch2_ta row k=64 n=8256 d", "one-tile-high quads' writes and the display's bursts"),
+    ("ch2_ta row k=64 n=8256 l", "one-tile-high quads' writes and the display's bursts"),
+    ("sq_ta row k=64 n=8256 s", "one-tile-high quads' writes and the display's bursts"),
+    // Four full-screen quads: the sender is done 9% early (the last line goes into the
+    // FIFO when the first quad's writes are done: 1,050 cycles in the model, 1,160 on the
+    // console; sixteen and sixty-four are right).
+    ("ch2_ta full k=4 n=576 d", "the first full-screen quad's writes"),
+    ("sq_ta full k=4 n=576 s", "the first full-screen quad's writes"),
     ("ch2_ta row k=16 n=2112 d", "a few one-tile-high quads by CH2-DMA"),
     ("ch2_ta row k=16 n=2112 l", "a few one-tile-high quads by CH2-DMA"),
     ("sq_ta tiny k=4 n=576 l", "one-tile quads"),

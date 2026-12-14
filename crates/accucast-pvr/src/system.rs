@@ -76,14 +76,18 @@ impl TaClock {
     /// that `ta_dma_time` first fitted with the two working one after the other.
     const FIFO: usize = 8;
     const VERTEX: u64 = 16;
-    /// A polygon's textured 32-byte vertex, and a 64-byte one (textured float colour or
-    /// two volumes): `hil/tests/ta_strip_cost`'s strips (the untextured 32-byte vertex's 16
-    /// was all the probes before it had measured), and Dead or Alive 2's own
-    /// (`hil/tests/ta_game_replay`: 24 and 31 a vertex over its frames, the console's
-    /// fit, with what the binner adds). Sprites' and modifier volumes' 64 bytes take two
-    /// lines' `VERTEX`.
+    /// A polygon's vertex: untextured 32-byte, textured 32-byte, and 64-byte (textured
+    /// float colour or two volumes). `hil/tests/ta_strip_cost`: strips of one part take
+    /// 14.0 cycles an untextured vertex from 5 vertices up, 18 a textured one and 24.5 a
+    /// 64-byte one (shorter strips go by their records' writes, `ta::PART_WRITE`);
+    /// `hil/tests/ta_ol_addr`: 57 a strip of four untextured vertices where its tiles'
+    /// entries cost nothing. (The 16 a line the probes before those fitted had the
+    /// entries' writes in it.) Sprites' and modifier volumes' 64 bytes take two lines'
+    /// `VERTEX`. `VERTEX_TEX` stays 20: with 18 or 19 the frames of three games
+    /// (`hil/tests/ta_game_replay`), 1-6% quick as it is, are 1-3% quicker.
+    const VERTEX_POLY: u64 = 14;
     const VERTEX_TEX: u64 = 20;
-    const VERTEX_64: u64 = 24;
+    const VERTEX_64: u64 = 25;
     const PARAM: u64 = 16;
     /// An End Of List's start, before its tiles: it goes on while the binner finishes a
     /// strip, but not an array object. One one-tile-high quad's list ends when a one-tile
@@ -153,7 +157,16 @@ const READS_BEHIND: u64 = 1_000_000;
 fn update_reads(dc: &Dreamcast, ta: &mut Ta) {
     ta.reads_check = false;
     let regs = RegDump(&dc.holly[HOLLY_PVR..HOLLY_PVR + r::PVR_REG_DUMP_SIZE]);
-    let key = [r::FB_R_CTRL, r::VO_STARTY, r::FB_R_SIZE, r::SPG_LOAD, r::SPG_CONTROL].map(|a| regs.get(a));
+    let mut key = [r::FB_R_CTRL, r::VO_STARTY, r::FB_R_SIZE, r::SPG_LOAD, r::SPG_CONTROL].map(|a| regs.get(a));
+    // The display's fetches hold the TA's writes only where the framebuffer it shows is in
+    // the SDRAM chip pair the TA writes (bit 22 of an address on the 32-bit path): the
+    // other pair's is as the display off (`hil/tests/ta_game_replay`: Dead or Alive 2's
+    // lists at 0 lose 6-8% showing the framebuffer at 0x17A000 and nothing showing
+    // 0x57A000's; Crazy Taxi's and Jet Grind Radio's at 0x400000, showing 0x200000's,
+    // nothing).
+    if (regs.get(r::FB_R_SOF1) ^ ta.cfg.isp_base) >> 22 & 1 != 0 {
+        key[0] &= !1;
+    }
     let now = dc.now();
     let fresh = ta.reads_key.0 != key;
     if !fresh && now + READS_AHEAD / 2 < ta.reads_key.1 {
@@ -513,12 +526,14 @@ impl System {
                     c.free = t;
                 }
                 ta.feed_at(&mut self.dc.vram, &words[at..at + n], c.free);
-                c.spend(match (w0 >> 29 == 7, n, ta.polygon()) {
+                let cost = match (w0 >> 29 == 7, n, ta.polygon()) {
                     (true, 8, true) if ta.textured() => TaClock::VERTEX_TEX,
                     (true, 16, true) => TaClock::VERTEX_64,
+                    (true, 8, true) => TaClock::VERTEX_POLY,
                     (true, _, _) => TaClock::VERTEX * (n as u64 / 8).max(1),
                     (false, _, _) => TaClock::PARAM,
-                });
+                };
+                c.spend(cost);
             }
             for l in std::mem::take(&mut ta.list_done) {
                 c.due.push_back((c.free, LIST_DONE_BIT[l]));

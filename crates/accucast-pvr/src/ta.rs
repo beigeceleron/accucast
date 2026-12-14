@@ -229,8 +229,9 @@ struct Job {
 
 /// The binner's time in 1/20 CPU cycles, as `hil/tests/ta_clip_time` measured it with
 /// the display off: an array entry 2 cycles a tile (4 where it merges into the tile's
-/// last entry); a strip partition 2 cycles for its first `STRIP_FAST` tiles, then 3.15
-/// (it pauses every 32 tiles: video memory pages?). A clipped tile costs as much.
+/// last entry); a strip partition 2 cycles for its first `STRIP_FAST` tiles, then 3.15 on
+/// average, pausing every 32 tiles (the writes of its entries, in batches and by their
+/// SDRAM rows: [`OL_ROW`]). A clipped tile costs as much.
 const BIN_ARRAY: u64 = 40;
 const BIN_MERGE: u64 = 80;
 /// A sprite's or a modifier volume triangle's tile: a new entry 4 cycles, merged into the
@@ -247,15 +248,13 @@ const BIN_SLOW_MERGE: u64 = 76;
 /// triangles in one column).
 const ENTRY_FULL: u64 = 40;
 const ENTRY_NEXT: u64 = 60;
+/// A strip partition's tile: the binner's own pace for its first `STRIP_FAST` tiles
+/// (`ta_clip_time`); past them it goes as the writes of its entries do ([`OL_ROW`]).
 const BIN_STRIP_FAST: u64 = 40;
-const BIN_STRIP: u64 = 63;
 const STRIP_FAST: u32 = 44;
-/// A strip's tile past the first `STRIP_FAST` in a tile that already holds entries, the
-/// display off (`hil/tests/ta_list_time`: runs of full-screen quads, 1,060 cycles each,
-/// with [`BLOCK_LINK`]).
-const BIN_STRIP_USED: u64 = 65;
 /// What linking a tile's next object list block costs the binner (1/20 cycles), when an
-/// entry finds the tile's block full: `hil/tests/ta_list_time`'s full-screen quads (16-word
+/// array object's entry finds the tile's block full (a strip's link is a write like its
+/// entry's, [`OL_ROW`]): `hil/tests/ta_list_time`'s full-screen quads (16-word
 /// blocks: 15 entries and the link) take the same time from the CPU's last store to the
 /// list's end as the model over 64 of them, but about 1,000 cycles more over 16, whose
 /// 16th quad links a block in all 300 tiles after the stores are done: 3.5 cycles a tile.
@@ -345,17 +344,51 @@ pub const BURST_TO: f64 = 5800.0;
 pub const BURST_HOLD: u64 = 165;
 /// Where the grid is at the start of a field's line 0 (cycles).
 pub const BURST_PHASE: f64 = 780.0;
-/// What a strip partition of more than `STRIP_END_TILES` tiles costs the binner after its
-/// last tile (cycles): unseen in `ta_clip_time`, which bins one object, but runs of
-/// one-tile-high and full-screen quads take it (`ta_dma_time`, `ta_list_time`), and
-/// `hil/tests/ta_strip_cost`'s strips of 1-4 tiles do not (a two-triangle part of 1, 2 or
-/// 4 tiles costs the console about the same).
-const STRIP_END: u64 = 65;
-const STRIP_END_TILES: u32 = 4;
+/// What the writes of a strip's tile entries cost (1/20 cycles), by where in video memory
+/// they go. Video memory is SDRAM: on the 32-bit path a pair of chips holds 4 MB in two
+/// banks of 2 MB, each with one row of 1 KB open at a time. `hil/tests/ta_ol_addr` (strips
+/// of four vertices over 1, 2 or 4 tiles of a row, the registers set by the probe, the
+/// display off):
+///
+/// - Where the object lists are in another bank than the parameters (lists at 2 MB or
+///   4 MB with the parameters at 0, or the other way round), a strip costs the console 57
+///   cycles whatever its tiles and wherever they are: the entries' writes go beside the
+///   parameters'.
+/// - In the same bank (KallistiOS's layout with a vertex buffer of 512 KB, and Sega's
+///   library's in Dead or Alive 2, Crazy Taxi and Jet Grind Radio) the entries are written
+///   in batches of about `OL_BATCH`, between the parameters' writes: `OL_ENTRY` an entry
+///   and `OL_ROW` for each SDRAM row the batch has entries in (the first costs nothing
+///   where the batch before ended in it and no parameters were written between). Strips
+///   in turn in n tile rows cost 0.6 cycles an entry more for each row beyond the first,
+///   whether the rows are next to each other or 14 apart, up to 18 a strip more with all
+///   its entries in rows of their own; with 8-word blocks (two tile rows to a SDRAM row)
+///   as many tile rows cost as half of them do with 16; with 32-word blocks the same as 16.
+///
+/// `hil/tests/ta_box_cost` (boxes of 1 to 300 tiles): strips all in the same tiles cost
+/// 57 + 2 a tile + 18 a SDRAM row (their tiles' blocks, linked in the same order, lie
+/// side by side: a row of 16 tiles one SDRAM row); strips each a tile on from the last up
+/// to twice that (8 x 8 tiles: 507 cycles against 289), their newly linked blocks lying a
+/// column at a time, so that a tile row's entries go to as many SDRAM rows as it has
+/// tiles. A Python model of these rules is within 1.5% (RMS) of the console over both
+/// probes' 477 cases; a tile's flat 3.15 cycles (the model before, from full-screen quads
+/// all in the same place) was up to 50% short. A block's link is one more such write, in
+/// the full block's row.
+const OL_ENTRY: u64 = 40;
+const OL_ROW: u64 = 360;
+const OL_BATCH: u32 = 30;
+/// What a strip partition's stored record costs the write queue before its words
+/// ([`PARAM_WORD`] each; 1/20 cycles): 18 cycles, against [`PARAM_WRITE`]'s 20 for an array
+/// object (`ta_ol_addr`: 57 cycles a strip of four untextured vertices, 19 words, with the
+/// lists in another bank; `ta_list_time`'s runs of one-tile-high quads). The front end
+/// waits with a part that waits for the write queue ([`Ta::fe_room`]): a strip's time is
+/// its records' and its entries' writes one after the other wherever those take longer
+/// than its vertices (`ta_strip_cost`: each further part of two triangles 58 cycles with
+/// Strip_Len 2, an untextured strip of 16 vertices with Strip_Len 6 292).
+const PART_WRITE: u64 = 360;
 /// A strip's tile entries go to video memory through a write queue of this many: the
 /// binner registers a tile at its own pace (the rates above, `ta_clip_time`'s with the
-/// display off) and waits only when the queue is full; the queue writes each at
-/// [`BIN_STRIP`] or [`BIN_STRIP_USED`], and the objects' records ([`PARAM_WRITE`]) between
+/// display off) and waits only when the queue is full; the queue writes each as
+/// [`OL_ROW`] has it, and the objects' records ([`PARAM_WRITE`]) between
 /// them; the display's bursts hold its writes, not the binner; an
 /// End Of List writes its tiles once it is done. On the console a burst near the end of one
 /// full-screen quad does not delay its tiles (`ta_clip_time`, display on and off alike:
@@ -461,6 +494,40 @@ pub struct Ta {
     last_strip: bool,
     #[serde(default)]
     wq_last: u64,
+    /// The object lists' writes where they are in another SDRAM bank than the
+    /// parameters': when they are done ([`OL_ROW`]).
+    #[serde(default)]
+    wq_ol: u64,
+    /// The strips' tile entries of the batch being written ([`OL_BATCH`]): how many, the
+    /// SDRAM rows they are in, the row the batch before ended in (`u32::MAX`: none, or
+    /// parameters were written since), and whether this batch's first row was that one.
+    #[serde(default)]
+    ol_n: u32,
+    #[serde(default)]
+    ol_rows: Vec<u32>,
+    #[serde(default = "no_row")]
+    ol_carry: u32,
+    #[serde(default)]
+    ol_first_free: bool,
+    /// Triangles of the open strip whose parts are stored and with the binner already.
+    #[serde(default)]
+    strip_done: usize,
+    /// A strip's part went to the binner since the front end last asked for room
+    /// ([`Ta::fe_room`]), and its [`Job::id`].
+    #[serde(default)]
+    part_waiting: bool,
+    #[serde(default)]
+    part_id: u32,
+    /// The job the binner started last, and when the write queue was to be done with all
+    /// it had before that job's parameters (1/20 cycles).
+    #[serde(default)]
+    started_id: u32,
+    #[serde(default)]
+    started_before: u64,
+}
+
+fn no_row() -> u32 {
+    u32::MAX
 }
 
 /// `ISTERR` bit 2: the parameters reached `TA_ISP_LIMIT`.
@@ -580,6 +647,16 @@ impl Ta {
             wq_n: 0,
             last_strip: false,
             wq_last: 0,
+            wq_ol: 0,
+            ol_n: 0,
+            ol_rows: Vec::new(),
+            ol_carry: u32::MAX,
+            ol_first_free: false,
+            strip_done: 0,
+            part_waiting: false,
+            part_id: 0,
+            started_id: 0,
+            started_before: 0,
             pending: Vec::new(),
             ignored: 0,
             list_done: Vec::new(),
@@ -625,6 +702,10 @@ impl Ta {
         self.vol = None;
         self.jobs.clear();
         self.pending.clear();
+        self.ol_n = 0;
+        self.ol_rows.clear();
+        self.ol_carry = u32::MAX;
+        self.ol_first_free = false;
         self.check_ol();
     }
 
@@ -784,7 +865,7 @@ impl Ta {
     /// When the binner is done with all it has been given, in cycles (rounded up).
     pub fn bin_done_at(&mut self, vram: &mut Vram) -> u64 {
         self.finish(vram);
-        self.bin_free.max(self.wq_last).div_ceil(20)
+        self.bin_free.max(self.wq_last).max(self.wq_ol).div_ceil(20)
     }
 
     /// Register the tiles whose turn comes before `until` (1/20 cycles).
@@ -841,6 +922,48 @@ impl Ta {
         self.wq_last = w + self.held(&mut self.burst_index(w / 20), w, c);
     }
 
+    /// Parameters are about to be written: where they share the SDRAM bank of the strips'
+    /// tile entries, the entries' open row is lost ([`OL_ROW`]); what that costs now (a
+    /// batch under way that began in the row the one before ended in opens it again).
+    fn params_between(&mut self) -> u64 {
+        let mut c = 0;
+        if self.ol_carry != u32::MAX && (self.ol_carry >> 11 ^ self.isp_cur >> 21) & 3 == 0 {
+            self.ol_carry = u32::MAX;
+        }
+        if std::mem::take(&mut self.ol_first_free) && self.ol_rows.first().is_some_and(|r| (r >> 11 ^ self.isp_cur >> 21) & 3 == 0) {
+            c = OL_ROW;
+        }
+        c
+    }
+
+    /// A strip's tile entry (or a block's link) is written at `a`: what the write costs
+    /// (1/20 cycles; [`OL_ROW`]), and whether it is in another SDRAM bank than the
+    /// parameters'.
+    fn ol_write(&mut self, a: u32) -> (u64, bool) {
+        let row = (a & 0x7F_FFFF) >> 10;
+        let other = (a ^ self.isp_cur) >> 21 & 3 != 0;
+        if self.ol_n == 0 {
+            self.ol_rows.clear();
+            self.ol_first_free = false;
+        }
+        let mut c = OL_ENTRY;
+        if !self.ol_rows.contains(&row) {
+            if self.ol_rows.is_empty() && self.ol_carry == row {
+                self.ol_first_free = true;
+            } else {
+                c += OL_ROW;
+            }
+            self.ol_rows.push(row);
+        }
+        self.ol_n += 1;
+        if self.ol_n >= OL_BATCH {
+            self.ol_n = 0;
+            self.ol_carry = *self.ol_rows.last().unwrap();
+            self.ol_first_free = false;
+        }
+        (c, other)
+    }
+
     /// The index of the first of [`Ta::bursts`] not over by cycle `t`.
     pub fn burst_index(&self, t: u64) -> usize {
         self.bursts.partition_point(|&b| b + BURST_HOLD <= t)
@@ -869,10 +992,13 @@ impl Ta {
                 None => {
                     let t0 = job.ready.max(self.bin_free);
                     let first = (job.r.y0 * across + job.r.x0) as usize;
+                    self.started_id = job.id;
+                    self.started_before = self.wq_last;
                     if let JobKind::Strip { rec_words, .. } = job.kind {
                         // The partition's record goes to the write queue
                         // ([`PARAM_WRITE`]); the binner goes on meanwhile.
-                        self.write(t0, PARAM_WRITE + PARAM_WORD * rec_words as u64);
+                        let reopen = self.params_between();
+                        self.write(t0, PART_WRITE + PARAM_WORD * rec_words as u64 + reopen);
                         t0 + BIN_START * 20
                     } else {
                         // An array object starts once the write queue has written what
@@ -881,7 +1007,8 @@ impl Ta {
                         // writes are ([`ARRAY_MOVE`]).
                         let ts = t0.max(self.wq_last);
                         if let JobKind::Array { rec_words, .. } = job.kind {
-                            self.write(ts, PARAM_WRITE + PARAM_WORD * rec_words as u64);
+                            let reopen = self.params_between();
+                            self.write(ts, PARAM_WRITE + PARAM_WORD * rec_words as u64 + reopen);
                         }
                         let b = &mut self.burst_index(ts / 20);
                         let mut t = ts + BIN_START * 20;
@@ -905,16 +1032,18 @@ impl Ta {
                 let (x, y) = (job.x, job.y);
                 let ti = (y * across + x) as usize;
                 // Whose entries the tile holds: none, the object before's, or only older.
-                let (stale, last_was_us) = match self.cur[job.list].get_mut(ti) {
+                let stale = match self.cur[job.list].get_mut(ti) {
                     Some(c) => {
                         let last = std::mem::replace(&mut c.last_job, job.id);
-                        (last != 0 && last + 1 < job.id, last != 0 && last + 1 == job.id)
+                        last != 0 && last + 1 < job.id
                     }
-                    None => (false, false),
+                    None => false,
                 };
                 let links = self.links;
+                let slot0 = self.cur[job.list].get(ti).map_or(0, |c| c.slot);
                 let entry = self.bin_tile(vram, &job, x, y, ti as u32);
-                if self.links != links {
+                let strip = matches!(job.kind, JobKind::Strip { .. });
+                if self.links != links && !strip {
                     time += BLOCK_LINK;
                 }
                 let merged = matches!(entry, Entry::Merged | Entry::Filled);
@@ -929,14 +1058,32 @@ impl Ta {
                     JobKind::Array { .. } if merged || stale => BIN_MERGE,
                     JobKind::Array { .. } => BIN_ARRAY,
                     JobKind::Strip { .. } => {
-                        // The binner hands the entry to the write queue, waiting for room.
-                        let used = stale || last_was_us;
-                        let write = if used { BIN_STRIP_USED } else { BIN_STRIP };
+                        // The binner hands the entry to the write queue, waiting for room;
+                        // what its write costs goes by where it is ([`OL_ROW`]): the
+                        // entry's word, and before it the link in a block that was full.
+                        let slot1 = self.cur[job.list].get(ti).map_or(0, |c| c.slot);
+                        let (mut write, mut other) = (0, false);
+                        if slot1 == slot0 {
+                            write = OL_ENTRY;
+                        } else {
+                            if self.links != links {
+                                write += self.ol_write(slot0).0;
+                            }
+                            let (c, o) = self.ol_write(slot1 - 4);
+                            write += c;
+                            other = o;
+                        }
                         let slot = self.wq_n as usize % self.wq.len();
                         let t = (time + if job.done < STRIP_FAST { BIN_STRIP_FAST } else { write }).max(self.wq[slot]);
-                        let w = t.max(self.wq_last);
-                        self.wq_last = w + self.held(&mut wburst, w, write);
-                        self.wq[slot] = self.wq_last;
+                        let last = if other { self.wq_ol } else { self.wq_last };
+                        let w = t.max(last);
+                        let done = w + self.held(&mut wburst, w, write);
+                        if other {
+                            self.wq_ol = done;
+                        } else {
+                            self.wq_last = done;
+                        }
+                        self.wq[slot] = done;
                         self.wq_n = self.wq_n.wrapping_add(1);
                         t - time
                     }
@@ -953,9 +1100,6 @@ impl Ta {
                 }
             }
             self.last_strip = matches!(job.kind, JobKind::Strip { .. });
-            if matches!(job.kind, JobKind::Strip { .. }) && job.done > STRIP_END_TILES {
-                time += STRIP_END * 20;
-            }
             self.bin_free = time;
         }
         None
@@ -970,6 +1114,10 @@ impl Ta {
         let words = std::mem::take(&mut self.ahead);
         self.job_ids += 1;
         let id = self.job_ids;
+        if matches!(kind, JobKind::Strip { .. }) {
+            self.part_waiting = true;
+            self.part_id = id;
+        }
         self.jobs.push_back(Job { list, r, kind, x: r.x0, y: r.y0, done: 0, ready, time: None, words, id });
     }
 
@@ -984,6 +1132,22 @@ impl Ta {
     /// sprites (two lines each) run two sprites further ahead of the binner than quads.
     pub fn fe_room(&mut self, vram: &mut Vram, t: u64, n: usize, control: bool) -> u64 {
         let mut t = t;
+        if std::mem::take(&mut self.part_waiting) {
+            // A strip's part waits for the write queue to be done with what came before
+            // it, and the front end with it ([`PARAM_WRITE`]).
+            let hold = loop {
+                self.bin_until(vram, t * 20);
+                if self.started_id >= self.part_id {
+                    break if self.started_id == self.part_id { self.started_before } else { 0 };
+                }
+                // (Not yet with the binner: is the one before?)
+                match self.jobs.iter().find(|j| j.time.is_none()) {
+                    Some(j) if j.id < self.part_id => t = t.max(self.finish_front(vram)),
+                    _ => break self.wq_last,
+                }
+            };
+            t = t.max(hold.div_ceil(20));
+        }
         loop {
             self.bin_until(vram, t * 20);
             if self.jobs.is_empty() {
@@ -1109,6 +1273,7 @@ impl Ta {
     fn drop_strip(&mut self) {
         self.verts.clear();
         self.vert_tiles.clear();
+        self.strip_done = 0;
     }
 
     fn global(&mut self, w0: u32, p: &[u32]) {
@@ -1223,6 +1388,14 @@ impl Ta {
         self.store_vertex(p);
         if p[0] & (1 << 28) != 0 {
             self.finish_strip(vram);
+        } else if self.vert_tiles.len() >= 3 && self.vert_tiles.len() - 2 - self.strip_done == self.strip_len as usize {
+            // A part is full and the strip goes on: the part is stored and registered now.
+            let upto = self.strip_done + self.strip_len as usize;
+            let verts = std::mem::take(&mut self.verts);
+            let tiles = std::mem::take(&mut self.vert_tiles);
+            self.strip(vram, &verts, &tiles, upto);
+            self.verts = verts;
+            self.vert_tiles = tiles;
         }
     }
 
@@ -1415,27 +1588,27 @@ impl Ta {
     fn finish_strip(&mut self, vram: &mut Vram) {
         let verts = std::mem::take(&mut self.verts);
         let tiles = std::mem::take(&mut self.vert_tiles);
-        self.strip(vram, &verts, &tiles);
+        if tiles.len() < 3 {
+            self.ignored += 1;
+        } else {
+            self.strip(vram, &verts, &tiles, tiles.len() - 2);
+        }
         self.verts = verts;
         self.vert_tiles = tiles;
         self.drop_strip();
     }
 
-    /// `verts` holds the strip's vertices as stored, `tiles` the tile each is in.
-    fn strip(&mut self, vram: &mut Vram, verts: &[u32], tiles: &[[i32; 2]]) {
-        let n = tiles.len();
-        if n < 3 {
-            self.ignored += 1;
-            return;
-        }
+    /// `verts` holds the open strip's vertices as stored, `tiles` the tile each is in:
+    /// store and register its parts from triangle [`Ta::strip_done`] up to `tris`.
+    fn strip(&mut self, vram: &mut Vram, verts: &[u32], tiles: &[[i32; 2]], tris: usize) {
         let list = self.list.unwrap();
-        let tris = n - 2;
         let l = self.strip_len as usize;
         let h = self.hdr;
         let hw = h.nwords;
         let vw = 3 + h.skip * if h.volume { 2 } else { 1 };
         let ctl = (h.shadow as u32) << 24 | h.skip << 21;
-        let mut start = 0;
+        let mut start = self.strip_done;
+        self.strip_done = tris;
         while start < tris {
             let cnt = l.min(tris - start);
             // Tile coverage per triangle (the first 0x20 in `on`, the next 0x10 and so

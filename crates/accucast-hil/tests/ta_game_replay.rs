@@ -3,8 +3,10 @@
 //! (`TR`: runs of lines by CH2-DMA when the game sent them) and as fast as the TA takes it
 //! (`TB`: CH2-DMAs of 512 lines one after another), timed to each list's end. The
 //! recordings come from a game's disc, so they, the probe's ELFs and the console's records
-//! stay in `hil/out/ta_game_replay` (`hil/tools/ta_game_replay.sh`); without them the test
-//! is skipped.
+//! stay in `hil/out/ta_game_replay` (Dead or Alive 2's), `hil/out/ta_game_replay_ct`
+//! (Crazy Taxi's) and `hil/out/ta_game_replay_jgr` (Jet Grind Radio's; a recording there is
+//! named with `ct` or `jgr` before it; `hil/tools/ta_game_replay.sh`); without them the
+//! test is skipped.
 //!
 //! For each recording, record kind and display on or off, each time (`end`, `dmat`, `at`'s
 //! eighths, the list end bits) of the emulator (the median of its repeats) must be inside
@@ -23,10 +25,12 @@ const TOLERANCE: u64 = 20;
 /// Known misses: (record kind, kind and time, or recording and kind, why); reported as now
 /// right when none of its times misses.
 const UNMODELLED: &[(&str, &str)] = &[
-    // Dead or Alive 2 as fast as the TA takes it: the fights within 3% since strips' records
-    // go through the write queue (2026-12-14; they were -10% to +29%), but the title
-    // (short strips of textured 32-byte vertices in the intensity colour modes, a header
-    // every ~4 strips) 13% quick.
+    // As fast as the TA takes it (2026-12-14, strips' tile entries by their SDRAM rows,
+    // `ta::OL_ROW`, and the display's bursts only for a framebuffer in the lists' chip
+    // pair): Dead or Alive 2's seven frames 0.3-2.2% quick (they were -13% to +29%), Crazy
+    // Taxi's three in the game 4-5% and its title 11%, Jet Grind Radio's three 3-6% (all
+    // seven were 5-12% quick, the display off; on, the model lost 4-7% to bursts the
+    // console does not have).
     ("TB", "the TA's pace on a game's strips"),
     // At the game's pace, the ~10,000 small CH2-DMAs' own times summed: 2.2-2.5% quick in
     // three frames of seven (~9 cycles a DMA); the list ends and the last DMA's end right.
@@ -76,24 +80,26 @@ fn median(v: &[u64]) -> u64 {
 #[test]
 fn a_games_ta_input_takes_the_consoles_time() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").canonicalize().unwrap();
-    let dir = root.join("hil/out/ta_game_replay");
-    let Ok(entries) = std::fs::read_dir(&dir) else {
-        eprintln!("skipping: no recordings in {}", dir.display());
-        return;
-    };
-    let mut names: Vec<String> = entries
-        .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix("_emu.elf").map(str::to_string))
-        .filter(|n| dir.join(format!("{n}_hw.txt")).exists())
-        .collect();
-    names.sort();
+    // (folder, what its recordings' names are given before them)
+    let mut names: Vec<(std::path::PathBuf, String, String)> = Vec::new();
+    for (folder, game) in [("hil/out/ta_game_replay", ""), ("hil/out/ta_game_replay_ct", "ct "), ("hil/out/ta_game_replay_jgr", "jgr ")] {
+        let dir = root.join(folder);
+        let Ok(entries) = std::fs::read_dir(&dir) else { continue };
+        let mut found: Vec<String> = entries
+            .filter_map(|e| e.ok()?.file_name().into_string().ok()?.strip_suffix("_emu.elf").map(str::to_string))
+            .filter(|n| dir.join(format!("{n}_hw.txt")).exists())
+            .collect();
+        found.sort();
+        names.extend(found.into_iter().map(|n| (dir.clone(), format!("{game}{n}"), n)));
+    }
     if names.is_empty() {
-        eprintln!("skipping: no recording with the console's records in {}", dir.display());
+        eprintln!("skipping: no recording with the console's records in hil/out/ta_game_replay*");
         return;
     }
     let print = std::env::var_os("TA_GAME_REPLAY_PRINT").is_some();
     let (mut bad, mut n, mut missed) = (Vec::new(), 0, std::collections::BTreeSet::new());
-    for name in &names {
-        let bytes = std::fs::read(dir.join(format!("{name}_emu.elf"))).unwrap();
+    for (dir, name, file) in &names {
+        let bytes = std::fs::read(dir.join(format!("{file}_emu.elf"))).unwrap();
         let mut m = Machine::new(System::new().expect("a Vulkan device"));
         let mut f = accucast_core::sh4::fast::FastCore::new();
         f.jit = true;
@@ -105,7 +111,7 @@ fn a_games_ta_input_takes_the_consoles_time() {
         let emu = parse(&console);
         let mut hw = Times::new();
         for suf in ["", "_2", "_3", "_4"] {
-            let Ok(text) = std::fs::read_to_string(dir.join(format!("{name}_hw{suf}.txt"))) else { continue };
+            let Ok(text) = std::fs::read_to_string(dir.join(format!("{file}_hw{suf}.txt"))) else { continue };
             for (k, v) in parse(&text) {
                 hw.entry(k).or_default().extend(v);
             }
