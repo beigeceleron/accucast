@@ -182,14 +182,20 @@ read from when `ISTNRM` bit 7 comes up and from how long the DMA or the stores a
   tile's list.
 - An End Of List with no list opened since the list init still raises the opaque
   list's bit 7.
+- One one-tile-high quad's list ends when a one-tile quad's does (by store queue 1,289
+  and 1,287 cycles; `ta_list_time` alike, with 32- or 64-byte vertices), but a sprite's
+  or a modifier volume triangle's in a row 96 cycles later than in one tile. The model:
+  the End Of List's first 100 cycles (`TaClock::END`) go on while the binner finishes a
+  strip, not an array object (since 2026-12-13; one-strip lists were up to 13% late,
+  full-screen ones 4-8%).
 
 The model (`TaClock` with the binner below) holds the probe's times inside the
 console's range or within 5% of its median except where listed in
 `crates/accucast-hil/tests/ta_dma_time.rs`. Since 2026-12-13 the probe starts every TA
 case as `SPG_STATUS` turns to line 100 (the captures before started wherever the frame
-was, and the display's fetches fell where they fell); listed: lists of a few
-one-tile-high quads, whose list end is 5-16% late (on the console one row quad's list
-ends when a one-tile quad's does), End Of Lists alone (1x1 tiles 34 cycles more on the picture's
+was, and the display's fetches fell where they fell); listed: four and sixteen
+one-tile-high quads by CH2-DMA (list end 6-9% late), 64 by store queue (stores 5%
+quick), End Of Lists alone (1x1 tiles 34 cycles more on the picture's
 lines than in the blanking; others a burst more or less than the model). Sprites, modifier volumes, 64-byte vertices, headers alone and the other
 lists: `hil/tests/ta_list_time`, below. Not measured: `TA_LIST_INIT` while the TA is
 busy.
@@ -325,21 +331,27 @@ row are held by them.
 
 The model (`ta::WRITE_QUEUE`): the binner registers a strip's tiles at its display-off
 rates (2 cycles for the first 44, then 3.15, or 3.25 in a tile that holds entries) and
-hands each entry to a queue of 48 that writes it to video memory at 3.15 or 3.25; the
+hands each entry to a queue of 56 that writes it to video memory at 3.15 or 3.25; the
 strip's parameters go to the queue too (56 cycles at its end, 2 a stored word beyond
 the plain format's at its start). The bursts hold the queue's writes, not the binner,
-which waits only when the queue is full; an End Of List starts once the queue is done.
+which waits only when the queue is full; an End Of List writes its tiles once the queue is
+done.
 A burst in one quad fills the queue's slack and is paid at the list's end; full-screen
 quads keep the queue busy, so a run of them fills it and pays every burst; one-row quads
-leave it idle half the time and it catches up. 48 fits best of 48, 64, 96 and 128; 56
-of 50-65. Over the five TA probes: `ta_list_time` (row 7 now right), `ta_dma_time` (the
+leave it idle half the time and it catches up. The queue's 56 entries fit best of 48,
+56, 64, 96 and 128 (48 at first; with the End Of List change below it left one burst
+near a quad's end in `ta_clip_time` a little held); the parameters' 56 cycles of 50-65. Over the five TA probes: `ta_list_time` (row 7 now right), `ta_dma_time` (the
 k = 64 row pair now right; four-quad rows by store queue, at the console range's edge
 before, now 13% long), `ta_strip_phase` (one-row quads now right), `ta_clip_time` (all
 13 now right), `ta_small_phase` (unchanged). The squared error over the strip cases fell
 from 1,033 to 873 (`ta_list_time`) and from 1,116 to 945 (`ta_dma_time`).
 
-Still open: a list of one to sixteen one-tile-high quads ends 5-16% late (on the console
-one such quad's list ends when a one-tile quad's does, ~100 cycles before the model's).
+A list of one to sixteen one-tile-high quads then still ended 5-16% late: on the console
+one such quad's list ends when a one-tile quad's does, ~100 cycles before the model's.
+With the End Of List's start going on while the binner finishes a strip (above, `ta_dma_time`)
+those by store queue are right, and the strip cases' squared error fell again, to 265
+(`ta_list_time`) and 556 (`ta_dma_time`); four and sixteen by CH2-DMA are still 6-9%
+late.
 
 ## Small objects and the display's fetches (`hil/tests/ta_small_phase`, 2026-12-13)
 

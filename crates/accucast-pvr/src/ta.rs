@@ -327,14 +327,15 @@ const STRIP_WRITE: u64 = 56;
 /// display off) and waits only when the queue is full; the queue writes each at
 /// [`BIN_STRIP`] or [`BIN_STRIP_USED`], and a strip's parameters ([`STRIP_WRITE`],
 /// [`STORE_WORD`]) between them; the display's bursts hold its writes, not the binner; an
-/// End Of List waits for it to be done. On the console a burst near the end of one
+/// End Of List writes its tiles once it is done. On the console a burst near the end of one
 /// full-screen quad does not delay its tiles (`ta_clip_time`, display on and off alike:
 /// the 13 cases the bursts held in the model are right with it); one-tile-high quads in
 /// one row lose 1% with the display on, not the 8% of a model that held the binner
 /// (`ta_list_time`, `ta_dma_time`: the queue is idle half the time and catches up); runs
 /// of full-screen quads, whose queue never catches up, still lose the bursts' 16%
-/// (`ta_strip_phase`). 48 fits best of 48, 64, 96 and 128.
-const WRITE_QUEUE: usize = 48;
+/// (`ta_strip_phase`). 56 fits best of 48, 56, 64, 96 and 128 (48 left one burst near a
+/// quad's end in `ta_clip_time` a little held).
+const WRITE_QUEUE: usize = 56;
 
 fn write_queue() -> Vec<u64> {
     vec![0; WRITE_QUEUE]
@@ -425,6 +426,9 @@ pub struct Ta {
     wq: Vec<u64>,
     #[serde(default)]
     wq_n: u32,
+    /// The binner's last object was a strip ([`Ta::last_was_strip`]).
+    #[serde(default)]
+    last_strip: bool,
     #[serde(default)]
     wq_last: u64,
 }
@@ -544,6 +548,7 @@ impl Ta {
             links: 0,
             wq: write_queue(),
             wq_n: 0,
+            last_strip: false,
             wq_last: 0,
             pending: Vec::new(),
             ignored: 0,
@@ -730,6 +735,12 @@ impl Ta {
         self.bin_until(vram, u64::MAX);
     }
 
+    /// Whether the last object handed to the binner is a strip: an End Of List's start
+    /// goes on while the binner finishes one (`crate::system`'s `TaClock::END`).
+    pub fn last_was_strip(&self) -> bool {
+        self.jobs.back().map_or(self.last_strip, |j| matches!(j.kind, JobKind::Strip { .. }))
+    }
+
     /// When the binner is done with all it has been given, in cycles (rounded up).
     pub fn bin_done_at(&mut self, vram: &mut Vram) -> u64 {
         self.finish(vram);
@@ -877,7 +888,7 @@ impl Ta {
                         // The binner hands the entry to the write queue, waiting for room.
                         let used = stale || last_was_us;
                         let write = if used { BIN_STRIP_USED } else { BIN_STRIP };
-                        let slot = self.wq_n as usize % WRITE_QUEUE;
+                        let slot = self.wq_n as usize % self.wq.len();
                         let t = (time + if job.done < STRIP_FAST { BIN_STRIP_FAST } else { write }).max(self.wq[slot]);
                         let w = t.max(self.wq_last);
                         self.wq_last = w + self.held(&mut wburst, w, write);
@@ -894,6 +905,7 @@ impl Ta {
                     job.x += 1;
                 }
             }
+            self.last_strip = matches!(job.kind, JobKind::Strip { .. });
             if matches!(job.kind, JobKind::Strip { .. }) && job.done > 1 {
                 self.write(time, STRIP_WRITE * 20);
                 time += STRIP_END * 20;

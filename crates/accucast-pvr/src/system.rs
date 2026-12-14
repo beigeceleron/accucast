@@ -77,6 +77,11 @@ impl TaClock {
     const FIFO: usize = 8;
     const VERTEX: u64 = 16;
     const PARAM: u64 = 16;
+    /// An End Of List's start, before its tiles: it goes on while the binner finishes a
+    /// strip, but not an array object. One one-tile-high quad's list ends when a one-tile
+    /// quad's does (`ta_list_time`, `ta_dma_time`, 32- or 64-byte vertices), a full-screen
+    /// quad's 100 cycles sooner than a model that waited; a sprite's or a modifier volume
+    /// triangle's in a row 96 cycles later than in one tile.
     const END: u64 = 100;
     /// 3.2 a tile, in 1/20s, the display's bursts aside (`hil/tests/ta_strip_phase`: an
     /// empty list's End Of List, 1x1 tiles 180 cycles and 20 x 15 1,142, between bursts).
@@ -398,10 +403,12 @@ impl System {
             }
             let c = &mut self.ta_clock;
             if w0 >> 29 == 0 {
-                // End Of List: once the binner is done, the tile area's ends are written.
-                c.free = c.free.max(ta.bin_done_at(&mut self.dc.vram));
-                // (Its tiles' write-out, after `END`, waits for the display's bursts.)
-                c.spend(TaClock::END);
+                // End Of List: once the binner is done, the tile area's ends are written
+                // (its tiles' write-out, after `END`, waits for the display's bursts);
+                // `END` goes on while the binner finishes a strip.
+                let strip = ta.last_was_strip();
+                let done = ta.bin_done_at(&mut self.dc.vram);
+                c.free = if strip { (c.free + TaClock::END).max(done) } else { c.free.max(done) + TaClock::END };
                 let tiles = ta.cfg.tiles() as u64 * TaClock::END_TILE_20;
                 let held = ta.held(&mut ta.burst_index(c.free), c.free * 20, tiles);
                 c.spend(held.div_ceil(20));
