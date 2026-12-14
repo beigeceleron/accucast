@@ -277,11 +277,11 @@ pub const BIN_START: u64 = 22;
 /// 147 cycles each against 105 in the one row, the display on or off; sprites and modifier
 /// volume triangles each in another row than the last, about 160 against 110. With the
 /// display on, the display's bursts hold it as they do strips' tiles, and an array object
-/// whose turn comes during a burst waits for its end: `hil/tests/ta_small_phase`, started
-/// at every 6th line, 64 sprites in one tile column 13% slower on the picture's lines,
-/// triangles by turns in two rows 14%, one-tile-high modifier volumes each in a new row
-/// 10%, full-screen sprites and triangles under 1% (each start waits ~8 cycles on average);
-/// small objects that leave the binner time over (half a row, 2 x 2 tiles) not at all.
+/// starts only once the write queue has written its parameters before ([`PARAM_WRITE`]):
+/// `hil/tests/ta_small_phase`, started at every 6th line, 64 sprites in one tile column 13%
+/// slower on the picture's lines, triangles by turns in two rows 14%, one-tile-high
+/// modifier volumes each in a new row 10%, sprites in half a row 8%, modifier volume
+/// triangles in it 2%; full-screen sprites and triangles under 1%.
 const ARRAY_MOVE: u64 = 44;
 /// What the binner takes at an object's start for each word of its stored parameters
 /// beyond a header of 3 words and vertices of 4 (x, y, z, a packed colour), and a strip's
@@ -294,13 +294,34 @@ const ARRAY_MOVE: u64 = 44;
 /// times too. Only the words beyond the plain format's count: `ta_clip_time`'s strips of
 /// six triangles (35 words stored) reach their first tile as quads (19) do.
 const STORE_WORD: u64 = 40;
+/// What an array object's parameters (a triangle's, a sprite's, a modifier volume
+/// triangle's) cost the write queue ([`WRITE_QUEUE`]): `PARAM_WRITE` and `PARAM_WORD` a
+/// stored word (1/20 cycles); the binner starts an object once the queue has written what
+/// came before. `hil/tests/ta_array_hold`: 64 objects each in the same n tiles, with the
+/// display on, take longer by what their parameters store, not by n: to their list's end
+/// single triangles about 90 cycles, modifier volume triangles (12 words) 240, sprites
+/// (19) 410, textured sprites (23) 710 and their CPU's stores 300 (the queue backs up into
+/// the FIFO), all however many tiles each covers while the binner keeps up with the CPU;
+/// where it does not, the bigger the objects the less they are held (sprites of 14, 17,
+/// 20 tiles 695, 658, 514 cycles; modifier volume triangles 512, 456, 339), as when the
+/// display holds the queue the binner has its own tiles to go on with. A strip's
+/// parameters cost the queue about as much ([`STRIP_WRITE`], [`STORE_WORD`]).
+const PARAM_WRITE: u64 = 400;
+const PARAM_WORD: u64 = 40;
+/// What an array object costs the binner more (1/20 cycles) for each tile row past its
+/// first: `hil/tests/ta_array_hold`, the display off, objects one tile wide down 15 rows
+/// take about a cycle more each than the model's rate a tile gives them over those in 14
+/// tiles of one row (sprites 81 cycles each against 77, modifier volume triangles 80
+/// against 76).
+const ARRAY_ROW: u64 = 2;
 /// Words the front end takes ahead of the binner ([`Ta::fe_room`]): four lines.
 pub const AHEAD_WORDS: usize = 32;
 pub const CLIP_TAKES: u64 = 0;
 /// The display fetches the framebuffer in bursts, and a burst holds the TA's writes to
-/// video memory (the strips' write queue, [`WRITE_QUEUE`]; an End Of List's write-out)
-/// while it runs; array objects' tiles (single triangles, sprites, modifier volume
-/// triangles) go on through them, but not their start ([`ARRAY_MOVE`]).
+/// video memory (the write queue, [`WRITE_QUEUE`]: strips' tiles, objects' parameters;
+/// an End Of List's write-out) while it runs; the binner's own work on array objects'
+/// tiles (single triangles, sprites, modifier volume triangles) goes on through them
+/// ([`PARAM_WRITE`], [`ARRAY_MOVE`]).
 /// `hil/tests/ta_strip_phase`, VGA: uncached CPU reads of texture memory from line 100 on
 /// are held now and then, on a grid of [`BURST_EVERY`] cycles (from a place fixed in each
 /// field, not in each line: 7.52 a line), only between [`BURST_FROM`] and [`BURST_TO`]
@@ -836,11 +857,16 @@ impl Ta {
                         self.write(t0, words);
                         t0 + BIN_START * 20 + words
                     } else {
-                        // An array object waits out a burst running when its turn comes,
-                        // and the move to a tile with older entries is held as the write
-                        // queue's writes are ([`ARRAY_MOVE`]).
-                        let b = &mut self.burst_index(t0 / 20);
-                        let mut t = t0 + self.held(b, t0, 0) + BIN_START * 20;
+                        // An array object starts once the write queue has written what
+                        // came before, and hands it its parameters ([`PARAM_WRITE`]); the
+                        // move to a tile with older entries is held as the write queue's
+                        // writes are ([`ARRAY_MOVE`]).
+                        let ts = t0.max(self.wq_last);
+                        if let JobKind::Array { rec_words, .. } = job.kind {
+                            self.write(ts, PARAM_WRITE + PARAM_WORD * rec_words as u64);
+                        }
+                        let b = &mut self.burst_index(ts / 20);
+                        let mut t = ts + BIN_START * 20;
                         if let JobKind::Array { extra: e @ 1.., .. } = job.kind {
                             t += self.held(b, t, STORE_WORD * e as u64);
                         }
@@ -901,6 +927,9 @@ impl Ta {
                 if x == job.r.x1 {
                     job.x = job.r.x0;
                     job.y += 1;
+                    if matches!(job.kind, JobKind::Array { .. }) && job.y <= job.r.y1 {
+                        time += ARRAY_ROW;
+                    }
                 } else {
                     job.x += 1;
                 }

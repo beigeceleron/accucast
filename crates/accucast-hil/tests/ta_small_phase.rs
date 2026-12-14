@@ -25,12 +25,6 @@ const UNMODELLED: &[(&str, &str)] = &[
     // The list ends of modifier volume triangles each in a new tile row: 5% quick
     // (`ta_list_time` the same).
     ("mod row k=64 vol=1 l", "the display off too"),
-    // Objects that leave the binner a little time over each: on the picture's lines the
-    // console's sprites in half a row take 8% longer, here 0.4% (the binner catches up);
-    // modifier volumes in one row 5%, here 11% (it does not).
-    ("spr half k=64 s", "objects the binner keeps up with"),
-    ("mod row7 k=64 vol=k s", "objects the binner keeps up with"),
-    ("mod row7 k=64 vol=k l", "objects the binner keeps up with"),
 ];
 
 /// (case, start line, time name) -> the times of each sweep.
