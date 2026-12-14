@@ -29,6 +29,13 @@
  * end: the last DMA's end seen; at: the cycle each eighth of the lines had been taken
  * (its DMA's end seen).
  *
+ * Then the same by CH2-DMAs of 64 lines, the display off, twice, each DMA's end seen:
+ *
+ *   TC <name> rep=<r> t=<t1>,<t2>,...
+ *
+ * (the k-th the cycle lines 64k-63..64k had been taken, the last for the rest): what each
+ * part of the game's input costs the TA (`hil/tools/ta_game_replay_chunks.py`).
+ *
  * Cycles from the list init. With PRINT_LINES (the emulator's build) the records are
  * printed; else left in RAM for dc-tool-ip -d (spg_fetch.sh).
  *
@@ -67,7 +74,7 @@
 
 extern const uint32_t blob[];
 
-static char logbuf[16 * 1024];
+static char logbuf[48 * 1024];
 static int logn;
 #define LOG(...) do { if(logn < (int)sizeof logbuf - 300) logn += snprintf(logbuf + logn, sizeof logbuf - logn, __VA_ARGS__); } while(0)
 
@@ -212,6 +219,25 @@ static void burst(int rep, int disp) {
         disp, end, at[0], at[1], at[2], at[3], at[4], at[5], at[6], at[7], seen[7], seen[8], seen[9], seen[10], seen[21], ISTERR);
 }
 
+#define SMALL 64u
+#define MAXC 1024u
+
+static void chunks(int rep) {
+    static uint32_t ends[MAXC];
+    uint32_t t0 = start(0), k = 0;
+    for(uint32_t a = 0; a < nlines && k < MAXC; a += SMALL) {
+        uint32_t n = nlines - a < SMALL ? nlines - a : SMALL;
+        ch2_send(a, n * 32);
+        uint32_t end = 0;
+        while(!end) end = ch2_wait(t0);
+        ends[k++] = end;
+    }
+    for(uint32_t i = 0; i < 20000; i++) poll(PMCTR1L - t0);
+    LOG("TC %s rep=%d t=", NAME, rep);
+    for(uint32_t i = 0; i < k; i++) LOG(i ? ",%lu" : "%lu", ends[i]);
+    LOG("\n");
+}
+
 static const pvr_init_params_t PARAMS = {
     .opb_sizes = { PVR_BINSIZE_16, PVR_BINSIZE_16, PVR_BINSIZE_16, PVR_BINSIZE_16, PVR_BINSIZE_16 },
     .vertex_buf_size = 512 * 1024,
@@ -247,6 +273,8 @@ int main(void) {
     once(REPS, 0);
     for(int r = 0; r < BURSTS; r++) burst(r, 1);
     burst(BURSTS, 0);
+    chunks(0);
+    chunks(1);
     for(uint32_t i = 0; i < nregs && i < 64; i++) PVR_REG(regs[2 * i]) = save[i];
     ISTNRM = BITS | END_CH2;
     ISTERR = 0xFFFFFFFFu;

@@ -18,7 +18,7 @@ for BIN in "$@"; do
   for r in $(seq 1 "$RUNS"); do
     SUF=$([ "$r" = 1 ] && echo "" || echo "_$r")
     "$HERE/spg_fetch.sh" "$DIR/$NAME.elf" "$DIR/${NAME}_log$SUF.txt" "$DIR/${NAME}_out$SUF.bin" > /dev/null 2>&1
-    grep -a '^T[RB] ' "$DIR/${NAME}_out$SUF.bin" > "$DIR/${NAME}_hw$SUF.txt"
+    grep -a '^T[RBC] ' "$DIR/${NAME}_out$SUF.bin" > "$DIR/${NAME}_hw$SUF.txt"
     echo "$NAME run $r: $(wc -l < "$DIR/${NAME}_hw$SUF.txt") records"
   done
 done

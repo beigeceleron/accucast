@@ -497,6 +497,35 @@ waiting for them:
   vertices) of textured packed-colour 32-byte vertices about 10-20% less. Listed in
   `crates/accucast-hil/tests/ta_game_replay.rs`.
 
+What each part costs (`TC`, 2026-12-14): the lines by CH2-DMAs of 64, the display off,
+each DMA's end timed, twice a run; `hil/tools/ta_game_replay_chunks.py` counts what each 64
+lines hold (by a parameter's last line) and fits each side's cycles a chunk to the counts by
+least squares (2,846 chunks; the console's fit leaves 161 cycles a chunk RMS, its own
+repeats differing by a median 154). Cycles each, the TA the bottleneck:
+
+| | console | model | |
+|---|---|---|---|
+| a textured packed-colour 32-byte vertex | 23.8 | 14.4 | 9 too few |
+| a textured float-colour 64-byte vertex | 31.2 | 32.4 | |
+| a polygon header | 9.3 | 28.1 | 19 too many |
+| a strip | -20.4 | 9.8 | 30 too many |
+| a six-triangle part past a strip's first | 3.6 | 71.3 | 68 too many |
+| a tile of a part's box | 5.7 | 3.0 | 3 too few |
+| a strip of one triangle | 9.1 | -5.4 | 14 too few |
+
+So the model's front end is fast on textured 32-byte vertices (its 16 a line was measured
+on untextured ones only: `ta_dma_time`, `ta_clip_time`), its costs at a header, a strip and
+each part of a long strip are ones the console does not pay, and the binner's tiles cost
+the console more. These are a pipeline's marginal costs, not each stage's own: a probe that
+sweeps them one at a time (vertex format, strip length, tiles a triangle) is to tell them
+apart before the model changes.
+
+Frame 2765 at the game's pace (two video frames long, 10,900 small DMAs) showed the
+emulator's own timing moving with the probe's layout in memory: 9.36M, 9.81M and 9.95M
+cycles to the end over three builds of the same probe, the console 9.44M each time. That
+is the CPU's or the bus's timing (the CPU reading the event table from RAM while the DMAs
+read the lines), not the TA's; listed for that frame, not looked into yet.
+
 So in the game itself the TA's model costs about 1-2% of the list ends' times, because
 the game feeds the TA slower than either TA takes it; where a game feeds it faster, the
 model's pace on real strips is what matters, and it is 10-40% off by vertex format and

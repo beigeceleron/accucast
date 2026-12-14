@@ -20,8 +20,8 @@ use std::path::Path;
 /// How far (per mille) from the console's median a time may be.
 const TOLERANCE: u64 = 20;
 
-/// Known misses: (record kind, or kind and time, why); reported as now right when none of
-/// its times misses.
+/// Known misses: (record kind, kind and time, or recording and kind, why); reported as now
+/// right when none of its times misses.
 const UNMODELLED: &[(&str, &str)] = &[
     // Dead or Alive 2 as fast as the TA takes it (2026-12-13): the fights' characters (strips
     // of ~7 textured float-colour 64-byte vertices) take the model ~40% longer than the
@@ -31,6 +31,11 @@ const UNMODELLED: &[(&str, &str)] = &[
     // At the game's pace, the ~10,000 small CH2-DMAs' own times summed: 2.2-2.5% quick in
     // three frames of seven (~9 cycles a DMA); the list ends and the last DMA's end right.
     ("TR dmat", "small CH2-DMAs' start and end"),
+    // Frame 2765 (two video frames long, 10,900 DMAs) at the game's pace: the emulator's
+    // times move with where the probe's code and the recording fall in memory (9.36M,
+    // 9.81M, 9.95M cycles to the end over three builds of the same probe) where the
+    // console's do not (9.44M each): a fault of the CPU's or the bus's timing, not the TA's.
+    ("ta_2765 TR", "the emulator's timing by the probe's layout"),
 ];
 
 /// (record kind, display, time name) -> the times of each repeat.
@@ -122,9 +127,11 @@ fn a_games_ta_input_takes_the_consoles_time() {
             n += 1;
             if !(lo..=hi).contains(&e) && e.abs_diff(med) * 1000 > med * TOLERANCE {
                 let full = format!("{} {}", k.0, k.2);
+                let frame = format!("{name} {}", k.0);
                 missed.insert(k.0.clone());
                 missed.insert(full.clone());
-                if !UNMODELLED.iter().any(|u| u.0 == k.0 || u.0 == full) {
+                missed.insert(frame.clone());
+                if !UNMODELLED.iter().any(|u| u.0 == k.0 || u.0 == full || u.0 == frame) {
                     bad.push(format!("{name} {} disp={} {}: emulator {e}, console {lo}..{hi} ({diff:+.1}%)", k.0, k.1, k.2));
                 }
             }
