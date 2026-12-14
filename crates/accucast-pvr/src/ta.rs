@@ -947,7 +947,8 @@ impl Ta {
             self.ol_first_free = false;
         }
         let mut c = OL_ENTRY;
-        if !self.ol_rows.contains(&row) {
+        // (Most entries are in the row of the one before.)
+        if self.ol_rows.last() != Some(&row) && !self.ol_rows.contains(&row) {
             if self.ol_rows.is_empty() && self.ol_carry == row {
                 self.ol_first_free = true;
             } else {
