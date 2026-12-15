@@ -120,11 +120,10 @@ and no other; played back, the script gives every transfer what it had, and the 
 repeats cycle for cycle. With the window or `--realtime` it records what the player
 does. With `--input` it records that script with its times made exact.
 
-The file's first lines are comments giving the command that plays it back: this boot's
-flags that the run depends on (disc, boot ROM, flash, drive, pads, the clock's
-reading), and its last line how long it ran:
+The file's first lines are comments saying what it was recorded on, as an `accucast
+boot` command: this boot's flags that the run depends on (disc, boot ROM, flash,
+drive, pads, the clock's reading). Its last line says how long it ran:
 
-    # To play it back (the last line here says how long it ran):
     #   accucast boot --bios ... --disc ... --clock 1795737600 --input FILE --seconds S
     @3591699251 press START                 # 18.0035 s
     @3611662389 release START               # 18.1036 s
@@ -139,6 +138,14 @@ reading), and its last line how long it ran:
   is not.
 - In the window, the Console menu has "Record input..." (from now), "Restart and
   record input..." (from power-on) and "Stop recording input".
+- To play a recording: "Play input recording..." in the window's Console menu, or
+  `accucast play FILE`. Either reads that `accucast boot` line and boots what it says
+  (on the CPU core in use), so the file is all that needs picking; the script is the
+  file picked, and the `.state` and `.vmu` files are looked for beside it if they are
+  not where the line says. In the window the player's input reaches the console as
+  well, so play can be taken up where the recording ends (or spoiled before it does);
+  `accucast play FILE --cli` runs it to where the recording stopped. The command line
+  itself still works, for other flags (`--video`, `--save-state`).
 - Loading a state that was saved during the recording (quick save and load, F5 and F8)
   takes the script back to that moment and the recording goes on from there, so a
   passage can be played again until it is right. Loading any other state ends the

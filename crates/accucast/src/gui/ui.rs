@@ -232,6 +232,10 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
             if ui.menu_item_config("Stop recording input").enabled(running && view.recording).build() {
                 actions.push(Action::StopRecording);
             }
+            // A recording made so: the console booted as its header says, and played.
+            if ui.menu_item("Play input recording...") {
+                actions.push(Action::Browse(Target::InputPlay));
+            }
             ui.separator();
             if let Some(o) = view.running
                 && ui.menu_item("Restart (same settings)")

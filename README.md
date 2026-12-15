@@ -74,6 +74,7 @@ The program is `target/release/accucast`.
 target/release/accucast                                   # opens the window and its menu
 target/release/accucast boot --disc game.gdi              # boot a disc in the window
 target/release/accucast boot --disc game.gdi --cli --seconds 60 --video out.mp4
+target/release/accucast play run.input                    # play input recorded from the window's Console menu
 ```
 
 The one program is both: it opens the window unless `--cli` is given or there is no

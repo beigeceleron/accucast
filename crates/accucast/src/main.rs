@@ -188,6 +188,17 @@ enum Cmd {
         #[arg(long)]
         input: Option<PathBuf>,
     },
+    /// Play an input recording made with `boot --record-input` or the window's "Record
+    /// input": boot what its first lines say it was recorded on (the `accucast boot` line
+    /// there) and play it, in the window, where the player's input then goes to the
+    /// console too; with `--cli`, to where the recording stopped.
+    Play {
+        script: PathBuf,
+        /// Run for this many console seconds from power-on, not to where the recording
+        /// stopped (with the window: not until closed).
+        #[arg(long)]
+        seconds: Option<f64>,
+    },
     /// Power the console on: the boot ROM runs from the reset vector.
     Boot {
         /// The boot ROM image (2 MB).
@@ -378,6 +389,13 @@ struct Dev {
     save_state: Option<PathBuf>,
 }
 
+impl Dev {
+    /// `boot`'s defaults: what the window's own boots run with.
+    fn window() -> Dev {
+        Dev { max_steps: 50_000_000, seconds: None, trace: 64, dump_ram: None, audio: None, gdb: None, stop_at: None, input: None, record_input: None, phases: (0, 0), load_state: None, save_state: None }
+    }
+}
+
 fn parse_hex(s: &str) -> Result<u32, std::num::ParseIntError> {
     u32::from_str_radix(s.trim_start_matches("0x"), 16)
 }
@@ -401,10 +419,28 @@ fn main() -> Result<()> {
                 Cli::command().error(clap::error::ErrorKind::MissingSubcommand, format!("{why} there is nothing to run. Give a subcommand: `accucast boot --disc GAME.gdi` boots a disc")).exit();
             }
         };
-        // The window with nothing running: `boot`'s developer defaults for what it boots.
-        let dev = Dev { max_steps: 50_000_000, seconds: None, trace: 64, dump_ram: None, audio: None, gdb: None, stop_at: None, input: None, record_input: None, phases: (0, 0), load_state: None, save_state: None };
+        let dev = Dev::window();
         let defaults = cli.window_defaults(settings_path.as_deref());
         return gui::run(screen, None, defaults, keep, move |o: &Options, live| boot(o, &dev, Some(live)));
+    };
+    // The console in the window, or with none (`--cli`, nowhere to open one, or under the
+    // debugger, which stops and steps the run): in real time or as fast as the host goes.
+    let launch = |o: Options, dev: Dev, realtime: bool| -> Result<()> {
+        let screen = screen(cli.cli || dev.gdb.is_some()).map_err(|why| {
+            if let Some(w) = why {
+                eprintln!("no window ({w}): running without one, as with --cli");
+            }
+        });
+        if let Ok(screen) = screen {
+            let defaults = cli.window_defaults(settings_path.as_deref());
+            gui::run(screen, Some(o), defaults, keep, move |o: &Options, live| boot(o, &dev, Some(live)))
+        } else if realtime {
+            let (mut live, _commands) = live::Live::new();
+            live.report = true;
+            boot(&o, &dev, Some(live))
+        } else {
+            boot(&o, &dev, None)
+        }
     };
     match cmd {
         Cmd::VkProbe => vk_probe()?,
@@ -422,45 +458,14 @@ fn main() -> Result<()> {
         Cmd::Run { elf, bios, rom_boot, disc, drive, flash, pc_root, max_steps, trace, pads, vmu, vmu_blank, block_stats, record, record_from, snapshot, gdb, gdb_from, audio, dump_ram, input } => {
             run(&core, &elf, &bios, rom_boot, (&disc, drive_profile(&drive)), &flash, pc_root, max_steps, trace, pads, Vmu::from_flags(vmu, vmu_blank), block_stats, record.map(|p| (p, record_from)), snapshot, gdb.map(|p| (p, gdb_from)), audio, dump_ram, input)?
         }
-        Cmd::Boot { bios, disc, drive, flash, max_steps, seconds, trace, dump_ram, audio, input, record_input, load_state, save_state, gdb, gdb_from, stop_at_exception, net, no_bba, clock, refresh_phase, aica_phase, save_flash, pads, vmu, vmu_blank, video, video_border, video_size, video_mode, video_encoder, video_codec, video_quality, video_scale, video_audio, video_flac, realtime } => {
-            let mode = match video_mode.as_str() {
-                "direct" => options::VideoMode::Direct(options::Direct {
-                    encoder: video_encoder,
-                    codec: video_codec,
-                    quality: video_quality.unwrap_or_default(),
-                    scale: video_scale.unwrap_or(1),
-                }),
-                m => {
-                    anyhow::ensure!(
-                        video_encoder.is_none() && video_codec.is_none() && video_quality.is_none() && video_scale.is_none(),
-                        "--video-encoder, --video-codec, --video-quality and --video-scale are for --video-mode direct"
-                    );
-                    if m == "lossless" { options::VideoMode::Lossless } else { options::VideoMode::Standard }
-                }
-            };
-            let sound = if video_flac { Some(encoders::AudioCodec::Flac) } else { video_audio };
-            let video = match video {
-                Some(path) => Some(options::Video { path, border: video_border, size: options::parse_size(video_size.as_deref(), video_border)?, mode, audio: sound }),
-                None => None,
-            };
-            let o = Options { bios, flash, disc: Some(disc), drive, core, clock, save_flash, pads, vmu: Vmu::from_flags(vmu, vmu_blank), net: (!no_bba).then_some(net), video };
-            let dev = Dev { max_steps, seconds, trace, dump_ram, audio, gdb: gdb.map(|p| (p, gdb_from)), stop_at: stop_at_exception, input, record_input, phases: (refresh_phase, aica_phase), load_state, save_state };
-            // A run under the debugger is the terminal's: the debugger stops and steps it.
-            let screen = screen(cli.cli || dev.gdb.is_some()).map_err(|why| {
-                if let Some(w) = why {
-                    eprintln!("no window ({w}): running without one, as with --cli");
-                }
-            });
-            if let Ok(screen) = screen {
-                let defaults = cli.window_defaults(settings_path.as_deref());
-                gui::run(screen, Some(o), defaults, keep, move |o: &Options, live| boot(o, &dev, Some(live)))?
-            } else if realtime {
-                let (mut live, _commands) = live::Live::new();
-                live.report = true;
-                boot(&o, &dev, Some(live))?
-            } else {
-                boot(&o, &dev, None)?
-            }
+        cmd @ Cmd::Boot { .. } => {
+            let (o, dev, realtime) = boot_flags(cmd, core)?;
+            launch(o, dev, realtime)?
+        }
+        Cmd::Play { script, seconds } => {
+            let o = replay_of(&script, &core)?;
+            let dev = Dev { seconds: seconds.or_else(|| recording_end(&script)), ..Dev::window() };
+            launch(o, dev, false)?
         }
     }
     Ok(())
@@ -473,6 +478,36 @@ fn screen(cli: bool) -> Result<gui::Screen, Option<String>> {
         return Err(None);
     }
     gui::Screen::open().map_err(|e| Some(format!("{e:#}")))
+}
+
+/// `boot`'s flags as what to boot and how to run it, and whether `--realtime` is among them.
+fn boot_flags(cmd: Cmd, core: String) -> Result<(Options, Dev, bool)> {
+    let Cmd::Boot { bios, disc, drive, flash, max_steps, seconds, trace, dump_ram, audio, input, record_input, load_state, save_state, gdb, gdb_from, stop_at_exception, net, no_bba, clock, refresh_phase, aica_phase, save_flash, pads, vmu, vmu_blank, video, video_border, video_size, video_mode, video_encoder, video_codec, video_quality, video_scale, video_audio, video_flac, realtime } = cmd else {
+        anyhow::bail!("not `boot`");
+    };
+    let mode = match video_mode.as_str() {
+        "direct" => options::VideoMode::Direct(options::Direct {
+            encoder: video_encoder,
+            codec: video_codec,
+            quality: video_quality.unwrap_or_default(),
+            scale: video_scale.unwrap_or(1),
+        }),
+        m => {
+            anyhow::ensure!(
+                video_encoder.is_none() && video_codec.is_none() && video_quality.is_none() && video_scale.is_none(),
+                "--video-encoder, --video-codec, --video-quality and --video-scale are for --video-mode direct"
+            );
+            if m == "lossless" { options::VideoMode::Lossless } else { options::VideoMode::Standard }
+        }
+    };
+    let sound = if video_flac { Some(encoders::AudioCodec::Flac) } else { video_audio };
+    let video = match video {
+        Some(path) => Some(options::Video { path, border: video_border, size: options::parse_size(video_size.as_deref(), video_border)?, mode, audio: sound }),
+        None => None,
+    };
+    let o = Options { bios, flash, disc: Some(disc), drive, core, clock, save_flash, pads, vmu: Vmu::from_flags(vmu, vmu_blank), net: (!no_bba).then_some(net), video, replay: None };
+    let dev = Dev { max_steps, seconds, trace, dump_ram, audio, gdb: gdb.map(|p| (p, gdb_from)), stop_at: stop_at_exception, input, record_input, phases: (refresh_phase, aica_phase), load_state, save_state };
+    Ok((o, dev, realtime))
 }
 
 fn vk_probe() -> Result<()> {
@@ -548,6 +583,11 @@ const BBA_MAC: [u8; 6] = [0x00, 0xD0, 0xF1, 0x00, 0x00, 0x01];
 /// `live` (whose commands then end it).
 fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -> Result<()> {
     let Dev { max_steps, seconds, trace, ref dump_ram, ref audio, gdb, stop_at, ref input, ref record_input, phases, ref load_state, ref save_state } = *dev;
+    // A recording to play is its own script, state and phases.
+    let (input, load_state, phases) = match &o.replay {
+        Some(r) => (Some(&r.input), r.state.as_ref(), r.phases),
+        None => (input.as_ref(), load_state.as_ref(), phases),
+    };
     let _ = PHASES.set(phases);
     let pads = o.pads;
     let image = read_bios(&o.bios)?;
@@ -954,6 +994,67 @@ fn read_state(m: &mut Machine<System>, path: &std::path::Path) -> Result<()> {
 static PHASES: std::sync::OnceLock<(u64, u64)> = std::sync::OnceLock::new();
 
 /// `s` as one word of a shell command.
+/// The words of a command line written with [`shell_word`]: split at spaces, `'...'` kept
+/// whole, a backslash taking the next character as it is.
+fn shell_split(line: &str) -> Result<Vec<String>> {
+    let (mut words, mut word, mut quoted) = (Vec::new(), None::<String>, false);
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\'' => {
+                quoted = !quoted;
+                word.get_or_insert_default();
+            }
+            '\\' if !quoted => word.get_or_insert_default().push(chars.next().context("a backslash ends the line")?),
+            c if c.is_whitespace() && !quoted => words.extend(word.take()),
+            c => word.get_or_insert_default().push(c),
+        }
+    }
+    anyhow::ensure!(!quoted, "a quote is not closed");
+    words.extend(word);
+    Ok(words)
+}
+
+/// What an input recording was made on, to play it: the settings in the `accucast boot`
+/// line of its header ([`record_input_to`] wrote it), on the core `core`, with the script,
+/// the state it starts from and the phases as [`Options::replay`]. The script is the file
+/// at `path`, wherever the header says it was; the state and the VMU's card are looked for
+/// beside it when they are not where the header says (the recording's files moved together).
+pub(crate) fn replay_of(path: &std::path::Path, core: &str) -> Result<Options> {
+    use clap::Parser;
+    let text = std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let line = text
+        .lines()
+        .take_while(|l| l.starts_with('#'))
+        .find_map(|l| l.trim_start_matches('#').trim().strip_prefix("accucast boot "))
+        .with_context(|| format!("{}: no `accucast boot ...` line in its first lines says what it was recorded on (a recording by accucast has one; a script written by hand plays with `boot --input`)", path.display()))?;
+    let mut words = shell_split(line).with_context(|| format!("{}: its `accucast boot` line", path.display()))?;
+    // How long is not the recording's to say (`S` stands there).
+    if let Some(i) = words.iter().position(|w| w == "--seconds") {
+        words.drain(i..(i + 2).min(words.len()));
+    }
+    let cli = Cli::try_parse_from(["accucast", "boot"].into_iter().map(String::from).chain(words)).map_err(|e| anyhow::anyhow!("{}: its `accucast boot` line: {}", path.display(), e.render()))?;
+    let (mut o, dev, _) = boot_flags(cli.cmd.context("no subcommand")?, core.into())?;
+    anyhow::ensure!(dev.input.is_some(), "{}: its `accucast boot` line has no --input", path.display());
+    // A file that is not where the header says, beside the script under its own name.
+    let beside = |p: PathBuf| match (p.exists(), p.file_name().map(|n| path.with_file_name(n))) {
+        (false, Some(b)) if b.exists() => b,
+        _ => p,
+    };
+    if let Vmu::Card(p) = o.vmu {
+        o.vmu = Vmu::Card(beside(p));
+    }
+    o.replay = Some(options::Replay { input: path.to_path_buf(), state: dev.load_state.map(beside), phases: dev.phases });
+    Ok(o)
+}
+
+/// Where an input recording stopped, in console seconds: its last `stopped at` line
+/// ([`stop_input`] wrote it).
+fn recording_end(path: &std::path::Path) -> Option<f64> {
+    let text = std::fs::read_to_string(path).ok()?;
+    text.lines().rev().find_map(|l| l.strip_prefix("# stopped at @")?.split_once("--seconds ")?.1.split_whitespace().next()?.parse().ok())
+}
+
 fn shell_word(s: &str) -> String {
     let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+=:,@%".contains(c);
     if !s.is_empty() && s.chars().all(plain) { s.to_string() } else { format!("'{}'", s.replace('\'', "'\\''")) }
@@ -1018,7 +1119,7 @@ pub(crate) fn record_input_to(m: &mut Machine<System>, path: &std::path::Path, o
         flags += &format!(" --load-state {}", abs(&state));
         header += &format!("Recorded from @{now} ({:.4} s): the console's state then is in {}.\n", now as f64 / hz, state.display());
     }
-    header += &format!("To play it back (the last line here says how long it ran):\n  accucast boot {flags} --input {} --seconds S\n", abs(path));
+    header += &format!("To play it back: `accucast play` and this file, or \"Play input recording\" in the window's\nConsole menu. Both boot what this line says, which plays it too (the last line here\nsays how long it ran):\n  accucast boot {flags} --input {} --seconds S\n", abs(path));
     let pads = m.mem().dc.maple.pads_seen();
     m.mem().dc.maple.record = Some(Recorder::new(path.to_path_buf(), &header, pads));
     // (With the recorder there, so that loading this state takes the recording back to
@@ -1474,4 +1575,45 @@ fn save_flash(m: &mut System, o: &Options) -> Result<()> {
         eprintln!("flash saved to {}", o.flash.display());
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_command_line_splits_into_the_words_it_was_written_from() {
+        let words = ["/d/bios/dc_boot.bin", "/discs/Dead or Alive 2 (USA)/it's.gdi", "", "a\\b", "--pads"];
+        let line = words.iter().map(|w| shell_word(w)).collect::<Vec<_>>().join(" ");
+        assert_eq!(shell_split(&line).unwrap(), words);
+        assert_eq!(shell_split("  a\\ b   'c d'e ").unwrap(), ["a b", "c de"]);
+        assert!(shell_split("'open").is_err());
+    }
+
+    /// A recording's header is all it takes to play it: the settings, the script itself
+    /// and where it starts.
+    #[test]
+    fn a_recording_says_what_to_boot() {
+        let dir = std::env::temp_dir().join(format!("accucast-replay-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("run 1.input");
+        // Recorded elsewhere: the state is beside the script now, the card where it was.
+        std::fs::write(dir.join("run 1.state"), b"").unwrap();
+        let text = "# Controller input recorded by accucast.\n\
+            #   accucast boot --bios /b/dc_boot.bin --flash /b/dc_flash.bin --disc '/discs/It'\\''s a game.gdi' --drive katana --pads 2 --no-bba --clock 1795737600 --refresh-phase 7 --vmu /old/card.vmu --load-state '/old/run 1.state' --input '/old/run 1.input' --seconds S\n\
+            @3591699251 press START\n\
+            # stopped at @4795023918: --seconds 24.0353 runs to here\n";
+        std::fs::write(&script, text).unwrap();
+        let o = replay_of(&script, "block").unwrap();
+        assert_eq!(o.disc.as_deref(), Some(std::path::Path::new("/discs/It's a game.gdi")));
+        assert_eq!((o.drive.as_str(), o.core.as_str(), o.pads, o.net, o.clock), ("katana", "block", 2, None, Some(1795737600)));
+        assert_eq!(o.vmu, Vmu::Card("/old/card.vmu".into()));
+        assert_eq!(o.replay, Some(options::Replay { input: script.clone(), state: Some(dir.join("run 1.state")), phases: (7, 0) }));
+        assert_eq!(recording_end(&script), Some(24.0353));
+        // A script written by hand says nothing of the kind.
+        std::fs::write(&script, "1 press A\n").unwrap();
+        assert!(replay_of(&script, "block").is_err());
+        assert_eq!(recording_end(&script), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

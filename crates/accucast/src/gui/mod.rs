@@ -165,7 +165,7 @@ mod window {
             Target::Bios | Target::Flash | Target::Vmu | Target::VmuSave | Target::VmuLoad => &[DialogFileFilter { name: "Images (.bin)", pattern: "bin" }, DialogFileFilter { name: "All files", pattern: "*" }],
             Target::Video => &[DialogFileFilter { name: "Videos (.mp4, .mkv)", pattern: "mp4;mkv;mov" }],
             Target::SaveState | Target::LoadState => &[DialogFileFilter { name: "Save states (.state)", pattern: "state" }, DialogFileFilter { name: "All files", pattern: "*" }],
-            Target::InputRecord | Target::InputRecordRestart => &[DialogFileFilter { name: "Input scripts (.input)", pattern: "input" }, DialogFileFilter { name: "All files", pattern: "*" }],
+            Target::InputRecord | Target::InputRecordRestart | Target::InputPlay => &[DialogFileFilter { name: "Input scripts (.input)", pattern: "input" }, DialogFileFilter { name: "All files", pattern: "*" }],
             Target::DiscFolder => &[],
         };
         let r = match target {
@@ -529,6 +529,22 @@ mod window {
                             }
                         }
                     }
+                    // The console booted as the recording's header says, on the core in
+                    // use, and the script played; the player's input goes to it too.
+                    Ok((Target::InputPlay, path)) => {
+                        let core = session.options().map_or(&defaults.core, |o| &o.core).clone();
+                        match crate::replay_of(&path, &core).and_then(|o| session.boot(o)) {
+                            Ok(()) => {
+                                recording_of(&session, &recording);
+                                recorded = path.display().to_string();
+                                from_cli = false;
+                                menu.message = None;
+                                menu.settings = false;
+                                let _ = notes_tx.send(format!("playing the input recorded in {}", path.display()));
+                            }
+                            Err(e) => menu.message = Some(format!("{e:#}")),
+                        }
+                    }
                     Ok((Target::VmuSave, path)) => vmu_save(&session, path, &notes_tx),
                     Ok((Target::VmuLoad, path)) => vmu_load(&session, path, &notes_tx),
                     Ok((target, path)) => menu.form.chosen(target, path),
@@ -627,7 +643,10 @@ mod window {
                     Action::Boot(o) => match session.boot(o.clone()) {
                         Ok(()) => {
                             recording_of(&session, &recording);
-                            keep(&o);
+                            // (Playing a recording again is not a change of settings.)
+                            if o.replay.is_none() {
+                                keep(&o);
+                            }
                             from_cli = false;
                             menu.message = None;
                             menu.settings = false;
@@ -662,8 +681,8 @@ mod window {
                             Target::Vmu | Target::VmuSave | Target::VmuLoad => &menu.form.vmu_path,
                             Target::Video => &menu.form.video,
                             Target::SaveState | Target::LoadState => &slot,
-                            Target::InputRecord | Target::InputRecordRestart if !recorded.is_empty() => &recorded,
-                            Target::InputRecord | Target::InputRecordRestart => &slot,
+                            Target::InputRecord | Target::InputRecordRestart | Target::InputPlay if !recorded.is_empty() => &recorded,
+                            Target::InputRecord | Target::InputRecordRestart | Target::InputPlay => &slot,
                         };
                         browse(&window, t, current, &answers);
                     }

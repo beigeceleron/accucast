@@ -131,6 +131,22 @@ pub struct Options {
     /// The Broadband Adapter, reached at this host address; `None`, no adapter.
     pub net: Option<Ipv4Addr>,
     pub video: Option<Video>,
+    /// An input recording this boot plays. Not a setting: never kept, and not in the menu's
+    /// form.
+    pub replay: Option<Replay>,
+}
+
+/// An input recording to play from where it starts (`crate::replay_of`): what its header
+/// says besides the settings.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Replay {
+    /// The script (`--input`).
+    pub input: PathBuf,
+    /// The console's state where the recording starts, for one not made from power-on
+    /// (`--load-state`).
+    pub state: Option<PathBuf>,
+    /// `--refresh-phase` and `--aica-phase`.
+    pub phases: (u64, u64),
 }
 
 impl Options {
@@ -149,6 +165,7 @@ impl Options {
             vmu: Vmu::None,
             net: Some(NET),
             video: None,
+            replay: None,
         }
     }
 

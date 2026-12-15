@@ -72,6 +72,9 @@ pub enum Target {
     /// the running console as it is now, or from power-on, the console booted again.
     InputRecord,
     InputRecordRestart,
+    /// An input recording to play: the console booted as its header says
+    /// (`crate::replay_of`).
+    InputPlay,
 }
 
 /// What the menu asks of the window.
@@ -277,6 +280,7 @@ impl Form {
             vmu,
             net,
             video,
+            replay: None,
         })
     }
 
@@ -295,7 +299,7 @@ impl Form {
                 self.record = true;
                 self.video = text;
             }
-            Target::SaveState | Target::LoadState | Target::VmuSave | Target::VmuLoad | Target::InputRecord | Target::InputRecordRestart => {}
+            Target::SaveState | Target::LoadState | Target::VmuSave | Target::VmuLoad | Target::InputRecord | Target::InputRecordRestart | Target::InputPlay => {}
         }
     }
 
@@ -324,6 +328,7 @@ mod tests {
             vmu: Vmu::Card("/d/vmu.bin".into()),
             net: None,
             video: Some(Video { path: "/tmp/a.mp4".into(), border: true, size: (720, 480), mode: Default::default(), audio: None }),
+            replay: None,
         }
     }
 
