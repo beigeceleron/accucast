@@ -50,7 +50,10 @@ program's serial output as `serial <seconds> s: ...`, what was booted, saved and
 where the host's time goes) the window also shows in a window of its own: "Tools window"
 in the View menu (`gui/side.rs`, `gui/tools.rs`), whose Output tab is that text and whose
 Performance tab draws the host-time figures as they change (`perf.rs`,
-`gui/performance.rs`). Several accucasts run side by side, window
+`gui/performance.rs`). Its Registers tab (`regs.rs`, `gui/registers.rs`) has the SH-4's
+registers, the FPU's, the exception, cache and MMU registers, Holly's interrupt registers
+and the PVR's main ones: a sample four times a second while the console runs, and read
+where it stands while it is paused (P), so exactly its values then. Several accucasts run side by side, window
 or not; the first to start has the network's host address (below), and the others say
 theirs is not reachable (`--net` gives one its own).
 

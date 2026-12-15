@@ -41,6 +41,7 @@ mod keys;
 mod menu;
 mod output;
 mod performance;
+mod registers;
 mod session;
 mod side;
 mod sound;
@@ -618,11 +619,16 @@ mod window {
             if presenter.is_finished() {
                 break;
             }
+            let state = session.state();
+            // While the console is paused the tools show it exactly where it stands: its
+            // registers read there each time round (a state loaded meanwhile shows too).
+            if !sides.is_empty() && matches!(state, State::Running { paused: true, .. }) {
+                session.with(|m| crate::regs::publish(crate::regs::Registers::of(m)));
+            }
             sides.retain(|s| !s.failed());
             for s in &mut sides {
                 s.frame();
             }
-            let state = session.state();
             if titled.elapsed() >= Duration::from_millis(500) {
                 titled = Instant::now();
                 let hint = if menu.shown { "" } else { " (Esc: menu)" };

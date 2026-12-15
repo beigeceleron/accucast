@@ -88,6 +88,14 @@ impl imgui::ClipboardBackend for Clipboard {
     }
 }
 
+/// Destroying a context makes it current for a moment: under the lock, like any use.
+impl Drop for Ui {
+    fn drop(&mut self) {
+        let _one = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
+        self.ctx = None;
+    }
+}
+
 impl Ui {
     /// The context, its font, and with `clipboard` copy and paste.
     pub fn new(clipboard: Option<sdl3::clipboard::ClipboardUtil>) -> (Self, Atlas) {

@@ -3,11 +3,13 @@
 //!
 //! - Output ([`Output`]): what the program says, as the terminal shows it.
 //! - Performance ([`Performance`]): where the host's time goes.
+//! - Registers ([`RegistersTab`]): the CPU's, the FPU's and some of the hardware's.
 //!
 //! Both are read every frame, shown or not, so a tab is up to date when it is turned to.
 
 use super::output::Output;
 use super::performance::Performance;
+use super::registers::RegistersTab;
 use super::side::Panel;
 use imgui::{Condition, WindowFlags};
 
@@ -15,12 +17,14 @@ use imgui::{Condition, WindowFlags};
 pub struct Tools {
     output: Output,
     performance: Performance,
+    registers: RegistersTab,
 }
 
 impl Panel for Tools {
     fn draw(&mut self, ui: &imgui::Ui) {
         self.output.read();
         self.performance.read();
+        self.registers.read();
         let flags = WindowFlags::NO_DECORATION | WindowFlags::NO_MOVE | WindowFlags::NO_SAVED_SETTINGS | WindowFlags::NO_BRING_TO_FRONT_ON_FOCUS;
         ui.window("tools").position([0.0, 0.0], Condition::Always).size(ui.io().display_size, Condition::Always).flags(flags).build(|| {
             let Some(_bar) = ui.tab_bar("tabs") else { return };
@@ -29,6 +33,9 @@ impl Panel for Tools {
             }
             if let Some(_tab) = ui.tab_item("Performance") {
                 ui.child_window("performance").build(|| self.performance.show(ui));
+            }
+            if let Some(_tab) = ui.tab_item("Registers") {
+                ui.child_window("registers").build(|| self.registers.show(ui));
             }
         });
     }

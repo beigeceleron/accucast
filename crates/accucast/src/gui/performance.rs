@@ -147,11 +147,35 @@ pub struct Performance {
     next: u64,
     /// When one last came.
     fresh: Instant,
+    /// The program's memory, and when it was last asked for.
+    memory: Option<Memory>,
+    asked: Option<Instant>,
+}
+
+/// The program's own memory on the host, in bytes: what is resident now, and the most
+/// that has been.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Memory {
+    pub resident: u64,
+    pub peak: u64,
+}
+
+impl Memory {
+    /// From the host. Linux says in `/proc/self/status`; other hosts are not asked yet.
+    fn now() -> Option<Memory> {
+        Self::parse(&std::fs::read_to_string("/proc/self/status").ok()?)
+    }
+
+    /// `VmRSS` and `VmHWM` of a `/proc/<pid>/status`, which gives them in kB.
+    fn parse(status: &str) -> Option<Memory> {
+        let kb = |key: &str| status.lines().find_map(|l| l.strip_prefix(key)?.trim().strip_suffix("kB")?.trim().parse::<u64>().ok());
+        Some(Memory { resident: kb("VmRSS:")? * 1024, peak: kb("VmHWM:")? * 1024 })
+    }
 }
 
 impl Default for Performance {
     fn default() -> Self {
-        Self { readings: VecDeque::new(), next: 0, fresh: Instant::now() }
+        Self { readings: VecDeque::new(), next: 0, fresh: Instant::now(), memory: None, asked: None }
     }
 }
 
@@ -178,6 +202,11 @@ impl Performance {
         });
         while self.readings.len() > GRAPH + 1 {
             self.readings.pop_front();
+        }
+        // The program's memory, once a second.
+        if self.asked.is_none_or(|t| t.elapsed().as_secs() >= 1) {
+            self.asked = Some(Instant::now());
+            self.memory = Memory::now();
         }
     }
 
@@ -263,6 +292,16 @@ impl Performance {
             row("steps left to the interpreter", count(r.ref_steps));
             row("generated code", format!("{:.1} MB", code as f64 / 1048576.0));
         }
+        if let Some(m) = self.memory
+            && ui.collapsing_header("Host memory (this program)", TreeNodeFlags::DEFAULT_OPEN)
+            && let Some(_t) = ui.begin_table("memory", 2)
+        {
+            let mb = |b: u64| format!("{:.0} MB", b as f64 / 1048576.0);
+            let code = self.readings.back().map_or(0, |c| c.fast.code_used);
+            row("resident", mb(m.resident));
+            row("the most it has been", mb(m.peak));
+            row("of it, generated code", format!("{:.1} MB", code as f64 / 1048576.0));
+        }
         if ui.collapsing_header("GD-ROM drive", TreeNodeFlags::DEFAULT_OPEN)
             && let Some(_t) = ui.begin_table("drive", 2)
         {
@@ -311,6 +350,13 @@ mod tests {
         // Nothing between a reading and itself, or across a restart.
         assert_eq!(Rates::between(&a, &a), None);
         assert_eq!(Rates::between(&b, &Counters { wall: 12.0, ..Default::default() }), None);
+    }
+
+    #[test]
+    fn memory_is_read_from_the_hosts_status() {
+        let status = "Name:\taccucast\nVmPeak:\t 9000000 kB\nVmHWM:\t  812340 kB\nVmRSS:\t  700000 kB\nThreads:\t9\n";
+        assert_eq!(Memory::parse(status), Some(Memory { resident: 700000 * 1024, peak: 812340 * 1024 }));
+        assert_eq!(Memory::parse("Name:\tx\n"), None);
     }
 
     /// The tab draws with no readings, with one run's, and drops them for a new run's.

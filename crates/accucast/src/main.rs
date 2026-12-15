@@ -15,6 +15,7 @@ mod live;
 mod net;
 mod options;
 mod perf;
+mod regs;
 mod present;
 mod settings;
 mod video;
@@ -762,6 +763,7 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
                 {
                     published = std::time::Instant::now();
                     perf::publish(perf::Counters { host_speed: l.status.host_speed(), ..perf::Counters::now(&mut m, t0) });
+                    regs::publish(regs::Registers::of(&mut m));
                 }
                 let t = m.cycles as f64 / hz;
                 // What the program sent down the serial port (KOS's debug output).
@@ -785,6 +787,10 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
         }
     };
     let secs = t0.elapsed().as_secs_f64();
+    // Where a run the window shows stopped: its registers as it left them.
+    if live.is_some() {
+        regs::publish(regs::Registers::of(&mut m));
+    }
     if let Some(p) = save_state {
         write_state(&mut m, p)?;
     }
