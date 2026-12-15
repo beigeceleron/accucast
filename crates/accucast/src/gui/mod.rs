@@ -239,12 +239,12 @@ mod window {
     }
 
     /// Start writing the running console's controller input to `path` as a script
-    /// (`crate::record_input_to`), on the emulation thread.
+    /// (`crate::recording::record_input_to`), on the emulation thread.
     fn record_input(session: &Session<Machine<System>>, path: PathBuf, notes: &Sender<String>, recording: &Arc<AtomicBool>) {
         let Some(o) = session.options().cloned() else { return };
         let (tx, recording) = (notes.clone(), recording.clone());
         session.with(move |m| {
-            let r = crate::record_input_to(m, &path, &o);
+            let r = crate::recording::record_input_to(m, &path, &o);
             recording.store(m.mem().dc.maple.record.is_some(), Ordering::Relaxed);
             let _ = tx.send(r.unwrap_or_else(|e| format!("recording input failed: {e:#}")));
         });
@@ -262,7 +262,7 @@ mod window {
     fn stop_recording(session: &Session<Machine<System>>, notes: &Sender<String>, recording: &Arc<AtomicBool>) {
         let (tx, recording) = (notes.clone(), recording.clone());
         session.with(move |m| {
-            let note = crate::stop_input(m);
+            let note = crate::recording::stop_input(m);
             recording.store(false, Ordering::Relaxed);
             let _ = tx.send(note.unwrap_or_else(|| "no input was being recorded".into()));
         });
@@ -581,7 +581,7 @@ mod window {
                     // use, and the script played; the player's input goes to it too.
                     Ok((Target::InputPlay, path)) => {
                         let core = session.options().map_or(&defaults.core, |o| &o.core).clone();
-                        match crate::replay_of(&path, &core).and_then(|o| session.boot(o)) {
+                        match crate::recording::replay_of(&path, &core).and_then(|o| session.boot(o)) {
                             Ok(()) => {
                                 recording_of(&session, &recording);
                                 recorded = path.display().to_string();

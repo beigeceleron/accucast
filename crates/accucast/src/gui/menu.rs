@@ -68,12 +68,13 @@ pub enum Target {
     /// The running console's VMU card: written to a 128 KB image, or replaced by one.
     VmuSave,
     VmuLoad,
-    /// A script to write from the controllers' input (`crate::record_input_to`): from
-    /// the running console as it is now, or from power-on, the console booted again.
+    /// A script to write from the controllers' input
+    /// (`crate::recording::record_input_to`): from the running console as it is now, or
+    /// from power-on, the console booted again.
     InputRecord,
     InputRecordRestart,
     /// An input recording to play: the console booted as its header says
-    /// (`crate::replay_of`).
+    /// (`crate::recording::replay_of`).
     InputPlay,
 }
 

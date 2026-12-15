@@ -136,8 +136,8 @@ pub struct Options {
     pub replay: Option<Replay>,
 }
 
-/// An input recording to play from where it starts (`crate::replay_of`): what its header
-/// says besides the settings.
+/// An input recording to play from where it starts (`crate::recording::replay_of`): what
+/// its header says besides the settings.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Replay {
     /// The script (`--input`).
