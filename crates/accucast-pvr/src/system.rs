@@ -653,10 +653,9 @@ impl System {
         self.dump_frame();
         let regs = RegDump(&self.dc.holly[HOLLY_PVR..HOLLY_PVR + r::PVR_REG_DUMP_SIZE]);
         let display = regs.get(r::FB_R_CTRL) & 1 != 0;
-        // The last render's frame lands first (the render below would land it anyway): the
-        // region array the count reads may lie where it writes.
-        self.dc.vram.settle();
-        let tiles = crate::timing::tiles(&self.dc.vram, regs);
+        // (The last render's frame may still be on its way: it lands if the region array
+        // lies where it writes.)
+        let tiles = crate::timing::tiles(&mut self.dc.vram, regs);
         let counted = self.renderer.render(&mut self.dc.vram, regs);
         self.renders += 1;
         let now = self.dc.now();

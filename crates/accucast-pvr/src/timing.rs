@@ -499,7 +499,6 @@ struct Sampler {
 /// where a game's textures cost little more than coherent ones).
 fn vq_scatter(vram: &Vram, t: &Texture) -> f32 {
     let cache = std::env::var("ACCUCAST_VQ_CACHE").ok().and_then(|v| v.parse().ok()).unwrap_or(VQ_CACHE);
-    let bytes = vram.as_bytes();
     let top = if t.has_mips() { 1 + ((1usize << (2 * (t.w.trailing_zeros() - 1))) - 1) / 3 } else { 0 };
     let n = (t.w as usize / 2) * (t.h as usize / 2);
     let run = n.min(256);
@@ -511,7 +510,7 @@ fn vq_scatter(vram: &Vram, t: &Texture) -> f32 {
         let mut seen = [false; 256];
         let mut d = 0.0f32;
         for k in 0..run {
-            let b = bytes[(at + k) & (bytes.len() - 1)] as usize;
+            let b = vram.read8_64((at + k) as u32) as usize;
             d += !seen[b] as u32 as f32;
             seen[b] = true;
         }
@@ -948,9 +947,10 @@ pub fn run_cost(runs: &[u32; 7], table: &Costs) -> f64 {
 
 
 /// The tiles (region-array entries) a render has, cheaply: [`work`] counts the same ones.
-pub fn tiles(vram: &Vram, regs: RegDump<'_>) -> usize {
+/// (On the console's own VRAM: a frame on its way to where the region array is lands.)
+pub fn tiles(vram: &mut Vram, regs: RegDump<'_>) -> usize {
     let cfg = Config::from_regs(regs);
-    objlist::regions(vram, cfg.region_base, cfg.region_type2).iter().filter(|r| r.flush || r.lists.iter().any(|l| l.is_some())).count()
+    objlist::regions_with(|a| vram.load32_32(a), cfg.region_base, cfg.region_type2).iter().filter(|r| r.flush || r.lists.iter().any(|l| l.is_some())).count()
 }
 
 /// Cycles from `STARTRENDER` before which a render of `tiles` tiles cannot raise a done

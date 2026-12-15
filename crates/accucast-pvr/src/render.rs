@@ -7,7 +7,7 @@ use crate::prep::{self, Prepared};
 use crate::shaders;
 use anyhow::Result;
 use accucast_core::pvr_regs::RegDump;
-use accucast_core::vram::{Changed, VRAM_SIZE, Vram, spans};
+use accucast_core::vram::{Changed, Span, VRAM_SIZE, Vram, spans};
 use std::time::{Duration, Instant};
 
 /// The shader's storage buffers (render.comp's bindings).
@@ -40,6 +40,9 @@ pub struct Renderer {
     /// frame and grown when a frame needs more.
     bufs: std::cell::RefCell<Vec<Option<Buffer>>>,
     back: std::cell::RefCell<Option<Buffer>>,
+    /// The bytes the last render to run to its end could write (they are in `back`, as
+    /// it left them): what the next frame's image may still lack ([`Renderer::fill_hole`]).
+    last: std::cell::Cell<Option<Span>>,
     /// Readback for the Y scaler's line buffer.
     lines_back: std::cell::RefCell<Option<Buffer>>,
     pub gpu: Gpu,
@@ -56,9 +59,17 @@ fn words(v: &[u32]) -> &[u8] {
 /// used (each 32-bit-path word lands in its bank's half of an 8-byte pair, so a range in
 /// one bank is a span twice as long). All of VRAM when it is not a simple span.
 pub fn fb_span(regs: RegDump<'_>) -> (usize, usize) {
+    let s = fb_bytes(regs);
+    (s.start, s.end)
+}
+
+/// [`fb_span`] with which of its bytes the write can touch: all of them, or through the
+/// 32-bit path its bank's words alone (the other bank's lie between them, and are often
+/// the framebuffer the display reads meanwhile).
+pub fn fb_bytes(regs: RegDump<'_>) -> Span {
     let t = crate::fbw::Target::from_regs(regs);
     let (y0, y1) = (t.y_clip.0 as usize, t.y_clip.1 as usize);
-    let full = (0, VRAM_SIZE);
+    let full = Span::all(0, VRAM_SIZE);
     // A row wider than the stride runs into the next row's bytes, which are in the span
     // already, and on the last row past them: the span ends where the last row does. (Soul
     // Calibur's 24-bit frames clip X at 0..=640 with a stride of 640 pixels: three bytes
@@ -70,14 +81,15 @@ pub fn fb_span(regs: RegDump<'_>) -> (usize, usize) {
         return full;
     }
     if t.path64 {
-        return (a, b);
+        return Span::all(a, b);
     }
     const BANK: usize = VRAM_SIZE / 2;
     if (a < BANK) != ((b - 1) < BANK) {
         return full;
     }
+    let bank = (a >= BANK) as u8;
     let (a, b) = (a % BANK, (b - 1) % BANK + 1);
-    ((a & !3) * 2, ((b + 3) & !3) * 2)
+    Span::lane((a & !3) * 2, ((b + 3) & !3) * 2, bank)
 }
 
 #[derive(Debug, Default, Clone)]
@@ -148,7 +160,7 @@ impl Renderer {
         let build = std::thread::Builder::new()
             .name("pvr soft build".into())
             .spawn(move || Ok((b.build(shaders::RENDER_SOFT, NBUF as u32, 12, simd)?, b.build(shaders::ISP_SOFT, 2, 4, None)?)))?;
-        Ok(Self { kernel, soft: std::cell::RefCell::new(Soft::Building(build)), isp_in: std::cell::RefCell::new(None), kept: std::cell::Cell::new(false), bufs: std::cell::RefCell::new((0..NBUF).map(|_| None).collect()), back: std::cell::RefCell::new(None), lines_back: std::cell::RefCell::new(None), gpu })
+        Ok(Self { kernel, soft: std::cell::RefCell::new(Soft::Building(build)), isp_in: std::cell::RefCell::new(None), kept: std::cell::Cell::new(false), bufs: std::cell::RefCell::new((0..NBUF).map(|_| None).collect()), back: std::cell::RefCell::new(None), last: std::cell::Cell::new(None), lines_back: std::cell::RefCell::new(None), gpu })
     }
 
     /// Render into `vram` (8 MB, the 64-bit path's layout) with the PVR registers `regs`.
@@ -171,12 +183,26 @@ impl Renderer {
         self.render_prepared(image, regs, p, t0.elapsed(), changed)
     }
 
+    /// An image copied while the render before this one was still on its way lacks that
+    /// render's frame (its hole, [`Vram::set_hole`]): put it in, from what the render read
+    /// back. The image is then all of VRAM as this render's `STARTRENDER` found it.
+    pub fn fill_hole(&self, image: &mut Vram) -> Result<()> {
+        let Some(hole) = image.hole() else { return Ok(()) };
+        anyhow::ensure!(self.last.get() == Some(hole), "the image lacks {hole:?}, which is not the last render's frame ({:?})", self.last.get());
+        let back = self.back.borrow();
+        hole.copy(back.as_ref().expect("a render has read back").bytes(), image.as_bytes_mut());
+        image.set_hole(None);
+        Ok(())
+    }
+
     /// [`Renderer::render_image`] with its preparation (`prep::prepare` of the same image
     /// and registers, which took `prep_time`) done by the caller: what reads the image
     /// alone can run beside it.
     pub fn render_prepared(&self, image: &mut Vram, regs: RegDump<'_>, p: Prepared, prep_time: std::time::Duration, changed: Option<&Changed>) -> Result<Stats> {
         // (The device's copy is the last image only once a render has run to its end.)
         let kept = self.kept.replace(false);
+        anyhow::ensure!(image.hole().is_none(), "the image has a hole");
+        self.last.set(None);
         let vram = image.as_bytes_mut();
         let g = &self.gpu;
         let t_up = Instant::now();
@@ -300,8 +326,10 @@ impl Renderer {
             let lines: Vec<u32> = lb.bytes()[..n].chunks_exact(4).map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect();
             let t = crate::fbw::Target::from_regs(regs);
             t.write_scaled(&crate::fbw::YScale::from_regs(regs), vram, &lines, w, h);
-            // The device's copy of VRAM, as the next frame expects it.
+            // The device's copy of VRAM, as the next frame expects it; and the frame
+            // where a read back one would be.
             cache[0].as_mut().unwrap().write(a, &vram[a..b]);
+            g.copy_range(cache[0].as_ref().unwrap(), back, a, b - a)?;
         } else {
             g.copy_range(cache[0].as_ref().unwrap(), back, a, b - a)?;
             vram[a..b].copy_from_slice(&back.bytes()[a..b]);
@@ -325,6 +353,7 @@ impl Renderer {
         // The frame's buffers, for the next one to fill.
         prep::recycle(p);
         self.kept.set(true);
+        self.last.set(Some(fb_bytes(regs)));
         Ok(stats)
     }
 }

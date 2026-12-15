@@ -27,15 +27,20 @@ pub const LIST_PT: usize = 4;
 /// 6-word format (`FPU_PARAM_CFG` bit 21); type 1 has no punch-through
 /// pointer.
 pub fn regions(vram: &Vram, base: u32, type2: bool) -> Vec<Region> {
+    regions_with(|a| vram.read32_32(a), base, type2)
+}
+
+/// [`regions`] of VRAM as `read` reads its words (32-bit path).
+pub fn regions_with(mut read: impl FnMut(u32) -> u32, base: u32, type2: bool) -> Vec<Region> {
     let words = if type2 { 6 } else { 5 };
     let mut out = Vec::new();
     let mut a = base;
     // Bound the walk: 64x64 tiles is the hardware maximum.
     for _ in 0..4096 {
-        let ctrl = vram.read32_32(a);
+        let ctrl = read(a);
         let mut lists = [None; 5];
         for (i, l) in lists.iter_mut().enumerate().take(words - 1) {
-            let p = vram.read32_32(a + 4 + i as u32 * 4);
+            let p = read(a + 4 + i as u32 * 4);
             if p & 0x8000_0000 == 0 {
                 *l = Some(p & 0x00FF_FFFC);
             }

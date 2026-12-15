@@ -490,16 +490,23 @@ struct Scratch {
     entry_region: Vec<u32>,
     entry_shades: Vec<bool>,
     metas: Vec<PolyMeta>,
-    spare: Option<Prepared>,
 }
 
 thread_local! {
     static SCRATCH: std::cell::RefCell<Scratch> = std::cell::RefCell::default();
 }
 
-/// Hand a frame's buffers back for the next [`prepare`] on this thread to fill.
+/// Frames' buffers handed back, for the next [`prepare`] to fill (on whichever thread:
+/// the renderer hands them back on its own).
+static SPARE: std::sync::Mutex<Vec<Prepared>> = std::sync::Mutex::new(Vec::new());
+
+/// Hand a frame's buffers back for the next [`prepare`] to fill.
 pub fn recycle(p: Prepared) {
-    SCRATCH.with(|s| s.borrow_mut().spare = Some(p));
+    let mut spare = SPARE.lock().unwrap();
+    // (As many as are ever on their way at once.)
+    if spare.len() < 4 {
+        spare.push(p);
+    }
 }
 
 pub fn prepare(vram: &Vram, regs: RegDump<'_>) -> Prepared {
@@ -515,7 +522,7 @@ fn prepare_with(sc: &mut Scratch, vram: &Vram, regs: RegDump<'_>) -> Prepared {
     }
     // (The polygon, shade and depth records are written whole, every byte: theirs keep
     // what they held where the new frame's fall, and are not cleared for it.)
-    let old = sc.spare.take().unwrap_or_default();
+    let old = SPARE.lock().unwrap().pop().unwrap_or_default();
     let mut out = Prepared {
         polys: old.polys,
         shades: old.shades,

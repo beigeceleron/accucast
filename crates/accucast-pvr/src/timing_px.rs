@@ -478,7 +478,7 @@ impl<'a> Texels<'a> {
     fn tile(&mut self, tile: Shaded) -> TileFeatures {
         let Shaded { mut f, spans, tr_spans, samplers, origin } = tile;
         if !spans.is_empty() || !tr_spans.is_empty() {
-            let (vram, texel_center) = (self.scene.vram.as_bytes(), self.scene.cfg.texel_center);
+            let (vram, texel_center) = (self.scene.vram, self.scene.cfg.texel_center);
             let bg_s = self.bg_samp.as_ref();
             let (mut n_op, mut n_tr) = (vec![[0f32; 3]; f.vis_op.len()], vec![[0f32; 3]; f.vis_tr.len()]);
             tex_spans(&spans, &samplers, bg_s, &mut self.cache, vram, texel_center, origin, 0.0, &mut n_op);

@@ -274,7 +274,7 @@ impl Level {
     /// Where texel (`x`, `y`) is read: its data's address, and for VQ its index's and
     /// then its codebook entry's (else `u32::MAX`).
     #[inline(always)]
-    fn texel_at(&self, x: u32, y: u32, vram: &[u8]) -> (u32, u32) {
+    fn texel_at(&self, x: u32, y: u32, vram: &Vram) -> (u32, u32) {
         if self.kind == 3 {
             let (at, sub) = if self.twiddled {
                 (self.place(x / 2, y / 2), if self.lw == 1 { 0 } else { (x & 1) << 1 | (y & 1) })
@@ -283,7 +283,7 @@ impl Level {
                 (lin >> 2, lin & 3)
             };
             let ia = self.addr + self.base + at;
-            let code = vram[(ia as usize) & (vram.len() - 1)] as u32;
+            let code = vram.read8_64(ia) as u32;
             return (ia, self.addr + (code * 4 + sub) * 2);
         }
         let tt = self.base + if self.twiddled { self.place(x, y) } else { y * self.lw + x };
@@ -312,7 +312,7 @@ impl Level {
     /// filtering ((0,0), (1,0), (0,1), (1,1)). `prev`: the sample before's, if it was one
     /// texel to the left (its right texels are this one's left).
     #[inline(always)]
-    fn sample_texels(&self, cu: i64, cv: i64, vram: &[u8], prev: Option<&[(u32, u32); 4]>) -> [(u32, u32); 4] {
+    fn sample_texels(&self, cu: i64, cv: i64, vram: &Vram, prev: Option<&[(u32, u32); 4]>) -> [(u32, u32); 4] {
         let none = (u32::MAX, u32::MAX);
         let y0 = tex_wrap(cv, self.lh, self.clamp[1], self.flip[1]);
         if !self.filtered {
@@ -369,7 +369,7 @@ struct TexSpan {
 
 /// The spans' texel reads through `cache`, in order: each visible entry's rounds and
 /// row changes added to `counts` (by `TexSpan::ent`).
-fn tex_spans(spans: &[TexSpan], samplers: &[Sampler], bg: Option<&Sampler>, cache: &mut TexCache, vram: &[u8], texel_center: bool, origin: (f64, f64), slack: f32, counts: &mut [[f32; 3]]) {
+fn tex_spans(spans: &[TexSpan], samplers: &[Sampler], bg: Option<&Sampler>, cache: &mut TexCache, vram: &Vram, texel_center: bool, origin: (f64, f64), slack: f32, counts: &mut [[f32; 3]]) {
     // (The time the pixels so far have left a read to hide in.)
     let mut credit = 0.0f32;
     // (The part of a row change the pixels since the last read have let open ahead.)

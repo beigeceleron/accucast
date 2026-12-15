@@ -326,6 +326,16 @@ the blocks the fast core decoded and compiled. `ACCUCAST_REPORT_EVERY=0.1` makes
 0.1 console seconds instead, to see a hitch inside a second. Quote speeds on the
 x86-64-v3 build with the fast core, and give `--clock` so that runs repeat exactly.
 
+A frame goes through two render threads: the first counts and prepares it, the second has
+the GPU draw it, and a frame may start while the GPU is still on the one before (the line's
+"begun beside the frame before"; "redone" are those whose count or preparation read the
+frame before's bytes and had to be made again). What the console sees must not turn on
+that: `ACCUCAST_RENDER_OVERLAP=0` has each frame wait for the one before, and
+`ACCUCAST_RENDER_INLINE=1` draws each inside its `STARTRENDER`; a run with either set ends
+in the same state (`--save-state`, `accucast state-diff`). `renderbench` and `countbench`
+(`accucast-hil` examples) time the renderer's and the count's parts on a captured frame
+(`ACCUCAST_FRAME_DUMP`).
+
 ## Tests
 
 ```sh
