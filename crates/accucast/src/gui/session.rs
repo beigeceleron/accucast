@@ -7,8 +7,6 @@
 //! is saved) and waits for its thread, so two machines never run at once and the next
 //! one gets the picture's publisher back ([`crate::present::Waker::publisher`]).
 
-#![cfg_attr(not(feature = "gui"), allow(dead_code))]
-
 use crate::live::{Command, Cycles, Live, Status};
 use crate::options::Options;
 use crate::present::{Publisher, Waker};

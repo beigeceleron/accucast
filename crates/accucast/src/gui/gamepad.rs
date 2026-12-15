@@ -180,7 +180,6 @@ pub fn combine(keys: PadState, pad: PadState) -> PadState {
     s
 }
 
-#[cfg(feature = "gui")]
 mod sdl {
     use super::{Axis, Button};
     use sdl3::gamepad::{Axis as SdlAxis, Button as SdlButton};
@@ -245,7 +244,6 @@ mod sdl {
     }
 }
 
-#[cfg(feature = "gui")]
 pub use sdl::{AXES, BUTTONS, axis as from_sdl_axis, button as from_sdl_button};
 
 #[cfg(test)]

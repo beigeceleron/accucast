@@ -2,8 +2,8 @@ Third-party notices
 ===================
 
 accucast is distributed under the MIT License (see LICENSE). Parts of it follow
-code that is under other licences, and the optional window (the `gui` feature)
-builds two C/C++ libraries into the binary; their notices are reproduced here as
+code that is under other licences, and the window builds two C/C++ libraries
+into the binary; their notices are reproduced here as
 those licences require. The Rust crates accucast depends on are under MIT,
 Apache-2.0, BSD, ISC or Zlib terms (most of them dual MIT/Apache-2.0); their
 licence texts come with their sources and are to be collected for binary
@@ -89,8 +89,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 
-Dear ImGui 1.89 (with the `gui` feature)
-----------------------------------------
+Dear ImGui 1.89 (the window's menu)
+-----------------------------------
 
 Used in: the window's menus (crates/accucast/src/gui/ui.rs, through the imgui and
 imgui-sys crates, which build it from source into the binary).
@@ -143,8 +143,8 @@ Its built-in font, ProggyClean.ttf: Copyright (c) 2004, 2005 Tristan Grimmer,
 MIT license (http://www.upperbounds.net).
 
 
-Simple DirectMedia Layer 3 (with the `gui` feature)
----------------------------------------------------
+Simple DirectMedia Layer 3 (the window)
+---------------------------------------
 
 Used in: the window, input, gamepads and audio (crates/accucast/src/gui, through
 the sdl3 crate, which builds SDL from source into the binary).

@@ -25,7 +25,7 @@ Non-stated goals (please don't ask, though feel free to fork):
   your `PATH`. It is packaged as `glslc` on Fedora, Debian and Ubuntu, and as `shaderc`
   in Homebrew.
 - **A GPU and driver with Vulkan 1.2.** Rendering always goes through Vulkan.
-- **For the window** (optional): CMake and a C and C++ compiler. SDL3 and Dear ImGui
+- **For the window**: CMake and a C and C++ compiler. SDL3 and Dear ImGui
   are built from source.
 - **For recording video** (optional): `ffmpeg` on your `PATH`.
 
@@ -41,15 +41,14 @@ then in the folder named by `DC_BIOS_DIR`. Or pass `--bios` and `--flash`.
 ## Building
 
 ```sh
-cargo build --release                           # command line only
-cargo build --release -p accucast --features gui  # with a window
+cargo build --release -p accucast
 ```
 
 Builds on x86-64 are tuned for x86-64-v3 (Haswell or later) by default, set in
 `.cargo/config.toml`. For a build that runs on any x86-64 machine:
 
 ```sh
-RUSTFLAGS="-C target-cpu=x86-64" cargo build --release -p accucast --features gui
+RUSTFLAGS="-C target-cpu=x86-64" cargo build --release -p accucast
 ```
 
 ### Windows
@@ -59,7 +58,7 @@ mingw64-winpthreads-static`) and Rust's `x86_64-pc-windows-gnu` target
 (`rustup target add x86_64-pc-windows-gnu`):
 
 ```sh
-cargo build --release --target x86_64-pc-windows-gnu -p accucast --features gui
+cargo build --release --target x86_64-pc-windows-gnu -p accucast
 ```
 
 The program is `target/x86_64-pc-windows-gnu/release/accucast.exe`; it needs no DLLs
@@ -72,10 +71,14 @@ The program is `target/release/accucast`.
 ## Running
 
 ```sh
-target/release/accucast                                   # (gui build) opens the window and its menu
-target/release/accucast boot --disc game.gdi --window     # boot a disc in a window
-target/release/accucast boot --disc game.gdi --seconds 60 --video out.mp4
+target/release/accucast                                   # opens the window and its menu
+target/release/accucast boot --disc game.gdi              # boot a disc in the window
+target/release/accucast boot --disc game.gdi --cli --seconds 60 --video out.mp4
 ```
+
+The one program is both: it opens the window unless `--cli` is given or there is no
+display to open it on, and then runs in the terminal alone, as fast as the host goes
+(`--realtime`: at the console's speed). A window and `--cli` runs can go side by side.
 
 Recordings (`--video`, or the menu's "Record from power-on") go through ffmpeg in one of
 three modes:
@@ -103,7 +106,7 @@ emulated Broadband Adapter, reachable at 127.0.0.2. The ordinary `dc-tool-ip` th
 loads programs into it as it would on a console, and shows their output:
 
 ```sh
-target/release/accucast boot --disc dcload-ip.cdi --realtime &
+target/release/accucast boot --disc dcload-ip.cdi --cli --realtime &
 dc-tool-ip -t 127.0.0.2 -x program.elf
 ```
 
@@ -173,5 +176,5 @@ Testing against a real console (dcload-ip on a Broadband Adapter) is described i
 
 MIT (`LICENSE`). Two small parts follow code under other licences, Berkeley
 SoftFloat (BSD-3-Clause) and the PowerVR Series 1 simulator (MIT), and the window
-(`--features gui`) builds in Dear ImGui (MIT) and SDL3 (Zlib); their notices are in
+builds in Dear ImGui (MIT) and SDL3 (Zlib); their notices are in
 `NOTICE`, which goes with any copy of accucast, source or binary.

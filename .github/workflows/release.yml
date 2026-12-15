@@ -1,4 +1,4 @@
-# Build accucast (with the window) for Linux x64 and Windows x64 and publish them as a
+# Build accucast for Linux x64 and Windows x64 and publish them as a
 # GitHub release. Run by hand only (Actions > Release > Run workflow), and only by the
 # repository's owner.
 name: Release
@@ -115,7 +115,7 @@ jobs:
           key: ${{ matrix.target }}
 
       - name: Build
-        run: cargo build --release --locked --target ${{ matrix.target }} -p accucast --features gui
+        run: cargo build --release --locked --target ${{ matrix.target }} -p accucast
 
       - name: Package
         run: |

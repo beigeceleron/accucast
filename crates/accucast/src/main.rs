@@ -23,10 +23,17 @@ const ROM_STEPS: u64 = 200_000_000;
 #[derive(Parser)]
 #[command(name = "accucast", about = "Cycle-accurate Dreamcast emulator")]
 struct Cli {
-    /// Without one, and built with the `gui` feature, the window opens with no console
-    /// running and its menu up, to pick a disc and boot it.
+    /// Without one the window opens with no console running and its menu up, to pick a disc
+    /// and boot it.
     #[command(subcommand)]
     cmd: Option<Cmd>,
+    /// Run without the window, in the terminal alone: `boot` then runs as fast as the host
+    /// goes (`boot --realtime`: at the console's speed), with no keyboard or gamepad, to its
+    /// `--seconds`. Without `--cli`, `accucast` and `accucast boot` open the window; where
+    /// there is no display to open it on they say so and run as with `--cli`. The other
+    /// subcommands, and `boot --gdb`, never open one.
+    #[arg(long, global = true)]
+    cli: bool,
     /// The CPU core: `ref`, the interpreter, one instruction at a time; `block`, blocks
     /// decoded from the instruction cache and run from cycle schedules
     /// (`accucast_core::sh4::fast`); `fast`, the same with generated code. All three agree step
@@ -248,7 +255,8 @@ enum Cmd {
         #[arg(long)]
         save_state: Option<PathBuf>,
         /// Serve GDB on this TCP port (127.0.0.1) before running: the interpreter runs one
-        /// step at a time under it (`gdb.rs`). When GDB detaches the machine runs on.
+        /// step at a time under it (`gdb.rs`). When GDB detaches the machine runs on. A
+        /// run under the debugger has no window, as with `--cli`.
         #[arg(long)]
         gdb: Option<u16>,
         /// With `--gdb`: run this many steps at full speed first, then wait for GDB.
@@ -336,15 +344,12 @@ enum Cmd {
         /// The same as `--video-audio flac`.
         #[arg(long, requires = "video", conflicts_with = "video_audio")]
         video_flac: bool,
-        /// Run at the console's speed (`live.rs`): 199.5 MHz of CPU cycles a wall-clock
-        /// second, slower only where the host cannot keep up (the speed is printed).
-        /// Without `--seconds` it runs until stopped.
+        /// Without the window (`--cli`, or no display), run at the console's speed
+        /// (`live.rs`): 199.5 MHz of CPU cycles a wall-clock second, slower only where the
+        /// host cannot keep up (the speed is printed). Without `--seconds` it runs until
+        /// stopped. The window always runs so.
         #[arg(long, conflicts_with = "gdb")]
         realtime: bool,
-        /// Show the console's picture in a window as it runs, in real time, the keyboard as
-        /// port A's controller, with a menu (`gui/`; needs the `gui` feature).
-        #[arg(long, conflicts_with = "gdb")]
-        window: bool,
     },
 }
 
@@ -388,14 +393,18 @@ fn main() -> Result<()> {
         move |o: &Options| settings::save(path.as_deref(), o)
     };
     let Some(cmd) = cli.cmd.take() else {
-        if !cfg!(feature = "gui") {
-            use clap::CommandFactory;
-            Cli::command().error(clap::error::ErrorKind::MissingSubcommand, "a subcommand is needed (this accucast was built without the window)").exit();
-        }
+        let screen = match screen(cli.cli) {
+            Ok(s) => s,
+            Err(why) => {
+                use clap::CommandFactory;
+                let why = why.map_or("without the window".into(), |w| format!("no window ({w}): without one"));
+                Cli::command().error(clap::error::ErrorKind::MissingSubcommand, format!("{why} there is nothing to run. Give a subcommand: `accucast boot --disc GAME.gdi` boots a disc")).exit();
+            }
+        };
         // The window with nothing running: `boot`'s developer defaults for what it boots.
         let dev = Dev { max_steps: 50_000_000, seconds: None, trace: 64, dump_ram: None, audio: None, gdb: None, stop_at: None, input: None, record_input: None, phases: (0, 0), load_state: None, save_state: None };
         let defaults = cli.window_defaults(settings_path.as_deref());
-        return gui::run(None, defaults, keep, move |o: &Options, live| boot(o, &dev, Some(live)));
+        return gui::run(screen, None, defaults, keep, move |o: &Options, live| boot(o, &dev, Some(live)));
     };
     match cmd {
         Cmd::VkProbe => vk_probe()?,
@@ -413,7 +422,7 @@ fn main() -> Result<()> {
         Cmd::Run { elf, bios, rom_boot, disc, drive, flash, pc_root, max_steps, trace, pads, vmu, vmu_blank, block_stats, record, record_from, snapshot, gdb, gdb_from, audio, dump_ram, input } => {
             run(&core, &elf, &bios, rom_boot, (&disc, drive_profile(&drive)), &flash, pc_root, max_steps, trace, pads, Vmu::from_flags(vmu, vmu_blank), block_stats, record.map(|p| (p, record_from)), snapshot, gdb.map(|p| (p, gdb_from)), audio, dump_ram, input)?
         }
-        Cmd::Boot { bios, disc, drive, flash, max_steps, seconds, trace, dump_ram, audio, input, record_input, load_state, save_state, gdb, gdb_from, stop_at_exception, net, no_bba, clock, refresh_phase, aica_phase, save_flash, pads, vmu, vmu_blank, video, video_border, video_size, video_mode, video_encoder, video_codec, video_quality, video_scale, video_audio, video_flac, realtime, window } => {
+        Cmd::Boot { bios, disc, drive, flash, max_steps, seconds, trace, dump_ram, audio, input, record_input, load_state, save_state, gdb, gdb_from, stop_at_exception, net, no_bba, clock, refresh_phase, aica_phase, save_flash, pads, vmu, vmu_blank, video, video_border, video_size, video_mode, video_encoder, video_codec, video_quality, video_scale, video_audio, video_flac, realtime } => {
             let mode = match video_mode.as_str() {
                 "direct" => options::VideoMode::Direct(options::Direct {
                     encoder: video_encoder,
@@ -436,9 +445,15 @@ fn main() -> Result<()> {
             };
             let o = Options { bios, flash, disc: Some(disc), drive, core, clock, save_flash, pads, vmu: Vmu::from_flags(vmu, vmu_blank), net: (!no_bba).then_some(net), video };
             let dev = Dev { max_steps, seconds, trace, dump_ram, audio, gdb: gdb.map(|p| (p, gdb_from)), stop_at: stop_at_exception, input, record_input, phases: (refresh_phase, aica_phase), load_state, save_state };
-            if window {
+            // A run under the debugger is the terminal's: the debugger stops and steps it.
+            let screen = screen(cli.cli || dev.gdb.is_some()).map_err(|why| {
+                if let Some(w) = why {
+                    eprintln!("no window ({w}): running without one, as with --cli");
+                }
+            });
+            if let Ok(screen) = screen {
                 let defaults = cli.window_defaults(settings_path.as_deref());
-                gui::run(Some(o), defaults, keep, move |o: &Options, live| boot(o, &dev, Some(live)))?
+                gui::run(screen, Some(o), defaults, keep, move |o: &Options, live| boot(o, &dev, Some(live)))?
             } else if realtime {
                 let (mut live, _commands) = live::Live::new();
                 live.report = true;
@@ -449,6 +464,15 @@ fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The window to run in, open; or why the run is without one: asked for (`cli`: `None`), or
+/// there is nowhere to open a window (what failed).
+fn screen(cli: bool) -> Result<gui::Screen, Option<String>> {
+    if cli {
+        return Err(None);
+    }
+    gui::Screen::open().map_err(|e| Some(format!("{e:#}")))
 }
 
 fn vk_probe() -> Result<()> {
@@ -594,8 +618,12 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
     }
     if let Some(host) = o.net {
         let cable = net::start(host)?;
+        if cable.relayed {
+            eprintln!("Broadband Adapter: the console is at {host} (dc-tool-ip -t {host}); 10.0.2.15 on its LAN");
+        } else {
+            eprintln!("Broadband Adapter: another program (another accucast?) is listening at {host}, so host programs do not reach this console; --net ADDR gives it an address of its own");
+        }
         m.mem().dc.bba = Some(accucast_core::bba::Bba::new(BBA_MAC, Some(Box::new(cable))));
-        eprintln!("Broadband Adapter: the console is at {host} (dc-tool-ip -t {host}); 10.0.2.15 on its LAN");
     }
     if let Some(p) = load_state {
         read_state(&mut m, p)?;

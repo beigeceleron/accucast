@@ -1,7 +1,7 @@
 //! The window: the console's picture as it runs, the keyboard and a gamepad as its
 //! controller, and a menu over the picture.
 //!
-//! Three threads (needs the `gui` feature, which brings in SDL3 and Dear ImGui):
+//! Three threads:
 //! - the main thread pumps SDL's events (macOS requires it there): keys ([`keys`]) and the
 //!   gamepad ([`gamepad`]) go to the pad, mouse and keys to the menu while it shows
 //!   ([`ui`]), resizes to the present thread; the menu's actions boot, pause or stop the
@@ -29,17 +29,12 @@
 //! it, and each boot from the menu starts it again), every field the present thread
 //! uploaded (`presented.txt`, the same), and the last one uploaded (`last.ppm`).
 
-#![cfg_attr(not(feature = "gui"), allow(dead_code))]
-
 mod gamepad;
 mod keys;
 mod menu;
 mod session;
-#[cfg(feature = "gui")]
 mod sound;
-#[cfg(feature = "gui")]
 mod ui;
-#[cfg(feature = "gui")]
 mod vulkan;
 
 use crate::live::Live;
@@ -53,15 +48,8 @@ use anyhow::Result;
 pub trait Start: Fn(&Options, Live<Machine<System>>) -> Result<()> + Send + Sync + 'static {}
 impl<F: Fn(&Options, Live<Machine<System>>) -> Result<()> + Send + Sync + 'static> Start for F {}
 
-#[cfg(not(feature = "gui"))]
-pub fn run(_first: Option<Options>, _defaults: Options, _keep: impl Fn(&Options), _start: impl Start) -> Result<()> {
-    anyhow::bail!("this accucast was built without the window: build it with `cargo build --release --features gui`")
-}
+pub use window::{Screen, run};
 
-#[cfg(feature = "gui")]
-pub use window::run;
-
-#[cfg(feature = "gui")]
 mod window {
     use super::gamepad::{self, Choice, Gamepad};
     use super::menu::{self, Action, Key, Menu, Target};
@@ -331,28 +319,48 @@ mod window {
         }
     }
 
-    /// Open the window and its menu; boot `first` (the command line's options) at once, or
+    /// The window, open on the host's display, with the Vulkan surface its picture goes to.
+    pub struct Screen {
+        sdl: sdl3::Sdl,
+        video: sdl3::VideoSubsystem,
+        window: sdl3::video::Window,
+        vk: Arc<vulkan::Instance>,
+        surface: ash::vk::SurfaceKHR,
+    }
+
+    impl Screen {
+        /// Open the window. An error means there is nowhere to show one: no display (a
+        /// console login, a server, a job with no desktop), or one a Vulkan picture cannot
+        /// go to. The program then runs without the window, so this must be all that can
+        /// fail for want of a display.
+        pub fn open() -> Result<Screen> {
+            let sdl = sdl3::init().map_err(|e| anyhow!("starting SDL: {e}"))?;
+            let video = sdl.video().map_err(|e| anyhow!("{e}"))?;
+            let window = video
+                .window("accucast", SIZE.0, SIZE.1)
+                .vulkan()
+                .resizable()
+                .high_pixel_density()
+                .position_centered()
+                .build()
+                .context("opening the window")?;
+            let extensions = window.vulkan_instance_extensions().map_err(|e| anyhow!("Vulkan surface extensions: {e}"))?;
+            let vk = Arc::new(vulkan::Instance::new(&extensions)?);
+            let surface = unsafe { window.vulkan_create_surface(vk.instance.handle()) }.map_err(|e| anyhow!("making the window's Vulkan surface: {e}"))?;
+            Ok(Screen { sdl, video, window, vk, surface })
+        }
+    }
+
+    /// Show the window's menu on `screen`; boot `first` (the command line's options) at once, or
     /// with none wait for the menu to boot something (from `defaults`). Each boot runs on
     /// the emulation thread in real time with `start`. Shown until the window is closed or
     /// the menu quits; a run that ends leaves its last picture up. A boot from the command
     /// line that fails closes the window with its error, as before the menu; one from the
     /// menu says why in the menu. A boot from the menu that starts is given to `keep`
     /// (the settings file, for the next run).
-    pub fn run(first: Option<Options>, defaults: Options, keep: impl Fn(&Options), start: impl Start) -> Result<()> {
-        let sdl = sdl3::init().map_err(|e| anyhow!("starting SDL: {e}"))?;
-        let video = sdl.video().map_err(|e| anyhow!("starting SDL's video: {e}"))?;
-        let mut window = video
-            .window("accucast", SIZE.0, SIZE.1)
-            .vulkan()
-            .resizable()
-            .high_pixel_density()
-            .position_centered()
-            .build()
-            .context("opening the window")?;
+    pub fn run(screen: Screen, first: Option<Options>, defaults: Options, keep: impl Fn(&Options), start: impl Start) -> Result<()> {
+        let Screen { sdl, video, mut window, vk, surface } = screen;
         eprintln!("window: SDL {} on {}", sdl3::version::version(), video.current_video_driver());
-        let extensions = window.vulkan_instance_extensions().map_err(|e| anyhow!("Vulkan surface extensions: {e}"))?;
-        let vk = Arc::new(vulkan::Instance::new(&extensions)?);
-        let surface = unsafe { window.vulkan_create_surface(vk.instance.handle()) }.map_err(|e| anyhow!("making the window's Vulkan surface: {e}"))?;
 
         let log = std::env::var_os("ACCUCAST_FRAME_LOG").map(PathBuf::from);
         if let Some(dir) = &log {
@@ -678,7 +686,7 @@ mod window {
     }
 }
 
-#[cfg(all(test, feature = "gui"))]
+#[cfg(test)]
 mod vmu_tests {
     use super::window::{card_of, swap_card};
     use accucast_core::maple::vmu::{Card, Vmu};

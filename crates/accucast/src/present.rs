@@ -13,8 +13,6 @@
 //! [`Fanout`] sends each field to several displays (a recording and a window), all of
 //! them the same bytes.
 
-#![cfg_attr(not(feature = "gui"), allow(dead_code))]
-
 use accucast_core::display::{Display, Frame};
 use std::cell::UnsafeCell;
 use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};

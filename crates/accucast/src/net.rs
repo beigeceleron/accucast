@@ -13,6 +13,11 @@
 //!
 //! The LAN on an address lasts as long as the process: a console booted again (from the
 //! window's menu) is given a new cable to the same LAN, whose sockets stay bound.
+//!
+//! Only one program can listen on an address's ports. Where another has them (another
+//! accucast running, most likely), the LAN starts without the relay ([`Cable::relayed`]):
+//! the gateway still answers the console, so the console runs as it does with no host
+//! program talking to it, and two accucasts run side by side.
 
 use anyhow::{Context, Result};
 use accucast_core::bba::Wire;
@@ -34,6 +39,9 @@ pub struct Cable {
     out: Sender<Vec<u8>>,
     inbox: Receiver<Vec<u8>>,
     log: bool,
+    /// Host programs reach the console at the LAN's host address. Not so where another
+    /// program had its ports when the LAN started.
+    pub relayed: bool,
 }
 
 impl Wire for Cable {
@@ -79,6 +87,7 @@ type ToConsole = Arc<Mutex<SyncSender<Vec<u8>>>>;
 struct Lan {
     to_console: ToConsole,
     from_console: Sender<Vec<u8>>,
+    relayed: bool,
 }
 
 /// The LANs started, by host address.
@@ -92,16 +101,24 @@ pub fn start(host: Ipv4Addr) -> Result<Cable> {
     let mut lans = LANS.lock().unwrap();
     if let Some((_, lan)) = lans.iter().find(|(h, _)| *h == host) {
         *lan.to_console.lock().unwrap() = tx;
-        return Ok(Cable { out: lan.from_console.clone(), inbox, log });
+        return Ok(Cable { out: lan.from_console.clone(), inbox, log, relayed: lan.relayed });
     }
     let to_console: ToConsole = Arc::new(Mutex::new(tx));
     let (out, from_console) = channel::<Vec<u8>>();
     let shared = Arc::new(Mutex::new(Shared { console: None, peers: HashMap::new() }));
     let mut sockets = HashMap::new();
     for port in PORTS {
-        let s = UdpSocket::bind((host, port)).with_context(|| format!("binding UDP {host}:{port} for the console's network"))?;
-        sockets.insert(port, s);
+        match UdpSocket::bind((host, port)) {
+            Ok(s) => sockets.insert(port, s),
+            // Another program has the address: no relay at all, not half of one.
+            Err(e) if e.kind() == std::io::ErrorKind::AddrInUse => {
+                sockets.clear();
+                break;
+            }
+            Err(e) => return Err(e).with_context(|| format!("binding UDP {host}:{port} for the console's network")),
+        };
     }
+    let relayed = !sockets.is_empty();
     // Host programs to the console.
     for (&port, s) in &sockets {
         let (s, shared, to_console) = (s.try_clone()?, shared.clone(), to_console.clone());
@@ -142,8 +159,8 @@ pub fn start(host: Ipv4Addr) -> Result<Cable> {
             }
         }
     })?;
-    lans.push((host, Lan { to_console, from_console: out.clone() }));
-    Ok(Cable { out, inbox, log })
+    lans.push((host, Lan { to_console, from_console: out.clone(), relayed }));
+    Ok(Cable { out, inbox, log, relayed })
 }
 
 /// What the gateway does with a frame from the console: maybe a frame back.
@@ -318,6 +335,37 @@ mod tests {
         pseudo.extend_from_slice(&CONSOLE_IP);
         pseudo.extend_from_slice(&[0, 17, 0, u.len() as u8]);
         assert_eq!(fold(sum16(u, sum16(&pseudo, 0))), 0);
+    }
+
+    /// A second accucast on an address: the first has its ports, and the second still runs.
+    #[test]
+    fn a_lan_starts_where_its_ports_are_taken() {
+        let host = Ipv4Addr::new(127, 0, 77, 1);
+        // Another program's socket (a host with only 127.0.0.1 cannot run this).
+        let Ok(_other) = UdpSocket::bind((host, PORTS[1])) else { return };
+        let mut cable = start(host).unwrap();
+        assert!(!cable.relayed);
+        // The gateway answers all the same: an ARP request for it.
+        let mut arp = vec![0xFF; 6];
+        arp.extend_from_slice(&[0, 0xD0, 0xF1, 0, 0, 1]);
+        arp.extend_from_slice(&[0x08, 0x06, 0, 1, 8, 0, 6, 4, 0, 1]);
+        arp.extend_from_slice(&[0, 0xD0, 0xF1, 0, 0, 1]);
+        arp.extend_from_slice(&CONSOLE_IP);
+        arp.extend_from_slice(&[0; 6]);
+        arp.extend_from_slice(&GATEWAY_IP);
+        cable.send(&arp);
+        let t0 = std::time::Instant::now();
+        let reply = loop {
+            if let Some(f) = cable.recv() {
+                break f;
+            }
+            assert!(t0.elapsed().as_secs() < 10, "no answer from the gateway");
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        };
+        assert_eq!(reply[12..14], [0x08, 0x06]);
+        assert_eq!(reply[6..12], GATEWAY_MAC);
+        // And a LAN with the address free relays.
+        assert!(start(Ipv4Addr::new(127, 0, 77, 2)).unwrap().relayed);
     }
 
     #[test]

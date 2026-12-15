@@ -46,7 +46,7 @@ jobs:
         run: |
           sudo apt-get update
           # glslc for the shaders; lavapipe for the Vulkan tests; CMake, a C/C++ compiler
-          # and SDL3's backends for the window (`gui`).
+          # and SDL3's backends for the window.
           sudo apt-get install -y glslc mesa-vulkan-drivers libvulkan1 vulkan-tools \
             cmake ninja-build build-essential pkg-config \
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev \

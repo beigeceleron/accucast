@@ -10,8 +10,6 @@
 //!   [`Options`] only when it reads as such, and the console boots again with them only when
 //!   asked to.
 
-#![cfg_attr(not(feature = "gui"), allow(dead_code))]
-
 use super::gamepad::Choice;
 use crate::encoders::{AudioCodec, Codec, Quality};
 use crate::options::{self, CORES, DRIVES, Direct, Options, VIDEO_MODES, Video, VideoMode, Vmu};

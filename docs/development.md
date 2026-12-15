@@ -318,7 +318,7 @@ broken.
 
 ## Measuring the emulator's speed
 
-`accucast boot --seconds N` prints a line on where the host's time went every five console
+`accucast boot --cli --seconds N` prints a line on where the host's time went every five console
 seconds, and one for the whole run: the render thread (waits for it, and its own stages),
 waits on the AICA's thread, the rest (the machine's thread: CPU, devices) in ns per guest
 cycle, the fast core's quiet runs, the GD-ROM drive's commands, sectors and busy share, and

@@ -13,8 +13,6 @@
 //! heavy scene on a slow host) it moves the anchor instead of racing to catch up, and
 //! keeps running: [`Throttle::speed`] says how fast relative to the console.
 
-#![cfg_attr(not(feature = "gui"), allow(dead_code))]
-
 use anyhow::Result;
 use accucast_core::machine::{Machine, Stop};
 use accucast_core::maple::controller::Pad;
