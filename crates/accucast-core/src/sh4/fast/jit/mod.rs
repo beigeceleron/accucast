@@ -104,6 +104,9 @@ pub(super) struct Ctx<P: PhysMem> {
     pub ram: *const u8,
     /// The table of indirect ways' targets ([`Ind`]).
     pub ind: *const Ind,
+    /// The operand cache's mode the code is for, which is the bus's while it runs
+    /// ([`super::Hits`]): for what Rust takes over from its hit path.
+    pub hits: super::Hits,
 }
 
 /// Lines that no address hits: what the inline hit path is given to look in while the
@@ -167,6 +170,8 @@ fn helper_step<P: PhysMem>(ctx: *mut Ctx<P>, i: u32, si: u32) -> u32 {
     }
     // Timed anew (the step took another schedule): not the code's any more. Or a counter
     // started or stopped: the code counts events by whether one runs.
+    // (The operand cache's mode, which the code's hit path is made for, changes only with
+    // a change to all the instruction cache's lines: looked for below.)
     if c.run.si != sid || core.wants_events(pipe) != core.counting {
         return INTERPRET;
     }
@@ -212,7 +217,7 @@ fn hit_wait_step<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off: 
     let c = unsafe { &mut *ctx };
     let (core, cpu, bus, q, n) = unsafe { (&mut *c.core, &mut *c.cpu, &mut *c.bus, &mut *c.q, &mut *c.n) };
     let (i, len, last, store) = site_of(what);
-    let line = (a >> 5 & 0x1FF) as usize;
+    let line = c.hits.line(a);
     let hit = bus.oc[line].valid && bus.oc[line].tag == (a >> 10) & 0x7_FFFF;
     // A miss always waits, so the last instruction's is the helper's, unless the way out
     // after it can be one that has the bus told already ([`TAIL`]); so is one that reaches
@@ -400,7 +405,7 @@ host_fn! {
 /// [`TAIL`]), `offs` its issue's offset in the schedule and from bit 16 the last
 /// issue's, `desc` where in the CPU the data is, from bit 14 where the base register is,
 /// and in bits 28 and 29 whether that is incremented after or decremented before. A line
-/// of P1 that waits or misses ([`hit_wait`]); whatever that leaves, and any other
+/// where the hit path looks ([`super::Hits::area`]) that waits or misses ([`hit_wait`]); whatever that leaves, and any other
 /// address, through the bus ([`mem_slow`]). Then the data's move, the hit's count, the
 /// base register and the history's record at the issue cycle. 0 when done, 1 when done
 /// and the block is the block interpreter's from here, 2 when nothing is done and the
@@ -418,7 +423,7 @@ pub(super) fn mem_other<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32
     }
     // The issue cycle (the clock has no wait of this access's in it yet).
     let issue = c.run.base + c.run.held + off as u64;
-    let line = if a >> 29 == 4 && c.hit_ok != 0 { hit_wait::<P>(ctx, what, a, si, off, end) } else { std::ptr::null_mut::<Line>() };
+    let line = if c.hits.area(a) && c.hit_ok != 0 { hit_wait::<P>(ctx, what, a, si, off, end) } else { std::ptr::null_mut::<Line>() };
     let cpu = c.cpu as *mut u8;
     let (data, base) = ((desc & 0x3FFF) as usize, (desc >> 14 & 0x3FFF) as usize);
     // SAFETY: `data` and `base` are places of registers in the CPU (`Mem`), the data's
@@ -793,9 +798,10 @@ fn mode_at(b: &Block, i: usize) -> u32 {
     b.ops[..i].iter().fold(b.fpscr, |f, &op| mode_after(op, f))
 }
 
-/// The cache mode the inline hit path handles: on, copy-back, no RAM mode, no OIX.
+/// The cache mode the inline hit path handles: on, copy-back in P1, no RAM mode (with
+/// either way of numbering lines, `CCR.OIX`, and P0 by `CCR.WT`: [`super::Hits`]).
 pub(super) fn hit_mode(ccr: u32) -> bool {
-    ccr & (ccr::OCE | ccr::CB | ccr::ORA | ccr::OIX) == ccr::OCE | ccr::CB
+    ccr & (ccr::OCE | ccr::CB | ccr::ORA) == ccr::OCE | ccr::CB
 }
 
 /// The cache in RAM mode (`CCR.ORA`), as the inline paths for it take it: on, half of it RAM
@@ -870,9 +876,10 @@ fn pref_slow_step<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off:
         return 2;
     }
     if !sq::contains(a) {
-        let line = (a >> 5 & 0x1FF) as usize;
+        let hits = c.hits;
+        let line = hits.line(a);
         let hit = bus.oc[line].valid && bus.oc[line].tag == (a >> 10) & 0x7_FFFF;
-        if a >> 29 != 4 || c.hit_ok == 0 || hit || !bus.ram_miss(line, a) {
+        if !hits.area(a) || c.hit_ok == 0 || hit || !bus.ram_miss(line, a) {
             return 2;
         }
     }

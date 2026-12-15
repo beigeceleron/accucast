@@ -106,6 +106,41 @@ pub type Each<'a, P> = dyn FnMut(&mut Cpu, &mut CacheBus<P>, &mut Pipeline, u64)
 /// SR's bits a quiet run stops on.
 pub const GATE: u32 = sr::BL | 0xF << sr::IMASK_SHIFT;
 
+/// What of the operand cache's mode generated code is made for: its hit path compares
+/// and finds lines by these, and all of it is given up when one changes
+/// ([`FastCore::drop_code`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Hits {
+    /// An address in the first 512 MB of P0 hits as one in P1 does: nothing is translated
+    /// (`MMUCR.AT` clear) and a store there is copied back as P1's are (`CCR.WT` clear;
+    /// P1's own `CCR.CB` is asked of every run: `jit::hit_mode`). Else P1 alone.
+    pub p0: bool,
+    /// `CCR.OIX`: a line's number has address bit 25 where it otherwise has bit 13.
+    pub oix: bool,
+}
+
+impl Hits {
+    /// As the bus is now.
+    #[inline]
+    pub fn of<P: PhysMem>(bus: &CacheBus<P>) -> Hits {
+        use super::cache::ccr;
+        Hits { p0: !bus.mmu_on() && bus.ccr() & ccr::WT == 0, oix: bus.ccr() & ccr::OIX != 0 }
+    }
+
+    /// Whether `a` is where the hit path looks: P1, and with [`Hits::p0`] the first
+    /// 512 MB of P0.
+    #[inline]
+    pub fn area(self, a: u32) -> bool {
+        a >> 29 == 4 || (self.p0 && a >> 29 == 0)
+    }
+
+    /// The operand cache's line for `a`.
+    #[inline]
+    pub fn line(self, a: u32) -> usize {
+        if self.oix { ((a >> 25 & 1) << 8 | (a >> 5 & 0xFF)) as usize } else { (a >> 5 & 0x1FF) as usize }
+    }
+}
+
 /// The first 64 KB of system RAM (dcload's entry points, the ROM stubs).
 pub const fn low(a: u32) -> bool {
     a & 0x1FFF_0000 == 0x0C00_0000
@@ -813,6 +848,8 @@ pub struct FastCore {
     ic_mode: u32,
     /// Whether the generated code counts the performance-counter events ([`jit::Code::events`]).
     counting: bool,
+    /// The operand cache's mode that the generated code is for.
+    hits: Hits,
     /// Count them whether a counter runs or not (for comparing event totals with the
     /// interpreter's).
     pub always_count: bool,
@@ -949,6 +986,7 @@ impl FastCore {
             ev: (0, 0),
             ic_mode: 0,
             counting: false,
+            hits: Hits::default(),
             always_count: false,
             last_wait: None,
             prefilled: None,
@@ -1889,7 +1927,7 @@ impl FastCore {
         let lines: Vec<usize> = self.blocks[bi].lines.iter().map(|l| 2 * bus.ic_slot(l.0)).collect();
         let due = self.carries.due[self.scheds[si].entry as usize];
         let code = self.code.as_mut()?;
-        code.events = self.counting;
+        (code.events, code.hits) = (self.counting, self.hits);
         let f = jit::compile::<P>(code, &self.blocks[bi], &self.scheds[si], si, &lines, due, ahead, jit::helper::<P> as *const () as usize, &mut self.sites)?;
         self.stats.uncompiled[2] -= 1;
         self.scheds[si].code = Some(f);
@@ -1919,8 +1957,9 @@ impl FastCore {
         }
         // The code counts events only while a counter runs: when one starts or the last
         // stops, it is all given up (a helper that made that write left it: `jit::helper`).
-        if self.wants_events(pipe) != self.counting {
-            self.counting = !self.counting;
+        // So with the operand cache's mode its hit path is made for.
+        if self.wants_events(pipe) != self.counting || Hits::of(bus) != self.hits {
+            (self.counting, self.hits) = (self.wants_events(pipe), Hits::of(bus));
             self.drop_code();
             // (The entry's note had the old code: this one is the interpreter's.)
             self.stats.uncompiled[0] += 1;
@@ -2070,6 +2109,7 @@ impl FastCore {
             pend: 0,
             val: 0,
             link_to: 0,
+            hits: self.hits,
         };
         // SAFETY: the function was generated for this block's schedule, with `helper::<P>`,
         // and chains only into functions generated the same way; the context holds the only

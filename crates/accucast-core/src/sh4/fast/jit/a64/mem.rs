@@ -47,24 +47,48 @@ pub(super) fn mem_op<P: PhysMem>(a: &mut Asm, f: &Mem, i: usize, last: bool, s: 
         a.mov32(1, f.size);
         a64!(a; sub w0, w0, w1);
     }
-    // The line, in x2: ((a >> 5) & 0x1FF) lines into what `oc_hit` points at.
+    // The line, in x2: ((a >> 5) & 0x1FF) lines into what `oc_hit` points at (with
+    // `CCR.OIX`, address bit 25 for bit 13: [`Hits::oix`]).
     const { assert!(std::mem::size_of::<Line>() == 64) };
     a.ld64(2, CTX, offset_of!(Ctx<P>, oc_hit));
-    a64!(a
-        ; and w3, w0, 0x3FE0
-        ; add x2, x2, x3, lsl 1
-    );
+    if a.hits.oix {
+        a64!(a
+            ; and w3, w0, 0x1FE0
+            ; lsr w1, w0, 12
+            ; and w1, w1, 0x2000
+            ; orr w3, w3, w1
+            ; add x2, x2, x3, lsl 1
+        );
+    } else {
+        a64!(a
+            ; and w3, w0, 0x3FE0
+            ; add x2, x2, x3, lsl 1
+        );
+    }
     // The address from bit 10 up, with the bits an access of `size` bytes must have clear
-    // rotated above them, against the line's key.
+    // rotated above them, against the line's key (a valid line's tag): equal only where
+    // the path is for ([`Hits::area`]). With [`Hits::p0`] bit 31 is shifted out first, so
+    // that P0's first 512 MB and P1 are the same; without, it is turned over, so that
+    // P1's three bits are clear and P0's are not.
     let k = f.size.trailing_zeros();
-    if k == 0 {
-        a64!(a; lsr w1, w0, 10);
+    if a.hits.p0 {
+        if k == 0 {
+            a64!(a; ubfx w1, w0, 10, 21);
+        } else {
+            let (round, back) = (k + 1, 10 - k);
+            a64!(a
+                ; lsl w1, w0, 1
+                ; ror w1, w1, round
+                ; lsr w1, w1, back
+            );
+        }
     } else {
         let back = 10 - k;
-        a64!(a
-            ; ror w1, w0, k
-            ; lsr w1, w1, back
-        );
+        a64!(a; eor w1, w0, 0x80000000);
+        if k != 0 {
+            a64!(a; ror w1, w1, k);
+        }
+        a64!(a; lsr w1, w1, back);
     }
     a.ld32(4, 2, offset_of!(Line, key));
     a64!(a

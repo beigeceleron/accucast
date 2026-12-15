@@ -163,10 +163,13 @@ pub trait PhysMem {
 #[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(C, align(64))]
 pub struct Line {
-    /// What an address in P1 that the line holds is from bit 10 up ([`P1_KEY`] and the
-    /// tag), or all ones (what no address is from bit 10 up: not 0, which the first
-    /// kilobyte of P0 is) while the line is not valid: valid and the tag in one compare.
-    /// Kept by [`Line::rekey`] after any change to either.
+    /// The tag of a valid line, or all ones (what no tag is) while the line is not valid:
+    /// valid and the tag in one compare. An address the line holds, if it is one of the
+    /// first 512 MB of P0 or of P1 (bits 30 and 29 clear), is the key from bit 10 up
+    /// without bit 31: what the fast core's generated code compares
+    /// ([`crate::sh4::fast`]'s hit path). Kept by [`Line::rekey`] after any change to
+    /// either.
+    #[serde(with = "key_state")]
     pub key: u32,
     /// Physical address bits 28:10.
     pub tag: u32,
@@ -177,8 +180,27 @@ pub struct Line {
     pub data: [u8; LINE],
 }
 
-/// Bits 31:29 of an address in P1, as they are in the address from bit 10 up.
-pub const P1_KEY: u32 = 4 << 19;
+/// Above a valid line's tag in [`CacheBus::ic_ident`]: bits 31:29 of an address in P1 as
+/// they are from bit 10 up, so that no valid line's word there is 0.
+const IDENT: u32 = 4 << 19;
+
+/// [`Line::key`] in a save state: as states have had it since their first version (a
+/// valid line's with bits 31:29 of an address in P1 above the tag), so that a state does
+/// not change with what the host keeps for its compare.
+mod key_state {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    const P1: u32 = super::IDENT;
+
+    pub fn serialize<S: Serializer>(k: &u32, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_u32(if *k == u32::MAX { u32::MAX } else { P1 | *k })
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+        let k = u32::deserialize(d)?;
+        Ok(if k == u32::MAX { u32::MAX } else { k & !P1 })
+    }
+}
 
 impl Line {
     /// A line never valid: for a table of lines that nothing hits.
@@ -187,7 +209,7 @@ impl Line {
     /// Bring `key` up to date with `valid` and `tag`.
     #[inline]
     pub fn rekey(&mut self) {
-        self.key = if self.valid { P1_KEY | self.tag } else { u32::MAX };
+        self.key = if self.valid { self.tag } else { u32::MAX };
     }
 }
 
@@ -275,8 +297,8 @@ pub struct CacheBus<M: PhysMem> {
     pub ic_epoch: u64,
     /// What each instruction-cache line holds, as two numbers a translator can compare
     /// with ones it kept: its contents' number (the same for the same tag and data
-    /// whenever they come back, while `ic_epoch` stands; 0: not valid), and its key
-    /// ([`Line::key`]: valid, and whose line it is).
+    /// whenever they come back, while `ic_epoch` stands; 0: not valid), and whose line
+    /// it is: its tag under [`IDENT`] ([`CacheBus::key_of`]), or 0 if it is not valid.
     #[serde(with = "crate::state::boxed_arr")]
     pub ic_ident: Box<[[u32; 2]; IC_LINES]>,
     ic_ids: IcIds,
@@ -522,7 +544,7 @@ impl<M: PhysMem> CacheBus<M> {
         if !l.valid {
             self.ic_ident[i] = [0, 0];
         } else if let Some(id) = self.ic_ids.id(i, l.tag, &l.data) {
-            self.ic_ident[i] = [id, l.key];
+            self.ic_ident[i] = [id, IDENT | l.tag];
         } else {
             // No number left: all contents are numbered afresh, which is a change to all
             // lines for whoever kept numbers.
@@ -758,7 +780,7 @@ impl<M: PhysMem> CacheBus<M> {
         };
         self.write_back(i);
         self.oc[i] = Line {
-            key: P1_KEY | self.tag_of(a),
+            key: self.tag_of(a),
             tag: self.tag_of(a),
             valid: true,
             dirty: false,
@@ -1071,9 +1093,10 @@ impl<M: PhysMem> CacheBus<M> {
         l.valid && l.tag == self.tag_of(a)
     }
 
-    /// [`Line::key`] of a valid line that holds `a`.
+    /// What [`CacheBus::ic_ident`] has, beside its contents' number, for a valid line
+    /// that holds `a`.
     pub fn key_of(a: u32) -> u32 {
-        P1_KEY | Self::tag_bits(a)
+        IDENT | Self::tag_bits(a)
     }
 
     /// The instruction-cache line [`CacheBus::ahead_hits`] looks at for `a`; `None` where
@@ -1131,7 +1154,7 @@ impl<M: PhysMem> CacheBus<M> {
             let data = self.mem.read_line(base);
             self.stats.ic_fills += 1;
             self.ic[i] = Line {
-                key: P1_KEY | tag,
+                key: tag,
                 tag,
                 valid: true,
                 dirty: false,
@@ -1213,7 +1236,14 @@ impl<M: PhysMem> CacheBus<M> {
         let sh = 8 * (a & 3);
         if self.mmu.write_reg(a & !3, v << sh, if n == 4 { u32::MAX } else { ((1u32 << (8 * n)) - 1) << sh }) {
             self.bsc.onchip(a, n, true);
-            self.at = self.mmu.on();
+            let at = self.mmu.on();
+            if at != self.at {
+                self.at = at;
+                // What translation is on or off for is asked of the lines anew by
+                // whoever kept an answer (the fast core's generated code takes
+                // addresses in P0 by it: `fast::Hits`): told as a change to all lines.
+                self.ic_note_all();
+            }
             return;
         }
         if Mmu::is_array(a) {
@@ -1469,7 +1499,7 @@ impl<M: PhysMem> Bus for CacheBus<M> {
         let data = self.mem.read_line(base);
         self.stats.ic_fills += 1;
         self.ic[i] = Line {
-            key: P1_KEY | tag,
+            key: tag,
             tag,
             valid: true,
             dirty: false,

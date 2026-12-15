@@ -113,6 +113,9 @@ pub(crate) struct Code {
     /// a counter that runs reads them ([`super::super::super::timing::Pipeline::counting`]), and
     /// the code is all given up when that changes ([`super::super::FastCore::drop_code`]).
     pub events: bool,
+    /// The operand cache's mode the hit paths are generated for ([`Hits`]): given up
+    /// with it in the same way.
+    pub hits: Hits,
 }
 
 /// The code's memory: read, write and execute, taken up by the host as it is written.
@@ -184,18 +187,18 @@ impl Code {
         // 64 MB in a couple of minutes).
         const SIZE: usize = 512 << 20;
         let p = host::map(SIZE)?;
-        let mut c = Code { base: p as *mut u8, size: SIZE, used: 0, epi: 0, enter: 0, waits: (0, 0), leaves: (0, 0), mem: 0, fill: 0, ind: 0, events: true };
+        let mut c = Code { base: p as *mut u8, size: SIZE, used: 0, epi: 0, enter: 0, waits: (0, 0), leaves: (0, 0), mem: 0, fill: 0, ind: 0, events: true, hits: Hits::default() };
         // The way out of all generated code: what it counted in registers to where it is
         // kept ([`Asm::flush_hits`]), then add rsp, 8; pop rbp; pop r15; pop r14; pop r13;
         // pop r12; pop rbx; ret
-        let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true);
+        let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true, Hits { p0: false, oix: false });
         a.flush_hits::<P>();
         a.b(&[0x48, 0x83, 0xC4, 0x08, 0x5D, 0x41, 0x5F, 0x41, 0x5E, 0x41, 0x5D, 0x41, 0x5C, 0x5B, 0xC3]);
         c.epi = c.put(&a.0)?;
         // The way in: push rbx; push r12; push r13; push r14; push r15; push rbp; sub rsp, 8;
         // mov rbx, rdi; mov r12, rsi; xor r15d, r15d; xor ebp, ebp; the history's place and
         // the clock; jmp rdx (the body)
-        let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true);
+        let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true, Hits { p0: false, oix: false });
         a.b(&[0x53, 0x41, 0x54, 0x41, 0x55, 0x41, 0x56, 0x41, 0x57, 0x55, 0x48, 0x83, 0xEC, 0x08, 0x48, 0x89, 0xFB, 0x49, 0x89, 0xF4, 0x45, 0x31, 0xFF, 0x31, 0xED]);
         a.ld(true, R13, R12, offset_of!(Ctx<P>, ring) as i32);
         a.ld(true, R14, R12, run_off::<P>(offset_of!(Run, base)));
@@ -212,7 +215,7 @@ impl Code {
         // block's last issue to the chains' deadline (which is no later than anything
         // that ends the block's run: `clear_ahead_at`), or a step before left something
         // for the block interpreter. Keeps rax, rdx and rsi.
-        let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true);
+        let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true, Hits { p0: false, oix: false });
         // The cycle after the fill's first pair, any line: one cycle. mov r9d, 1
         a.b(&[0x41, 0xB9, 1, 0, 0, 0]);
         let one = a.jmp();
@@ -253,7 +256,7 @@ impl Code {
         let at = c.put(&a.0)?;
         c.waits = (at, at + fill);
         map_out(at, &[(0, "wait".to_string())], a.0.len(), &a.0);
-        let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true);
+        let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true, Hits { p0: false, oix: false });
         let (target, out) = leave::<P>(&mut a);
         let at = c.next();
         let rel = (c.epi as i64 - (at + out + 4) as i64) as i32;
@@ -273,7 +276,7 @@ impl Code {
         // makes every access one of these): an aligned access to the RAM half, or a load
         // of P1 that hits the cache half with nothing in flight (counted in r15). The
         // registers Rust is given are kept until one of those is certain.
-        let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true);
+        let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true, Hits { p0: false, oix: false });
         let mut rust = Vec::new();
         // mov edi, esi; shr edi, 18; and edi, 15; lea edx, [rdi - 1]; test eax, edx
         a.b(&[0x89, 0xF7, 0xC1, 0xEF, 0x12, 0x83, 0xE7, 0x0F, 0x8D, 0x57, 0xFF, 0x85, 0xD0]);
@@ -442,7 +445,7 @@ impl Code {
         // goes on into the body it gives back; else out by the stub. The history's place,
         // the run's clock base and the ways' counts as for any call into Rust; r11 keeps
         // in the frame's spare slot.
-        let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true);
+        let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true, Hits { p0: false, oix: false });
         a.st(true, R12, offset_of!(Ctx<P>, ring) as i32, R13);
         a.b(&[0x4C, 0x89, 0xF7]); // mov rdi, r14
         a.ins(true, &[0x2B], RDI, Rm::M(R12, run_off::<P>(offset_of!(Run, held))), &[]);
@@ -468,7 +471,7 @@ impl Code {
         // edx, 32 - IND_BITS; shl rdx, 4; add rdx, [ind]; cmp eax, [rdx]; jne out; cmp
         // ecx, [rdx + 4]; jne out; jmp [rdx + 8]; out: jmp rsi
         const { assert!(std::mem::size_of::<Ind>() == 16) };
-        let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true);
+        let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true, Hits { p0: false, oix: false });
         a.b(&[0x89, 0xCA, 0xC1, 0xE2, 0x0D, 0x31, 0xC2, 0x69, 0xD2]);
         a.d32(0x9E37_79B1);
         a.b(&[0xC1, 0xEA, (32 - IND_BITS) as u8, 0x48, 0xC1, 0xE2, 0x04]);
@@ -653,7 +656,8 @@ struct Cold {
 /// Field 4: where the code was when [`set_t`] last ended, so that ecx holds SR and edx T
 /// there ([`NO_T`]: nowhere). A place something jumps to is taken by [`Asm::here`], which
 /// forgets it. Field 5: whether ways out count their events ([`Code::events`]).
-struct Asm(Vec<u8>, i32, u32, (usize, usize, usize), usize, bool);
+/// Field 6: the operand cache's mode the hit paths are for ([`Code::hits`]).
+struct Asm(Vec<u8>, i32, u32, (usize, usize, usize), usize, bool, Hits);
 
 const NO_T: usize = usize::MAX;
 
@@ -816,7 +820,7 @@ fn set_t(a: &mut Asm) {
 /// registers need a check.
 fn inline(op: Op, pc: u32, mode: u32, a: Option<&mut Asm>) -> bool {
     use super::super::super::{Alu, ImmOp, Un};
-    let mut scratch = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true);
+    let mut scratch = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true, Hits { p0: false, oix: false });
     let a = a.unwrap_or(&mut scratch);
     match op {
         Op::Nop => {}
@@ -1202,26 +1206,48 @@ fn inline(op: Op, pc: u32, mode: u32, a: Option<&mut Asm>) -> bool {
 }
 const CC_C: u8 = CC_B;
 
-/// The operand cache's line whose number is in ecx, in rdx.
 /// The line of the address in eax among those the inline hit path looks in
-/// ([`Ctx::oc_hit`]), in rdx, and whether it holds the address: flags of a compare of the
-/// address from bit 10 up with the line's key ([`Line::key`]: equal only for an address in
-/// P1 whose line is valid with its tag).
+/// ([`Ctx::oc_hit`]), in rdx, and whether it holds the address: flags of a compare with
+/// the line's key ([`Line::key`]: a valid line's tag) of the address from bit 10 up,
+/// which is the tag alone only for an address where the path is for ([`Hits::area`]: in
+/// P1, or with [`Hits::p0`] in the first 512 MB of P0 too). Uses ecx (and edi with
+/// [`Hits::oix`]).
 fn hit_line<P: PhysMem>(a: &mut Asm, size: u32) {
     const { assert!(std::mem::size_of::<Line>() == 64) };
-    // mov ecx, eax; and ecx, 0x3FE0 (the line a >> 5 & 0x1FF, times 32)
-    a.b(&[0x89, 0xC1, 0x81, 0xE1, 0xE0, 0x3F, 0, 0]);
-    a.ld(true, RDX, R12, offset_of!(Ctx<P>, oc_hit) as i32);
-    // lea rdx, [rdx + rcx*2]; mov ecx, eax
-    a.b(&[0x48, 0x8D, 0x14, 0x4A, 0x89, 0xC1]);
-    // The address from bit 10 up, with the bits that an access of `size` bytes must have
-    // clear above them (no key has any there, so an address not aligned hits nothing):
-    // ror ecx, k; shr ecx, 10 - k
-    let k = size.trailing_zeros() as u8;
-    if k != 0 {
-        a.b(&[0xC1, 0xC9, k]);
+    let hits = a.6;
+    if hits.oix {
+        // The line ((a >> 25) & 1) * 256 + ((a >> 5) & 0xFF), times 32: mov ecx, eax;
+        // mov edi, eax; and ecx, 0x1FE0; shr edi, 12; and edi, 0x2000; or ecx, edi
+        a.b(&[0x89, 0xC1, 0x89, 0xC7, 0x81, 0xE1, 0xE0, 0x1F, 0, 0, 0xC1, 0xEF, 0x0C, 0x81, 0xE7, 0x00, 0x20, 0, 0, 0x09, 0xF9]);
+    } else {
+        // mov ecx, eax; and ecx, 0x3FE0 (the line a >> 5 & 0x1FF, times 32)
+        a.b(&[0x89, 0xC1, 0x81, 0xE1, 0xE0, 0x3F, 0, 0]);
     }
-    a.b(&[0xC1, 0xE9, 10 - k]);
+    a.ld(true, RDX, R12, offset_of!(Ctx<P>, oc_hit) as i32);
+    // lea rdx, [rdx + rcx*2]
+    a.b(&[0x48, 0x8D, 0x14, 0x4A]);
+    // The address from bit 10 up, with the bits that an access of `size` bytes must have
+    // clear rotated above them (no key has any there, so an address not aligned hits
+    // nothing).
+    let k = size.trailing_zeros() as u8;
+    if hits.p0 {
+        // Without bit 31, so that P0's first 512 MB and P1 are the same:
+        // lea ecx, [rax + rax]; ror ecx, k + 1; shr ecx, 10 - k (the bits from 21 up are
+        // then the low bit shifted in, a zero, and the address's low k).
+        a.b(&[0x8D, 0x0C, 0x00]);
+        if k != 0 {
+            a.b(&[0xC1, 0xC9, k + 1]);
+        }
+        a.b(&[0xC1, 0xE9, if k != 0 { 10 - k } else { 11 }]);
+    } else {
+        // With bit 31 the other way up, so that P1's three bits are clear and P0's are
+        // not: lea ecx, [rax - 0x80000000]; ror ecx, k; shr ecx, 10 - k
+        a.b(&[0x8D, 0x88, 0, 0, 0, 0x80]);
+        if k != 0 {
+            a.b(&[0xC1, 0xC9, k]);
+        }
+        a.b(&[0xC1, 0xE9, 10 - k]);
+    }
     // cmp ecx, [rdx + key]
     a.ins(false, &[0x3B], ECX, Rm::M(RDX, offset_of!(Line, key) as i32), &[]);
 }
@@ -1379,7 +1405,8 @@ fn mem_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, f: &Mem, i: usize, last: boo
             a.store(f.base, EDI);
         }
     };
-    // An address in P1 whose line (((a >> 13) & 1) * 256 + ((a >> 5) & 0xFF), which is
+    // An address where the path is for ([`Hits::area`]: P1, and P0 by the mode) whose line
+    // (((a >> 13) & 1) * 256 + ((a >> 5) & 0xFF), which is
     // a >> 5 & 0x1FF) holds it, the cache in the mode handled.
     hit_line::<P>(a, f.size);
     let other = a.jcc(CC_NE);
@@ -1567,7 +1594,7 @@ fn mem_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, f: &Mem, i: usize, last: boo
     back.extend(done.into_iter().map(|j| (j, cont)));
 }
 
-/// PREF: nothing to do for a line of P1 already in the cache (the usual case in a loop
+/// PREF: nothing to do for a line already in the cache (the usual case in a loop
 /// that prefetches ahead); a store queue's flush and a miss in RAM by [`pref_slow`]; the
 /// helper's otherwise.
 fn pref_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, n: u8, i: usize, last: bool, s: &Sched, helper: usize, exits: &mut Vec<usize>) {
@@ -1578,7 +1605,7 @@ fn pref_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, n: u8, i: usize, last: bool
     a.flush_hist();
     let mut slow = Vec::new();
     a.load(EAX, reg(n));
-    // An address in P1 whose line holds it, the cache in the mode handled (as in
+    // An address whose line holds it, the cache in the mode handled (as in
     // `mem_op`).
     hit_line::<P>(a, 1);
     slow.push(a.jcc(CC_NE));
@@ -2156,7 +2183,7 @@ pub(crate) fn compile<P: PhysMem>(code: &mut Code, b: &Block, s: &Sched, si: usi
     if s.ways.iter().flatten().any(|w| w.events.iter().any(|&(_, d)| d > i32::MAX as u64)) {
         return None;
     }
-    let mut a = Asm(Vec::new(), 0, si as u32, (code.waits.0, code.waits.1, code.mem), NO_T, code.events);
+    let mut a = Asm(Vec::new(), 0, si as u32, (code.waits.0, code.waits.1, code.mem), NO_T, code.events, code.hits);
     let mut exits = Vec::new();
     let mut links = Vec::new();
     // A check of the way in that fails leaves the chain by the way's own stub, which r11
@@ -2184,7 +2211,7 @@ pub(crate) fn compile<P: PhysMem>(code: &mut Code, b: &Block, s: &Sched, si: usi
     a.b(&[0x41, 0xFF, 0xE3]); // jmp r11
     let checked = a.here();
     marks.push((checked, "checks".to_string()));
-    let mut cold = Cold { a: Asm(Vec::new(), 0, si as u32, (code.waits.0, code.waits.1, code.mem), NO_T, code.events), marks: Vec::new(), into: Vec::new(), back: Vec::new(), exits: Vec::new(), to: Vec::new() };
+    let mut cold = Cold { a: Asm(Vec::new(), 0, si as u32, (code.waits.0, code.waits.1, code.mem), NO_T, code.events, code.hits), marks: Vec::new(), into: Vec::new(), back: Vec::new(), exits: Vec::new(), to: Vec::new() };
     // The way in from another block's way out (the way has moved the clock to this block's
     // base): the checks a block's entry makes. The block's code still what the cache
     // holds: each of its lines' places holds the number wanted ([`super::super::Checks`]; the
@@ -2437,7 +2464,7 @@ pub(crate) fn link_wait<P: PhysMem>(code: &mut Code, f: &Compiled, later: u8, wa
         }
     }
     let Some(slot) = free else { return false };
-    let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true);
+    let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true, Hits { p0: false, oix: false });
     // Its last issue before the deadline, and room in the fetch history (else Rust's).
     a.lea(RAX, R14, last as i32);
     a.ins(true, &[0x3B], RAX, Rm::M(R12, offset_of!(Ctx<P>, deadline) as i32), &[]);
@@ -2533,7 +2560,7 @@ pub(crate) fn link(code: &mut Code, site: &mut LinkSite, t: &Target, again: bool
                     // in one FPSCR mode, so all its targets have the same key.)
                     let Some(key) = ind_key(site.carry, t.mode) else { return false };
                     if site.tramp.is_none() {
-                        let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true);
+                        let mut a = Asm(Vec::new(), 0, 0, (0, 0, 0), NO_T, true, Hits { p0: false, oix: false });
                         a.b(&[0xB9]);
                         a.d32(key);
                         a.b(&[0x48, 0xBE]);

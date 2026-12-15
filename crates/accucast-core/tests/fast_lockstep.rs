@@ -89,6 +89,8 @@ impl Rng {
 struct Gen {
     r: Rng,
     code: Vec<u16>,
+    /// The seed's bits from 32 up ([`setup`]).
+    variant: u32,
 }
 
 impl Gen {
@@ -299,7 +301,13 @@ impl Gen {
     fn ccr(&mut self) {
         // KOS's settings, the operand cache write-through, the instruction cache off (its
         // lines kept) and its index mode (IIX).
-        let v = [0x10D, 0x905, 0x105, 0x105, 0x005, 0x8105, 0x8905][self.r.below(7) as usize];
+        let v = if self.variant & CACHE_MODES != 0 {
+            // And the operand cache numbering its lines by address bit 25 (OIX), with
+            // P0's stores written through (WT), both, and with P1's written through too.
+            [0x10D, 0x905, 0x105, 0x185, 0x107, 0x187, 0x183, 0x18D, 0x8185, 0x985][self.r.below(10) as usize]
+        } else {
+            [0x10D, 0x905, 0x105, 0x105, 0x005, 0x8105, 0x8905][self.r.below(7) as usize]
+        };
         self.mov_imm(1, (v >> 8) as i8);
         self.emit(0x4118);
         self.emit(0x7100 | (v & 0xFF) as u16);
@@ -681,9 +689,20 @@ impl Sim {
     }
 }
 
+/// In a seed from bit 32 up: the program's data pointers (R8, R9, R15, GBR) are in P0,
+/// the same RAM by its other name (R14 stays in P1).
+const DATA_IN_P0: u32 = 1;
+/// The cache starts with its lines numbered by address bit 25 (`CCR.OIX`).
+const OIX_FIRST: u32 = 2;
+/// The program's CCR writes choose among more modes ([`Gen::ccr`]).
+const CACHE_MODES: u32 = 4;
+
 /// A machine with seed `seed`'s program, or `code` in its place (the rest from the seed).
+/// The seed's bits from 32 up choose a variant of the machine ([`DATA_IN_P0`],
+/// [`OIX_FIRST`], [`CACHE_MODES`]).
 fn setup(seed: u64, fast: bool, code: Option<&[u16]>) -> Sim {
-    let mut g = Gen { r: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1), code: Vec::new() };
+    let variant = (seed >> 32) as u32;
+    let mut g = Gen { r: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1), code: Vec::new(), variant };
     g.program(400);
     if let Some(c) = code {
         g.code = c.to_vec();
@@ -698,6 +717,8 @@ fn setup(seed: u64, fast: bool, code: Option<&[u16]>) -> Sim {
     put(&mut mem, CODE, &g.code);
     put(&mut mem, VBR + 0x100, &[0x0042, 0x7002, 0x404E, 0x002B, 0x0009]);
     put(&mut mem, SMC, &[0xE100, 0x000B, 0x0009]);
+    // (A TLB miss, with translation on: stepped over like the other exceptions.)
+    put(&mut mem, VBR + 0x400, &[0x0042, 0x7002, 0x404E, 0x002B, 0x0009]);
     put(&mut mem, VBR + 0x600, &[0x002B, 0x0009]);
     for b in mem.iter_mut().skip((DATA & 0xFF_FFFF) as usize).take(0x2_0000) {
         *b = (g.r.next() >> 56) as u8;
@@ -720,13 +741,19 @@ fn setup(seed: u64, fast: bool, code: Option<&[u16]>) -> Sim {
     cpu.r[14] = DATA + 0x1_0000;
     cpu.r[15] = 0x8C0F_0000;
     cpu.gbr = DATA + 0x1000;
+    if variant & DATA_IN_P0 != 0 {
+        for r in [8, 9, 15] {
+            cpu.r[r] &= 0x1FFF_FFFF;
+        }
+        cpu.gbr &= 0x1FFF_FFFF;
+    }
     for bank in cpu.fp.iter_mut() {
         for f in bank.iter_mut() {
             *f = (1.0f32 + (g.r.below(1000) as f32) / 7.0).to_bits() ^ (g.r.below(2) << 31);
         }
     }
     let mut bus = CacheBus::new(Mem(mem));
-    bus.set_ccr(0x105);
+    bus.set_ccr(if variant & OIX_FIRST != 0 { 0x185 } else { 0x105 });
     bus.write32(0xFF00_0038, 0x10);
     bus.write32(0xFF00_003C, 0x10);
     bus.bsc = accucast_core::sh4::bsc::Bsc::new();
@@ -954,6 +981,80 @@ fn a_return_reached_in_both_register_banks() {
         match lockstep(seed, 60_000, Some(&code)) {
             Err(e) => panic!("{e}"),
             Ok((_, st)) => assert!(st.links > 10 && st.compiled_runs > 1000, "chains were not made: {st:?}"),
+        }
+    }
+}
+
+/// The same programs with their data in P0 (the same RAM by its other name), with the
+/// operand cache numbering its lines by address bit 25 (`CCR.OIX`), and with CCR writes
+/// that turn that and write-through for P0 (`CCR.WT`) on and off: what the generated
+/// code's hit path is made for ([`accucast_core::sh4::fast::Hits`]), each way and
+/// changing under it. (Dead or Alive 2 and Jet Grind Radio keep their data in P1; Crazy
+/// Taxi's is in P0, and Sonic Adventure runs with OIX.)
+#[test]
+fn fast_core_matches_the_interpreter_with_data_in_p0_and_the_caches_other_modes() {
+    let steps = std::env::var("FAST_STEPS").ok().and_then(|s| s.parse().ok()).unwrap_or(60_000u64);
+    let mut fails = Vec::new();
+    for variant in 1..8u64 {
+        for n in 1..=6u64 {
+            let seed = variant << 32 | n;
+            match lockstep(seed, steps, None) {
+                Ok((_, st)) => {
+                    if std::env::var("FAST_VERBOSE").is_ok() {
+                        eprintln!("seed {seed:#x}: {st:?}");
+                    }
+                }
+                Err(e) => {
+                    eprintln!("{e}");
+                    fails.push(seed);
+                }
+            }
+        }
+    }
+    assert!(fails.is_empty(), "seeds that differ: {fails:?}");
+}
+
+/// A loop that loads and stores through a pointer in P0 and one in P1 and ends by writing
+/// `MMUCR` with address translation (AT) as bit 6 of its count: off for 64 times round,
+/// then on for 64. With it off both pointers hit the operand cache in generated code;
+/// with it on the address in P0 is translated (a TLB miss here, no page being set up: the
+/// handler steps over the instruction) and only P1's may hit there. Every time round
+/// takes the same way to the top, so the code made there with translation off is what the
+/// first time round with it on would run: it must not.
+#[test]
+fn translation_switched_under_data_in_p0() {
+    let mut code = vec![
+        0xD400, // MOV.L @(lit,PC),R4: MMUCR
+        0x0009, // NOP
+        // top (2):
+        // (32 bytes on from R8: R8 and R14 are both at the start of the cache's line 0.)
+        0x5188, // MOV.L @(32,R8),R1 (P0)
+        0x7101, // ADD #1,R1
+        0x1818, // MOV.L R1,@(32,R8)
+        0x62E1, // MOV.W @R14,R2 (P1)
+        0x7201, // ADD #1,R2
+        0x2E21, // MOV.W R2,@R14
+        0x7301, // ADD #1,R3
+        0x6033, // MOV R3,R0
+        0x4009, // SHLR2 R0
+        0x4009, // SHLR2 R0
+        0x4009, // SHLR2 R0
+        0xC901, // AND #1,R0
+        0x2402, // MOV.L R0,@R4
+        0xA000, // BRA top
+        0x0009, // NOP
+        0x0009,
+    ];
+    code[15] |= (2i32 - (15 + 2)) as u16 & 0xFFF;
+    // The literal, at the first multiple of four past the code.
+    let lit = code.len() + code.len() % 2;
+    code.resize(lit, 0x0009);
+    code[0] |= ((lit - 2) / 2) as u16;
+    code.extend([0x0010, 0xFF00]);
+    for seed in 1..=4u64 {
+        match lockstep((DATA_IN_P0 as u64) << 32 | seed, 120_000, Some(&code)) {
+            Err(e) => panic!("{e}"),
+            Ok((_, st)) => assert!(st.compiled_runs > 1000 && st.faults > 1000, "the loop did not run compiled, or took no TLB miss: {st:?}"),
         }
     }
 }

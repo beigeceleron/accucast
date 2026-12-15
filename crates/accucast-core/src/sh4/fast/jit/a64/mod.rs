@@ -123,6 +123,9 @@ pub(crate) struct Code {
     /// Whether a way out counts the performance-counter events of its instructions (as
     /// the x86-64 backend's `Code::events`).
     pub events: bool,
+    /// The operand cache's mode the hit paths are generated for ([`Hits`]): given up
+    /// with it in the same way.
+    pub hits: Hits,
 }
 
 impl Drop for Code {
@@ -142,7 +145,7 @@ impl Code {
         if p as isize == -1 {
             return None;
         }
-        let mut c = Code { base: p as *mut u8, size: SIZE, used: 0, enter: 0, ind: 0, events: true };
+        let mut c = Code { base: p as *mut u8, size: SIZE, used: 0, enter: 0, ind: 0, events: true, hits: Hits::default() };
         let mut a = Asm::new(0, true);
         a.flush_hits::<P>();
         a64!(a
@@ -471,6 +474,7 @@ struct Asm {
     hist: u32,
     si: u32,
     events: bool,
+    hits: Hits,
     pool: Vec<Word>,
     outs: Vec<WayOut>,
 }
@@ -499,7 +503,7 @@ enum W {
 
 impl Asm {
     fn new(si: u32, events: bool) -> Self {
-        Asm { ops: VecAssembler::new(0), hist: 0, si, events, pool: Vec::new(), outs: Vec::new() }
+        Asm { ops: VecAssembler::new(0), hist: 0, si, events, hits: Hits::default(), pool: Vec::new(), outs: Vec::new() }
     }
 
     fn finish(self) -> Vec<u8> {
@@ -1108,6 +1112,7 @@ pub(crate) fn compile<P: PhysMem>(code: &mut Code, b: &Block, s: &Sched, si: usi
         return None;
     }
     let mut a = Asm::new(si as u32, code.events);
+    a.hits = code.hits;
     let (fill, fail, checked, body, full) = (a.ops.new_dynamic_label(), a.ops.new_dynamic_label(), a.ops.new_dynamic_label(), a.ops.new_dynamic_label(), a.ops.new_dynamic_label());
     // A check of a line that fails first asks for the fill ([`fill_direct`]), with the
     // schedule's facts as it takes them; the chain goes on into the body it gives back.
