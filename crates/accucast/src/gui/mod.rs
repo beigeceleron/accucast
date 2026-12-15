@@ -25,8 +25,11 @@
 //!
 //! The gamepad is the first SDL knows as one, at the start or when plugged in (or the one
 //! picked in the menu); when it is unplugged, the next one if there is another. What it
-//! held is let go when it goes, and while the window does not have the focus (SDL sends no
-//! gamepad events then).
+//! held is let go when it goes. It drives the controller whichever program has the focus
+//! (SDL's `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS`), unless the Controller menu says not to:
+//! then what it held is let go when the focus goes to another program. The keyboard is the
+//! controller's while any of accucast's windows has the focus (a side window's keys go to
+//! the pad too); the host gives no window another program's keys.
 //!
 //! `ACCUCAST_FRAME_LOG=DIR` writes, for checking the window against the scan, every
 //! field the scan produced (`scanned.txt`, [`crate::present::scan_log`]; any `boot` writes
@@ -76,6 +79,9 @@ mod window {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::{Sender, channel};
     use std::time::{Duration, Instant};
+
+    /// SDL's hint: gamepad events arrive while another program has the focus.
+    const BACKGROUND_HINT: &str = "SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS";
 
     /// The window's first size: the 640x480 picture at 1.5x.
     const SIZE: (u32, u32) = (960, 720);
@@ -422,6 +428,9 @@ mod window {
 
         let mut events = sdl.event_pump().map_err(|e| anyhow!("SDL's events: {e}"))?;
         let mut keys = Keys::default();
+        // The gamepad drives the controller whichever program has the focus.
+        let mut background = true;
+        sdl3::hint::set(BACKGROUND_HINT, "1");
         let mut pads = Pads { sdl: sdl.gamepad().map_err(|e| say!("window: no gamepads: {e}")).ok(), open: None, state: Gamepad::default(), choice: Choice::First };
         pads.update();
         let input = |keys: &Keys, pads: &Pads| pad.set(gamepad::combine(keys.state(), pads.state.state()));
@@ -439,19 +448,27 @@ mod window {
             // the input opened is laid out).
             let mut touched = false;
             for e in first.into_iter().chain(std::iter::from_fn(|| events.poll_event())) {
-                // A side window's own events: its input and size, or its closing. The
-                // keyboard is not the controller's while one has it (this window lost
-                // the focus to it, and let the keys go).
-                if let Some(i) = e.get_window_id().and_then(|id| sides.iter().position(|s| s.id() == id)) {
+                // A side window's own events: its input and size, or its closing. Its keys
+                // go on to the controller as this window's do, and the focus coming and
+                // going is handled for both alike.
+                let side = e.get_window_id().and_then(|id| sides.iter().position(|s| s.id() == id));
+                if let Some(i) = side {
                     if matches!(e, Event::Window { win_event: WindowEvent::CloseRequested, .. }) {
                         sides.remove(i);
                         touched = true;
-                    } else {
-                        sides[i].event(&e);
+                        continue;
                     }
-                    continue;
+                    sides[i].event(&e);
+                    if !matches!(e, Event::KeyDown { .. } | Event::KeyUp { .. } | Event::Window { win_event: WindowEvent::FocusLost | WindowEvent::FocusGained, .. }) {
+                        continue;
+                    }
                 }
-                if menu.shown {
+                // A text field has the keyboard, in the window the event is for.
+                let typing = match side {
+                    Some(i) => sides[i].typing(),
+                    None => menu.shown && ui.typing(),
+                };
+                if menu.shown && side.is_none() {
                     ui.event(&e);
                     touched |= matches!(e, Event::MouseMotion { .. } | Event::MouseButtonDown { .. } | Event::MouseButtonUp { .. } | Event::MouseWheel { .. } | Event::TextInput { .. } | Event::KeyDown { .. } | Event::KeyUp { .. });
                 }
@@ -466,9 +483,13 @@ mod window {
                         shared.redraw.store(true, Ordering::Relaxed);
                         waker.wake();
                     }
+                    // The keys held are let go (their release will go elsewhere); the
+                    // gamepad's too, if it is not to drive the controller from behind.
                     Event::Window { win_event: WindowEvent::FocusLost, .. } => {
                         keys.release_all();
-                        pads.state.release_all();
+                        if !background {
+                            pads.state.release_all();
+                        }
                         input(&keys, &pads);
                     }
                     Event::Window { win_event: WindowEvent::FocusGained, .. } => {
@@ -499,7 +520,9 @@ mod window {
                             input(&keys, &pads);
                         }
                     }
-                    Event::KeyDown { scancode: Some(sc), repeat, .. } => match menu::route(sc as u32, menu.shown && ui.typing()) {
+                    // (The menu and fullscreen are this window's: not from a side window.)
+                    Event::KeyDown { scancode: Some(sc), repeat, .. } => match menu::route(sc as u32, typing) {
+                        Key::Menu | Key::Fullscreen if side.is_some() => {}
                         Key::Menu if !repeat => {
                             menu.toggle(session.state().running());
                             touched = true;
@@ -644,6 +667,7 @@ mod window {
                 recording: recording.load(Ordering::Relaxed),
                 encoders: encoders.get(),
                 sides: &sides.iter().map(|s| s.side).collect::<Vec<_>>(),
+                background,
             };
             let mut actions = Vec::new();
             let mut overlay = Overlay::default();
@@ -695,6 +719,10 @@ mod window {
                     }
                     Action::Scale(s) => {
                         let _ = window.set_size((640.0 * s) as u32, (480.0 * s) as u32);
+                    }
+                    Action::Background(on) => {
+                        background = on;
+                        sdl3::hint::set(BACKGROUND_HINT, if on { "1" } else { "0" });
                     }
                     Action::Gamepad(c) => {
                         pads.choice = match c {

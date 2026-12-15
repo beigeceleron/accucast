@@ -121,6 +121,8 @@ pub enum Action {
     Scale(f32),
     /// Which gamepad drives port A (SDL's ids).
     Gamepad(Choice<u32>),
+    /// The gamepad drives the controller while another program has the focus, or not.
+    Background(bool),
     /// Ask for a file with a dialog.
     Browse(Target),
     Quit,

@@ -116,6 +116,11 @@ impl SideWindow {
         }
     }
 
+    /// A text field of the panel's has the keyboard.
+    pub fn typing(&self) -> bool {
+        self.ui.typing()
+    }
+
     /// Its present thread has ended (it could not go on): the window is to be closed.
     pub fn failed(&self) -> bool {
         self.presenter.as_ref().is_none_or(|p| p.is_finished())

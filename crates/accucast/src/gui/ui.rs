@@ -60,6 +60,8 @@ pub struct View<'a> {
     pub encoders: Option<&'a Result<Vec<String>, String>>,
     /// The windows open beside this one.
     pub sides: &'a [Side],
+    /// The gamepad drives the controller while another program has the focus.
+    pub background: bool,
 }
 
 /// Dear ImGui's state for one window. Each window has its own; Dear ImGui works on one
@@ -334,6 +336,9 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
                 ui.text_disabled("(no gamepad is plugged in)");
             }
             ui.separator();
+            if ui.menu_item_config("Gamepad works while another program has the focus").selected(view.background).build() {
+                actions.push(Action::Background(!view.background));
+            }
             if ui.menu_item("Key and gamepad mapping...") {
                 menu.mapping = true;
             }
@@ -534,7 +539,7 @@ mod tests {
     use super::*;
 
     fn view<'a>(state: &'a State, running: Option<&'a Options>) -> View<'a> {
-        View { state, running, gamepads: &[], gamepad: Choice::First, driving: None, fullscreen: false, recording: false, encoders: None, sides: &[] }
+        View { state, running, gamepads: &[], gamepad: Choice::First, driving: None, fullscreen: false, recording: false, encoders: None, sides: &[], background: true }
     }
 
     /// While the controllers' input is being recorded the bar says so.

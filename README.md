@@ -100,6 +100,9 @@ The window's View menu has "Text output window": a second window with what the p
 prints in the terminal (the console's serial output, what was booted and saved, the host's
 speed), for when there is no terminal to read it in.
 
+A gamepad drives the controller whichever program has the focus (the Controller menu
+turns that off); the keyboard does while any of accucast's windows has it.
+
 The window keeps what its menu last booted (disc, boot ROM, flash, core, controllers, VMU,
 network) in `~/.config/accucast/settings.toml` and starts from it next time. `--settings PATH`
 uses another file; `--no-settings` uses none. A run without the window reads only its flags.
