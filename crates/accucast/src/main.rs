@@ -710,7 +710,7 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
             // At full speed to the exception, then the debugger.
             let stop = m.run(max_steps);
             for (at, line) in m.bus.mem.scif.take_lines(true) {
-                say!("  serial {:9.4} s: {line}", at as f64 / accucast_core::spg::CPU_HZ as f64);
+                log::serial(at as f64 / accucast_core::spg::CPU_HZ as f64, &line);
             }
             match stop {
                 Stop::Exception { code, pc, tea } => {
@@ -769,7 +769,7 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
                 // What the program sent down the serial port (KOS's debug output).
                 let done = stop != Stop::Limit || m.cycles >= end;
                 for (at, line) in m.bus.mem.scif.take_lines(done) {
-                    say!("  serial {:9.4} s: {line}", at as f64 / hz);
+                    log::serial(at as f64 / hz, &line);
                 }
                 if t >= next {
                     say!("{t:6.1} s console, {:6.1} s here, {} renders", t0.elapsed().as_secs_f64(), m.mem().renders);

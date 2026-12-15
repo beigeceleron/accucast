@@ -1,7 +1,8 @@
 //! The Tools window: what there is to see of a running console besides its picture, a tab
 //! each, in a window of its own beside the picture's ([`super::side`]).
 //!
-//! - Output ([`Output`]): what the program says, as the terminal shows it.
+//! - Output ([`Output`]): what accucast says, and beside it what the console sends down
+//!   its serial port.
 //! - Host performance and Dreamcast performance ([`Performance`]): how well this host
 //!   emulates the console, and what the console itself is doing.
 //! - Registers ([`RegistersTab`]): the CPU's, the FPU's and some of the hardware's.
