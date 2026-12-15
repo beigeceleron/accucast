@@ -1383,8 +1383,8 @@ fn in_two_passes<R: Sync, M: Send, S: Send, O: Send, T: Send>(
     second: impl Fn(&mut S, M) -> O + Sync,
     done: impl Fn(Vec<O>) -> T + Sync,
 ) -> Vec<T> {
-    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+    use std::sync::{Condvar, Mutex};
     struct Run<'a, R, M, S, O, T> {
         run: &'a R,
         /// The first pass: taken once, by the thread that does it.
@@ -1399,6 +1399,11 @@ fn in_two_passes<R: Sync, M: Send, S: Send, O: Send, T: Send>(
     }
     let runs: Vec<Run<R, M, S, O, T>> =
         runs.iter().map(|run| Run { run, taken: AtomicBool::new(false), waiting: Mutex::default(), second: Mutex::new((None, Vec::with_capacity(len(run)))), out: Mutex::new(None), done: AtomicBool::new(false) }).collect();
+    // The runs not done yet, and where a thread with nothing to do waits for an item or
+    // for the end (not looking again and again: the console's thread shares the host's
+    // cores with these).
+    let left = AtomicUsize::new(runs.len());
+    let idle = (Mutex::new(()), Condvar::new());
     // Run `i`'s second pass, as far as its items have come, unless another thread is on
     // it; whether it did any.
     let second_of = |i: usize| -> bool {
@@ -1414,6 +1419,11 @@ fn in_two_passes<R: Sync, M: Send, S: Send, O: Send, T: Send>(
             *state = None;
             *run.out.lock().unwrap() = Some(done(std::mem::take(made)));
             run.done.store(true, Relaxed);
+            if left.fetch_sub(1, Relaxed) == 1 {
+                // (With the lock, so that no thread is between its look and its wait.)
+                let _held = idle.0.lock().unwrap();
+                idle.1.notify_all();
+            }
             return true;
         }
         made.len() > before
@@ -1423,18 +1433,25 @@ fn in_two_passes<R: Sync, M: Send, S: Send, O: Send, T: Send>(
         loop {
             // A run nobody has taken, this thread's own first: its first pass.
             if let Some(run) = from_mine().map(|i| &runs[i]).find(|run| !run.taken.swap(true, Relaxed)) {
-                first(run.run, &mut |item| run.waiting.lock().unwrap().push_back(item));
+                first(run.run, &mut |item| {
+                    run.waiting.lock().unwrap().push_back(item);
+                    idle.1.notify_one();
+                });
                 continue;
             }
             // Else the second passes that have items waiting and no thread on them.
             if from_mine().filter(|&i| !runs[i].done.load(Relaxed)).fold(false, |some, i| second_of(i) | some) {
                 continue;
             }
-            if runs.iter().all(|run| run.done.load(Relaxed)) {
+            // Every pass has a thread on it and nothing waits. (An item handed out between
+            // the look above and the wait is its own thread's to take up, or the thread's
+            // on its run's second pass, which looks again: the time is for this thread
+            // to help with it all the same.)
+            let held = idle.0.lock().unwrap();
+            if left.load(Relaxed) == 0 {
                 break;
             }
-            // (Every pass has a thread on it and nothing waits: soon something will.)
-            std::thread::sleep(std::time::Duration::from_micros(20));
+            drop(idle.1.wait_timeout(held, std::time::Duration::from_millis(1)).unwrap());
         }
     };
     std::thread::scope(|sc| {
