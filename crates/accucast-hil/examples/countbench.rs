@@ -1,5 +1,6 @@
 //! How long the render-time count takes on a captured frame (host time, the render
-//! thread's work): `countbench <dir>/frame_N [reps]`.
+//! thread's work): `countbench <dir>/frame_N [reps]`. With `ACCUCAST_COUNT_DUMP=file`, all
+//! that the count works out for the frame as text instead (two builds' must be the same).
 use accucast_core::pvr_regs::RegDump;
 use accucast_core::vram::Vram;
 
@@ -43,6 +44,20 @@ fn main() -> anyhow::Result<()> {
             let w = accucast_pvr::timing::price_tile(t, &accucast_pvr::timing::COSTS);
             println!("{:?} isp_entries {} edges {} vis {} runs {:?} tr {} tr_px {} rows {} extra_tris {} tex {} | isp {:.0} tsp {:.0} mem {:.0}", t.tile, t.isp_entries, t.isp_edges, t.vis_entries, t.runs, t.tr_entries, t.tr_px, t.isp_rows, t.extra_tris, t.tex.len(), w.isp, w.tsp, w.mem);
         }
+        return Ok(());
+    }
+    if let Ok(path) = std::env::var("ACCUCAST_COUNT_DUMP") {
+        // Everything the count works out, as text: the tiles' features (with their
+        // steady texel reads) and the work, to compare one build's count with another's.
+        use std::io::Write as _;
+        let f = accucast_pvr::timing::features(&vram, RegDump(&regs));
+        let w = accucast_pvr::timing::work(&vram, RegDump(&regs));
+        let mut out = std::io::BufWriter::new(std::fs::File::create(&path)?);
+        writeln!(out, "display line {}", f.display_line)?;
+        for (i, t) in f.tiles.iter().enumerate() {
+            writeln!(out, "tile {i}: {t:?}")?;
+        }
+        writeln!(out, "work: {w:?}")?;
         return Ok(());
     }
     // (The count prices in its threads: the same as its features priced in order.)
