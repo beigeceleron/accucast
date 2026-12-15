@@ -8,7 +8,7 @@ use accucast_pvr::system::System;
 use std::path::PathBuf;
 
 use crate::console::write_state;
-use crate::{Cli, boot_flags};
+use crate::cli::{Cli, Cmd, boot_flags};
 use crate::options::{self, Options, Vmu};
 
 /// The `save` lines of an input script (`20.5 save boot.state`, `@4089750000 save
@@ -78,7 +78,8 @@ pub(crate) fn replay_of(path: &std::path::Path, core: &str) -> Result<Options> {
         words.drain(i..(i + 2).min(words.len()));
     }
     let cli = Cli::try_parse_from(["accucast", "boot"].into_iter().map(String::from).chain(words)).map_err(|e| anyhow::anyhow!("{}: its `accucast boot` line: {}", path.display(), e.render()))?;
-    let (mut o, dev, _) = boot_flags(cli.cmd.context("no subcommand")?, core.into())?;
+    let Some(Cmd::Boot(a)) = cli.cmd else { anyhow::bail!("{}: its `accucast boot` line is not `boot`'s", path.display()) };
+    let (mut o, dev, _) = boot_flags(a, core.into())?;
     anyhow::ensure!(dev.input.is_some(), "{}: its `accucast boot` line has no --input", path.display());
     // A file that is not where the header says, beside the script under its own name.
     let beside = |p: PathBuf| match (p.exists(), p.file_name().map(|n| path.with_file_name(n))) {
