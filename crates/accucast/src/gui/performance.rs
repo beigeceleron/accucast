@@ -1,5 +1,11 @@
-//! The Tools window's Performance tab: where the host's time goes and what the machine's
-//! parts are doing, from the counters a real-time run publishes ([`crate::perf`]).
+//! The Tools window's two performance tabs, from the counters a real-time run publishes
+//! ([`crate::perf`]):
+//!
+//! - Host performance: how well this host emulates the console. Its speed, where the
+//!   emulation, render and sound threads' time goes, the fast core, the program's memory.
+//! - Dreamcast performance: what the console itself is doing with the software it runs, in
+//!   its own time: frames a second, how busy its CPU and its renderer are, its caches, its
+//!   drive. These are the console's figures, the same on any host and at any speed.
 //!
 //! Counters are totals, so everything shown is the difference of two readings ([`Rates`]):
 //! the figures over the last second or so, the graphs a reading at a time over the last
@@ -70,6 +76,19 @@ pub struct Rates {
     pub commands: f64,
     pub sectors: f64,
     pub drive_busy: f64,
+    /// The console's picture: frames rendered a console second, and the video mode's
+    /// fields a second.
+    pub fps: f64,
+    pub field_hz: f64,
+    /// The share of console time the CPU was not asleep.
+    pub cpu_load: f64,
+    /// The console's renderer: its time a frame in console milliseconds, the share of
+    /// console time it was rendering, and the tiles and tile accelerator input (in kB) a
+    /// frame.
+    pub render_ms: f64,
+    pub render_load: f64,
+    pub tiles: f64,
+    pub ta_kb: f64,
 }
 
 impl Rates {
@@ -136,6 +155,13 @@ impl Rates {
             commands: per(b.drive.commands, a.drive.commands, console),
             sectors: per(b.drive.sectors, a.drive.sectors, console),
             drive_busy: share(b.drive.busy.saturating_sub(a.drive.busy) as f64, cycles),
+            fps: frames / console.max(1e-9),
+            field_hz: b.field_hz,
+            cpu_load: 1.0 - share(b.slept.saturating_sub(a.slept) as f64, cycles).min(1.0),
+            render_ms: b.render_cycles.saturating_sub(a.render_cycles) as f64 * 1e3 / accucast_core::spg::CPU_HZ as f64 / frames.max(1.0),
+            render_load: share(b.render_cycles.saturating_sub(a.render_cycles) as f64, cycles),
+            tiles: b.render_tiles.saturating_sub(a.render_tiles) as f64 / frames.max(1.0),
+            ta_kb: b.ta_words.saturating_sub(a.ta_words) as f64 * 4.0 / 1024.0 / frames.max(1.0),
         })
     }
 }
@@ -188,6 +214,27 @@ fn count(n: f64) -> String {
     }
 }
 
+/// A share as a bar, what it is beside it.
+fn bar(ui: &imgui::Ui, share: f64, text: String) {
+    let width = ui.content_region_avail()[0];
+    ProgressBar::new(share.clamp(0.0, 1.0) as f32).size([width * 0.3, 0.0]).overlay_text(format!("{:.1}%", share * 100.0)).build(ui);
+    ui.same_line();
+    ui.text(text);
+}
+
+/// A name and its value: a row of the current two-column table.
+fn row(ui: &imgui::Ui, name: &str, value: String) {
+    ui.table_next_row();
+    ui.table_next_column();
+    ui.text(name);
+    ui.table_next_column();
+    ui.text(value);
+}
+
+fn pc(share: f64) -> String {
+    format!("{:.1}%", share * 100.0)
+}
+
 impl Performance {
     /// Take the readings published since the last frame. One of a new run (its counters
     /// start again) drops the old run's.
@@ -222,75 +269,63 @@ impl Performance {
         self.readings.iter().zip(self.readings.iter().skip(1)).filter_map(|(a, b)| Rates::between(a, b)).map(|r| of(&r) as f32).collect()
     }
 
-    pub fn show(&mut self, ui: &imgui::Ui) {
+    /// The last second's figures, or a line saying why there are none; and one saying they
+    /// are old, if they are.
+    fn figures(&self, ui: &imgui::Ui) -> Option<Rates> {
         let Some(r) = self.now() else {
             ui.text_disabled("No console is running in real time yet.");
-            return;
+            return None;
         };
         let stale = self.fresh.elapsed().as_secs_f64();
         if stale > 1.0 {
             ui.text_disabled(format!("No new figures for {stale:.0} s (the console is paused or has stopped): the last are shown."));
         }
-        let width = ui.content_region_avail()[0];
-        let plot = |label: &str, values: &[f32], text: String| {
-            ui.plot_lines(format!("##{label}"), values).graph_size([width, 56.0]).scale_min(0.0).overlay_text(format!("{label}: {text}")).build();
-        };
-        // A share as a bar, what it is beside it.
-        let bar = |share: f64, text: String| {
-            ProgressBar::new(share.clamp(0.0, 1.0) as f32).size([width * 0.3, 0.0]).overlay_text(format!("{:.1}%", share * 100.0)).build(ui);
-            ui.same_line();
-            ui.text(text);
-        };
-        let row = |name: &str, value: String| {
-            ui.table_next_row();
-            ui.table_next_column();
-            ui.text(name);
-            ui.table_next_column();
-            ui.text(value);
-        };
-        let pc = |s: f64| format!("{:.1}%", s * 100.0);
+        Some(r)
+    }
 
+    /// A graph of the last minute, its newest figure written on it.
+    fn plot(&self, ui: &imgui::Ui, label: &str, of: impl Fn(&Rates) -> f64, text: String) {
+        let width = ui.content_region_avail()[0];
+        let values = self.graph(of);
+        // Room above the highest figure, for the words written there.
+        let top = values.iter().copied().fold(0.0f32, f32::max).max(1e-6) * 1.5;
+        ui.plot_lines(format!("##{label}"), &values).graph_size([width, 56.0]).scale_min(0.0).scale_max(top).overlay_text(format!("{label}: {text}")).build();
+    }
+
+    /// How well this host emulates the console.
+    pub fn show_host(&mut self, ui: &imgui::Ui) {
+        let Some(r) = self.figures(ui) else { return };
         if ui.collapsing_header("Speed", TreeNodeFlags::DEFAULT_OPEN) {
-            plot("real time kept", &self.graph(|r| r.speed * 100.0), format!("{:.0}%", r.speed * 100.0));
-            plot("this host could run", &self.graph(|r| r.host_speed * 100.0), format!("{:.0}%", r.host_speed * 100.0));
+            self.plot(ui, "real time kept", |r| r.speed * 100.0, format!("{:.0}%", r.speed * 100.0));
+            self.plot(ui, "this host could run", |r| r.host_speed * 100.0, format!("{:.0}%", r.host_speed * 100.0));
         }
         if ui.collapsing_header("Emulation thread (share of the wall clock)", TreeNodeFlags::DEFAULT_OPEN) {
-            bar(r.cpu, format!("CPU and devices: {:.2} ns a console cycle", r.ns_per_cycle));
-            bar(r.render_wait, "waiting for renders".into());
-            bar(r.sound_wait, "waiting for the sound thread".into());
-            bar(r.idle, "idle, ahead of real time".into());
-            plot("CPU and devices, ns a console cycle", &self.graph(|r| r.ns_per_cycle), format!("{:.2}", r.ns_per_cycle));
+            bar(ui, r.cpu, format!("CPU and devices: {:.2} ns a console cycle", r.ns_per_cycle));
+            bar(ui, r.render_wait, "waiting for renders".into());
+            bar(ui, r.sound_wait, "waiting for the sound thread".into());
+            bar(ui, r.idle, "idle, ahead of real time".into());
+            self.plot(ui, "CPU and devices, ns a console cycle", |r| r.ns_per_cycle, format!("{:.2}", r.ns_per_cycle));
         }
         if ui.collapsing_header("Other threads", TreeNodeFlags::DEFAULT_OPEN) {
             let [all, prep, upload, gpu, readback] = r.frame_ms;
-            bar(r.render_busy, format!("render thread: {:.0} frames a second, {} of them waited for", r.frames, pc(r.frames_waited)));
+            bar(ui, r.render_busy, format!("render thread: {:.0} frames a second, {} of them waited for", r.frames, pc(r.frames_waited)));
             ui.text(format!("a frame: {all:.2} ms = preparation {prep:.2} + upload {upload:.2} + GPU {gpu:.2} + readback {readback:.2}"));
-            plot("render thread, ms a frame", &self.graph(|r| r.frame_ms[0]), format!("{all:.2}"));
-            bar(r.sound_busy, format!("sound thread: {} messages a second", count(r.sound_msgs)));
-        }
-        if ui.collapsing_header("CPU", TreeNodeFlags::DEFAULT_OPEN)
-            && let Some(_t) = ui.begin_table("cpu", 2)
-        {
-            let fpscr = self.readings.back().map_or(0, |c| c.fpscr);
-            row("instructions a console second", format!("{:.1} million", r.mips));
-            row("cycles an instruction", format!("{:.2}", r.cycles_per_insn));
-            row("quiet runs a console second", format!("{}, of {:.0} cycles", count(r.quiet_runs), r.quiet_cycles));
-            row("single steps a console second", count(r.single_steps));
-            row("FPSCR", format!("{fpscr:08x}"));
-            row("instruction cache", format!("{} fetches a console second, {} missed", count(r.ic), pc(r.ic_miss)));
-            row("operand cache", format!("{} accesses a console second, {} missed", count(r.oc), pc(r.oc_miss)));
+            self.plot(ui, "render thread, ms a frame", |r| r.frame_ms[0], format!("{all:.2}"));
+            bar(ui, r.sound_busy, format!("sound thread: {} messages a second", count(r.sound_msgs)));
         }
         if ui.collapsing_header("Fast core (a host second)", TreeNodeFlags::DEFAULT_OPEN)
             && let Some(_t) = ui.begin_table("fast", 2)
         {
             let code = self.readings.back().map_or(0, |c| c.fast.code_used);
-            row("blocks decoded", count(r.decoded));
-            row("blocks compiled", count(r.compiled));
-            row("block runs entered in generated code", count(r.compiled_runs));
-            row("of them handed back to the block interpreter", count(r.handed_back));
-            row("instructions the block interpreter ran", pc(r.interpreted));
-            row("steps left to the interpreter", count(r.ref_steps));
-            row("generated code", format!("{:.1} MB", code as f64 / 1048576.0));
+            row(ui, "blocks decoded", count(r.decoded));
+            row(ui, "blocks compiled", count(r.compiled));
+            row(ui, "block runs entered in generated code", count(r.compiled_runs));
+            row(ui, "of them handed back to the block interpreter", count(r.handed_back));
+            row(ui, "instructions the block interpreter ran", pc(r.interpreted));
+            row(ui, "steps left to the interpreter", count(r.ref_steps));
+            row(ui, "generated code", format!("{:.1} MB", code as f64 / 1048576.0));
+            row(ui, "quiet runs a console second", format!("{}, of {:.0} cycles", count(r.quiet_runs), r.quiet_cycles));
+            row(ui, "single steps a console second", count(r.single_steps));
         }
         if let Some(m) = self.memory
             && ui.collapsing_header("Host memory (this program)", TreeNodeFlags::DEFAULT_OPEN)
@@ -298,16 +333,51 @@ impl Performance {
         {
             let mb = |b: u64| format!("{:.0} MB", b as f64 / 1048576.0);
             let code = self.readings.back().map_or(0, |c| c.fast.code_used);
-            row("resident", mb(m.resident));
-            row("the most it has been", mb(m.peak));
-            row("of it, generated code", format!("{:.1} MB", code as f64 / 1048576.0));
+            row(ui, "resident", mb(m.resident));
+            row(ui, "the most it has been", mb(m.peak));
+            row(ui, "of it, generated code", format!("{:.1} MB", code as f64 / 1048576.0));
+        }
+    }
+
+    /// What the console is doing with the software it runs, in its own time.
+    pub fn show_console(&mut self, ui: &imgui::Ui) {
+        let Some(r) = self.figures(ui) else { return };
+        ui.text_disabled("The console's own figures, in console time: the same on any host, at any speed.");
+        if ui.collapsing_header("Picture", TreeNodeFlags::DEFAULT_OPEN) {
+            self.plot(ui, "frames rendered a second", |r| r.fps, format!("{:.1}", r.fps));
+            if let Some(_t) = ui.begin_table("picture", 2) {
+                row(ui, "video mode", format!("{:.2} fields a second", r.field_hz));
+                row(ui, "a frame every", if r.fps > 0.0 { format!("{:.2} fields ({:.2} ms)", r.field_hz / r.fps, 1e3 / r.fps) } else { "(none rendered)".into() });
+            }
+        }
+        if ui.collapsing_header("CPU (SH-4)", TreeNodeFlags::DEFAULT_OPEN) {
+            bar(ui, r.cpu_load, "busy (the rest asleep, waiting for an interrupt)".into());
+            self.plot(ui, "CPU busy, %", |r| r.cpu_load * 100.0, format!("{:.1}", r.cpu_load * 100.0));
+            if let Some(_t) = ui.begin_table("cpu", 2) {
+                let fpscr = self.readings.back().map_or(0, |c| c.fpscr);
+                row(ui, "instructions a second", format!("{:.1} million", r.mips));
+                row(ui, "cycles an instruction", format!("{:.2}", r.cycles_per_insn));
+                row(ui, "FPSCR", format!("{fpscr:08x}"));
+                row(ui, "instruction cache", format!("{} fetches a second, {} missed", count(r.ic), pc(r.ic_miss)));
+                row(ui, "operand cache", format!("{} accesses a second, {} missed", count(r.oc), pc(r.oc_miss)));
+            }
+        }
+        if ui.collapsing_header("Renderer (PowerVR)", TreeNodeFlags::DEFAULT_OPEN) {
+            bar(ui, r.render_load, "rendering (STARTRENDER to the end of the render)".into());
+            self.plot(ui, "render time, ms a frame", |r| r.render_ms, format!("{:.2}", r.render_ms));
+            if let Some(_t) = ui.begin_table("pvr", 2) {
+                let field = if r.field_hz > 0.0 { 1e3 / r.field_hz } else { 0.0 };
+                row(ui, "a render takes", format!("{:.2} ms, {} of a field ({field:.2} ms)", r.render_ms, pc(if field > 0.0 { r.render_ms / field } else { 0.0 })));
+                row(ui, "tiles a frame", format!("{:.0}", r.tiles));
+                row(ui, "tile accelerator input a frame", format!("{:.1} kB", r.ta_kb));
+            }
         }
         if ui.collapsing_header("GD-ROM drive", TreeNodeFlags::DEFAULT_OPEN)
             && let Some(_t) = ui.begin_table("drive", 2)
         {
-            row("commands a console second", count(r.commands));
-            row("sectors a console second", count(r.sectors));
-            row("busy", pc(r.drive_busy));
+            row(ui, "commands a second", count(r.commands));
+            row(ui, "sectors a second", format!("{} ({:.0} kB)", count(r.sectors), r.sectors * 2048.0 / 1024.0));
+            row(ui, "busy", pc(r.drive_busy));
         }
     }
 }
@@ -331,6 +401,12 @@ mod tests {
         b.cache.ic_hits = 900;
         b.cache.ic_fills = 100;
         b.drive.busy = accucast_core::spg::CPU_HZ / 8;
+        // Asleep for a fifth of its half second, rendering for a tenth, 300 tiles a frame.
+        b.slept = accucast_core::spg::CPU_HZ / 10;
+        b.render_cycles = accucast_core::spg::CPU_HZ / 20;
+        b.render_tiles = 9000;
+        b.ta_words = 30 * 256 * 10;
+        b.field_hz = 60.0;
         (a, b)
     }
 
@@ -347,6 +423,9 @@ mod tests {
         assert!(near(r.frames, 30.0) && near(r.frame_ms[0], 10.0) && near(r.frame_ms[3], 5.0) && near(r.frames_waited, 0.1));
         assert!(near(r.render_busy, 0.3) && near(r.sound_busy, 0.25));
         assert!(near(r.mips, 100.0) && near(r.ic_miss, 0.1) && near(r.ic, 2000.0) && near(r.drive_busy, 0.25));
+        // The console's own: 30 frames in its half second, each 1/600 s of rendering.
+        assert!(near(r.fps, 60.0) && near(r.cpu_load, 0.8) && near(r.render_load, 0.1) && near(r.render_ms, 1e3 / 600.0));
+        assert!(near(r.tiles, 300.0) && near(r.ta_kb, 10.0) && near(r.field_hz, 60.0));
         // Nothing between a reading and itself, or across a restart.
         assert_eq!(Rates::between(&a, &a), None);
         assert_eq!(Rates::between(&b, &Counters { wall: 12.0, ..Default::default() }), None);
@@ -365,7 +444,10 @@ mod tests {
         let (mut ui, _) = crate::gui::ui::Ui::new(None);
         let mut p = Performance::default();
         let mut drawn = |p: &mut Performance| {
-            let frame = |ui: &imgui::Ui| ui.window("w").size([900.0, 900.0], imgui::Condition::Always).build(|| p.show(ui));
+            let frame = |ui: &imgui::Ui| {
+                ui.window("w").size([900.0, 900.0], imgui::Condition::Always).build(|| p.show_host(ui));
+                ui.window("v").size([900.0, 900.0], imgui::Condition::Always).build(|| p.show_console(ui));
+            };
             ui.frame_of([900.0, 900.0], [1.0, 1.0], frame).0.indices.len()
         };
         let none = drawn(&mut p);

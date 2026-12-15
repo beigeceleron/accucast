@@ -48,9 +48,14 @@ so), and `--gdb`. What the console computes is the same either way. `accucast ru
 the other subcommands never open a window. What `boot` prints in the terminal (a
 program's serial output as `serial <seconds> s: ...`, what was booted, saved and loaded,
 where the host's time goes) the window also shows in a window of its own: "Tools window"
-in the View menu (`gui/side.rs`, `gui/tools.rs`), whose Output tab is that text and whose
-Performance tab draws the host-time figures as they change (`perf.rs`,
-`gui/performance.rs`). Its Registers tab (`regs.rs`, `gui/registers.rs`) has the SH-4's
+in the View menu (`gui/side.rs`, `gui/tools.rs`), whose Output tab is that text. Two tabs
+draw figures as they change (`perf.rs`, `gui/performance.rs`). Host performance is how
+well this host emulates the console: the host-time figures above, the fast core, the
+program's memory. Dreamcast performance is the console's own, in console time, the same
+on any host and at any speed: frames rendered a second against the video mode's fields,
+the share of time the SH-4 is not asleep, its instructions a second and cache misses, how
+long the PowerVR takes over a render (STARTRENDER to its end, as the render-time model
+has it) and how much it is given, and the drive's commands and sectors. Its Registers tab (`regs.rs`, `gui/registers.rs`) has the SH-4's
 registers, the FPU's, the exception, cache and MMU registers, Holly's interrupt registers
 and the PVR's main ones: a sample four times a second while the console runs, and read
 where it stands while it is paused (P), so exactly its values then. Several accucasts run side by side, window

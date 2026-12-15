@@ -41,6 +41,13 @@ pub struct Counters {
     pub fast: accucast_core::sh4::fast::FastStats,
     /// The CPU's instruction and operand caches.
     pub cache: accucast_core::sh4::cache::Stats,
+    /// The console's own load: cycles the CPU slept, words sent to the tile accelerator,
+    /// the cycles its renders took and their tiles, and the video mode's fields a second.
+    pub slept: u64,
+    pub ta_words: u64,
+    pub render_cycles: u64,
+    pub render_tiles: u64,
+    pub field_hz: f64,
     /// What the host could run just then, in a real-time run (`live::Throttle::host_speed`,
     /// 1.0 being real time); zero in a run that is not in real time.
     pub host_speed: f64,
@@ -50,11 +57,13 @@ impl Counters {
     /// The counters of `m`, started at `t0`, as they are now. (Reading them changes nothing
     /// of the console's.)
     pub fn now(m: &mut Machine<System>, t0: std::time::Instant) -> Self {
-        let (cycles, insns, quiet_runs, single_steps, fpscr) = (m.cycles, m.cpu.insns, m.quiet_runs, m.single_steps, m.cpu.fpscr);
+        let (cycles, insns, quiet_runs, single_steps, fpscr, slept) = (m.cycles, m.cpu.insns, m.quiet_runs, m.single_steps, m.cpu.fpscr, m.slept);
         let fast = m.fast.as_ref().map(|f| f.stats).unwrap_or_default();
         let cache = m.bus.stats;
         let sys = m.mem();
-        Counters { wall: t0.elapsed().as_secs_f64(), cycles, insns, render: sys.render_time(), renders: sys.renders, aica: sys.dc.aica.host_time(), quiet_runs, single_steps, fpscr, drive: sys.dc.gdrom.stats, fast, cache, host_speed: 0.0 }
+        let field_hz = accucast_core::display::field_rate(&|off| sys.reg(off));
+        let (ta_words, render_cycles, render_tiles) = (sys.ta_words, sys.render_cycles, sys.render_tiles);
+        Counters { wall: t0.elapsed().as_secs_f64(), cycles, insns, render: sys.render_time(), renders: sys.renders, aica: sys.dc.aica.host_time(), quiet_runs, single_steps, fpscr, drive: sys.dc.gdrom.stats, fast, cache, slept, ta_words, render_cycles, render_tiles, field_hz, host_speed: 0.0 }
     }
 
     /// One line (two with sound) on the time since `last`.

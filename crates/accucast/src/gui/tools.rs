@@ -2,7 +2,8 @@
 //! each, in a window of its own beside the picture's ([`super::side`]).
 //!
 //! - Output ([`Output`]): what the program says, as the terminal shows it.
-//! - Performance ([`Performance`]): where the host's time goes.
+//! - Host performance and Dreamcast performance ([`Performance`]): how well this host
+//!   emulates the console, and what the console itself is doing.
 //! - Registers ([`RegistersTab`]): the CPU's, the FPU's and some of the hardware's.
 //!
 //! Both are read every frame, shown or not, so a tab is up to date when it is turned to.
@@ -31,8 +32,11 @@ impl Panel for Tools {
             if let Some(_tab) = ui.tab_item("Output") {
                 self.output.show(ui);
             }
-            if let Some(_tab) = ui.tab_item("Performance") {
-                ui.child_window("performance").build(|| self.performance.show(ui));
+            if let Some(_tab) = ui.tab_item("Host performance") {
+                ui.child_window("host").build(|| self.performance.show_host(ui));
+            }
+            if let Some(_tab) = ui.tab_item("Dreamcast performance") {
+                ui.child_window("console").build(|| self.performance.show_console(ui));
             }
             if let Some(_tab) = ui.tab_item("Registers") {
                 ui.child_window("registers").build(|| self.registers.show(ui));

@@ -227,6 +227,13 @@ pub struct System {
     pub ta_words: u64,
     /// `STARTRENDER`s executed.
     pub renders: u32,
+    /// The console's cycles from each render's STARTRENDER to its end (the TSP done), and
+    /// the tiles rendered, summed over the renders resolved: for a view of the console's
+    /// own load (not kept in a save state, and nothing reads them back).
+    #[serde(skip)]
+    pub render_cycles: u64,
+    #[serde(skip)]
+    pub render_tiles: u64,
     /// Whether the display read the framebuffer at the last STARTRENDER (`dump_frame`).
     last_display: bool,
     #[serde(skip, default = "Worker::none")]
@@ -396,7 +403,7 @@ impl System {
     /// Vulkan device the renderer can use (`accucast vk-probe` lists them).
     pub fn new() -> anyhow::Result<Self> {
         let renderer = Worker::new().map_err(|e| anyhow::anyhow!("the PVR renders through Vulkan, and no usable device was found: {e:#}"))?;
-        let mut s = Self { dc: Dreamcast::new(), ta: None, ta_clock: TaClock::default(), bus_s: None, ta_words: 0, renders: 0, renderer, check: u64::MAX, counting: None, last_display: true, yuv: Yuv::default(), list_inits: 0, ta_rec: None, ch2: false, ta_issue: 0 };
+        let mut s = Self { dc: Dreamcast::new(), ta: None, ta_clock: TaClock::default(), bus_s: None, ta_words: 0, renders: 0, render_cycles: 0, render_tiles: 0, renderer, check: u64::MAX, counting: None, last_display: true, yuv: Yuv::default(), list_inits: 0, ta_rec: None, ch2: false, ta_issue: 0 };
         s.set_reg(r::ID, r::HOLLY_PVR_ID);
         s.set_reg(r::REVISION, 0x11);
         Ok(s)
@@ -739,6 +746,8 @@ impl System {
                 c.counted.spent_us.load(std::sync::atomic::Ordering::Relaxed)
             );
         }
+        self.render_cycles += at[2].saturating_sub(c.start);
+        self.render_tiles += work.tiles.len() as u64;
         self.dc.schedule_render_done(at);
     }
 

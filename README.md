@@ -98,9 +98,11 @@ frames a second. `--video-audio` picks AAC, Opus, FLAC or MP3.
 
 The window's View menu has "Tools window": a second window with tabs. Output is what the
 program prints in the terminal (the console's serial output, what was booted and saved),
-for when there is no terminal to read it in; Performance shows where the host's time goes
-(speed, the emulation, render and sound threads, the CPU core, its caches, the drive, the
-program's memory); Registers shows the CPU's, the FPU's and the main hardware registers,
+for when there is no terminal to read it in; Host performance shows how well this host
+emulates the console (speed, the emulation, render and sound threads, the fast core, the
+program's memory); Dreamcast performance shows what the console itself is doing, in its own
+time (frames a second, how busy its CPU and its renderer are, its caches, its drive);
+Registers shows the CPU's, the FPU's and the main hardware registers,
 sampled while the console runs and exact while it is paused.
 
 A gamepad drives the controller whichever program has the focus (the Controller menu
