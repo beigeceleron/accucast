@@ -1320,8 +1320,8 @@ fn counted<T: Send>(vram: &Vram, regs: RegDump<'_>, steady: bool, each: impl Fn(
     let pal32 = regs.get(r::PAL_RAM_CTRL) & 3 == 3;
     // Where the parameters are against the framebuffer written ([`mem_class`]).
     let class = mem_class(regs.get(r::PARAM_BASE), regs.get(r::FB_W_SOF1));
-    let run_of = |c: &[objlist::Region]| -> T {
-        let mut fs = tiles_of(vram, &cfg, c, write, h, two_vol, steady);
+    let scene = Scene { vram, cfg: &cfg, write, h, two_vol, steady };
+    let done = |mut fs: Vec<TileFeatures>| -> T {
         for t in fs.iter_mut() {
             if pal32 {
                 for u in t.tex.iter_mut() {
@@ -1332,37 +1332,119 @@ fn counted<T: Send>(vram: &Vram, regs: RegDump<'_>, steady: bool, each: impl Fn(
         }
         each(fs)
     };
-    // The tiles in runs of [`COUNT_RUN`], the host's threads taking them in turn (the
-    // console's thread may be waiting for the count): each run its own polygons' shapes
-    // (those across a run's edge twice). The runs are the same on every host, however
-    // many cores it has: a run starts with the texture cache empty ([`TexCache`]; the
-    // words the tile before left would save its first tile a few reads), so where they
-    // start is part of the count.
+    // The tiles in runs of [`COUNT_RUN`], each run its own polygons' shapes (those across
+    // a run's edge twice). The runs are the same on every host, however many cores it
+    // has: a run starts with the texture cache empty ([`TexCache`]; the words the tile
+    // before left would save its first tile a few reads), so where they start is part of
+    // the count.
     let runs: Vec<&[objlist::Region]> = regions.chunks(COUNT_RUN).collect();
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(COUNT_THREADS).min(runs.len());
     let tiles = if threads <= 1 {
-        runs.iter().map(|c| run_of(c)).collect()
+        runs.iter().map(|c| done(tiles_of(scene, c))).collect()
     } else {
-        let next = std::sync::atomic::AtomicUsize::new(0);
-        let mut done: Vec<(usize, T)> = std::thread::scope(|sc| {
-            let hs: Vec<_> = (0..threads)
-                .map(|_| {
-                    sc.spawn(|| {
-                        let mut mine = Vec::new();
-                        loop {
-                            let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                            let Some(c) = runs.get(i) else { break mine };
-                            mine.push((i, run_of(c)));
-                        }
-                    })
-                })
-                .collect();
-            hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
-        });
-        done.sort_by_key(|d| d.0);
-        done.into_iter().map(|d| d.1).collect()
+        // (The console's thread may be waiting for the count.)
+        in_two_passes(
+            &runs,
+            threads,
+            |regions| regions.len(),
+            |regions, shaded| {
+                let mut pixels = Pixels::new(scene);
+                for reg in *regions {
+                    shaded(pixels.tile(reg));
+                }
+            },
+            || Texels::new(scene),
+            |texels, tile| texels.tile(tile),
+            done,
+        )
     };
     (tiles, ((regs.get(r::FB_R_SIZE) & 0x3FF) + 1) * 4)
+}
+
+/// Runs of work in two passes, on `threads` threads: each run's `first` pass hands out
+/// its `len` items in order, its second pass (`second`, with a state `second_new` makes,
+/// the run's own) takes them in that order, and `done` has the run's results. What each
+/// run gives is what one thread doing its passes one after the other would: its place
+/// in the answer is its place in `runs`.
+///
+/// A run's first pass is one thread's from end to end. Its second is any thread's that
+/// has no first pass to take, beside the run's first pass if that is still going. So no
+/// thread is a whole run behind the others: with a run's two passes one after the other
+/// on one thread, and more runs than threads, the count took as long as two runs.
+/// (Measured no better: a thread doing its own run's second pass before another run's
+/// first; the second pass with the most waiting first; each thread starting two more,
+/// which was worse.)
+fn in_two_passes<R: Sync, M: Send, S: Send, O: Send, T: Send>(
+    runs: &[R],
+    threads: usize,
+    len: impl Fn(&R) -> usize + Sync,
+    first: impl Fn(&R, &mut dyn FnMut(M)) + Sync,
+    second_new: impl Fn() -> S + Sync,
+    second: impl Fn(&mut S, M) -> O + Sync,
+    done: impl Fn(Vec<O>) -> T + Sync,
+) -> Vec<T> {
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    use std::sync::Mutex;
+    struct Run<'a, R, M, S, O, T> {
+        run: &'a R,
+        /// The first pass: taken once, by the thread that does it.
+        taken: AtomicBool,
+        /// Its items not yet through the second pass, in order.
+        waiting: Mutex<std::collections::VecDeque<M>>,
+        /// The second pass's state (made by the first thread to do some of it) and what
+        /// it has made.
+        second: Mutex<(Option<S>, Vec<O>)>,
+        out: Mutex<Option<T>>,
+        done: AtomicBool,
+    }
+    let runs: Vec<Run<R, M, S, O, T>> =
+        runs.iter().map(|run| Run { run, taken: AtomicBool::new(false), waiting: Mutex::default(), second: Mutex::new((None, Vec::with_capacity(len(run)))), out: Mutex::new(None), done: AtomicBool::new(false) }).collect();
+    // Run `i`'s second pass, as far as its items have come, unless another thread is on
+    // it; whether it did any.
+    let second_of = |i: usize| -> bool {
+        let run = &runs[i];
+        let Ok(mut pass) = run.second.try_lock() else { return false };
+        let (state, made) = &mut *pass;
+        let before = made.len();
+        // (The lock on the waiting items is let go before each is worked on.)
+        while let Some(item) = { let mut waiting = run.waiting.lock().unwrap(); waiting.pop_front() } {
+            made.push(second(state.get_or_insert_with(&second_new), item));
+        }
+        if made.len() == len(run.run) && !run.done.load(Relaxed) {
+            *state = None;
+            *run.out.lock().unwrap() = Some(done(std::mem::take(made)));
+            run.done.store(true, Relaxed);
+            return true;
+        }
+        made.len() > before
+    };
+    let work = |mine: usize| {
+        let from_mine = || (0..runs.len()).map(|k| (mine + k) % runs.len());
+        loop {
+            // A run nobody has taken, this thread's own first: its first pass.
+            if let Some(run) = from_mine().map(|i| &runs[i]).find(|run| !run.taken.swap(true, Relaxed)) {
+                first(run.run, &mut |item| run.waiting.lock().unwrap().push_back(item));
+                continue;
+            }
+            // Else the second passes that have items waiting and no thread on them.
+            if from_mine().filter(|&i| !runs[i].done.load(Relaxed)).fold(false, |some, i| second_of(i) | some) {
+                continue;
+            }
+            if runs.iter().all(|run| run.done.load(Relaxed)) {
+                break;
+            }
+            // (Every pass has a thread on it and nothing waits: soon something will.)
+            std::thread::sleep(std::time::Duration::from_micros(20));
+        }
+    };
+    std::thread::scope(|sc| {
+        for mine in 1..threads {
+            let work = &work;
+            sc.spawn(move || work(mine));
+        }
+        work(0);
+    });
+    runs.into_iter().map(|run| run.out.into_inner().unwrap().expect("every run is done")).collect()
 }
 
 /// How a render's parameter reads and its framebuffer writes meet in VRAM, two 4 MB
@@ -1503,6 +1585,58 @@ pub fn done_at_rate(w: &Work, start: u64, reading: impl Fn(u64) -> bool, rate: f
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The runs' passes on several threads give what one thread gives: each run's items
+    /// through its second pass in order, with the run's own state, the runs in order.
+    #[test]
+    fn two_passes_on_threads_are_the_passes_in_order() {
+        for (seed, threads) in (0..300u64).zip([2, 3, 5, 8, 16].into_iter().cycle()) {
+            let mut x = seed * 0x9E37_79B9_7F4A_7C15 + 1;
+            let mut next = move || {
+                x ^= x << 13;
+                x ^= x >> 7;
+                x ^= x << 17;
+                x
+            };
+            // (Runs of 0 to 20 items; most seeds more runs than threads, some fewer.)
+            let runs: Vec<Vec<u64>> = (0..1 + next() % 40).map(|_| (0..next() % 21).map(|_| next()).collect()).collect();
+            let item = |run: &Vec<u64>, k: usize| run[k].rotate_left(k as u32) ^ run.len() as u64;
+            let step = |state: &mut u64, item: u64| {
+                *state = state.wrapping_mul(0x100_0000_01B3) ^ item;
+                *state
+            };
+            let want: Vec<(usize, Vec<u64>)> = runs
+                .iter()
+                .map(|run| {
+                    let mut state = 7;
+                    (run.len(), (0..run.len()).map(|k| step(&mut state, item(run, k))).collect())
+                })
+                .collect();
+            let got = in_two_passes(
+                &runs,
+                threads,
+                |run| run.len(),
+                |run, out| {
+                    for k in 0..run.len() {
+                        // (Some first passes slower than their second, some faster.)
+                        if (run[k] ^ seed) % 7 == 0 {
+                            std::thread::yield_now();
+                        }
+                        out(item(run, k));
+                    }
+                },
+                || 7u64,
+                |state, item| {
+                    if item % 5 == 0 {
+                        std::thread::yield_now();
+                    }
+                    step(state, item)
+                },
+                |made| (made.len(), made),
+            );
+            assert_eq!(got, want, "seed {seed}, {threads} threads");
+        }
+    }
 
     #[test]
     fn mip_level_is_the_exponent_of_k_w_squared() {

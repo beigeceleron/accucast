@@ -2,10 +2,25 @@
 // punch-through polygons depth-tested into a 1/w buffer, its translucent polygons tested
 // against that.
 
-/// [`features`] for a run of tiles: rasterised per pixel ([`tile_pixels`], what
-/// [`COSTS`] is fitted to).
-fn tiles_of(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f64, h: f64, two_vol: bool, steady: bool) -> Vec<TileFeatures> {
-    tile_pixels(vram, cfg, regions, write, h, two_vol, steady)
+/// What a run of tiles is counted with: the render's VRAM and registers' settings.
+#[derive(Clone, Copy)]
+struct Scene<'a> {
+    vram: &'a Vram,
+    cfg: &'a Config,
+    /// A tile's framebuffer write.
+    write: f64,
+    /// Where a pixel's centre is in it.
+    h: f64,
+    two_vol: bool,
+    /// Each entry's texel reads with the tile repeated too, for the tiles' steady times.
+    steady: bool,
+}
+
+/// [`features`] for a run of tiles: rasterised per pixel ([`Pixels`], what [`COSTS`] is
+/// fitted to), then their texel reads ([`Texels`]), a tile after the other.
+fn tiles_of(scene: Scene, regions: &[objlist::Region]) -> Vec<TileFeatures> {
+    let (mut pixels, mut texels) = (Pixels::new(scene), Texels::new(scene));
+    regions.iter().map(|reg| texels.tile(pixels.tile(reg))).collect()
 }
 
 /// The pixels of tile (`bx`, `by`) whose centres (`h` in) are inside a triangle, a row's
@@ -409,32 +424,119 @@ struct Shown {
     crowd: f32,
 }
 
-/// (`steady`: each entry's texel reads with the tile repeated too, for the tiles' steady
-/// times.)
-fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f64, h: f64, two_vol: bool, steady: bool) -> Vec<TileFeatures> {
-    let mut tiles = Vec::with_capacity(regions.len());
-    // The TSP's texture cache from tile to tile, and each tile's runs of textured pixels
-    // in the order it shades them: the opaque pass's, the translucent ones'.
-    let mut tex_cache = TexCache::default();
-    let mut alone = TexCache::default();
-    let vram_bytes = vram.as_bytes();
-    let (mut spans, mut tr_spans): (Vec<TexSpan>, Vec<TexSpan>) = (Vec::new(), Vec::new());
-    let (mut rank, mut vis_at): (Vec<u32>, Vec<u16>) = (Vec::new(), Vec::new());
-    let crowd_of: [f32; 33] = std::array::from_fn(|m| crowding(m as u32));
-    // (A tile's primitives' pixels, the order the rows meet them, the entries that show.)
-    let (mut px_of, mut order, mut of_entry): (Vec<u32>, Vec<u32>, Vec<Shown>) = (Vec::new(), Vec::new(), Vec::new());
-    let mut index: std::collections::HashMap<objlist::Source, u32, FastHash> = Default::default();
-    let mut shapes: Vec<Shape> = Vec::new();
-    let mut scatter: std::collections::HashMap<u32, f32, FastHash> = Default::default();
-    let bg_poly = cfg.background(vram);
-    let bg = bg_poly.verts[0].z as f64;
-    // (The background plane textured: its pixels' samples as an entry's.)
-    let bg_samp = Shape::of(&bg_poly, vram, &mut scatter, cfg).samp;
-    let mut entries_of: Vec<(u32, Vec<u32>)> = Vec::new();
-    // The textures the tile before used, and this one's.
-    let (mut prev_tex, mut cur_tex): (Vec<u32>, Vec<u32>) = (Vec::new(), Vec::new());
-    for reg in regions {
-        std::mem::swap(&mut prev_tex, &mut cur_tex);
+/// A run of tiles' pixel pass: what it keeps from tile to tile (the polygons' shapes, the
+/// textures the tile before used) and its working space.
+struct Pixels<'a> {
+    scene: Scene<'a>,
+    rank: Vec<u32>,
+    vis_at: Vec<u16>,
+    crowd_of: [f32; 33],
+    /// (A tile's primitives' pixels, the order the rows meet them, the entries that show.)
+    px_of: Vec<u32>,
+    order: Vec<u32>,
+    of_entry: Vec<Shown>,
+    index: std::collections::HashMap<objlist::Source, u32, FastHash>,
+    shapes: Vec<Shape>,
+    scatter: std::collections::HashMap<u32, f32, FastHash>,
+    /// The background plane's depth, and its texture's reads if it has one (its pixels'
+    /// samples as an entry's).
+    bg: f64,
+    bg_samp: Option<Sampler>,
+    entries_of: Vec<(u32, Vec<u32>)>,
+    /// The textures the tile before used, and this one's.
+    prev_tex: Vec<u32>,
+    cur_tex: Vec<u32>,
+}
+
+/// A tile after its pixel pass: its features but for its entries' texel reads, and what
+/// the texture pass ([`Texels::tile`]) reads them from: its runs of textured pixels in
+/// the order the TSP shades them (the opaque pass's, the translucent ones'), each one's
+/// sampler by its place in `samplers`, and where the tile's first pixel's centre is.
+struct Shaded {
+    f: TileFeatures,
+    spans: Vec<TexSpan>,
+    tr_spans: Vec<TexSpan>,
+    samplers: Vec<Sampler>,
+    origin: (f64, f64),
+}
+
+/// A run of tiles' texture pass: the TSP's texture cache from tile to tile.
+struct Texels<'a> {
+    scene: Scene<'a>,
+    bg_samp: Option<Sampler>,
+    cache: TexCache,
+    alone: TexCache,
+}
+
+impl<'a> Texels<'a> {
+    fn new(scene: Scene<'a>) -> Self {
+        let bg_samp = Shape::of(&scene.cfg.background(scene.vram), scene.vram, &mut Default::default(), scene.cfg).samp;
+        Texels { scene, bg_samp, cache: TexCache::default(), alone: TexCache::default() }
+    }
+
+    /// The run's next tile: its entries' texel reads the cache does not have.
+    fn tile(&mut self, tile: Shaded) -> TileFeatures {
+        let Shaded { mut f, spans, tr_spans, samplers, origin } = tile;
+        if !spans.is_empty() || !tr_spans.is_empty() {
+            let (vram, texel_center) = (self.scene.vram.as_bytes(), self.scene.cfg.texel_center);
+            let bg_s = self.bg_samp.as_ref();
+            let (mut n_op, mut n_tr) = (vec![[0f32; 3]; f.vis_op.len()], vec![[0f32; 3]; f.vis_tr.len()]);
+            tex_spans(&spans, &samplers, bg_s, &mut self.cache, vram, texel_center, origin, 0.0, &mut n_op);
+            tex_spans(&tr_spans, &samplers, bg_s, &mut self.cache, vram, texel_center, origin, TR_SLACK, &mut n_tr);
+            for (e, n) in f.vis_op.iter_mut().zip(&n_op).chain(f.vis_tr.iter_mut().zip(&n_tr)) {
+                e.tex_n = *n;
+            }
+            if self.scene.steady {
+                // (The tile after itself: once to fill the cache, once counted.)
+                self.alone.clear();
+                for counted in [false, true] {
+                    let (mut s_op, mut s_tr) = (vec![[0f32; 3]; f.vis_op.len()], vec![[0f32; 3]; f.vis_tr.len()]);
+                    tex_spans(&spans, &samplers, bg_s, &mut self.alone, vram, texel_center, origin, 0.0, &mut s_op);
+                    tex_spans(&tr_spans, &samplers, bg_s, &mut self.alone, vram, texel_center, origin, TR_SLACK, &mut s_tr);
+                    if counted {
+                        for (e, n) in f.vis_op.iter_mut().zip(&s_op).chain(f.vis_tr.iter_mut().zip(&s_tr)) {
+                            e.tex_s = *n;
+                        }
+                    }
+                }
+            }
+        }
+        f
+    }
+}
+
+impl<'a> Pixels<'a> {
+    fn new(scene: Scene<'a>) -> Self {
+        let mut scatter = Default::default();
+        let bg_poly = scene.cfg.background(scene.vram);
+        let bg_samp = Shape::of(&bg_poly, scene.vram, &mut scatter, scene.cfg).samp;
+        Pixels {
+            scene,
+            rank: Vec::new(),
+            vis_at: Vec::new(),
+            crowd_of: std::array::from_fn(|m| crowding(m as u32)),
+            px_of: Vec::new(),
+            order: Vec::new(),
+            of_entry: Vec::new(),
+            index: Default::default(),
+            shapes: Vec::new(),
+            scatter,
+            bg: bg_poly.verts[0].z as f64,
+            bg_samp,
+            entries_of: Vec::new(),
+            prev_tex: Vec::new(),
+            cur_tex: Vec::new(),
+        }
+    }
+
+    /// The run's next tile.
+    fn tile(&mut self, reg: &objlist::Region) -> Shaded {
+        let Pixels { scene, rank, vis_at, crowd_of, px_of, order, of_entry, index, shapes, scatter, bg, bg_samp, entries_of, prev_tex, cur_tex } = self;
+        let Scene { vram, cfg, write, h, two_vol, .. } = *scene;
+        let (bg, bg_samp) = (*bg, &*bg_samp);
+        let (mut spans, mut tr_spans): (Vec<TexSpan>, Vec<TexSpan>) = (Vec::new(), Vec::new());
+        {
+        std::mem::swap(prev_tex, cur_tex);
         cur_tex.clear();
         let mut t = Tile { isp: ISP_TILE, tsp: TSP_OPAQUE, mem: write, tr: 0, pt: 0 };
         let mut f = TileFeatures::default();
@@ -451,7 +553,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                 }
                 // The tile's rows the triangle's box reaches.
                 let i = *index.entry(src).or_insert_with(|| {
-                    shapes.push(Shape::of(&read(), vram, &mut scatter, cfg));
+                    shapes.push(Shape::of(&read(), vram, scatter, cfg));
                     shapes.len() as u32 - 1
                 });
                 let p = &shapes[i as usize];
@@ -478,8 +580,6 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         // Each primitive's shape if it is textured (the background's and the rest
         // `u32::MAX`).
         let mut prim_shape: Vec<u32> = vec![u32::MAX];
-        spans.clear();
-        tr_spans.clear();
         // Each opaque or punch-through entry's vertices (the background's 3), its
         // parameters' address and cache-bypass bit, and its first primitive's tag.
         let mut op_verts: Vec<u8> = vec![3];
@@ -502,7 +602,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
             entries_of.clear();
             objlist::for_each(vram, ol, cfg.param_base, two_vol, |src, read| {
                 let i = *index.entry(src).or_insert_with(|| {
-                    shapes.push(Shape::of(&read(), vram, &mut scatter, cfg));
+                    shapes.push(Shape::of(&read(), vram, scatter, cfg));
                     shapes.len() as u32 - 1
                 });
                 tris += 1;
@@ -515,7 +615,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                     }
                 }
             });
-            for (addr, tri_shapes) in &entries_of {
+            for (addr, tri_shapes) in entries_of.iter() {
                 let inside = tri_shapes.iter().any(|&i| reaches_inside(&shapes[i as usize], bx, by));
                 if inside {
                     f.isp_entries += 1;
@@ -771,7 +871,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                     e.crowd += crowd;
                 }
             }
-            for &o in &order {
+            for &o in order.iter() {
                 let at = prim_entry[o as usize] as usize;
                 let e = &mut of_entry[at];
                 e.prims += 1;
@@ -787,7 +887,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
             }
             vis_at.clear();
             vis_at.resize(op_shapes.len() + 1, 0);
-            for &o in &order {
+            for &o in order.iter() {
                 let e = prim_entry[o as usize] as usize;
                 let shown = std::mem::take(&mut of_entry[e]);
                 if shown.prims > 0 {
@@ -814,30 +914,21 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
             }
             spans.sort_by_key(|sp| sp.order);
         }
-        // The texel reads the TSP's cache does not have, each entry's.
-        if !spans.is_empty() || !tr_spans.is_empty() {
-            let origin = (bx + h, by + h);
-            let bg_s = bg_samp.as_ref();
-            let (mut n_op, mut n_tr) = (vec![[0f32; 3]; f.vis_op.len()], vec![[0f32; 3]; f.vis_tr.len()]);
-            tex_spans(&spans, &shapes, bg_s, &mut tex_cache, vram_bytes, cfg.texel_center, origin, 0.0, &mut n_op);
-            tex_spans(&tr_spans, &shapes, bg_s, &mut tex_cache, vram_bytes, cfg.texel_center, origin, TR_SLACK, &mut n_tr);
-            for (e, n) in f.vis_op.iter_mut().zip(&n_op).chain(f.vis_tr.iter_mut().zip(&n_tr)) {
-                e.tex_n = *n;
-            }
-            if steady {
-                // (The tile after itself: once to fill the cache, once counted.)
-                alone.clear();
-                for counted in [false, true] {
-                    let (mut s_op, mut s_tr) = (vec![[0f32; 3]; f.vis_op.len()], vec![[0f32; 3]; f.vis_tr.len()]);
-                    tex_spans(&spans, &shapes, bg_s, &mut alone, vram_bytes, cfg.texel_center, origin, 0.0, &mut s_op);
-                    tex_spans(&tr_spans, &shapes, bg_s, &mut alone, vram_bytes, cfg.texel_center, origin, TR_SLACK, &mut s_tr);
-                    if counted {
-                        for (e, n) in f.vis_op.iter_mut().zip(&s_op).chain(f.vis_tr.iter_mut().zip(&s_tr)) {
-                            e.tex_s = *n;
-                        }
-                    }
+        // The samplers of the runs of textured pixels, for the texture pass: each run's by
+        // its place among them (a primitive's runs are together).
+        let mut samplers: Vec<Sampler> = Vec::new();
+        let mut last = (u32::MAX, u32::MAX);
+        for sp in spans.iter_mut().chain(tr_spans.iter_mut()).filter(|sp| sp.shape != u32::MAX) {
+            if sp.shape != last.0 {
+                last = (sp.shape, NO_SAMPLER);
+                if let Some(s) = &shapes[sp.shape as usize].samp {
+                    // (Its planes set up here, once for the run's tiles.)
+                    s.planes();
+                    samplers.push(s.clone());
+                    last.1 = samplers.len() as u32 - 1;
                 }
             }
+            sp.shape = last.1;
         }
         // The background, where it shows, is a surface too.
         f.vis_entries += (shows[0] >= VIS_PIXELS) as u32;
@@ -884,10 +975,14 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         t.pt = pt_layers;
         f.tile = t;
         f.extra_tris = tris - entries;
-        tiles.push(f);
+        Shaded { f, spans, tr_spans, samplers, origin: (bx + h, by + h) }
+        }
     }
-    tiles
 }
+
+/// A run of textured pixels whose primitive has no sampler (none is made: only a
+/// textured primitive's pixels are a run): its place in [`Shaded::samplers`], past them.
+const NO_SAMPLER: u32 = u32::MAX - 1;
 
 #[cfg(test)]
 mod px_tests {

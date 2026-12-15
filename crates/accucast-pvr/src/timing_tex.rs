@@ -355,7 +355,8 @@ const ROW_AHEAD: f32 = 0.1;
 
 /// A run of one primitive's pixels in a tile's row, to shade: its place in the TSP's
 /// order (the visible entry, then the primitive), its shape (`u32::MAX`: the
-/// background), row and columns.
+/// background; for the texture pass its sampler's place in [`Shaded::samplers`]), row
+/// and columns.
 #[derive(Clone, Copy)]
 struct TexSpan {
     order: u32,
@@ -368,13 +369,13 @@ struct TexSpan {
 
 /// The spans' texel reads through `cache`, in order: each visible entry's rounds and
 /// row changes added to `counts` (by `TexSpan::ent`).
-fn tex_spans(spans: &[TexSpan], shapes: &[Shape], bg: Option<&Sampler>, cache: &mut TexCache, vram: &[u8], texel_center: bool, origin: (f64, f64), slack: f32, counts: &mut [[f32; 3]]) {
+fn tex_spans(spans: &[TexSpan], samplers: &[Sampler], bg: Option<&Sampler>, cache: &mut TexCache, vram: &[u8], texel_center: bool, origin: (f64, f64), slack: f32, counts: &mut [[f32; 3]]) {
     // (The time the pixels so far have left a read to hide in.)
     let mut credit = 0.0f32;
     // (The part of a row change the pixels since the last read have let open ahead.)
     let mut ahead = 0.0f32;
     for sp in spans {
-        let Some(s) = (if sp.shape == u32::MAX { bg } else { shapes[sp.shape as usize].samp.as_ref() }) else { continue };
+        let Some(s) = (if sp.shape == u32::MAX { bg } else { samplers.get(sp.shape as usize) }) else { continue };
         let Planes { hz, hu, hv, .. } = s.planes();
         let y = origin.1 + sp.row as f64;
         let x0 = origin.0 + sp.c0 as f64;
