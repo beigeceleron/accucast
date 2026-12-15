@@ -205,3 +205,22 @@ pub(crate) fn write_wav(path: &std::path::Path, samples: &[[i16; 2]]) -> Result<
     }
     std::fs::write(path, out).with_context(|| format!("writing {}", path.display()))
 }
+
+/// Say what the program touched that has no behaviour: on-chip registers, and the first
+/// unmapped accesses.
+pub(crate) fn say_unmodelled(m: &mut Machine<System>) {
+    let touched = &m.bus.mem.touched;
+    if !touched.is_empty() {
+        say!("on-chip registers without behaviour ({}):", touched.len());
+        for (a, t) in touched {
+            say!("  {a:08x} reads {:>8} writes {:>6} last {:08x}", t.reads, t.writes, t.last_write);
+        }
+    }
+    let un = &m.mem().dc.unmapped;
+    if !un.is_empty() {
+        say!("unmapped accesses (first {}):", un.len());
+        for (a, k) in un {
+            say!("  {a:08x} {k:?}");
+        }
+    }
+}
