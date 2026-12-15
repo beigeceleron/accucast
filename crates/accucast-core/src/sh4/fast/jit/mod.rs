@@ -855,7 +855,8 @@ host_fn! {
 /// [`FastCore::one`] and the helper after it do for the instruction. 0: done, generated
 /// code goes on (its record at the issue cycle, the clock with any wait after it, and out
 /// if `bail` is set); 2: nothing done, the helper's (anything else, and the block's last
-/// instruction, whose wait the way out's time would not see).
+/// instruction, whose wait the way out's time would not see, unless the way out after it
+/// can be one that has the bus told already: [`TAIL`]).
 pub(super) fn pref_slow<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off: u32, end: u32) -> u32 {
     let r = pref_slow_step::<P>(ctx, what, a, si, off, end);
     // SAFETY: as in `helper`.
@@ -872,7 +873,7 @@ fn pref_slow_step<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off:
     let (core, cpu, bus, q, n) = unsafe { (&mut *c.core, &mut *c.cpu, &mut *c.bus, &mut *c.q, &mut *c.n) };
     let (i, len, last, _) = site_of(what);
     // (With translation on a store queue goes where the UTLB says: the helper's.)
-    if last != 0 || (bus.mmu_on() && sq::contains(a)) {
+    if (last != 0 && what & TAIL == 0) || (bus.mmu_on() && sq::contains(a)) {
         return 2;
     }
     if !sq::contains(a) {
@@ -895,6 +896,16 @@ fn pref_slow_step<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32, off:
     // (With the ways' counts still in rbp: their instructions and steps.)
     let (instrs, steps) = pending(c.pend);
     cpu.insns = c.run.insns0 + instrs + i as u64 + 1;
+    if last != 0 {
+        // The block is over (as in `mem_slow`): after a flush that wrote outside memory
+        // the step boundary's check is Rust's, at the clock the block's way out leaves.
+        if bus.mem.io_writes() != q.io {
+            c.deadline = 0;
+        } else if c.deadline != 0 {
+            c.deadline = c.chain_deadline(q, pending(c.pend).1);
+        }
+        return 0;
+    }
     // A flush that wrote outside memory: the step boundary's check, as the helper makes it.
     if bus.mem.io_writes() != q.io {
         c.run.io = true;
@@ -1066,7 +1077,7 @@ fn mem_form(op: Op, pc: u32, mode: u32) -> Option<Mem> {
 fn fpu_direct_op(op: Op) -> bool {
     matches!(
         op,
-        Op::Fpu { op: FOp::Fadd | FOp::Fsub | FOp::Fmul | FOp::Fdiv | FOp::Fsqrt | FOp::Fmac | FOp::FcmpEq | FOp::FcmpGt | FOp::Fipr | FOp::Ftrv | FOp::Float | FOp::Ftrc | FOp::Fsca, .. }
+        Op::Fpu { op: FOp::Fadd | FOp::Fsub | FOp::Fmul | FOp::Fdiv | FOp::Fsqrt | FOp::Fmac | FOp::FcmpEq | FOp::FcmpGt | FOp::Fipr | FOp::Ftrv | FOp::Float | FOp::Ftrc | FOp::Fsca | FOp::Fsrra, .. }
     )
 }
 

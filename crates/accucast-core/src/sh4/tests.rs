@@ -850,9 +850,10 @@ fn fpu_fast_paths_match_the_slow_path() {
         0x7F80_0000, 0xFF80_0000, 0x7FBF_FFFF, 0x7FC0_0000, 0xFFC0_0001, 0x3F80_0000, 0xBF80_0000, 0x3F80_0001,
         0x1F80_0000, 0x5F80_0000, 0x0C80_0000, 0x7300_0000,
     ];
-    let ops = [FOp::Fadd, FOp::Fsub, FOp::Fmul, FOp::Fdiv, FOp::Fsqrt, FOp::Fmac, FOp::FcmpEq, FOp::FcmpGt, FOp::Fipr, FOp::Ftrv, FOp::Float, FOp::Ftrc, FOp::FmovRR, FOp::Fneg, FOp::Fimac];
+    let ops = [FOp::Fadd, FOp::Fsub, FOp::Fmul, FOp::Fdiv, FOp::Fsqrt, FOp::Fmac, FOp::FcmpEq, FOp::FcmpGt, FOp::Fipr, FOp::Ftrv, FOp::Float, FOp::Ftrc, FOp::FmovRR, FOp::Fneg, FOp::Fimac, FOp::Fsca, FOp::Fsrra];
     let mut ram = Ram::new();
     let mut fast = 0;
+    let mut by_op = [0u32; 64];
     for i in 0..std::env::var("FN").ok().and_then(|s| s.parse().ok()).unwrap_or(480_000) {
         let mut c = Cpu::new();
         c.set_sr(sr::MD | if rnd() % 8 == 0 { sr::FD } else { 0 });
@@ -887,6 +888,7 @@ fn fpu_fast_paths_match_the_slow_path() {
         let (n, m) = match op {
             FOp::Fipr => ((rnd() % 4) as u8, (rnd() % 4) as u8),
             FOp::Ftrv => ((rnd() % 4) as u8, 0),
+            FOp::Fsca => ((rnd() % 8) as u8 * 2, 0),
             _ => ((rnd() % 16) as u8, (rnd() % 16) as u8),
         };
         let mut probe = c.clone();
@@ -896,12 +898,14 @@ fn fpu_fast_paths_match_the_slow_path() {
         let state = |c: &Cpu| (c.fp, c.fpscr, c.sr, c.fpul, c.fp_denormal.get());
         assert_eq!(format!("{ra:?}"), format!("{rb:?}"), "case {i} {op:?} {n} {m}");
         assert_eq!(state(&a), state(&c), "case {i} {op:?} {n} {m}: fpscr {:08x} before {:?}", c.fpscr, probe.fp);
-        if matches!(op, FOp::Fadd | FOp::Fsub | FOp::Fmul | FOp::Fdiv | FOp::Fsqrt | FOp::Fmac | FOp::FcmpEq | FOp::FcmpGt | FOp::Fipr | FOp::Ftrv | FOp::Float | FOp::Ftrc) && probe.fast_fpu(op, n, m) {
+        if matches!(op, FOp::Fadd | FOp::Fsub | FOp::Fmul | FOp::Fdiv | FOp::Fsqrt | FOp::Fmac | FOp::FcmpEq | FOp::FcmpGt | FOp::Fipr | FOp::Ftrv | FOp::Float | FOp::Ftrc | FOp::Fsca | FOp::Fsrra) && probe.fast_fpu(op, n, m) {
+            by_op[op as usize] += 1;
             fast += 1;
         }
     }
     // Off x86_64 there is no host path (`host_arith`), only the soft one: ~30,000 of the default run.
     let floor = if cfg!(target_arch = "x86_64") { 100_000 } else { 20_000 };
     assert!(fast > floor, "the fast paths ran {fast} times");
+    assert!(by_op[FOp::Fsca as usize] > 1000 && by_op[FOp::Fsrra as usize] > 1000, "FSCA's and FSRRA's fast paths ran {} and {} times", by_op[FOp::Fsca as usize], by_op[FOp::Fsrra as usize]);
 }
 

@@ -991,7 +991,7 @@ impl Cpu {
             | FOp::Frchg
             | FOp::Fschg
             | FOp::Fimac => return self.exec_fpu_inner(bus, op, n, m),
-            FOp::Fadd | FOp::Fsub | FOp::Fmul | FOp::Fdiv | FOp::Fsqrt | FOp::Fmac | FOp::FcmpEq | FOp::FcmpGt | FOp::Fipr | FOp::Ftrv | FOp::Float | FOp::Ftrc
+            FOp::Fadd | FOp::Fsub | FOp::Fmul | FOp::Fdiv | FOp::Fsqrt | FOp::Fmac | FOp::FcmpEq | FOp::FcmpGt | FOp::Fipr | FOp::Ftrv | FOp::Float | FOp::Ftrc | FOp::Fsca | FOp::Fsrra
                 if self.fast_fpu(op, n, m) =>
             {
                 return Ok(());
@@ -1015,6 +1015,18 @@ impl Cpu {
             self.set_frb(n, fsca_sin(a, rz));
             self.set_frb(n + 1, fsca_sin(a.wrapping_add(0x4000), rz));
             self.fpscr = (self.fpscr & !(0x3F << 12)) | FI << 12 | FI << 2 | (self.fpscr & (0x1F << 2));
+            return true;
+        }
+        // FSRRA of a positive normal (single precision): the console's tables' result,
+        // always inexact (the full path's status for it; any other operand is the full
+        // path's to sort out).
+        if op == FOp::Fsrra && self.fpscr & fpscr::PR == 0 {
+            let a = self.frb(n);
+            if !(0x0080_0000..=0x7F7F_FFFF).contains(&a) {
+                return false;
+            }
+            self.set_frb(n, fsrra(a, self.fpscr & fpscr::RM != 0));
+            self.fpscr = (self.fpscr & !(0x3F << 12)) | FI << 12 | FI << 2;
             return true;
         }
         // Single precision is cheaper in software than through MXCSR (FADD 26 ns against

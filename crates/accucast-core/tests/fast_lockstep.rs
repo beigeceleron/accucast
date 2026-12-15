@@ -399,11 +399,14 @@ impl Gen {
 
     /// Exactly one instruction that may sit in a delay slot: an ALU operation, a load or
     /// store of a single-instruction form (misaligned ones raise in the slot), an FMOV,
-    /// or a read of PR.
+    /// a read of PR, or a PREF (of a store queue, which flushes it, or of a line of RAM:
+    /// a block's last instruction that can wait).
     fn slot(&mut self) {
         let (p, d) = (self.p(), self.d());
         let disp = self.r.below(16) as u16;
-        let w = match self.r.below(10) {
+        let w = match self.r.below(12) {
+            10 => 0x0A83,
+            11 => 0x0083 | p << 8,
             0..=4 => return self.alu(),
             5 => match self.r.below(6) {
                 k @ 0..=2 => [0x2000, 0x2001, 0x2002][k as usize] | p << 8 | d << 4,
@@ -619,7 +622,14 @@ impl Gen {
                 self.emit(v);
                 let v = [0x8900, 0x8B00, 0x8D00, 0x8F00][self.r.below(4) as usize] | skip;
                 self.emit(v);
-                for _ in 0..skip + 1 {
+                // (A delayed branch's slot is the first of these: a PREF there now and then.)
+                if v & 0x0400 != 0 && self.r.chance(25) {
+                    let w = if self.r.below(2) == 0 { 0x0A83 } else { 0x0083 | self.p() << 8 };
+                    self.emit(w);
+                } else {
+                    self.alu();
+                }
+                for _ in 0..skip {
                     self.alu();
                 }
             }

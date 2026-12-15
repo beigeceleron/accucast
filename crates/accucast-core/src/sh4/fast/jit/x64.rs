@@ -1598,7 +1598,10 @@ fn mem_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, f: &Mem, i: usize, last: boo
 /// PREF: nothing to do for a line already in the cache (the usual case in a loop
 /// that prefetches ahead); a store queue's flush and a miss in RAM by [`pref_slow`]; the
 /// helper's otherwise.
-fn pref_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, n: u8, i: usize, last: bool, s: &Sched, helper: usize, exits: &mut Vec<usize>) {
+/// (The block's last instruction, as a memory access there: with a way out of its own
+/// beside the path for when [`pref_slow`] has done it, `tail`.)
+#[allow(clippy::too_many_arguments)]
+fn pref_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, n: u8, i: usize, last: bool, s: &Sched, helper: usize, exits: &mut Vec<usize>, tail: Option<&Tail>, links: &mut Vec<LocalLink>) {
     if (s.xmask | s.noacc) >> i & 1 != 0 {
         a.call_helper::<P>(i, helper, exits);
         return;
@@ -1623,7 +1626,7 @@ fn pref_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, n: u8, i: usize, last: bool
     c.set_base::<P>();
     c.st(true, R12, offset_of!(Ctx<P>, pend) as i32, RBP);
     c.b(&[0x4C, 0x89, 0xE7, 0xBE]);
-    c.d32(site(i, s, last, false));
+    c.d32(site(i, s, last, false) | if tail.is_some() { TAIL } else { 0 });
     c.b(&[0x89, 0xC2, 0xB9]);
     c.d32(c.2);
     c.b(&[0x41, 0xB8]);
@@ -1638,15 +1641,27 @@ fn pref_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, n: u8, i: usize, last: bool
     c.flush_hist();
     c.ld(true, R14, R12, run_off::<P>(offset_of!(Run, base)));
     c.ins(true, &[0x03], R14, Rm::M(R12, run_off::<P>(offset_of!(Run, held))), &[]);
-    if !last {
-        c.alu_m(true, 7, R12, offset_of!(Ctx<P>, bail) as i32, 0);
-        let on = c.jcc(CC_E);
-        c.st(true, R12, offset_of!(Ctx<P>, ring) as i32, R13);
-        c.mov_imm(EAX, INTERPRET);
-        cexits.push(c.jmp());
-        c.patch(on);
+    match tail {
+        // The block's last instruction, done: its way out from here ([`Tail`]).
+        Some(t) => {
+            if t.taken {
+                c.mov_mi8(R12, run_off::<P>(offset_of!(Run, taken)), 0);
+            }
+            exit::<P>(c, t.w, None, t.next, t.fetch, t.k, t.steps, links);
+            links.last_mut().expect("the way out").cold = true;
+        }
+        None => {
+            if !last {
+                c.alu_m(true, 7, R12, offset_of!(Ctx<P>, bail) as i32, 0);
+                let on = c.jcc(CC_E);
+                c.st(true, R12, offset_of!(Ctx<P>, ring) as i32, R13);
+                c.mov_imm(EAX, INTERPRET);
+                cexits.push(c.jmp());
+                c.patch(on);
+            }
+            back.push((c.jmp(), cont));
+        }
     }
-    back.push((c.jmp(), cont));
     c.patch(declined);
     c.call_helper::<P>(i, helper, cexits);
     back.push((c.jmp(), cont));
@@ -2259,7 +2274,7 @@ fn slot<P: PhysMem>(a: &mut Asm, cold: &mut Cold, b: &Block, s: &Sched, j: usize
     }
     match (mem_form(b.ops[j], pc, mode), b.ops[j]) {
         (Some(f), _) => mem_op::<P>(a, cold, &f, j, true, s, helper, exits, Some(tail), links),
-        (None, Op::Pref { n }) => pref_op::<P>(a, cold, n, j, true, s, helper, exits),
+        (None, Op::Pref { n }) => pref_op::<P>(a, cold, n, j, true, s, helper, exits, Some(tail), links),
         (None, op) if fpu_direct_op(op) => fpu_op::<P>(a, cold, b.words[j], mode, j, s, helper, exits),
         (None, op) if pure_op(op) => {
             count(a, s.off[j]);
@@ -2544,7 +2559,8 @@ pub(crate) fn compile<P: PhysMem>(code: &mut Code, b: &Block, s: &Sched, si: usi
             fpu_op::<P>(&mut a, &mut cold, b.words[i], mode, i, s, helper, &mut exits);
         } else if let Op::Pref { n } = b.ops[i] {
             marks.push((a.0.len(), "pref".to_string()));
-            pref_op::<P>(&mut a, &mut cold, n, i, b.br.is_none() && i + 1 == b.ops.len(), s, helper, &mut exits);
+            let last = b.br.is_none() && i + 1 == b.ops.len();
+            pref_op::<P>(&mut a, &mut cold, n, i, last, s, helper, &mut exits, tail.as_ref().filter(|_| last), &mut links);
         } else if let Some((kind, n)) = match b.ops[i] {
             Op::Movca { n } => Some((0, n)),
             Op::Ocbi { n } => Some((1, n)),
