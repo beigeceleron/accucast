@@ -396,14 +396,15 @@ fn dot4(a: [f32; 4], b: [f32; 4], rz: bool) -> f32 {
     round(sum as f64 * f64::from_bits(((ee - 26 + 1023) as u64) << 52))
 }
 
-/// [`Cpu::dot_row`]'s result for the usual row, rounding to nearest: every operand normal
+/// [`Cpu::dot_row`]'s result for the usual row, rounded to nearest or (`rz`, FPSCR.RM = 1)
+/// toward zero: every operand normal
 /// or zero, the sum zero or not below the smallest normal, the result normal or zero. (Its
 /// one exception is inexact, always: `dot_sum`.) The same steps as `dot_row`, `dot_sum`
 /// and [`dot4`] take for such a row, without their looks at the operands for everything
 /// else, and with no branch that the operands' signs or sizes decide (a matrix times a
 /// vector has them at random); `None` leaves the row to them.
 #[inline]
-fn dot_usual(x: &[f32; 4], y: &[f32; 4]) -> Option<f32> {
+fn dot_usual(x: &[f32; 4], y: &[f32; 4], rz: bool) -> Option<f32> {
     let (sum, ee) = dot_terms(x, y)?;
     if ee == i32::MIN {
         // No product but zeros: their plain sum, as `dot4` forms it.
@@ -423,7 +424,10 @@ fn dot_usual(x: &[f32; 4], y: &[f32; 4]) -> Option<f32> {
     if sum == 0 {
         return Some(0.0);
     }
-    let r = (sum as f64 * f64::from_bits(((ee - 26 + 1023) as u64) << 52)) as f32;
+    // (The sum is exact in a double: the one rounding is this, as `dot4` makes it.)
+    let v = sum as f64 * f64::from_bits(((ee - 26 + 1023) as u64) << 52);
+    let r = v as f32;
+    let r = if rz && r.is_finite() && (r as f64).abs() > v.abs() { toward_zero32(r) } else { r };
     r.is_normal().then_some(r)
 }
 
@@ -528,7 +532,7 @@ fn dot_terms(x: &[f32; 4], y: &[f32; 4]) -> Option<(i64, i32)> {
 /// in `dot_usual`.
 #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
 #[inline]
-fn ftrv_rows(m: &[u32; 16], x: &[u32; 4]) -> Option<[u32; 4]> {
+fn ftrv_rows(m: &[u32; 16], x: &[u32; 4], rz: bool) -> Option<[u32; 4]> {
     use std::arch::x86_64::*;
     // SAFETY: the build has AVX2 (the `cfg`); every load and store is of four words.
     unsafe {
@@ -603,8 +607,19 @@ fn ftrv_rows(m: &[u32; 16], x: &[u32; 4]) -> Option<[u32; 4]> {
         // The sums' low words (each under 2^30) to doubles, times 2^(ee - 26), to singles.
         let lo = _mm256_castsi256_si128(_mm256_permutevar8x32_epi32(sum, _mm256_setr_epi32(0, 2, 4, 6, 0, 2, 4, 6)));
         let scale = _mm256_slli_epi64::<52>(_mm256_add_epi64(_mm256_cvtepi32_epi64(ee), _mm256_set1_epi64x(1023 - 26)));
-        let r = _mm256_cvtpd_ps(_mm256_mul_pd(_mm256_cvtepi32_pd(lo), _mm256_castsi256_pd(scale)));
-        let bits = _mm_castps_si128(r);
+        let v = _mm256_mul_pd(_mm256_cvtepi32_pd(lo), _mm256_castsi256_pd(scale));
+        let r = _mm256_cvtpd_ps(v);
+        let mut bits = _mm_castps_si128(r);
+        if rz {
+            // Toward zero: a single that the rounding to nearest made larger than the sum
+            // is the one before it (its bits less one), as in `dot_usual`. (An infinity,
+            // which is larger too, is not normal either way: turned down below.)
+            let abs = _mm256_castsi256_pd(_mm256_set1_epi64x(i64::MAX));
+            let over = _mm256_castpd_si256(_mm256_cmp_pd::<_CMP_GT_OQ>(_mm256_and_pd(_mm256_cvtps_pd(r), abs), _mm256_and_pd(v, abs)));
+            let over = _mm256_castsi256_si128(_mm256_permutevar8x32_epi32(over, _mm256_setr_epi32(0, 2, 4, 6, 0, 2, 4, 6)));
+            let finite = _mm_cmpgt_epi32(_mm_set1_epi32(0x7F80_0000), _mm_and_si128(bits, _mm_set1_epi32(0x7FFF_FFFF)));
+            bits = _mm_add_epi32(bits, _mm_and_si128(over, finite));
+        }
         // Normal: the exponent field neither 0 nor 255.
         let ex = _mm_and_si128(_mm_srli_epi32::<23>(bits), _mm_set1_epi32(0xFF));
         let not_normal = _mm_or_si128(_mm_cmpeq_epi32(ex, zero), _mm_cmpeq_epi32(ex, _mm_set1_epi32(0xFF)));
@@ -677,8 +692,10 @@ mod dot_tests {
                     (row[0][2], row[1][2], row[0][3], row[1][3]) = (tiny(next()), tiny(next()), tiny(next()), tiny(next()));
                 }
             }
-            cpu.fpscr = if round % 2 == 0 { fpscr::DN } else { 0 };
-            let Some(r) = dot_usual(&row[0], &row[1]) else {
+            // (Rounding to nearest and toward zero, with DN and without.)
+            let rz = round / 2 % 2 == 1;
+            cpu.fpscr = if round % 2 == 0 { fpscr::DN } else { 0 } | if rz { fpscr::RM } else { 0 };
+            let Some(r) = dot_usual(&row[0], &row[1], rz) else {
                 none += 1;
                 continue;
             };
@@ -745,10 +762,12 @@ mod dot_tests {
             }
             let f = |b: u32| f32::from_bits(b);
             let xf = x.map(f);
-            let rows: Vec<Option<f32>> = (0..4).map(|i| dot_usual(&[0, 1, 2, 3].map(|j| f(m[i + 4 * j])), &xf)).collect();
+            // (Rounding to nearest and toward zero in turn.)
+            let rz = round % 2 == 1;
+            let rows: Vec<Option<f32>> = (0..4).map(|i| dot_usual(&[0, 1, 2, 3].map(|j| f(m[i + 4 * j])), &xf, rz)).collect();
             let usual = rows.iter().all(|r| r.is_some());
             all_usual += usual as u32;
-            if let Some(out) = ftrv_rows(&m, &x) {
+            if let Some(out) = ftrv_rows(&m, &x, rz) {
                 both += 1;
                 for i in 0..4 {
                     assert_eq!(Some(out[i]), rows[i].map(f32::to_bits), "row {i}: m {m:08x?} x {x:08x?}");
@@ -998,10 +1017,10 @@ impl Cpu {
             self.fpscr = (self.fpscr & !(0x3F << 12)) | FI << 12 | FI << 2 | (self.fpscr & (0x1F << 2));
             return true;
         }
-        // Single precision rounding to nearest (KOS's mode) is cheaper in software than
-        // through MXCSR (FADD 26 ns against 30-33 on Haswell); the host takes FDIV, FSQRT,
-        // doubles, round to zero, and what the software path declines.
-        let soft = self.fpscr & (fpscr::PR | fpscr::RM) == 0 && !matches!(op, FOp::Fdiv | FOp::Fsqrt);
+        // Single precision is cheaper in software than through MXCSR (FADD 26 ns against
+        // 30-33 on Haswell), rounding to nearest or toward zero; the host takes FDIV,
+        // FSQRT, doubles, and what the software path declines.
+        let soft = self.fpscr & fpscr::PR == 0 && !matches!(op, FOp::Fdiv | FOp::Fsqrt);
         if soft && self.soft_fpu(op, n, m) {
             return true;
         }
@@ -1013,10 +1032,10 @@ impl Cpu {
     }
 
     /// Whether the usual-case paths apply: no FPU exception enabled, the FPU on, single
-    /// precision, rounding to nearest.
+    /// precision (rounding either way).
     #[inline]
     fn usual_mode(&self) -> bool {
-        self.fpscr & (0x1F << 7 | fpscr::PR | fpscr::RM) == 0 && self.sr & sr::FD == 0
+        self.fpscr & (0x1F << 7 | fpscr::PR) == 0 && self.sr & sr::FD == 0
     }
 
     /// FTRV XMTRX,FVn where every row is a usual one ([`dot_usual`]); else nothing is
@@ -1025,11 +1044,12 @@ impl Cpu {
         if !self.usual_mode() {
             return false;
         }
+        let rz = self.fpscr & fpscr::RM != 0;
         #[cfg(all(target_arch = "x86_64", target_feature = "avx2"))]
         {
             let s = self.fr_sel();
             let x = &self.fp[s][4 * n as usize..4 * n as usize + 4];
-            if let Some(out) = ftrv_rows(&self.fp[1 - s], x.try_into().unwrap()) {
+            if let Some(out) = ftrv_rows(&self.fp[1 - s], x.try_into().unwrap(), rz) {
                 self.fp[s][4 * n as usize..4 * n as usize + 4].copy_from_slice(&out);
                 self.fpscr = (self.fpscr & !(0x3F << 12)) | FI << 12 | FI << 2 | (self.fpscr & (0x1F << 2));
                 return true;
@@ -1039,7 +1059,7 @@ impl Cpu {
         let mut out = [0f32; 4];
         for i in 0..4u8 {
             let row = [0u8, 1, 2, 3].map(|j| self.xf(i + 4 * j));
-            let Some(r) = dot_usual(&row, &x) else { return false };
+            let Some(r) = dot_usual(&row, &x, rz) else { return false };
             out[i as usize] = r;
         }
         for i in 0..4u8 {
@@ -1056,16 +1076,23 @@ impl Cpu {
             return false;
         }
         let (x, y) = self.fipr_rows(n, m);
-        let Some(r) = dot_usual(&x, &y) else { return false };
+        let Some(r) = dot_usual(&x, &y, self.fpscr & fpscr::RM != 0) else { return false };
         self.set_fr(n * 4 + 3, r);
         self.fpscr = (self.fpscr & !(0x3F << 12)) | FI << 12 | FI << 2 | (self.fpscr & (0x1F << 2));
         true
     }
 
-    /// The software fast paths, for single precision rounding to nearest.
+    /// The software fast paths, for single precision, rounding to nearest or toward zero
+    /// (FPSCR.RM = 1: the result rounded to nearest, and the single before it if that is
+    /// past the exact result, as [`rz32`] and [`fmac_rz`] have it).
     fn soft_fpu(&mut self, op: FOp, n: u8, m: u8) -> bool {
         // Normal or zero: no denormal handling, no NaN, no infinity.
         let plain = |x: f32| x.is_normal() || x == 0.0;
+        let rz = self.fpscr & fpscr::RM != 0;
+        // `r`, a normal rounded to nearest that the exact result differs from by `d`'s
+        // sign (exact less `r`), in the mode: toward zero it is the single before `r`
+        // where `r` is the larger.
+        let mode = |r: f32, d: f64| if rz && d != 0.0 && (d < 0.0) == (r > 0.0) { toward_zero32(r) } else { r };
         let ex = match op {
             FOp::Fadd | FOp::Fsub | FOp::Fmul => {
                 let (a, b) = (self.fr(n), self.fr(m));
@@ -1080,10 +1107,23 @@ impl Cpu {
                 if !r.is_normal() {
                     return false;
                 }
-                // As `inexact`; a single-precision product is exact in f64.
-                let inx = if op == FOp::Fmul { a as f64 * b as f64 != r as f64 } else { inexact(op, a as f64, b as f64, r as f64) };
+                // The exact result less `r` (zero or not, and its sign): a single-precision
+                // product is exact in f64; a sum's as `inexact` has it.
+                let d = if op == FOp::Fmul {
+                    a as f64 * b as f64 - r as f64
+                } else {
+                    let (a, b) = (a as f64, if op == FOp::Fsub { -(b as f64) } else { b as f64 });
+                    let s = a + b;
+                    let bb = s - a;
+                    (s - r as f64) + ((a - (s - bb)) + (b - bb))
+                };
+                let r = mode(r, d);
+                // (The smallest normal, stepped toward zero, is a denormal.)
+                if !r.is_normal() {
+                    return false;
+                }
                 self.set_fr(n, r);
-                if inx { FI } else { 0 }
+                if d != 0.0 { FI } else { 0 }
             }
             FOp::Fmac => {
                 let (a, b, c) = (self.fr(0), self.fr(m), self.fr(n));
@@ -1099,8 +1139,13 @@ impl Cpu {
                 let s = p + c as f64;
                 let bb = s - p;
                 let e = (p - (s - bb)) + (c as f64 - bb);
+                let d = (s - r as f64) + e;
+                let r = mode(r, d);
+                if !r.is_normal() {
+                    return false;
+                }
                 self.set_fr(n, r);
-                if (s - r as f64) + e != 0.0 { FI } else { 0 }
+                if d != 0.0 { FI } else { 0 }
             }
             FOp::FcmpEq | FOp::FcmpGt => {
                 let (a, b) = (self.fr(n), self.fr(m));
@@ -1114,8 +1159,9 @@ impl Cpu {
                 // An integer makes no denormal and no NaN; inexact past 24 bits.
                 let v = self.fpul as i32;
                 let r = v as f32;
-                self.set_fr(n, r);
-                if r as f64 != v as f64 { FI } else { 0 }
+                let d = v as f64 - r as f64;
+                self.set_fr(n, mode(r, d));
+                if d != 0.0 { FI } else { 0 }
             }
             FOp::Ftrc => {
                 // In range (out of it is an invalid operation: the slow path's).

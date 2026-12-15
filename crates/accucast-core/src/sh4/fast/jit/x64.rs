@@ -1654,16 +1654,21 @@ fn pref_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, n: u8, i: usize, last: bool
 
 /// The FPU's arithmetic with a fast path ([`Cpu::fast_fpu`], which declines having
 /// changed nothing): called straight from generated code, the helper only if it declines.
-/// The usual single-precision cases of FMUL, FDIV, FADD, FSUB, FMAC, FCMP/EQ, FCMP/GT and FLOAT, as
-/// [`Cpu::fast_fpu`] does them (no exception enabled, rounding to nearest, operands and
-/// result normal; a compare's may be zero too): the result, T, and FPSCR's cause and flag
-/// (inexact alone can be raised). Jumps in `slow` leave with nothing changed. False, with
+/// The usual single-precision cases of FMUL, FDIV, FADD, FSUB, FMAC, FCMP/EQ, FCMP/GT,
+/// FLOAT and FTRC, as
+/// [`Cpu::fast_fpu`] does them (no exception enabled, operands and
+/// result normal; a compare's and FTRC's may be zero too): the result, T, and FPSCR's cause and flag
+/// (inexact alone can be raised). Rounding to nearest, or toward zero (FPSCR.RM = 1, which
+/// the block's mode has): the result rounded to nearest, then the single before it if
+/// that is past the exact result, by the sign of what tells whether it is inexact (as
+/// `Cpu::soft_fpu`). Jumps in `slow` leave with nothing changed. False, with
 /// nothing emitted, for what it does not do.
 fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize>) -> bool {
     // (A block's mode has its rounding mode and exception enables: [`super::super::KEY`].)
-    if mode & (fpscr::PR | fpscr::RM | fpscr::ENABLES) != 0 || !matches!(fop, FOp::Fmul | FOp::Fdiv | FOp::Fadd | FOp::Fsub | FOp::Fmac | FOp::FcmpEq | FOp::FcmpGt | FOp::Float) {
+    if mode & (fpscr::PR | fpscr::ENABLES) != 0 || !matches!(fop, FOp::Fmul | FOp::Fdiv | FOp::Fadd | FOp::Fsub | FOp::Fmac | FOp::FcmpEq | FOp::FcmpGt | FOp::Float | FOp::Ftrc) {
         return false;
     }
+    let rz = mode & fpscr::RM != 0;
     // FMAC is one fused multiply-add: with the host's, where it has one.
     if fop == FOp::Fmac && !std::arch::is_x86_feature_detected!("fma") {
         return false;
@@ -1686,6 +1691,13 @@ fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize
             slow.push(a.jcc(CC_AE));
         }
     };
+    // The largest single is `host_arith`'s to decline: lea esi, [rdx + rdx];
+    // cmp esi, 0xFEFFFFFE.
+    let largest = |a: &mut Asm, slow: &mut Vec<usize>| {
+        a.b(&[0x8D, 0x34, 0x12, 0x81, 0xFE]);
+        a.d32(0xFEFF_FFFE);
+        slow.push(a.jcc(CC_E));
+    };
     // FPSCR's cause = edx (inexact or nothing), its flag set with it.
     let status = |a: &mut Asm| {
         a.b(&[0x69, 0xD2]); // imul edx, edx, 1 << 12 | 1 << 2
@@ -1694,6 +1706,37 @@ fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize
         a.alu_r(false, 4, EAX, !(0x3F << 12));
         a.rr(0x09, EAX, EDX);
         a.store(fpscr_at as usize, EAX);
+    };
+    // The result's end: its bits in edx, rounded to nearest; the host's flags say whether
+    // it is inexact (not equal). Rounding to nearest, `checked` already: stored, and the
+    // status. Toward zero, `d` is the register with the exact result less the result (or
+    // anything with that one's sign bit) and `sign` says what its sign bit is to be
+    // compared with: the result's own (edx), or with `sign` what eax's is (a quotient's
+    // remainder against the dividend). The result steps to the single before it (its
+    // bits less one) where the two signs differ and it is inexact; then it must be a
+    // normal still, and not the largest: an infinity stepped down is that, the smallest
+    // normal a denormal, and a zero nothing.
+    let finish = |a: &mut Asm, at: usize, d: u8, eax_sign: bool, check: bool, slow: &mut Vec<usize>| {
+        if !rz {
+            a.store(at, EDX);
+            a.setcc_edx(CC_NE);
+            status(a);
+            return;
+        }
+        // setne dil; movzx edi, dil; movq rsi, xmm(d); shr rsi, 63
+        a.b(&[0x40, 0x0F, 0x95, 0xC7, 0x40, 0x0F, 0xB6, 0xFF, 0x66, 0x48, 0x0F, 0x7E, 0xC6 | d << 3, 0x48, 0xC1, 0xEE, 0x3F]);
+        if !eax_sign {
+            a.b(&[0x89, 0xD0]); // mov eax, edx
+        }
+        // shr eax, 31; xor esi, eax; and esi, edi; sub edx, esi
+        a.b(&[0xC1, 0xE8, 0x1F, 0x31, 0xC6, 0x21, 0xFE, 0x29, 0xF2]);
+        if check {
+            plain(a, EDX, false, slow);
+            largest(a, slow);
+        }
+        a.store(at, EDX);
+        a.b(&[0x89, 0xFA]); // mov edx, edi
+        status(a);
     };
     match fop {
         FOp::Fmul | FOp::Fdiv | FOp::Fadd | FOp::Fsub => {
@@ -1713,22 +1756,36 @@ fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize
                 _ => 0x58,
             };
             a.b(&[0xF3, 0x0F, arith, 0xC1, 0x66, 0x0F, 0x7E, 0xC2]);
-            plain(a, EDX, false, slow);
-            if fop == FOp::Fdiv {
-                // The largest single is `host_arith`'s to decline: lea esi, [rdx + rdx];
-                // cmp esi, 0xFEFFFFFE.
-                a.b(&[0x8D, 0x34, 0x12, 0x81, 0xFE]);
-                a.d32(0xFEFF_FFFE);
-                slow.push(a.jcc(CC_E));
+            if !rz {
+                plain(a, EDX, false, slow);
+                if fop == FOp::Fdiv {
+                    largest(a, slow);
+                }
             }
             a.b(&[0xF3, 0x0F, 0x5A, 0xC8]); // cvtss2sd xmm1, xmm0: the result as a double
-            if fop == FOp::Fmul {
+            let d = if fop == FOp::Fmul {
                 // Inexact: the product, exact in a double, is not the result.
-                a.b(&[0xF2, 0x0F, 0x59, 0xD3, 0x66, 0x0F, 0x2E, 0xD1]); // mulsd xmm2, xmm3; ucomisd xmm2, xmm1
+                a.b(&[0xF2, 0x0F, 0x59, 0xD3]); // mulsd xmm2, xmm3
+                if rz {
+                    // Less the result: subsd xmm2, xmm1; xorpd xmm5, xmm5; ucomisd xmm2, xmm5
+                    a.b(&[0xF2, 0x0F, 0x5C, 0xD1, 0x66, 0x0F, 0x57, 0xED, 0x66, 0x0F, 0x2E, 0xD5]);
+                } else {
+                    a.b(&[0x66, 0x0F, 0x2E, 0xD1]); // ucomisd xmm2, xmm1
+                }
+                2
             } else if fop == FOp::Fdiv {
                 // Inexact: the quotient times the divisor, exact in a double, is not the
                 // dividend (the host's divide raises its inexact flag for the same).
-                a.b(&[0xF2, 0x0F, 0x59, 0xCB, 0x66, 0x0F, 0x2E, 0xCA]); // mulsd xmm1, xmm3; ucomisd xmm1, xmm2
+                a.b(&[0xF2, 0x0F, 0x59, 0xCB]); // mulsd xmm1, xmm3
+                if rz {
+                    // The dividend less that (the exact quotient less the result has its
+                    // sign times the divisor's, and the result the dividend's times the
+                    // divisor's): subsd xmm2, xmm1; xorpd xmm5, xmm5; ucomisd xmm2, xmm5
+                    a.b(&[0xF2, 0x0F, 0x5C, 0xD1, 0x66, 0x0F, 0x57, 0xED, 0x66, 0x0F, 0x2E, 0xD5]);
+                } else {
+                    a.b(&[0x66, 0x0F, 0x2E, 0xCA]); // ucomisd xmm1, xmm2
+                }
+                2
             } else {
                 // Inexact, as `inexact`: s = a + b; bb = s - a; e = (a - (s - bb)) + (b - bb);
                 // (s - r) + e != 0.
@@ -1741,10 +1798,9 @@ fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize
                 a.b(&[0xF2, 0x0F, 0x5C, 0xE1]); // subsd xmm4, xmm1
                 a.b(&[0xF2, 0x0F, 0x58, 0xE2]); // addsd xmm4, xmm2
                 a.b(&[0x66, 0x0F, 0x57, 0xED, 0x66, 0x0F, 0x2E, 0xE5]); // xorpd xmm5, xmm5; ucomisd xmm4, xmm5
-            }
-            a.store(fpr(mode, n), EDX);
-            a.setcc_edx(CC_NE);
-            status(a);
+                4
+            };
+            finish(a, fpr(mode, n), d, fop == FOp::Fdiv, true, slow);
         }
         FOp::Fmac => {
             // FR0 * FRm + FRn, fused; all three normal, and the result.
@@ -1760,7 +1816,9 @@ fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize
             a.b(&[0xF3, 0x0F, 0x5A, 0xD9, 0xF3, 0x0F, 0x5A, 0xE2, 0xF2, 0x0F, 0x59, 0xDC, 0xF3, 0x0F, 0x5A, 0xE0]);
             // vfmadd231ss xmm0, xmm1, xmm2; movd edx, xmm0
             a.b(&[0xC4, 0xE2, 0x71, 0xB9, 0xC2, 0x66, 0x0F, 0x7E, 0xC2]);
-            plain(a, EDX, false, slow);
+            if !rz {
+                plain(a, EDX, false, slow);
+            }
             a.b(&[0xF3, 0x0F, 0x5A, 0xC8]); // cvtss2sd xmm1, xmm0: the result as a double
             // Inexact, as `soft_fpu`: s = p + c; bb = s - p; e = (p - (s - bb)) + (c - bb);
             // (s - r) + e != 0.
@@ -1773,9 +1831,9 @@ fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize
             a.b(&[0xF2, 0x0F, 0x5C, 0xE9]); // subsd xmm5, xmm1
             a.b(&[0xF2, 0x0F, 0x58, 0xEB]); // addsd xmm5, xmm3
             a.b(&[0x66, 0x0F, 0x57, 0xF6, 0x66, 0x0F, 0x2E, 0xEE]); // xorpd xmm6, xmm6; ucomisd xmm5, xmm6
-            a.store(fpr(mode, n), EDX);
-            a.setcc_edx(CC_NE);
-            status(a);
+            // (`soft_fpu` takes the largest single here; so does this, toward zero too:
+            // `largest` then turns down only what it need not.)
+            finish(a, fpr(mode, n), 5, false, true, slow);
         }
         FOp::FcmpEq | FOp::FcmpGt => {
             a.load(EAX, fpr(mode, n));
@@ -1788,16 +1846,34 @@ fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize
             set_t(a);
             a.alu_m(false, 4, RBX, fpscr_at as i32, !(0x3F << 12));
         }
+        FOp::Ftrc => {
+            // FRm cut to an integer in FPUL, whatever the rounding mode: a normal or a
+            // zero in range (the host answers 0x80000000 out of it, which is left to
+            // `fast_fpu` with -2^31 itself). No exception: the cause is cleared.
+            a.load(EAX, fpr(mode, m));
+            plain(a, EAX, true, slow);
+            // movd xmm0, eax; cvttss2si edx, xmm0; cmp edx, 0x80000000
+            a.b(&[0x66, 0x0F, 0x6E, 0xC0, 0xF3, 0x0F, 0x2C, 0xD0, 0x81, 0xFA, 0, 0, 0, 0x80]);
+            slow.push(a.jcc(CC_E));
+            a.store(offset_of!(Cpu, fpul), EDX);
+            a.alu_m(false, 4, RBX, fpscr_at as i32, !(0x3F << 12));
+        }
         _ => {
             // FLOAT: FPUL as a single; inexact when the single is not the integer.
             a.load(EAX, offset_of!(Cpu, fpul));
             // pxor xmm0, xmm0; pxor xmm1, xmm1; cvtsi2ss xmm0, eax; cvtsi2sd xmm1, eax
             a.b(&[0x66, 0x0F, 0xEF, 0xC0, 0x66, 0x0F, 0xEF, 0xC9, 0xF3, 0x0F, 0x2A, 0xC0, 0xF2, 0x0F, 0x2A, 0xC8]);
-            // cvtss2sd xmm2, xmm0; movd edx, xmm0; ucomisd xmm2, xmm1
-            a.b(&[0xF3, 0x0F, 0x5A, 0xD0, 0x66, 0x0F, 0x7E, 0xC2, 0x66, 0x0F, 0x2E, 0xD1]);
-            a.store(fpr(mode, n), EDX);
-            a.setcc_edx(CC_NE);
-            status(a);
+            // cvtss2sd xmm2, xmm0; movd edx, xmm0
+            a.b(&[0xF3, 0x0F, 0x5A, 0xD0, 0x66, 0x0F, 0x7E, 0xC2]);
+            if rz {
+                // The integer less the single: subsd xmm1, xmm2; xorpd xmm5, xmm5;
+                // ucomisd xmm1, xmm5. (A single stepped back from an integer's is still
+                // a normal, and never the largest.)
+                a.b(&[0xF2, 0x0F, 0x5C, 0xCA, 0x66, 0x0F, 0x57, 0xED, 0x66, 0x0F, 0x2E, 0xCD]);
+            } else {
+                a.b(&[0x66, 0x0F, 0x2E, 0xD1]); // ucomisd xmm2, xmm1
+            }
+            finish(a, fpr(mode, n), 1, false, false, slow);
         }
     }
     true
