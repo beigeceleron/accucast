@@ -1591,7 +1591,7 @@ mod tests {
     #[test]
     fn two_passes_on_threads_are_the_passes_in_order() {
         for (seed, threads) in (0..300u64).zip([2, 3, 5, 8, 16].into_iter().cycle()) {
-            let mut x = seed * 0x9E37_79B9_7F4A_7C15 + 1;
+            let mut x = seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1;
             let mut next = move || {
                 x ^= x << 13;
                 x ^= x >> 7;
