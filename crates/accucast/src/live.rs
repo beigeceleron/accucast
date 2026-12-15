@@ -295,7 +295,7 @@ impl<M: Cycles, C: Clock> Live<M, C> {
             let now = self.clock.now();
             if now >= self.reported + Duration::from_secs(5) {
                 self.reported = now;
-                eprintln!("    real time: {:.0}% of the console's speed; this host could run {:.0}%", t.speed() * 100.0, t.host_speed() * 100.0);
+                say!("    real time: {:.0}% of the console's speed; this host could run {:.0}%", t.speed() * 100.0, t.host_speed() * 100.0);
             }
         }
         while m.cycles() < end {

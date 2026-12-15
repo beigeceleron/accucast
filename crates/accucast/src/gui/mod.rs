@@ -12,6 +12,10 @@
 //! - the present thread shows the newest field ([`vulkan`]) on its own Vulkan device,
 //!   never the renderer's, and the menu's triangles over it while it shows.
 //!
+//! Other windows can be open beside this one ([`side`]: the text output, from the View
+//! menu), each with a present thread and a Dear ImGui context of its own; closing the main
+//! window ends them all.
+//!
 //! The menu ([`menu`]) shows when the window opens; Escape hides and shows it while a
 //! console runs. It never reaches the machine but through [`crate::live::Command`]s (pause,
 //! resume, quit), so what the console computes is the same with it open or not. Keys besides
@@ -32,7 +36,9 @@
 mod gamepad;
 mod keys;
 mod menu;
+mod output;
 mod session;
+mod side;
 mod sound;
 mod ui;
 mod vulkan;
@@ -54,6 +60,7 @@ mod window {
     use super::gamepad::{self, Choice, Gamepad};
     use super::menu::{self, Action, Key, Menu, Target};
     use super::session::{Session, State};
+    use super::side::SideWindow;
     use super::ui::{Overlay, Ui, View};
     use super::{Start, keys::Keys, vulkan};
     use crate::options::Options;
@@ -96,10 +103,10 @@ mod window {
             if let Some(id) = want {
                 match sdl.open(id) {
                     Ok(g) => {
-                        eprintln!("window: gamepad {} drives port A", g.name().unwrap_or_else(|| "(unnamed)".into()));
+                        say!("window: gamepad {} drives port A", g.name().unwrap_or_else(|| "(unnamed)".into()));
                         self.open = Some((id, g));
                     }
-                    Err(e) => eprintln!("window: opening gamepad {id}: {e}"),
+                    Err(e) => say!("window: opening gamepad {id}: {e}"),
                 }
             }
             self.sync();
@@ -133,7 +140,7 @@ mod window {
             if self.is_open(id) {
                 self.open = None;
                 self.state.release_all();
-                eprintln!("window: gamepad unplugged");
+                say!("window: gamepad unplugged");
                 self.update();
             }
         }
@@ -360,7 +367,7 @@ mod window {
     /// (the settings file, for the next run).
     pub fn run(screen: Screen, first: Option<Options>, defaults: Options, keep: impl Fn(&Options), start: impl Start) -> Result<()> {
         let Screen { sdl, video, mut window, vk, surface } = screen;
-        eprintln!("window: SDL {} on {}", sdl3::version::version(), video.current_video_driver());
+        say!("window: SDL {} on {}", sdl3::version::version(), video.current_video_driver());
 
         let log = std::env::var_os("ACCUCAST_FRAME_LOG").map(PathBuf::from);
         if let Some(dir) = &log {
@@ -375,7 +382,7 @@ mod window {
             std::thread::Builder::new().name("present".into()).spawn(move || {
                 let r = vulkan::present(&vk, surface, latest, &shared, log.as_deref());
                 if let Err(e) = &r {
-                    eprintln!("window: {e:#}");
+                    say!("window: {e:#}");
                 }
                 r
             })?
@@ -384,7 +391,7 @@ mod window {
         let pad = Pad::new();
         let mut session = Session::new(Arc::new(start), pad.clone(), publisher, waker.clone());
         // The sound, as it is made (none, with a note, if the host has no output).
-        let speaker = super::sound::Speaker::open(&sdl).map_err(|e| eprintln!("window: no sound: {e:#}")).ok();
+        let speaker = super::sound::Speaker::open(&sdl).map_err(|e| say!("window: no sound: {e:#}")).ok();
         session.sound = speaker.as_ref().map(|s| s.queue.clone());
         let mut menu = Menu::new(first.as_ref().unwrap_or(&defaults), first.is_some());
         // The hardware encoders that work, for the menu's recordings: from the cache, or
@@ -415,7 +422,7 @@ mod window {
 
         let mut events = sdl.event_pump().map_err(|e| anyhow!("SDL's events: {e}"))?;
         let mut keys = Keys::default();
-        let mut pads = Pads { sdl: sdl.gamepad().map_err(|e| eprintln!("window: no gamepads: {e}")).ok(), open: None, state: Gamepad::default(), choice: Choice::First };
+        let mut pads = Pads { sdl: sdl.gamepad().map_err(|e| say!("window: no gamepads: {e}")).ok(), open: None, state: Gamepad::default(), choice: Choice::First };
         pads.update();
         let input = |keys: &Keys, pads: &Pads| pad.set(gamepad::combine(keys.state(), pads.state.state()));
         input(&keys, &pads);
@@ -424,12 +431,26 @@ mod window {
         let mut titled = Instant::now();
         // The menu's triangles last given to the present thread (None: hidden).
         let mut shown: Option<Arc<Overlay>> = None;
+        // The windows open beside this one.
+        let mut sides: Vec<SideWindow> = Vec::new();
         'events: loop {
             let first = events.wait_event_timeout(Duration::from_millis(if menu.shown { 50 } else { 100 }));
             // Input the menu should see at once (it is drawn twice after it, so that what
             // the input opened is laid out).
             let mut touched = false;
             for e in first.into_iter().chain(std::iter::from_fn(|| events.poll_event())) {
+                // A side window's own events: its input and size, or its closing. The
+                // keyboard is not the controller's while one has it (this window lost
+                // the focus to it, and let the keys go).
+                if let Some(i) = e.get_window_id().and_then(|id| sides.iter().position(|s| s.id() == id)) {
+                    if matches!(e, Event::Window { win_event: WindowEvent::CloseRequested, .. }) {
+                        sides.remove(i);
+                        touched = true;
+                    } else {
+                        sides[i].event(&e);
+                    }
+                    continue;
+                }
                 if menu.shown {
                     ui.event(&e);
                     touched |= matches!(e, Event::MouseMotion { .. } | Event::MouseButtonDown { .. } | Event::MouseButtonUp { .. } | Event::MouseWheel { .. } | Event::TextInput { .. } | Event::KeyDown { .. } | Event::KeyUp { .. });
@@ -553,7 +574,7 @@ mod window {
                 touched = true;
             }
             while let Ok(n) = notes.try_recv() {
-                eprintln!("window: {n}");
+                say!("window: {n}");
                 menu.note = Some(n);
                 touched = true;
             }
@@ -564,13 +585,17 @@ mod window {
                     break;
                 }
                 if let Err(e) = &r {
-                    eprintln!("window: the console stopped: {e:#}");
+                    say!("window: the console stopped: {e:#}");
                 }
                 menu.ended(r.err().map(|e| format!("the console stopped: {e:#}")));
                 touched = true;
             }
             if presenter.is_finished() {
                 break;
+            }
+            sides.retain(|s| !s.failed());
+            for s in &mut sides {
+                s.frame();
             }
             let state = session.state();
             if titled.elapsed() >= Duration::from_millis(500) {
@@ -618,6 +643,7 @@ mod window {
                 fullscreen: window.fullscreen_state() != sdl3::video::FullscreenType::Off,
                 recording: recording.load(Ordering::Relaxed),
                 encoders: encoders.get(),
+                sides: &sides.iter().map(|s| s.side).collect::<Vec<_>>(),
             };
             let mut actions = Vec::new();
             let mut overlay = Overlay::default();
@@ -652,6 +678,13 @@ mod window {
                             menu.settings = false;
                         }
                         Err(e) => menu.message = Some(format!("{e:#}")),
+                    },
+                    Action::Side(side) => match sides.iter().position(|s| s.side == side) {
+                        Some(i) => drop(sides.remove(i)),
+                        None => match SideWindow::open(&video, &vk, side) {
+                            Ok(s) => sides.push(s),
+                            Err(e) => menu.message = Some(format!("{e:#}")),
+                        },
                     },
                     Action::Pause(p) => session.pause(p),
                     Action::QuickSave => quick(&session, &menu_quick(&session), true, &notes_tx, &recording),
@@ -696,6 +729,7 @@ mod window {
         {
             result = r;
         }
+        drop(sides);
         shared.stop.store(true, Ordering::Relaxed);
         waker.wake();
         let shown = presenter.join().map_err(|_| anyhow!("the present thread panicked")).and_then(|r| r);

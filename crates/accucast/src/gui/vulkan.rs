@@ -319,7 +319,7 @@ impl Device {
         let Some((_, pdev, name, family)) = best else {
             bail!("no Vulkan device can present to this window (tried {refused:?})");
         };
-        eprintln!("window: presenting on {name}{}", if refused.is_empty() { String::new() } else { format!(" ({refused:?} cannot present here)") });
+        say!("window: presenting on {name}{}", if refused.is_empty() { String::new() } else { format!(" ({refused:?} cannot present here)") });
         let prio = [1.0];
         let qci = [vk::DeviceQueueCreateInfo::default().queue_family_index(family).queue_priorities(&prio)];
         let exts = [ash::khr::swapchain::NAME.as_ptr()];

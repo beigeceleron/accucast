@@ -8,7 +8,7 @@
 
 use super::gamepad::{self, Choice};
 use super::keys;
-use super::menu::{AUTO, Action, Form, Menu, Target, VMUS};
+use super::menu::{AUTO, Action, Form, Menu, Side, Target, VMUS};
 use super::session::State;
 use crate::encoders::{AudioCodec, Codec, Quality};
 use crate::options::{CORES, DRIVES, Options, VIDEO_MODES};
@@ -58,13 +58,21 @@ pub struct View<'a> {
     pub recording: bool,
     /// The hardware encoders that work, by label (`None`: still being looked for).
     pub encoders: Option<&'a Result<Vec<String>, String>>,
+    /// The windows open beside this one.
+    pub sides: &'a [Side],
 }
 
-/// Dear ImGui's state.
+/// Dear ImGui's state for one window. Each window has its own; Dear ImGui works on one
+/// at a time, so a context is made current for a call ([`Ui::with`]) and put away after.
 pub struct Ui {
-    ctx: imgui::Context,
+    ctx: Option<imgui::SuspendedContext>,
     last: Instant,
+    /// A text field had the keyboard in the last frame.
+    typing: bool,
 }
+
+/// Held while a context is current: Dear ImGui has one current context in the process.
+static CURRENT: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// The system clipboard (SDL's) for pasting paths into the form.
 struct Clipboard(sdl3::clipboard::ClipboardUtil);
@@ -81,27 +89,46 @@ impl imgui::ClipboardBackend for Clipboard {
 impl Ui {
     /// The context, its font, and with `clipboard` copy and paste.
     pub fn new(clipboard: Option<sdl3::clipboard::ClipboardUtil>) -> (Self, Atlas) {
-        let mut ctx = imgui::Context::create();
-        // No imgui.ini: nothing is written beside the user's files.
-        ctx.set_ini_filename(None);
-        if let Some(c) = clipboard {
-            ctx.set_clipboard_backend(Clipboard(c));
-        }
-        let fonts = ctx.fonts();
-        let t = fonts.build_rgba32_texture();
-        let atlas = Atlas { width: t.width, height: t.height, rgba: t.data.to_vec() };
-        fonts.tex_id = imgui::TextureId::new(1);
-        (Self { ctx, last: Instant::now() }, atlas)
+        let ctx = {
+            let _one = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
+            imgui::SuspendedContext::create()
+        };
+        let mut ui = Self { ctx: Some(ctx), last: Instant::now(), typing: false };
+        let atlas = ui.with(|ctx| {
+            // No imgui.ini: nothing is written beside the user's files.
+            ctx.set_ini_filename(None);
+            if let Some(c) = clipboard {
+                ctx.set_clipboard_backend(Clipboard(c));
+            }
+            let fonts = ctx.fonts();
+            let t = fonts.build_rgba32_texture();
+            let atlas = Atlas { width: t.width, height: t.height, rgba: t.data.to_vec() };
+            fonts.tex_id = imgui::TextureId::new(1);
+            atlas
+        });
+        (ui, atlas)
     }
 
-    /// A text field has the keyboard.
+    /// Do `f` with this window's context current.
+    fn with<R>(&mut self, f: impl FnOnce(&mut imgui::Context) -> R) -> R {
+        let _one = CURRENT.lock().unwrap_or_else(|e| e.into_inner());
+        let mut ctx = self.ctx.take().expect("the context is put back after each use").activate().expect("no context is current while none holds the lock");
+        let r = f(&mut ctx);
+        self.ctx = Some(ctx.suspend());
+        r
+    }
+
+    /// A text field has the keyboard (as of the last frame).
     pub fn typing(&self) -> bool {
-        self.ctx.io().want_text_input
+        self.typing
     }
 
-    /// SDL's input into Dear ImGui (only while the menu shows).
+    /// SDL's input into Dear ImGui (the main window's only while the menu shows).
     pub fn event(&mut self, e: &Event) {
-        let io = self.ctx.io_mut();
+        self.with(|ctx| Self::input(ctx.io_mut(), e))
+    }
+
+    fn input(io: &mut imgui::Io, e: &Event) {
         match e {
             Event::MouseMotion { x, y, .. } => io.add_mouse_pos_event([*x, *y]),
             Event::MouseButtonDown { mouse_btn, .. } | Event::MouseButtonUp { mouse_btn, .. } => {
@@ -133,16 +160,34 @@ impl Ui {
     /// One frame of the menu in a window `size` points across with `scale` pixels to the
     /// point: its triangles, and what the user asked for in it.
     pub fn frame(&mut self, size: [f32; 2], scale: [f32; 2], menu: &mut Menu, view: &View) -> (Overlay, Vec<Action>) {
+        self.frame_of(size, scale, |ui| {
+            let mut actions = Vec::new();
+            draw(ui, menu, view, &mut actions);
+            actions
+        })
+    }
+
+    /// One frame of what `draw` draws, in a window `size` points across with `scale`
+    /// pixels to the point: its triangles, and what `draw` returned.
+    pub fn frame_of<R>(&mut self, size: [f32; 2], scale: [f32; 2], draw: impl FnOnce(&imgui::Ui) -> R) -> (Overlay, R) {
         let now = Instant::now();
-        let io = self.ctx.io_mut();
-        io.delta_time = (now - self.last).as_secs_f32().max(1e-4);
+        let dt = (now - self.last).as_secs_f32().max(1e-4);
         self.last = now;
-        io.display_size = size;
-        io.display_framebuffer_scale = scale;
-        let ui = self.ctx.new_frame();
-        let mut actions = Vec::new();
-        draw(ui, menu, view, &mut actions);
-        let dd = self.ctx.render();
+        let (o, r, typing) = self.with(|ctx| {
+            let io = ctx.io_mut();
+            io.delta_time = dt;
+            io.display_size = size;
+            io.display_framebuffer_scale = scale;
+            let r = draw(ctx.new_frame());
+            let typing = ctx.io().want_text_input;
+            (Self::triangles(ctx.render(), size), r, typing)
+        });
+        self.typing = typing;
+        (o, r)
+    }
+
+    /// A frame's draw lists as one [`Overlay`].
+    fn triangles(dd: &imgui::DrawData, size: [f32; 2]) -> Overlay {
         let mut o = Overlay { size, ..Default::default() };
         let at = dd.display_pos;
         for list in dd.draw_lists() {
@@ -156,7 +201,7 @@ impl Ui {
                 }
             }
         }
-        (o, actions)
+        o
     }
 }
 
@@ -263,6 +308,13 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
             });
             if ui.menu_item_config("Hide menu").shortcut("Esc").enabled(running).build() {
                 menu.toggle(running);
+            }
+            ui.separator();
+            // Windows of their own beside this one: shown and closed here.
+            for side in Side::ALL {
+                if ui.menu_item_config(side.label()).selected(view.sides.contains(&side)).build() {
+                    actions.push(Action::Side(side));
+                }
             }
         });
         ui.menu("Controller", || {
@@ -481,17 +533,13 @@ fn file(ui: &imgui::Ui, label: &str, path: &mut String, browse: Option<Target>, 
 mod tests {
     use super::*;
 
-    /// Dear ImGui allows one context at a time in the process: the tests take turns.
-    static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
     fn view<'a>(state: &'a State, running: Option<&'a Options>) -> View<'a> {
-        View { state, running, gamepads: &[], gamepad: Choice::First, driving: None, fullscreen: false, recording: false, encoders: None }
+        View { state, running, gamepads: &[], gamepad: Choice::First, driving: None, fullscreen: false, recording: false, encoders: None, sides: &[] }
     }
 
     /// While the controllers' input is being recorded the bar says so.
     #[test]
     fn the_bar_says_input_is_recorded() {
-        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let (mut ui, _) = Ui::new(None);
         let o = Options::no_disc("ref");
         let mut menu = Menu::new(&o, true);
@@ -512,7 +560,6 @@ mod tests {
     /// nothing is asked of the window without input.
     #[test]
     fn a_frame_draws_the_menu() {
-        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let (mut ui, atlas) = Ui::new(None);
         assert_eq!(atlas.rgba.len(), (atlas.width * atlas.height * 4) as usize);
         let o = Options::no_disc("ref");
@@ -541,7 +588,6 @@ mod tests {
     /// with encoders found are the encoder, codec, quality and scale shown.
     #[test]
     fn direct_recording_controls() {
-        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let (mut ui, _) = Ui::new(None);
         let o = Options::no_disc("ref");
         let mut menu = Menu::new(&o, false);
@@ -566,7 +612,6 @@ mod tests {
     /// Clicking the menu bar's "Console" and then its "Pause" asks for a pause.
     #[test]
     fn clicking_pause() {
-        let _turn = ONE_AT_A_TIME.lock().unwrap_or_else(|e| e.into_inner());
         let (mut ui, _) = Ui::new(None);
         let o = Options::no_disc("ref");
         let mut menu = Menu::new(&o, true);
@@ -574,9 +619,9 @@ mod tests {
         let v = view(&state, Some(&o));
         let mut frame = |ui: &mut Ui, at: Option<[f32; 2]>, down: bool| {
             if let Some(p) = at {
-                ui.ctx.io_mut().add_mouse_pos_event(p);
+                ui.with(|c| c.io_mut().add_mouse_pos_event(p));
             }
-            ui.ctx.io_mut().add_mouse_button_event(MouseButton::Left, down);
+            ui.with(|c| c.io_mut().add_mouse_button_event(MouseButton::Left, down));
             ui.frame([960.0, 720.0], [1.0, 1.0], &mut menu, &v).1
         };
         // "Console" is the bar's first item; "Pause" the first in its menu, a line below.

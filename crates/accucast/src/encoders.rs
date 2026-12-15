@@ -440,7 +440,7 @@ pub fn probe_and_keep() -> Result<Probe> {
     if let Some(path) = cache_path()
         && let Err(e) = write_cache(&path, &p)
     {
-        eprintln!("video: keeping the encoders found in {}: {e:#}", path.display());
+        say!("video: keeping the encoders found in {}: {e:#}", path.display());
     }
     Ok(p)
 }
@@ -453,7 +453,7 @@ pub fn cached() -> Result<Probe> {
     {
         return Ok(p);
     }
-    eprintln!("video: trying the hardware encoders ffmpeg has (once, while ffmpeg and the GPUs stay the same)");
+    say!("video: trying the hardware encoders ffmpeg has (once, while ffmpeg and the GPUs stay the same)");
     probe_and_keep()
 }
 

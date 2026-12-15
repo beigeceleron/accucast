@@ -163,12 +163,12 @@ pub fn load(path: Option<&Path>, mut defaults: Options) -> Options {
     match Settings::read(path) {
         Ok(Some(s)) => {
             for b in s.apply(&mut defaults) {
-                eprintln!("settings: {}: {b}", path.display());
+                say!("settings: {}: {b}", path.display());
             }
-            eprintln!("settings: {}", path.display());
+            say!("settings: {}", path.display());
         }
         Ok(None) => {}
-        Err(e) => eprintln!("settings: {e:#}; using the defaults"),
+        Err(e) => say!("settings: {e:#}; using the defaults"),
     }
     defaults
 }
@@ -178,7 +178,7 @@ pub fn save(path: Option<&Path>, o: &Options) {
     if let Some(path) = path
         && let Err(e) = Settings::from_options(o).write(path)
     {
-        eprintln!("settings: {e:#}");
+        say!("settings: {e:#}");
     }
 }
 

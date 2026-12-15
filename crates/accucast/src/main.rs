@@ -5,6 +5,9 @@ use accucast_core::machine::{Machine, Stop};
 use accucast_pvr::system::System;
 use std::path::PathBuf;
 
+// (First: its `say!` is for every module after it.)
+#[macro_use]
+mod log;
 mod encoders;
 mod gdb;
 mod gui;
@@ -428,7 +431,7 @@ fn main() -> Result<()> {
     let launch = |o: Options, dev: Dev, realtime: bool| -> Result<()> {
         let screen = screen(cli.cli || dev.gdb.is_some()).map_err(|why| {
             if let Some(w) = why {
-                eprintln!("no window ({w}): running without one, as with --cli");
+                say!("no window ({w}): running without one, as with --cli");
             }
         });
         if let Ok(screen) = screen {
@@ -624,7 +627,7 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
         if v.border {
             area = accucast_core::display::Area::Raster;
         }
-        eprintln!("recording what the console shows and plays to {} ({})", v.path.display(), rec.summary);
+        say!("recording what the console shows and plays to {} ({})", v.path.display(), rec.summary);
         shown.push(Box::new(rec));
     }
     if audio.is_some() && sound.is_none() {
@@ -659,9 +662,9 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
     if let Some(host) = o.net {
         let cable = net::start(host)?;
         if cable.relayed {
-            eprintln!("Broadband Adapter: the console is at {host} (dc-tool-ip -t {host}); 10.0.2.15 on its LAN");
+            say!("Broadband Adapter: the console is at {host} (dc-tool-ip -t {host}); 10.0.2.15 on its LAN");
         } else {
-            eprintln!("Broadband Adapter: another program (another accucast?) is listening at {host}, so host programs do not reach this console; --net ADDR gives it an address of its own");
+            say!("Broadband Adapter: another program (another accucast?) is listening at {host}, so host programs do not reach this console; --net ADDR gives it an address of its own");
         }
         m.mem().dc.bba = Some(accucast_core::bba::Bba::new(BBA_MAC, Some(Box::new(cable))));
     }
@@ -670,7 +673,7 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
     }
     saves.retain(|s| s.0 > m.cycles);
     if let Some(p) = record_input {
-        eprintln!("{}", record_input_to(&mut m, p, o)?);
+        say!("{}", record_input_to(&mut m, p, o)?);
     }
     if !saves.is_empty() && seconds.is_none() && live.is_none() {
         anyhow::bail!("the input's save lines need --seconds");
@@ -705,13 +708,13 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
             // At full speed to the exception, then the debugger.
             let stop = m.run(max_steps);
             for (at, line) in m.bus.mem.scif.take_lines(true) {
-                eprintln!("  serial {:9.4} s: {line}", at as f64 / accucast_core::spg::CPU_HZ as f64);
+                say!("  serial {:9.4} s: {line}", at as f64 / accucast_core::spg::CPU_HZ as f64);
             }
             match stop {
                 Stop::Exception { code, pc, tea } => {
                     m.before_exception();
                     m.cpu.watch_exc = None;
-                    eprintln!("exception {code:03x} at {pc:08x} (address {tea:08x}) after {} steps, {:.4} s: the CPU is as before that instruction", m.steps, m.cycles as f64 / accucast_core::spg::CPU_HZ as f64);
+                    say!("exception {code:03x} at {pc:08x} (address {tea:08x}) after {} steps, {:.4} s: the CPU is as before that instruction", m.steps, m.cycles as f64 / accucast_core::spg::CPU_HZ as f64);
                     run_under_gdb(&mut m, gdb.map(|(port, _)| (port, 0)), max_steps, observe)?
                 }
                 s => s,
@@ -755,10 +758,10 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
                 // What the program sent down the serial port (KOS's debug output).
                 let done = stop != Stop::Limit || m.cycles >= end;
                 for (at, line) in m.bus.mem.scif.take_lines(done) {
-                    eprintln!("  serial {:9.4} s: {line}", at as f64 / hz);
+                    say!("  serial {:9.4} s: {line}", at as f64 / hz);
                 }
                 if t >= next {
-                    eprintln!("{t:6.1} s console, {:6.1} s here, {} renders", t0.elapsed().as_secs_f64(), m.mem().renders);
+                    say!("{t:6.1} s console, {:6.1} s here, {} renders", t0.elapsed().as_secs_f64(), m.mem().renders);
                     let now = HostUse::now(&mut m, t0);
                     now.report(&last);
                     last = now;
@@ -777,12 +780,12 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
         write_state(&mut m, p)?;
     }
     if let Some(note) = stop_input(&mut m) {
-        eprintln!("{note}");
+        say!("{note}");
     }
-    eprintln!("host time, the whole run:");
+    say!("host time, the whole run:");
     HostUse::now(&mut m, t0).report(&HostUse::default());
     if let Some(f) = &m.fast {
-        eprintln!("  fast core: {:?}", f.stats);
+        say!("  fast core: {:?}", f.stats);
     }
     if let Some(sound) = &sound {
         let t = m.cycles;
@@ -792,56 +795,56 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
         if let Some(p) = audio {
             let samples = sound.lock().unwrap();
             write_wav(p, &samples)?;
-            eprintln!("audio: {} samples ({:.2} s) to {}", samples.len(), samples.len() as f64 / 44100.0, p.display());
+            say!("audio: {} samples ({:.2} s) to {}", samples.len(), samples.len() as f64 / 44100.0, p.display());
         }
     }
     if let Some(p) = dump_ram {
         write_ram(&mut m, p)?;
     }
-    eprintln!("--- stopped: {stop:x?} after {} steps, {} instructions, {} cycles ({:.1} MIPS)", m.steps, m.cpu.insns, m.cycles, m.cpu.insns as f64 / secs / 1e6);
-    eprintln!("pc {:08x} pr {:08x} sr {:08x} vbr {:08x} r15 {:08x} sleeping {} ccr {:08x}", m.cpu.pc, m.cpu.pr, m.cpu.sr, m.cpu.vbr, m.cpu.r[15], m.cpu.sleeping, m.bus.ccr());
-    eprintln!("r {:08x?}", m.cpu.r);
+    say!("--- stopped: {stop:x?} after {} steps, {} instructions, {} cycles ({:.1} MIPS)", m.steps, m.cpu.insns, m.cycles, m.cpu.insns as f64 / secs / 1e6);
+    say!("pc {:08x} pr {:08x} sr {:08x} vbr {:08x} r15 {:08x} sleeping {} ccr {:08x}", m.cpu.pc, m.cpu.pr, m.cpu.sr, m.cpu.vbr, m.cpu.r[15], m.cpu.sleeping, m.bus.ccr());
+    say!("r {:08x?}", m.cpu.r);
     let n = ring.len().min(at);
-    eprintln!("last {n} jumps:");
+    say!("last {n} jumps:");
     for i in at - n..at {
         let (step, from, to, times) = ring[i % ring.len()];
-        eprintln!("  step {step:>10} {from:08x} -> {to:08x}{}", if times > 1 { format!(" x{times}") } else { String::new() });
+        say!("  step {step:>10} {from:08x} -> {to:08x}{}", if times > 1 { format!(" x{times}") } else { String::new() });
     }
     for (step, vec, expevt, intevt, spc) in &exceptions {
-        eprintln!("  step {step:>10} vbr+{vec:03x} expevt {expevt:03x} intevt {intevt:03x} spc {spc:08x}");
+        say!("  step {step:>10} vbr+{vec:03x} expevt {expevt:03x} intevt {intevt:03x} spc {spc:08x}");
     }
     for (a, t) in &m.bus.mem.touched {
-        eprintln!("  on-chip {a:08x} reads {:>8} writes {:>6} last {:08x}", t.reads, t.writes, t.last_write);
+        say!("  on-chip {a:08x} reads {:>8} writes {:>6} last {:08x}", t.reads, t.writes, t.last_write);
     }
     for (a, k) in &m.mem().dc.unmapped {
-        eprintln!("  unmapped {a:08x} {k:?}");
+        say!("  unmapped {a:08x} {k:?}");
     }
     let g = &m.mem().dc.gdrom;
     if !g.unknown.is_empty() {
-        eprintln!("GD-ROM commands not modelled: {:02x?}", g.unknown);
+        say!("GD-ROM commands not modelled: {:02x?}", g.unknown);
     }
     for (t, p) in g.history.iter().take(80) {
-        eprintln!("  GD packet at {t:>12}: {p:02x?}");
+        say!("  GD packet at {t:>12}: {p:02x?}");
     }
-    eprintln!("  GD packets: {}", g.history.len());
-    eprintln!("  GD drive: {}", g.describe());
+    say!("  GD packets: {}", g.history.len());
+    say!("  GD drive: {}", g.describe());
     for (t, e) in g.events.iter().rev().take(12).rev() {
-        eprintln!("  GD event at {t:>12}: {e}");
+        say!("  GD event at {t:>12}: {e}");
     }
     {
         use accucast_core::sh4::cache::PhysMem;
         let d = &mut m.mem().dc;
         let r: Vec<u32> = [0x005F_7404u32, 0x005F_7408, 0x005F_740C, 0x005F_7414, 0x005F_7418, 0x005F_74F4, 0x005F_74F8].iter().map(|&a| d.read32(a)).collect();
         for (t, star, len, moved) in d.g1_log.iter().rev().take(24).rev() {
-            eprintln!("  G1 DMA start at {t:>12}: to {star:08x} len {len:#x} moving {}", if *moved == u32::MAX { "(waits for data)".to_string() } else { format!("{moved:#x}") });
+            say!("  G1 DMA start at {t:>12}: to {star:08x} len {len:#x} moving {}", if *moved == u32::MAX { "(waits for data)".to_string() } else { format!("{moved:#x}") });
         }
-        eprintln!("  G1 DMA: star {:08x} len {:08x} dir {:08x} en {:08x} st {:08x} stard {:08x} lend {:08x}", r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
-        eprintln!("  G2 DMA starts: {}", d.g2_log.len());
+        say!("  G1 DMA: star {:08x} len {:08x} dir {:08x} en {:08x} st {:08x} stard {:08x} lend {:08x}", r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
+        say!("  G2 DMA starts: {}", d.g2_log.len());
         for (t, ch, g) in d.g2_log.iter().rev().take(8).rev() {
-            eprintln!("  G2 DMA {ch} at {t:>12}: stag {:08x} star {:08x} len {:08x} dir {} tsel {}", g[0], g[1], g[2], g[3], g[4]);
+            say!("  G2 DMA {ch} at {t:>12}: stag {:08x} star {:08x} len {:08x} dir {} tsel {}", g[0], g[1], g[2], g[3], g[4]);
         }
         for (t, ch, g) in &d.g2_refused {
-            eprintln!("  G2 DMA {ch} at {t:>12} NOT STARTED (trigger {}): stag {:08x} star {:08x} len {:08x} dir {}", g[4], g[0], g[1], g[2], g[3]);
+            say!("  G2 DMA {ch} at {t:>12} NOT STARTED (trigger {}): stag {:08x} star {:08x} len {:08x} dir {}", g[4], g[0], g[1], g[2], g[3]);
         }
     }
     {
@@ -860,9 +863,9 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
             }
             s
         });
-        eprintln!("{report}");
+        say!("{report}");
         let d = &m.mem().dc;
-        eprintln!(
+        say!(
             "  Holly external interrupts: ISTEXT {:08x}, masks level 2 {:08x} 4 {:08x} 6 {:08x}",
             d.intc.read(0x04),
             d.intc.read(0x14),
@@ -871,7 +874,7 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
         );
     }
     if let Some(b) = &m.mem().dc.bba {
-        eprintln!("  BBA: link {} frames received {} sent {} dropped {}", if b.link_up() { "up" } else { "down" }, b.received, b.sent, b.dropped);
+        say!("  BBA: link {} frames received {} sent {} dropped {}", if b.link_up() { "up" } else { "down" }, b.received, b.sent, b.dropped);
     }
     save_flash(m.mem(), o)?;
     save_vmu(&card, &o.vmu)?;
@@ -918,7 +921,7 @@ fn play_input(m: &mut Machine<System>, path: &std::path::Path, pads: Pads) -> Re
     if let Some(e) = events.iter().find(|e| pads[e.port].is_none()) {
         anyhow::bail!("{}: port {} has no controller (--pads)", path.display(), (b'A' + e.port as u8) as char);
     }
-    eprintln!("controller input: {} changes from {}", events.len(), path.display());
+    say!("controller input: {} changes from {}", events.len(), path.display());
     m.mem().dc.maple.script = Some(script::Script::new(events, pads));
     Ok(saves)
 }
@@ -952,7 +955,7 @@ fn write_state(m: &mut Machine<System>, path: &std::path::Path) -> Result<()> {
     let raw = accucast_pvr::system::save_state(m);
     let packed = zstd::encode_all(raw.as_slice(), 3).context("compressing the state")?;
     std::fs::write(path, &packed).with_context(|| format!("writing {}", path.display()))?;
-    eprintln!(
+    say!(
         "save state at {:.4} s ({} cycles, {} steps) to {} ({:.1} MB, {:.2} s)",
         m.cycles as f64 / accucast_core::spg::CPU_HZ as f64,
         m.cycles,
@@ -974,7 +977,7 @@ fn read_state(m: &mut Machine<System>, path: &std::path::Path) -> Result<()> {
     let packed = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
     let raw = zstd::decode_all(packed.as_slice()).with_context(|| format!("{}: not a compressed save state", path.display()))?;
     accucast_pvr::system::load_state(m, &raw).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
-    eprintln!("loaded the state in {}: {:.4} s console ({} cycles, {} steps)", path.display(), m.cycles as f64 / accucast_core::spg::CPU_HZ as f64, m.cycles, m.steps);
+    say!("loaded the state in {}: {:.4} s console ({} cycles, {} steps)", path.display(), m.cycles as f64 / accucast_core::spg::CPU_HZ as f64, m.cycles, m.steps);
     // An input recording goes back to a state saved while it ran; any other state is
     // not one its script leads to, and ends it.
     let now = m.cycles;
@@ -984,7 +987,7 @@ fn read_state(m: &mut Machine<System>, path: &std::path::Path) -> Result<()> {
         let mut r = maple.record.take().unwrap();
         r.note(&format!("ended: {} was loaded, a state not saved during this recording", path.display()));
         write_input(&mut r)?;
-        eprintln!("input recording to {} ended: the state loaded was not saved during it", r.path.display());
+        say!("input recording to {} ended: the state loaded was not saved during it", r.path.display());
     }
     Ok(())
 }
@@ -1070,7 +1073,7 @@ fn shell_word(s: &str) -> String {
 pub(crate) fn record_input_to(m: &mut Machine<System>, path: &std::path::Path, o: &Options) -> Result<String> {
     use accucast_core::maple::script::Recorder;
     if let Some(note) = stop_input(m) {
-        eprintln!("{note}");
+        say!("{note}");
     }
     if let Some(d) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(d).with_context(|| format!("making {}", d.display()))?;
@@ -1171,7 +1174,7 @@ fn save_vmu(card: &Option<accucast_core::maple::vmu::CardRef>, vmu: &Vmu) -> Res
         let c = card.borrow();
         if c.dirty || !p.exists() {
             std::fs::write(p, &c.flash).with_context(|| format!("writing {}", p.display()))?;
-            eprintln!("VMU card saved to {}", p.display());
+            say!("VMU card saved to {}", p.display());
         }
     }
     Ok(())
@@ -1211,7 +1214,7 @@ fn run(
     let mut m = new_machine(core)?;
     if m.fast.is_some() && (trace > 0 || record.is_some()) {
         // Both watch every step, which only the reference core hands out.
-        eprintln!("--trace and --record watch every step: running on the reference core");
+        say!("--trace and --record watch every step: running on the reference core");
         m.fast = None;
     }
     m.mem().dc.load_rom(&image);
@@ -1233,7 +1236,7 @@ fn run(
             Stop::GdromCall => {}
             s => anyhow::bail!("the boot ROM stopped before it looked for a disc: {s:x?} at {:08x} after {} steps", m.cpu.pc, m.steps),
         }
-        eprintln!("boot ROM: {} steps, {} cycles to its first GD-ROM call ({:.1} s)", m.steps, m.cycles, t_rom.elapsed().as_secs_f64());
+        say!("boot ROM: {} steps, {} cycles to its first GD-ROM call ({:.1} s)", m.steps, m.cycles, t_rom.elapsed().as_secs_f64());
         m.steps = 0;
         m.start_dcload(&elf);
     } else {
@@ -1317,7 +1320,7 @@ fn run(
         let t = m.cycles;
         let samples = m.mem().dc.aica.take_audio(t);
         write_wav(p, &samples)?;
-        eprintln!("audio: {} samples ({:.2} s) to {}", samples.len(), samples.len() as f64 / 44100.0, p.display());
+        say!("audio: {} samples ({:.2} s) to {}", samples.len(), samples.len() as f64 / 44100.0, p.display());
     }
     if let Some(p) = &dump_ram {
         write_ram(&mut m, p)?;
@@ -1346,7 +1349,7 @@ fn run(
             out.extend(m.bus.read32(a).to_le_bytes());
         }
         std::fs::write(path, out).with_context(|| format!("writing {}", path.display()))?;
-        eprintln!("snapshot at step {} written", m.steps);
+        say!("snapshot at step {} written", m.steps);
     }
     if let Some((path, _)) = &record {
         use accucast_core::sh4::Bus;
@@ -1379,57 +1382,57 @@ fn run(
         std::fs::write(path.with_extension("irq"), irq)?;
         let iop = path.with_extension("io");
         std::fs::write(&iop, bytes).with_context(|| format!("writing {}", iop.display()))?;
-        eprintln!("{} loads from outside RAM logged to {}", io.len(), iop.display());
-        eprintln!("recorded {} runs, {} instructions, {} distinct addresses",
+        say!("{} loads from outside RAM logged to {}", io.len(), iop.display());
+        say!("recorded {} runs, {} instructions, {} distinct addresses",
             runs.len(), runs.iter().map(|r| r.1 as u64).sum::<u64>(), code.len());
     }
     save_vmu(&card, &vmu)?;
 
-    eprintln!("\n--- stopped: {stop:x?} after {} steps, {} instructions ({:.1} MIPS)",
+    say!("\n--- stopped: {stop:x?} after {} steps, {} instructions ({:.1} MIPS)",
         m.steps, m.cpu.insns, m.cpu.insns as f64 / secs / 1e6);
     if let Some(b) = m.pipe.block_stats() {
         let awake = b.total - b.idle;
         let pct = |n: u64| 100.0 * n as f64 / awake as f64;
         let carried = awake as i64 - (b.fixed + b.held + b.starved + b.entry) as i64;
-        eprintln!("{} blocks of {:.2} instructions; {} cycles awake, {} asleep",
+        say!("{} blocks of {:.2} instructions; {} cycles awake, {} asleep",
             b.blocks, b.instructions as f64 / b.blocks.max(1) as f64, awake, b.idle);
-        eprintln!("  the blocks from an empty pipeline {:>13} {:6.2}%", b.fixed, pct(b.fixed));
-        eprintln!("  bus holds                         {:>13} {:6.2}%  (instruction-cache misses {:.2}%)",
+        say!("  the blocks from an empty pipeline {:>13} {:6.2}%", b.fixed, pct(b.fixed));
+        say!("  bus holds                         {:>13} {:6.2}%  (instruction-cache misses {:.2}%)",
             b.held, pct(b.held), pct(b.fetch));
-        eprintln!("  code with no cache                {:>13} {:6.2}%", b.starved, pct(b.starved));
-        eprintln!("  exception and interrupt entry     {:>13} {:6.2}%", b.entry, pct(b.entry));
-        eprintln!("  carried from block to block       {:>13} {:6.2}%", carried, 100.0 * carried as f64 / awake as f64);
-        eprintln!("  of {} blocks with nothing else in them, {} ({:.2}%) took other than their own cycles: {} more, {} fewer",
+        say!("  code with no cache                {:>13} {:6.2}%", b.starved, pct(b.starved));
+        say!("  exception and interrupt entry     {:>13} {:6.2}%", b.entry, pct(b.entry));
+        say!("  carried from block to block       {:>13} {:6.2}%", carried, 100.0 * carried as f64 / awake as f64);
+        say!("  of {} blocks with nothing else in them, {} ({:.2}%) took other than their own cycles: {} more, {} fewer",
             b.compared, b.differ, 100.0 * b.differ as f64 / b.compared.max(1) as f64, b.more, b.fewer);
     }
-    eprintln!("ccr {:08x} cache {:?}", m.bus.ccr(), m.bus.stats);
-    eprintln!("pc {}  pr {}", name(&elf, m.cpu.pc), name(&elf, m.cpu.pr));
-    eprintln!("sr {:08x} vbr {:08x} r15 {:08x} sleeping {}", m.cpu.sr, m.cpu.vbr, m.cpu.r[15], m.cpu.sleeping);
+    say!("ccr {:08x} cache {:?}", m.bus.ccr(), m.bus.stats);
+    say!("pc {}  pr {}", name(&elf, m.cpu.pc), name(&elf, m.cpu.pr));
+    say!("sr {:08x} vbr {:08x} r15 {:08x} sleeping {}", m.cpu.sr, m.cpu.vbr, m.cpu.r[15], m.cpu.sleeping);
     if !last.is_empty() {
-        eprintln!("last {} pcs:", last.len());
+        say!("last {} pcs:", last.len());
         for pc in &last {
-            eprintln!("  {}", name(&elf, *pc));
+            say!("  {}", name(&elf, *pc));
         }
     }
     if !exceptions.is_empty() {
-        eprintln!("exceptions and interrupts (first {}):", exceptions.len());
+        say!("exceptions and interrupts (first {}):", exceptions.len());
         for (step, vec, expevt, intevt, spc, tea) in &exceptions {
             let code = if *vec == 0x600 { format!("intevt {intevt:03x}") } else { format!("expevt {expevt:03x}") };
-            eprintln!("  step {step:>10} vbr+{vec:03x} {code} tea {tea:08x} spc {}", name(&elf, *spc));
+            say!("  step {step:>10} vbr+{vec:03x} {code} tea {tea:08x} spc {}", name(&elf, *spc));
         }
     }
     let touched = &m.bus.mem.touched;
     if !touched.is_empty() {
-        eprintln!("on-chip registers without behaviour ({}):", touched.len());
+        say!("on-chip registers without behaviour ({}):", touched.len());
         for (a, t) in touched {
-            eprintln!("  {a:08x} reads {:>8} writes {:>6} last {:08x}", t.reads, t.writes, t.last_write);
+            say!("  {a:08x} reads {:>8} writes {:>6} last {:08x}", t.reads, t.writes, t.last_write);
         }
     }
     let un = &m.mem().dc.unmapped;
     if !un.is_empty() {
-        eprintln!("unmapped accesses (first {}):", un.len());
+        say!("unmapped accesses (first {}):", un.len());
         for (a, k) in un {
-            eprintln!("  {a:08x} {k:?}");
+            say!("  {a:08x} {k:?}");
         }
     }
     Ok(())
@@ -1511,7 +1514,7 @@ impl HostUse {
         let (a, b) = (&self.aica, &last.aica);
         let (sync, reply) = (s(a.sync_ns, b.sync_ns), s(a.reply_ns, b.reply_ns));
         let rest = wall - snap - wait - sync - reply;
-        eprintln!(
+        say!(
             "    {wall:8.3} s host for {:5.2} s console ({:4.1}x): render {:7.3} s ({} frames: copies {:.3}, waits {:.3} for {}; its thread {:.3} s: prep {:.3} upload {:.3} gpu {:.3} readback {:.3}), AICA waits {:7.3} s (sync {:.3} s in {} of {}, replies {:.3} s in {}), the rest {:7.3} s = {:.2} ns/cycle; {} quiet runs of {:.0} cycles, {} single steps, {:.2} cycles/instruction, FPSCR {:08x}; drive {} commands ({} reads of {} sectors), busy {:.0}%, {} register and {} data reads; {} blocks decoded, {} compiled",
             cycles / accucast_core::spg::CPU_HZ as f64,
             wall * accucast_core::spg::CPU_HZ as f64 / cycles.max(1.0),
@@ -1547,7 +1550,7 @@ impl HostUse {
             self.decoded - last.decoded,
             self.compiled - last.compiled,
         );
-        eprintln!("    AICA thread: {:5.1} s busy on {} messages ({:.0}% of the wall clock)", s(a.busy_ns, b.busy_ns), a.msgs - b.msgs, 100.0 * s(a.busy_ns, b.busy_ns) / wall.max(1e-9));
+        say!("    AICA thread: {:5.1} s busy on {} messages ({:.0}% of the wall clock)", s(a.busy_ns, b.busy_ns), a.msgs - b.msgs, 100.0 * s(a.busy_ns, b.busy_ns) / wall.max(1e-9));
     }
 }
 
@@ -1572,7 +1575,7 @@ fn save_flash(m: &mut System, o: &Options) -> Result<()> {
     if o.save_flash && dc.flash_chip.dirty {
         std::fs::write(&o.flash, &dc.flash).with_context(|| format!("writing {}", o.flash.display()))?;
         dc.flash_chip.dirty = false;
-        eprintln!("flash saved to {}", o.flash.display());
+        say!("flash saved to {}", o.flash.display());
     }
     Ok(())
 }

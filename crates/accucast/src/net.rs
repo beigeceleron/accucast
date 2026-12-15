@@ -53,7 +53,7 @@ impl Wire for Cable {
     }
     fn note(&mut self, what: &str, f: &[u8]) {
         if self.log {
-            eprintln!("net: console {what}: {}", describe(f));
+            say!("net: console {what}: {}", describe(f));
         }
     }
 }
@@ -136,10 +136,10 @@ pub fn start(host: Ipv4Addr) -> Result<Cable> {
                 if n <= 1472 {
                     let frame = udp_frame(mac, GATEWAY_MAC, GATEWAY_IP, CONSOLE_IP, from.port(), port, &buf[..n]);
                     if log {
-                        eprintln!("net: host sent {}", describe(&frame));
+                        say!("net: host sent {}", describe(&frame));
                     }
                     if to_console.lock().unwrap().try_send(frame).is_err() && log {
-                        eprintln!("net: backlog full, frame dropped");
+                        say!("net: backlog full, frame dropped");
                     }
                 }
             }
@@ -151,7 +151,7 @@ pub fn start(host: Ipv4Addr) -> Result<Cable> {
         let to_console = to;
         while let Ok(f) = from_console.recv() {
             if log {
-                eprintln!("net: console sent {}", describe(&f));
+                say!("net: console sent {}", describe(&f));
             }
             let reply = gateway(&f, &shared, &sockets);
             if let Some(r) = reply {

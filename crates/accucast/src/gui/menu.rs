@@ -77,9 +77,37 @@ pub enum Target {
     InputPlay,
 }
 
+/// A window of its own beside the picture's (`side.rs`), shown and closed from the View
+/// menu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    /// What the program says (`crate::log`): the console's serial output among it.
+    Output,
+}
+
+impl Side {
+    pub const ALL: [Side; 1] = [Side::Output];
+
+    /// Its line in the View menu.
+    pub fn label(self) -> &'static str {
+        match self {
+            Side::Output => "Text output window",
+        }
+    }
+
+    /// Its window's title and first size, in points.
+    pub fn window(self) -> (&'static str, (u32, u32)) {
+        match self {
+            Side::Output => ("accucast: text output", (860, 520)),
+        }
+    }
+}
+
 /// What the menu asks of the window.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Action {
+    /// Show the side window, or close it if it shows.
+    Side(Side),
     /// Boot the console (again) with these.
     Boot(Options),
     Pause(bool),

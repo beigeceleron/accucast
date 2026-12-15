@@ -96,6 +96,10 @@ accucast video-probe                                                   # which h
 works on the machine); `--video-scale 3` gives video sites the 1440 lines they show at 60
 frames a second. `--video-audio` picks AAC, Opus, FLAC or MP3.
 
+The window's View menu has "Text output window": a second window with what the program
+prints in the terminal (the console's serial output, what was booted and saved, the host's
+speed), for when there is no terminal to read it in.
+
 The window keeps what its menu last booted (disc, boot ROM, flash, core, controllers, VMU,
 network) in `~/.config/accucast/settings.toml` and starts from it next time. `--settings PATH`
 uses another file; `--no-settings` uses none. A run without the window reads only its flags.

@@ -196,7 +196,7 @@ impl Display for Recorder {
         if self.child.is_none()
             && let Err(e) = self.start()
         {
-            eprintln!("video: {e:#}");
+            say!("video: {e:#}");
             return;
         }
         let (w, h) = self.canvas;
@@ -214,7 +214,7 @@ impl Display for Recorder {
             if let Some((_, stdin)) = &mut self.child
                 && stdin.write_all(&self.buf).is_err()
             {
-                eprintln!("video: ffmpeg stopped taking frames");
+                say!("video: ffmpeg stopped taking frames");
                 self.child = None;
             }
             self.frames += 1;

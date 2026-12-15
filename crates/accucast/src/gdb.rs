@@ -57,9 +57,9 @@ struct Session<'a> {
 /// machine stops.
 pub fn serve(m: &mut Machine<System>, port: u16) -> Result<End> {
     let l = TcpListener::bind(("127.0.0.1", port)).with_context(|| format!("listening on port {port}"))?;
-    eprintln!("waiting for GDB on 127.0.0.1:{port}: sh-elf-gdb -ex 'set architecture sh4' -ex 'set endian little' -ex 'target remote :{port}'");
+    say!("waiting for GDB on 127.0.0.1:{port}: sh-elf-gdb -ex 'set architecture sh4' -ex 'set endian little' -ex 'target remote :{port}'");
     let (s, peer) = l.accept()?;
-    eprintln!("GDB connected from {peer}");
+    say!("GDB connected from {peer}");
     s.set_nodelay(true)?;
     let mut sess = Session { m, s, breaks: BTreeSet::new(), watches: Vec::new(), pending: Vec::new() };
     sess.run()
@@ -313,7 +313,7 @@ impl Session<'_> {
                     // `X` (binary write) and escapes are not used: `M` is.
                     let p = String::from_utf8_lossy(&body).into_owned();
                     if std::env::var_os("DCEMU_GDB_LOG").is_some() {
-                        eprintln!("gdb <- {p}");
+                        say!("gdb <- {p}");
                     }
                     return Ok(Some(p));
                 }
@@ -324,7 +324,7 @@ impl Session<'_> {
 
     fn send(&mut self, data: &str) -> Result<()> {
         if std::env::var_os("DCEMU_GDB_LOG").is_some() {
-            eprintln!("gdb -> {}", if data.len() > 120 { &data[..120] } else { data });
+            say!("gdb -> {}", if data.len() > 120 { &data[..120] } else { data });
         }
         let sum = data.bytes().fold(0u8, |a, b| a.wrapping_add(b));
         self.s.write_all(format!("${data}#{sum:02x}").as_bytes())?;

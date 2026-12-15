@@ -45,7 +45,10 @@ time with the keyboard or a gamepad as port A's controller. `--cli` runs it in t
 terminal alone instead, as fast as the host goes (`--realtime`: at the console's speed),
 to its `--seconds`; so does a machine with no display to open the window on (it says
 so), and `--gdb`. What the console computes is the same either way. `accucast run` and
-the other subcommands never open a window. Several accucasts run side by side, window
+the other subcommands never open a window. What `boot` prints in the terminal (a
+program's serial output as `serial <seconds> s: ...`, what was booted, saved and loaded,
+where the host's time goes) the window also shows in a window of its own: "Text output
+window" in the View menu (`gui/side.rs`, `gui/output.rs`). Several accucasts run side by side, window
 or not; the first to start has the network's host address (below), and the others say
 theirs is not reachable (`--net` gives one its own).
 
