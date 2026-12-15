@@ -801,6 +801,7 @@ const CC_E: u8 = 0x4;
 const CC_NE: u8 = 0x5;
 const CC_BE: u8 = 0x6;
 const CC_A: u8 = 0x7;
+const CC_S: u8 = 0x8;
 const CC_NS: u8 = 0x9;
 const CC_GE: u8 = 0xD;
 const CC_G: u8 = 0xF;
@@ -1661,11 +1662,14 @@ fn pref_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, n: u8, i: usize, last: bool
 /// (inexact alone can be raised). Rounding to nearest, or toward zero (FPSCR.RM = 1, which
 /// the block's mode has): the result rounded to nearest, then the single before it if
 /// that is past the exact result, by the sign of what tells whether it is inexact (as
-/// `Cpu::soft_fpu`). Jumps in `slow` leave with nothing changed. False, with
+/// `Cpu::soft_fpu`). FSQRT of a positive normal too. Jumps in `slow` leave with nothing
+/// changed; so do those in `odd`, for [`fpu_odd`]'s pieces beside the path: 0 where an
+/// operand of FADD, FSUB, FMUL or FDIV, or one of FMAC's product, is not a normal (a zero,
+/// most often), 1 where a sum of two normals is not one (zero: they cancel). False, with
 /// nothing emitted, for what it does not do.
-fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize>) -> bool {
+fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize>, odd: &mut [Vec<usize>; 2]) -> bool {
     // (A block's mode has its rounding mode and exception enables: [`super::super::KEY`].)
-    if mode & (fpscr::PR | fpscr::ENABLES) != 0 || !matches!(fop, FOp::Fmul | FOp::Fdiv | FOp::Fadd | FOp::Fsub | FOp::Fmac | FOp::FcmpEq | FOp::FcmpGt | FOp::Float | FOp::Ftrc) {
+    if mode & (fpscr::PR | fpscr::ENABLES) != 0 || !matches!(fop, FOp::Fmul | FOp::Fdiv | FOp::Fadd | FOp::Fsub | FOp::Fmac | FOp::FcmpEq | FOp::FcmpGt | FOp::Float | FOp::Ftrc | FOp::Fsqrt) {
         return false;
     }
     let rz = mode & fpscr::RM != 0;
@@ -1716,7 +1720,7 @@ fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize
     // bits less one) where the two signs differ and it is inexact; then it must be a
     // normal still, and not the largest: an infinity stepped down is that, the smallest
     // normal a denormal, and a zero nothing.
-    let finish = |a: &mut Asm, at: usize, d: u8, eax_sign: bool, check: bool, slow: &mut Vec<usize>| {
+    let finish = |a: &mut Asm, at: usize, d: u8, eax_sign: bool, check: bool, slow: &mut Vec<usize>, not_normal: &mut Vec<usize>| {
         if !rz {
             a.store(at, EDX);
             a.setcc_edx(CC_NE);
@@ -1731,7 +1735,7 @@ fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize
         // shr eax, 31; xor esi, eax; and esi, edi; sub edx, esi
         a.b(&[0xC1, 0xE8, 0x1F, 0x31, 0xC6, 0x21, 0xFE, 0x29, 0xF2]);
         if check {
-            plain(a, EDX, false, slow);
+            plain(a, EDX, false, not_normal);
             largest(a, slow);
         }
         a.store(at, EDX);
@@ -1742,11 +1746,13 @@ fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize
         FOp::Fmul | FOp::Fdiv | FOp::Fadd | FOp::Fsub => {
             a.load(EAX, fpr(mode, n));
             a.load(ECX, fpr(mode, m));
-            plain(a, EAX, false, slow);
-            plain(a, ECX, false, slow);
+            plain(a, EAX, false, &mut odd[0]);
+            plain(a, ECX, false, &mut odd[0]);
             if fop == FOp::Fsub {
                 a.b(&[0x81, 0xF1, 0, 0, 0, 0x80]); // xor ecx, 0x80000000: a - b = a + -b
             }
+            // (A sum that is not a normal may be the zero of two that cancel: `odd`.)
+            let sum = matches!(fop, FOp::Fadd | FOp::Fsub);
             // xmm0 = a, xmm1 = b; xmm2, xmm3 the same as doubles.
             a.b(&[0x66, 0x0F, 0x6E, 0xC0, 0x66, 0x0F, 0x6E, 0xC9, 0xF3, 0x0F, 0x5A, 0xD0, 0xF3, 0x0F, 0x5A, 0xD9]);
             // xmm0 = the result, its bits in edx: normal, or the slow path's.
@@ -1757,7 +1763,11 @@ fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize
             };
             a.b(&[0xF3, 0x0F, arith, 0xC1, 0x66, 0x0F, 0x7E, 0xC2]);
             if !rz {
-                plain(a, EDX, false, slow);
+                if sum {
+                    plain(a, EDX, false, &mut odd[1]);
+                } else {
+                    plain(a, EDX, false, slow);
+                }
                 if fop == FOp::Fdiv {
                     largest(a, slow);
                 }
@@ -1800,15 +1810,23 @@ fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize
                 a.b(&[0x66, 0x0F, 0x57, 0xED, 0x66, 0x0F, 0x2E, 0xE5]); // xorpd xmm5, xmm5; ucomisd xmm4, xmm5
                 4
             };
-            finish(a, fpr(mode, n), d, fop == FOp::Fdiv, true, slow);
+            if sum {
+                let mut not_normal = std::mem::take(&mut odd[1]);
+                finish(a, fpr(mode, n), d, false, true, slow, &mut not_normal);
+                odd[1] = not_normal;
+            } else {
+                let mut not_normal = Vec::new();
+                finish(a, fpr(mode, n), d, fop == FOp::Fdiv, true, slow, &mut not_normal);
+                slow.extend(not_normal);
+            }
         }
         FOp::Fmac => {
             // FR0 * FRm + FRn, fused; all three normal, and the result.
             a.load(EAX, fpr(mode, 0));
             a.load(ECX, fpr(mode, m));
             a.load(EDX, fpr(mode, n));
-            plain(a, EAX, false, slow);
-            plain(a, ECX, false, slow);
+            plain(a, EAX, false, &mut odd[0]);
+            plain(a, ECX, false, &mut odd[0]);
             plain(a, EDX, false, slow);
             // movd xmm1, eax; movd xmm2, ecx; movd xmm0, edx
             a.b(&[0x66, 0x0F, 0x6E, 0xC8, 0x66, 0x0F, 0x6E, 0xD1, 0x66, 0x0F, 0x6E, 0xC2]);
@@ -1833,7 +1851,9 @@ fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize
             a.b(&[0x66, 0x0F, 0x57, 0xF6, 0x66, 0x0F, 0x2E, 0xEE]); // xorpd xmm6, xmm6; ucomisd xmm5, xmm6
             // (`soft_fpu` takes the largest single here; so does this, toward zero too:
             // `largest` then turns down only what it need not.)
-            finish(a, fpr(mode, n), 5, false, true, slow);
+            let mut not_normal = Vec::new();
+            finish(a, fpr(mode, n), 5, false, true, slow, &mut not_normal);
+            slow.extend(not_normal);
         }
         FOp::FcmpEq | FOp::FcmpGt => {
             a.load(EAX, fpr(mode, n));
@@ -1845,6 +1865,26 @@ fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize
             a.setcc_edx(if fop == FOp::FcmpEq { CC_E } else { CC_A });
             set_t(a);
             a.alu_m(false, 4, RBX, fpscr_at as i32, !(0x3F << 12));
+        }
+        FOp::Fsqrt => {
+            // The root of a positive normal (always a normal): inexact when its square,
+            // exact in a double, is not the operand; toward zero, the single before it
+            // when the square is the larger.
+            a.load(EAX, fpr(mode, n));
+            plain(a, EAX, false, slow);
+            a.b(&[0x85, 0xC0]); // test eax, eax
+            slow.push(a.jcc(CC_S));
+            // movd xmm0, eax; cvtss2sd xmm2, xmm0; sqrtss xmm0, xmm0; movd edx, xmm0;
+            // cvtss2sd xmm1, xmm0; mulsd xmm1, xmm1
+            a.b(&[0x66, 0x0F, 0x6E, 0xC0, 0xF3, 0x0F, 0x5A, 0xD0, 0xF3, 0x0F, 0x51, 0xC0, 0x66, 0x0F, 0x7E, 0xC2, 0xF3, 0x0F, 0x5A, 0xC8, 0xF2, 0x0F, 0x59, 0xC9]);
+            if rz {
+                // The operand less the square: subsd xmm2, xmm1; xorpd xmm5, xmm5;
+                // ucomisd xmm2, xmm5
+                a.b(&[0xF2, 0x0F, 0x5C, 0xD1, 0x66, 0x0F, 0x57, 0xED, 0x66, 0x0F, 0x2E, 0xD5]);
+            } else {
+                a.b(&[0x66, 0x0F, 0x2E, 0xCA]); // ucomisd xmm1, xmm2
+            }
+            finish(a, fpr(mode, n), 2, false, false, slow, &mut Vec::new());
         }
         FOp::Ftrc => {
             // FRm cut to an integer in FPUL, whatever the rounding mode: a normal or a
@@ -1873,10 +1913,94 @@ fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize
             } else {
                 a.b(&[0x66, 0x0F, 0x2E, 0xD1]); // ucomisd xmm2, xmm1
             }
-            finish(a, fpr(mode, n), 1, false, false, slow);
+            finish(a, fpr(mode, n), 1, false, false, slow, &mut Vec::new());
         }
     }
     true
+}
+
+/// The pieces beside [`fpu_fast`]'s path for `odd`'s cases, in the function's cold part
+/// `c`: where each starts (`None`: the instruction has none), with their jumps back to
+/// after the instruction in `back` and those that leave with nothing changed, for the
+/// call behind the path, in `slow` (all places in `c`).
+///
+/// 0, an operand that is not a normal: with every operand a normal or a zero the result
+/// is exact and is what the host makes of it under any rounding (a sum with a zero is the
+/// other operand, a product with one a zero, a zero over a normal a zero, FMAC's product
+/// a zero and its sum the addend; zeros' signs as IEEE has them, which is what
+/// `Cpu::soft_fpu` and `Cpu::host_arith` give), so it is stored and FPSCR's cause cleared.
+/// 1, a sum of two normals that is not one: stored the same way if it is a zero (the two
+/// cancel, exactly).
+fn fpu_odd(c: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, back: &mut Vec<usize>, slow: &mut Vec<usize>) -> [Option<usize>; 2] {
+    let fpscr_at = offset_of!(Cpu, fpscr) as u32;
+    // As `fpu_fast`'s: register `r`'s single a normal, or with `zero` a zero.
+    let plain = |a: &mut Asm, r: u8, zero: bool, slow: &mut Vec<usize>| {
+        a.b(&[0x8D, 0x34, r << 3 | r, 0x81, 0xEE]); // lea esi, [r + r]; sub esi, imm
+        a.d32(0x0100_0000);
+        a.b(&[0x81, 0xFE]); // cmp esi, imm
+        a.d32(0xFE00_0000);
+        if zero {
+            let ok = a.jcc(CC_B);
+            a.b(&[0x81, 0xFE]);
+            a.d32(0xFF00_0000);
+            slow.push(a.jcc(CC_NE));
+            a.patch(ok);
+        } else {
+            slow.push(a.jcc(CC_AE));
+        }
+    };
+    // The result in edx stored, the cause cleared (nothing raised), and back.
+    let done = |a: &mut Asm, back: &mut Vec<usize>| {
+        a.store(fpr(mode, n), EDX);
+        a.alu_m(false, 4, RBX, fpscr_at as i32, !(0x3F << 12));
+        back.push(a.jmp());
+    };
+    match fop {
+        FOp::Fadd | FOp::Fsub | FOp::Fmul | FOp::Fdiv => {
+            let operand = c.0.len();
+            c.load(EAX, fpr(mode, n));
+            c.load(ECX, fpr(mode, m));
+            plain(c, EAX, true, slow);
+            // (A divisor that is a zero is the full path's: a division by zero.)
+            plain(c, ECX, fop != FOp::Fdiv, slow);
+            if fop == FOp::Fsub {
+                c.b(&[0x81, 0xF1, 0, 0, 0, 0x80]); // xor ecx, 0x80000000
+            }
+            let arith = match fop {
+                FOp::Fmul => 0x59,
+                FOp::Fdiv => 0x5E,
+                _ => 0x58,
+            };
+            // movd xmm0, eax; movd xmm1, ecx; the operation; movd edx, xmm0
+            c.b(&[0x66, 0x0F, 0x6E, 0xC0, 0x66, 0x0F, 0x6E, 0xC9, 0xF3, 0x0F, arith, 0xC1, 0x66, 0x0F, 0x7E, 0xC2]);
+            done(c, back);
+            let result = matches!(fop, FOp::Fadd | FOp::Fsub).then(|| {
+                let at = c.0.len();
+                // The sum's bits are in edx: a zero of either sign? lea esi, [rdx + rdx];
+                // test esi, esi
+                c.b(&[0x8D, 0x34, 0x12, 0x85, 0xF6]);
+                slow.push(c.jcc(CC_NE));
+                done(c, back);
+                at
+            });
+            [Some(operand), result]
+        }
+        FOp::Fmac => {
+            let operand = c.0.len();
+            c.load(EAX, fpr(mode, 0));
+            c.load(ECX, fpr(mode, m));
+            c.load(EDX, fpr(mode, n));
+            plain(c, EAX, true, slow);
+            plain(c, ECX, true, slow);
+            plain(c, EDX, true, slow);
+            // movd xmm1, eax; movd xmm2, ecx; movd xmm0, edx; vfmadd231ss xmm0, xmm1, xmm2;
+            // movd edx, xmm0
+            c.b(&[0x66, 0x0F, 0x6E, 0xC8, 0x66, 0x0F, 0x6E, 0xD1, 0x66, 0x0F, 0x6E, 0xC2, 0xC4, 0xE2, 0x71, 0xB9, 0xC2, 0x66, 0x0F, 0x7E, 0xC2]);
+            done(c, back);
+            [Some(operand), None]
+        }
+        _ => [None, None],
+    }
 }
 
 /// An FPU instruction [`Cpu::fast_fpu`] takes: inline where [`fpu_fast`] does it, else by
@@ -1884,6 +2008,7 @@ fn fpu_fast(a: &mut Asm, fop: FOp, n: u8, m: u8, mode: u32, slow: &mut Vec<usize
 fn fpu_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, w: u16, mode: u32, i: usize, s: &Sched, helper: usize, exits: &mut Vec<usize>) {
     a.flush_hist();
     let mut slow = Vec::new();
+    let mut odd = [Vec::new(), Vec::new()];
     // With an inline path, the call behind it is out of the way ([`Cold`]); without, the
     // call is the instruction.
     // FTRV and FIPR in the usual case are a call of their own ([`Cpu::ftrv_usual`]).
@@ -1905,8 +2030,10 @@ fn fpu_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, w: u16, mode: u32, i: usize,
             slow.push(a.jcc(CC_E));
             true
         }
-        None => matches!(decode_cached(w), Op::Fpu { op, n, m } if fpu_fast(a, op, n, m, mode, &mut slow)),
+        None => matches!(decode_cached(w), Op::Fpu { op, n, m } if fpu_fast(a, op, n, m, mode, &mut slow, &mut odd)),
     };
+    // (Where the instruction's inline path ends: its pieces beside the path come back here.)
+    let end = a.here();
     let call = |a: &mut Asm, exits: &mut Vec<usize>| {
         // mov rdi, rbx; mov esi, w; mov rax, fpu_direct; call rax; test eax, eax; jz slow
         a.b(&[0x48, 0x89, 0xDF, 0xBE]);
@@ -1927,9 +2054,28 @@ fn fpu_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, w: u16, mode: u32, i: usize,
         a.flush_hist();
         let cont = a.here();
         let Cold { a: c, into, back, exits: cexits, marks, .. } = cold;
+        // The inline path's odd cases ([`fpu_odd`]), then the call for all else.
+        let mut odd_slow = Vec::new();
+        if odd.iter().any(|o| !o.is_empty())
+            && let Op::Fpu { op, n, m } = decode_cached(w)
+        {
+            marks.push((c.0.len(), "cold fpu odd".to_string()));
+            let mut odd_back = Vec::new();
+            let pieces = fpu_odd(c, op, n, m, mode, &mut odd_back, &mut odd_slow);
+            back.extend(odd_back.into_iter().map(|j| (j, end)));
+            for (jumps, piece) in odd.iter_mut().zip(pieces) {
+                match piece {
+                    Some(at) => into.extend(jumps.drain(..).map(|j| (j, at))),
+                    None => slow.append(jumps),
+                }
+            }
+        }
         let at = c.0.len();
         marks.push((at, "cold fpu".to_string()));
         into.extend(slow.into_iter().map(|j| (j, at)));
+        for j in odd_slow {
+            c.0[j..j + 4].copy_from_slice(&((at as i64 - (j as i64 + 4)) as i32).to_le_bytes());
+        }
         let done = call(c, cexits);
         back.push((done, cont));
         back.push((c.jmp(), cont));
