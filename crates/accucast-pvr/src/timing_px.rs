@@ -8,10 +8,186 @@ fn tiles_of(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f64, 
     tile_pixels(vram, cfg, regions, write, h, two_vol, steady)
 }
 
-/// The pixels of tile (`bx`, `by`) whose centres (`h` in) are inside triangle `v`, with
-/// their 1/w (linear across the screen): `each(row, column, 1/w)`. A centre on an edge is
+/// The pixels of tile (`bx`, `by`) whose centres (`h` in) are inside a triangle, a row's
+/// a run of columns, with their 1/w (linear across the screen). A centre on an edge is
 /// inside.
+struct Rows {
+    /// The rows it may have pixels in (first, last).
+    r: (usize, usize),
+    /// Each row's first and last column (none: the first is past the last).
+    lo: [i32; 32],
+    hi: [i32; 32],
+    /// 1/w at (column, row): `z.0 * column + z.1 * row + z.2`, summed in that order
+    /// ([`Rows::z_row`]).
+    z: (f64, f64, f64),
+}
+
+impl Rows {
+    /// Row `r`'s part of 1/w: a pixel's is `z.0 * column + z_row + z.2`.
+    #[inline(always)]
+    fn z_row(&self, r: usize) -> f64 {
+        self.z.1 * r as f64
+    }
+
+    /// (Every row's ends are worked out a few rows at a time, the same arithmetic for
+    /// each as one alone ([`raster_ref`], which the tests hold it to): the loops over the
+    /// rows are ones the compiler makes vector code of.)
+    fn of(v: [(f64, f64, f64); 3], bx: f64, by: f64, h: f64) -> Option<Rows> {
+        let area = (v[1].0 - v[0].0) * (v[2].1 - v[0].1) - (v[2].0 - v[0].0) * (v[1].1 - v[0].1);
+        if area == 0.0 || !area.is_finite() {
+            return None;
+        }
+        let xmin = v[0].0.min(v[1].0).min(v[2].0) - bx - h;
+        let xmax = v[0].0.max(v[1].0).max(v[2].0) - bx - h;
+        let ymin = v[0].1.min(v[1].1).min(v[2].1) - by - h;
+        let ymax = v[0].1.max(v[1].1).max(v[2].1) - by - h;
+        if xmax < 0.0 || ymax < 0.0 || xmin > 31.0 || ymin > 31.0 {
+            return None;
+        }
+        let (c0, c1) = (up(xmin).max(0), down(xmax).min(31));
+        let (r0, r1) = (up(ymin).max(0), down(ymax).min(31));
+        if c1 < c0 || r1 < r0 {
+            return None;
+        }
+        // The barycentric weights at (column, row) in tile pixels: w_k = a_k c + b_k r + d_k.
+        let inv = 1.0 / area;
+        let (ox, oy) = (bx + h, by + h);
+        let wf = |a: (f64, f64, f64), b: (f64, f64, f64)| {
+            // ((b.x - a.x) (py - a.y) - (b.y - a.y) (px - a.x)) / area
+            let (dx, dy) = ((b.0 - a.0) * inv, (b.1 - a.1) * inv);
+            (-dy, dx, dx * (oy - a.1) - dy * (ox - a.0))
+        };
+        let w = [wf(v[1], v[2]), wf(v[2], v[0]), wf(v[0], v[1])];
+        // 1/w as a plane over the same coordinates.
+        let za = w[0].0 * v[0].2 + w[1].0 * v[1].2 + w[2].0 * v[2].2;
+        let zb = w[0].1 * v[0].2 + w[1].1 * v[1].2 + w[2].1 * v[2].2;
+        let zd = w[0].2 * v[0].2 + w[1].2 * v[1].2 + w[2].2 * v[2].2;
+        let (r0, r1) = (r0 as usize, r1 as usize);
+        // (Four rows at a time: up to three past the last are worked out and not looked at.)
+        let n = (r1 - r0 + 4) & !3;
+        let mut rows = Rows { r: (r0, r1), lo: [c0; 32], hi: [c1; 32], z: (za, zb, zd) };
+        let (lo, hi) = (&mut rows.lo[..n], &mut rows.hi[..n]);
+        // Each edge's part of its weight that is the row's, b r: a weight at column c is
+        // a c + b r + d, summed in that order.
+        let mut br = [[0f64; 32]; 3];
+        for (k, &(a, b, d)) in w.iter().enumerate() {
+            let br = &mut br[k][..n];
+            for (i, x) in br.chunks_exact_mut(4).enumerate() {
+                for j in 0..4 {
+                    x[j] = b * (r0 + i * 4 + j) as f64;
+                }
+            }
+            // The columns where the weight is at least 0 (it is linear in the column).
+            if a == 0.0 {
+                // (Level: the whole row or none of it. None: [`NONE`], below every first.)
+                for (hi, br) in hi.chunks_exact_mut(4).zip(br.chunks_exact(4)) {
+                    for j in 0..4 {
+                        hi[j] = if br[j] + d < 0.0 { NONE } else { hi[j] };
+                    }
+                }
+            } else {
+                let inv_a = 1.0 / a;
+                if a > 0.0 {
+                    for (lo, br) in lo.chunks_exact_mut(4).zip(br.chunks_exact(4)) {
+                        for j in 0..4 {
+                            lo[j] = lo[j].max(up(-(br[j] + d) * inv_a));
+                        }
+                    }
+                } else {
+                    for (hi, br) in hi.chunks_exact_mut(4).zip(br.chunks_exact(4)) {
+                        for j in 0..4 {
+                            hi[j] = hi[j].min(down(-(br[j] + d) * inv_a));
+                        }
+                    }
+                }
+            }
+        }
+        // Rounding at the ends: the weights decide, a column either way. Most rows' ends
+        // are right as they are: both inside, the columns beyond them not.
+        for i in (0..n).step_by(4) {
+            let (lo, hi): (&mut [i32; 4], &mut [i32; 4]) = ((&mut lo[i..i + 4]).try_into().unwrap(), (&mut hi[i..i + 4]).try_into().unwrap());
+            let br: [&[f64; 4]; 3] = [0, 1, 2].map(|k| (&br[k][i..i + 4]).try_into().unwrap());
+            let mut odd = [false; 4];
+            for j in 0..4 {
+                let inside = |c: i32| {
+                    let c = c as f64;
+                    (w[0].0 * c + br[0][j] + w[0].2 >= 0.0) & (w[1].0 * c + br[1][j] + w[1].2 >= 0.0) & (w[2].0 * c + br[2][j] + w[2].2 >= 0.0)
+                };
+                let (l, h) = (lo[j], hi[j]);
+                odd[j] = (l <= h) & !(inside(l) & inside(h) & ((l == c0) | !inside(l - 1)) & ((h == c1) | !inside(h + 1)));
+            }
+            if odd != [false; 4] {
+                for j in (0..4).filter(|&j| odd[j]) {
+                    let rf = (r0 + i + j) as f64;
+                    let inside = |c: i32| w.iter().all(|&(a, b, d)| a * c as f64 + b * rf + d >= 0.0);
+                    let (mut l, mut h) = (lo[j], hi[j]);
+                    while l <= h && !inside(l) {
+                        l += 1;
+                    }
+                    while h >= l && !inside(h) {
+                        h -= 1;
+                    }
+                    if l <= h {
+                        while l > c0 && inside(l - 1) {
+                            l -= 1;
+                        }
+                        while h < c1 && inside(h + 1) {
+                            h += 1;
+                        }
+                    }
+                    (lo[j], hi[j]) = (l, h);
+                }
+            }
+        }
+        Some(rows)
+    }
+
+    /// Its rows that have pixels: (row, first column, last column).
+    #[inline(always)]
+    fn spans(&self) -> impl Iterator<Item = (usize, usize, usize)> + '_ {
+        let (r0, r1) = self.r;
+        (r0..=r1).zip(self.lo.iter().zip(&self.hi)).filter(|(_, (lo, hi))| lo <= hi).map(|(r, (&lo, &hi))| (r, lo as usize, hi as usize))
+    }
+}
+
+/// A row no column of which is inside a level edge: its last column, below any first.
+const NONE: i32 = -2;
+
+/// `x` rounded up and down to a column, or the one beyond the tile on its side (without
+/// libm: the baseline build has no rounding instruction; what is not a number is 0).
+#[inline(always)]
+fn up(x: f64) -> i32 {
+    let (x, t) = column(x);
+    t + ((t as f64) < x) as i32
+}
+#[inline(always)]
+fn down(x: f64) -> i32 {
+    let (x, t) = column(x);
+    t - ((t as f64) > x) as i32
+}
+/// `x` held to -1..=32 (0 if it is not a number), and cut to a whole number.
+#[inline(always)]
+fn column(x: f64) -> (f64, i32) {
+    let x = if x.is_nan() { 0.0 } else { x.clamp(-1.0, 32.0) };
+    // SAFETY: a number in -1..=32. (Unchecked, so that four rows' are one instruction.)
+    (x, unsafe { x.to_int_unchecked::<i32>() })
+}
+
+/// [`Rows`]' pixels one by one: `each(row, column, 1/w)`.
+#[cfg(test)]
 fn raster(v: [(f64, f64, f64); 3], bx: f64, by: f64, h: f64, mut each: impl FnMut(usize, usize, f64)) {
+    let Some(rows) = Rows::of(v, bx, by, h) else { return };
+    for (r, lo, hi) in rows.spans() {
+        for c in lo..=hi {
+            each(r, c, rows.z.0 * c as f64 + rows.z_row(r) + rows.z.2);
+        }
+    }
+}
+
+/// [`Rows::of`]'s pixels, each row worked out alone as the count first did: what it must
+/// give (`each(row, column, 1/w)`).
+#[cfg(test)]
+fn raster_ref(v: [(f64, f64, f64); 3], bx: f64, by: f64, h: f64, mut each: impl FnMut(usize, usize, f64)) {
     let area = (v[1].0 - v[0].0) * (v[2].1 - v[0].1) - (v[2].0 - v[0].0) * (v[1].1 - v[0].1);
     if area == 0.0 || !area.is_finite() {
         return;
@@ -108,6 +284,7 @@ fn raster(v: [(f64, f64, f64); 3], bx: f64, by: f64, h: f64, mut each: impl FnMu
 }
 
 /// Whether depth compare `mode` passes a new 1/w `z` against the buffer's `old`.
+#[cfg(test)]
 fn depth_passes(mode: u32, z: f64, old: f64) -> bool {
     match mode {
         0 => false,
@@ -119,6 +296,61 @@ fn depth_passes(mode: u32, z: f64, old: f64) -> bool {
         6 => z >= old,
         _ => true,
     }
+}
+
+/// `$go` with depth compare `$mode`'s test ([`depth_passes`]) as a closure of (new 1/w,
+/// the buffer's): the test chosen once for a run of pixels, the run's loop the
+/// compiler's to make vector code of.
+macro_rules! with_depth {
+    ($mode:expr, $go:expr) => {
+        match $mode {
+            0 => $go(|_: f64, _: f64| false),
+            1 => $go(|z: f64, old: f64| z < old),
+            2 => $go(|z: f64, old: f64| z == old),
+            3 => $go(|z: f64, old: f64| z <= old),
+            4 => $go(|z: f64, old: f64| z > old),
+            5 => $go(|z: f64, old: f64| z != old),
+            6 => $go(|z: f64, old: f64| z >= old),
+            _ => $go(|_: f64, _: f64| true),
+        }
+    };
+}
+
+/// A row's run of an opaque or punch-through primitive's pixels (from column `c0`, 1/w
+/// `za * column + zr + zd`) into the depth buffer's `zs` and the tags' `tags`: where
+/// compare `mode` passes, the pixel is primitive `tag`'s and, with `write`, the buffer
+/// has its 1/w. How many of them were another entry's (a tag below `first`, the entry's
+/// first).
+#[inline(always)]
+fn depth_run(mode: u32, write: bool, zs: &mut [f64], tags: &mut [u32], c0: usize, (za, zr, zd): (f64, f64, f64), tag: u32, first: u32) -> u32 {
+    #[inline(always)]
+    fn go(pass: impl Fn(f64, f64) -> bool, write: bool, zs: &mut [f64], tags: &mut [u32], c0: usize, (za, zr, zd): (f64, f64, f64), tag: u32, first: u32) -> u32 {
+        let mut taken = 0u32;
+        for (i, (old, t)) in zs.iter_mut().zip(tags.iter_mut()).enumerate() {
+            let z = za * (c0 + i) as f64 + zr + zd;
+            let p = pass(z, *old);
+            *old = if p & write { z } else { *old };
+            taken += (p & (*t < first)) as u32;
+            *t = if p { tag } else { *t };
+        }
+        taken
+    }
+    with_depth!(mode, |pass| go(pass, write, zs, tags, c0, (za, zr, zd), tag, first))
+}
+
+/// A row's run of a translucent primitive's pixels against the depth buffer's `zs`: bit
+/// k set where compare `mode` passes the run's pixel k.
+#[inline(always)]
+fn depth_mask(mode: u32, zs: &[f64], c0: usize, (za, zr, zd): (f64, f64, f64)) -> u32 {
+    #[inline(always)]
+    fn go(pass: impl Fn(f64, f64) -> bool, zs: &[f64], c0: usize, (za, zr, zd): (f64, f64, f64)) -> u32 {
+        let mut m = 0u32;
+        for (i, &old) in zs.iter().enumerate() {
+            m |= (pass(za * (c0 + i) as f64 + zr + zd, old) as u32) << i;
+        }
+        m
+    }
+    with_depth!(mode, |pass| go(pass, zs, c0, (za, zr, zd)))
 }
 
 /// A shape's triangles (a quad's two) with each vertex's 1/w.
@@ -236,9 +468,9 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
             });
         }
         let mut zb = [bg; 1024];
-        let mut owner = [[0u16; 32]; 32];
         // Which triangle shows at each pixel (0 the background; one number a triangle, a
-        // strip's apart: the console's tags are by triangle).
+        // strip's apart: the console's tags are by triangle). Its entry is the pixel's
+        // owner (`prim_entry`).
         let mut tri_owner = [[0u32; 32]; 32];
         let mut tri_no = 0u32;
         // Each primitive's entry (its owner number; the background's 0).
@@ -306,17 +538,18 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                         let mut span = [0u8; 32];
                         let mut span_rows = 0u32;
                         for tri in &ts[..n] {
-                            raster(*tri, bx, by, h, |r, c, z| {
+                            let Some(tri) = Rows::of(*tri, bx, by, h) else { continue };
+                            for (r, c0, c1) in tri.spans() {
                                 rows |= 1 << r;
-                                all[r] |= 1 << c;
+                                all[r] |= (u32::MAX >> (31 - (c1 - c0))) << c0;
                                 // (A pixel on the edge two of the entry's triangles
                                 // share is the first one's.)
-                                if depth_passes(p.depth, z, zb[r * 32 + c]) && vis[r] & (1 << c) == 0 {
-                                    vis[r] |= 1 << c;
-                                    span[r] += 1;
-                                    span_rows |= 1 << r;
-                                }
-                            });
+                                let pass = depth_mask(p.depth, &zb[r * 32 + c0..=r * 32 + c1], c0, (tri.z.0, tri.z_row(r), tri.z.2)) << c0;
+                                let new = pass & !vis[r];
+                                vis[r] |= new;
+                                span[r] += new.count_ones() as u8;
+                                span_rows |= ((new != 0) as u32) << r;
+                            }
                         }
                         if span_rows != 0 {
                             vis_prims += 1;
@@ -412,6 +645,8 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                 // Opaque or punch-through: into the depth buffer.
                 op_shapes.push(if l == LIST_PT { NO_TEX } else { tri_shapes[0] });
                 let me = op_shapes.len() as u16;
+                // (A pixel is the entry's own where its tag is one of the entry's.)
+                let first_tag = tri_no + 1;
                 let mut covered = 0u32;
                 let mut rows = 0u32;
                 op_verts.push(entry_verts(&shapes, tri_shapes));
@@ -438,18 +673,11 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
                         f.op_prim_rows += box_rows(p, bx, by, h);
                     }
                     for tri in &ts[..n] {
-                        raster(*tri, bx, by, h, |r, c, z| {
+                        let Some(tri) = Rows::of(*tri, bx, by, h) else { continue };
+                        for (r, c0, c1) in tri.spans() {
                             rows |= 1 << r;
-                            let at = r * 32 + c;
-                            if depth_passes(p.depth, z, zb[at]) {
-                                if !p.no_z_write {
-                                    zb[at] = z;
-                                }
-                                covered += (owner[r][c] != me) as u32;
-                                owner[r][c] = me;
-                                tri_owner[r][c] = tri_no;
-                            }
-                        });
+                            covered += depth_run(p.depth, !p.no_z_write, &mut zb[r * 32 + c0..=r * 32 + c1], &mut tri_owner[r][c0..=c1], c0, (tri.z.0, tri.z_row(r), tri.z.2), tri_no, first_tag);
+                        }
                     }
                 }
                 f.isp_rows += rows.count_ones();
@@ -463,8 +691,9 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         // block of an entry's pixels sampled at their middle).
         let mut shows = vec![0u32; op_shapes.len() + 1];
         let mut blocks: Vec<[(u32, u32, u32); 16]> = vec![[(0, 0, 0); 16]; op_shapes.len() + 1];
-        for (r, row) in owner.iter().enumerate() {
-            for (c, &o) in row.iter().enumerate() {
+        for (r, row) in tri_owner.iter().enumerate() {
+            for (c, &tag) in row.iter().enumerate() {
+                let o = prim_entry[tag as usize];
                 shows[o as usize] += 1;
                 let b = &mut blocks[o as usize][r / 8 * 4 + c / 8];
                 *b = (b.0 + 1, b.1 + c as u32, b.2 + r as u32);
@@ -477,7 +706,7 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
             use std::io::Write as _;
             let mut text = format!("{} {}\n", reg.tile_x, reg.tile_y);
             for r in 0..32 {
-                let row: Vec<String> = (0..32).map(|c| format!("{}.{}", owner[r][c], tri_owner[r][c])).collect();
+                let row: Vec<String> = (0..32).map(|c| format!("{}.{}", prim_entry[tri_owner[r][c] as usize], tri_owner[r][c])).collect();
                 text += &row.join(" ");
                 text.push('\n');
             }
@@ -658,4 +887,132 @@ fn tile_pixels(vram: &Vram, cfg: &Config, regions: &[objlist::Region], write: f6
         tiles.push(f);
     }
     tiles
+}
+
+#[cfg(test)]
+mod px_tests {
+    use super::*;
+
+    /// A small generator (xorshift64*), so that the cases are the same every run.
+    struct Gen(u64);
+    impl Gen {
+        fn next(&mut self) -> u64 {
+            self.0 ^= self.0 >> 12;
+            self.0 ^= self.0 << 25;
+            self.0 ^= self.0 >> 27;
+            self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        }
+        fn below(&mut self, n: u64) -> u64 {
+            self.next() % n
+        }
+        /// In [0, 1).
+        fn unit(&mut self) -> f64 {
+            (self.next() >> 11) as f64 / (1u64 << 53) as f64
+        }
+        /// A coordinate of kind `kind` near a tile at 0: anywhere, a vertex's `f32`, on a
+        /// grid of quarters (edges through pixels' centres and along their rows), far
+        /// off, or one a console would never send.
+        fn coord(&mut self, kind: u64) -> f64 {
+            match kind {
+                0 => self.unit() * 120.0 - 44.0,
+                1 => (self.unit() * 120.0 - 44.0) as f32 as f64,
+                2 => self.below(200) as f64 / 4.0 - 9.0,
+                3 => self.below(40) as f64 - 4.0 + [0.0, 0.5][self.below(2) as usize],
+                4 => (self.unit() - 0.5) * [1e-3, 1e3, 1e6, 1e18, 1e150, 1e300][self.below(6) as usize],
+                _ => [f64::INFINITY, f64::NEG_INFINITY, f64::NAN, f64::MAX, f64::MIN_POSITIVE, -0.0, 0.0, 16.5][self.below(8) as usize],
+            }
+        }
+    }
+
+    /// A 1/w's bits, one value for all that are not numbers (which of them an operation
+    /// gives is the compiler's choice, and no depth compare tells them apart).
+    fn bits(z: f64) -> u64 {
+        if z.is_nan() { f64::NAN.to_bits() } else { z.to_bits() }
+    }
+
+    /// The row-at-a-time rasteriser gives every triangle the pixels and the 1/w, to the
+    /// bit, that the one-row one does. `RASTER_CASES` sets how many (2 million).
+    #[test]
+    fn rows_are_the_one_row_rasterisers() {
+        let cases: u64 = std::env::var("RASTER_CASES").ok().and_then(|v| v.parse().ok()).unwrap_or(2_000_000);
+        let mut g = Gen(0x9E37_79B9_7F4A_7C15);
+        let (mut with_pixels, mut pixels) = (0u64, 0u64);
+        for case in 0..cases {
+            // (Mostly one kind a triangle; one in eight mixes them, one in 64 has an odd
+            // coordinate.)
+            let kind = g.below(5);
+            let pick = |g: &mut Gen| match g.below(64) {
+                0 => g.coord(5),
+                1..=8 => {
+                    let k = g.below(5);
+                    g.coord(k)
+                }
+                _ => g.coord(kind),
+            };
+            let mut v = [(0.0, 0.0, 0.0); 3];
+            for p in &mut v {
+                *p = (pick(&mut g), pick(&mut g), if g.below(50) == 0 { g.coord(5) } else { g.unit() * 4.0 });
+            }
+            // (One in four a sliver along a row or a column, or two corners the same.)
+            match g.below(16) {
+                0 => v[1].1 = v[0].1,
+                1 => v[2].0 = v[1].0,
+                2 => v[2] = v[1],
+                3 => v[1].1 = v[0].1 + 1e-9,
+                _ => {}
+            }
+            let (bx, by) = ([0.0, 32.0, 608.0][g.below(3) as usize], [0.0, 64.0, 448.0][g.below(3) as usize]);
+            for p in &mut v {
+                (p.0, p.1) = (p.0 + bx, p.1 + by);
+            }
+            let h = [0.5, 0.0][(g.below(8) == 0) as usize];
+            let (mut want, mut got) = (Vec::new(), Vec::new());
+            raster_ref(v, bx, by, h, |r, c, z| want.push((r, c, bits(z))));
+            raster(v, bx, by, h, |r, c, z| got.push((r, c, bits(z))));
+            assert_eq!(got, want, "case {case}: {v:?} in the tile at ({bx}, {by}), centres {h} in");
+            with_pixels += !want.is_empty() as u64;
+            pixels += want.len() as u64;
+        }
+        // (The cases are of triangles that have pixels: not all empty.)
+        assert!(with_pixels * 4 > cases && pixels > 20 * cases, "{with_pixels} of {cases} with pixels, {pixels} pixels");
+    }
+
+    /// A run of pixels through [`depth_run`] and [`depth_mask`] is each pixel through
+    /// [`depth_passes`].
+    #[test]
+    fn a_run_is_its_pixels() {
+        let mut g = Gen(0x0123_4567_89AB_CDEF);
+        let value = |g: &mut Gen| match g.below(12) {
+            0 => f64::NAN,
+            1 => f64::INFINITY,
+            2 => 0.0,
+            _ => (g.below(6) as f64) / 4.0,
+        };
+        for _ in 0..200_000 {
+            let (mode, write) = (g.below(8) as u32, g.below(4) != 0);
+            let c0 = g.below(32) as usize;
+            let len = 1 + g.below(32 - c0 as u64) as usize;
+            let (za, zr, zd) = (value(&mut g) * 0.03125, value(&mut g), value(&mut g));
+            let (tag, first) = (40 + g.below(4) as u32, 40);
+            let zs: Vec<f64> = (0..len).map(|_| value(&mut g)).collect();
+            let tags: Vec<u32> = (0..len).map(|_| 36 + g.below(8) as u32).collect();
+            let (mut want_z, mut want_tags, mut want_taken, mut want_mask) = (zs.clone(), tags.clone(), 0u32, 0u32);
+            for i in 0..len {
+                let z = za * (c0 + i) as f64 + zr + zd;
+                if depth_passes(mode, z, zs[i]) {
+                    want_mask |= 1 << i;
+                    if write {
+                        want_z[i] = z;
+                    }
+                    want_taken += (tags[i] < first) as u32;
+                    want_tags[i] = tag;
+                }
+            }
+            let (mut got_z, mut got_tags) = (zs.clone(), tags.clone());
+            let taken = depth_run(mode, write, &mut got_z, &mut got_tags, c0, (za, zr, zd), tag, first);
+            let bits = |z: &[f64]| z.iter().map(|&z| bits(z)).collect::<Vec<_>>();
+            assert_eq!((bits(&got_z), got_tags, taken), (bits(&want_z), want_tags, want_taken), "mode {mode}, write {write}");
+            assert_eq!(depth_mask(mode, &zs, c0, (za, zr, zd)), want_mask, "mode {mode}");
+        }
+    }
 }
