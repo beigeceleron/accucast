@@ -31,6 +31,7 @@ pub trait Panel {
 pub fn panel(side: Side) -> Box<dyn Panel> {
     match side {
         Side::Tools => Box::new(super::tools::Tools::default()),
+        Side::Vmu(port) => Box::new(super::vmu::VmuWindow::new(port as usize)),
     }
 }
 

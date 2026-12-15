@@ -83,15 +83,24 @@ pub enum Target {
 pub enum Side {
     /// The tools (`tools.rs`): the program's text output, the host's performance.
     Tools,
+    /// The screen of the VMU in the first slot of this port's controller (`vmu.rs`; 0: A).
+    Vmu(u8),
 }
 
 impl Side {
-    pub const ALL: [Side; 1] = [Side::Tools];
+    /// Every side window there can be: the tools, and a VMU window for each port a VMU can
+    /// be plugged in (now A alone: the other ports' join it when their controllers take
+    /// one).
+    pub const ALL: [Side; 2] = [Side::Tools, Side::Vmu(0)];
 
     /// Its line in the View menu.
     pub fn label(self) -> &'static str {
         match self {
             Side::Tools => "Tools window",
+            Side::Vmu(0) => "VMU window (A1)",
+            Side::Vmu(1) => "VMU window (B1)",
+            Side::Vmu(2) => "VMU window (C1)",
+            Side::Vmu(_) => "VMU window (D1)",
         }
     }
 
@@ -99,6 +108,10 @@ impl Side {
     pub fn window(self) -> (&'static str, (u32, u32)) {
         match self {
             Side::Tools => ("accucast: tools", (900, 640)),
+            Side::Vmu(0) => ("accucast: VMU A1", (432, 356)),
+            Side::Vmu(1) => ("accucast: VMU B1", (432, 356)),
+            Side::Vmu(2) => ("accucast: VMU C1", (432, 356)),
+            Side::Vmu(_) => ("accucast: VMU D1", (432, 356)),
         }
     }
 }

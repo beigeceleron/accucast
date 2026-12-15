@@ -26,7 +26,8 @@
 //!     hour, minute, second, weekday with 0 = Monday). It is the host's UTC clock
 //!     plus whatever offset a `BWRITE` set. (The console's VMU, never set, counted
 //!     from 1998-11-27.)
-//!   - `SETCOND` (the beeper): `OK`.
+//!   - `SETCOND` (the beeper): its word is kept ([`Card::beep`]); `OK`. No sound is made:
+//!     a host can show whether it is on ([`Screen::beeping`]).
 //! - Errors: a frame too short for its command (`GETCOND` without the function word,
 //!   `BREAD` without the location) gets `AGAIN` (-4); a command the VMU knows for a
 //!   function that lacks it, or a function it does not have, `BADFUNC` (-2); a command
@@ -68,6 +69,38 @@ pub struct Card {
     pub dirty: bool,
     /// Seconds added to the host clock (set by a clock `BWRITE`).
     pub clock_offset: i64,
+    /// The beeper's word as last set (a clock `SETCOND`): two square waves, a byte each
+    /// for the first's period and where in it the level changes, then the second's, from
+    /// the low byte (KOS `vmu_beep_waveform`; Shinobi's `pdTmrAlarm`). All zero is off.
+    pub beep: u32,
+}
+
+/// What a VMU shows and whether it sounds, for a host's window: read, never written.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Screen {
+    /// [`Card::lcd`]: the bytes of the last LCD `BWRITE` in the order they were sent, six
+    /// a row of 48 dots, 32 rows.
+    pub lcd: [u8; 192],
+    /// [`Card::beep`].
+    pub beep: u32,
+}
+
+impl Screen {
+    pub const WIDTH: usize = 48;
+    pub const HEIGHT: usize = 32;
+
+    /// The dot in column `x` of row `y` as sent: the first byte's top bit is column 0 of
+    /// row 0. (A VMU in a controller's slot is upside down, so a program sends its
+    /// picture turned half round: Shinobi's `pdLcdGetDirection`.)
+    pub fn dot(&self, x: usize, y: usize) -> bool {
+        self.lcd[y * 6 + x / 8] & 0x80 >> (x % 8) != 0
+    }
+
+    /// Whether the beeper is on: the first wave's bytes are not both zero. (The VMU has
+    /// one beeper; the second wave's bytes are for a second it lacks.)
+    pub fn beeping(&self) -> bool {
+        self.beep & 0xFFFF != 0
+    }
 }
 
 /// A handle on a VMU's card.
@@ -76,7 +109,7 @@ pub type CardRef = Rc<RefCell<Card>>;
 impl Card {
     /// A card from a 128 KB image (a `.bin` VMU dump); `None` if it is the wrong size.
     pub fn from_image(image: Vec<u8>) -> Option<Card> {
-        (image.len() == SIZE).then_some(Card { flash: image, lcd: [0; 192], dirty: false, clock_offset: 0 })
+        (image.len() == SIZE).then_some(Card { flash: image, lcd: [0; 192], dirty: false, clock_offset: 0, beep: 0 })
     }
 
     /// A blank card formatted the standard way, with root timestamp `stamp`
@@ -102,7 +135,7 @@ impl Card {
         for (off, v) in [(0x46, 254), (0x48, 1), (0x4A, 253), (0x4C, 13), (0x4E, 0), (0x50, 200)] {
             put16(&mut flash, root + off, v);
         }
-        Card { flash, lcd: [0; 192], dirty: false, clock_offset: 0 }
+        Card { flash, lcd: [0; 192], dirty: false, clock_offset: 0, beep: 0 }
     }
 }
 
@@ -301,7 +334,12 @@ impl Vmu {
                 self.card.borrow_mut().clock_offset = set - host_time();
                 Err(resp::OK)
             }
-            cmd::SETCOND => Err(resp::OK),
+            cmd::SETCOND => {
+                if let Some(&beep) = f.get(2) {
+                    self.card.borrow_mut().beep = beep;
+                }
+                Err(resp::OK)
+            }
             _ => Err(resp::BADFUNC),
         }
     }
@@ -325,6 +363,11 @@ impl MapleDevice for Vmu {
     fn load(&mut self, state: &[u8]) -> Result<(), crate::state::Error> {
         *self.card.borrow_mut() = crate::state::from_bytes(state)?;
         Ok(())
+    }
+
+    fn screen(&self) -> Option<Screen> {
+        let card = self.card.borrow();
+        Some(Screen { lcd: card.lcd, beep: card.beep })
     }
 
     fn frame(&mut self, f: &[u32]) -> Option<Vec<u32>> {
@@ -480,6 +523,40 @@ mod tests {
         assert_eq!(v.frame(&req(cmd::GETCOND, &[FUNC_MEMCARD, 0])).unwrap()[0] & 0xFF, 0xFE);
         assert_eq!(v.frame(&req(0x20, &[FUNC_MEMCARD; 16])).unwrap()[0] & 0xFF, 0xFD);
         assert_eq!(v.frame(&req(cmd::BREAD, &[FUNC_MEMCARD])).unwrap()[0] & 0xFF, 0xFC);
+    }
+
+    /// What a host's window is given: the picture's dots where they were sent, and the
+    /// beeper's word, which a save state keeps.
+    #[test]
+    fn the_screen_is_the_picture_as_sent_and_the_beeper() {
+        let (mut v, _) = vmu();
+        let blank = v.screen().unwrap();
+        assert!(blank.lcd == [0; 192] && !blank.beeping());
+        // Byte 0 0x80, byte 5 0x01, byte 6 0x40, byte 191 0x01: the four corners but one,
+        // and the second dot of the second row.
+        let mut bytes = [0u8; 192];
+        (bytes[0], bytes[5], bytes[6], bytes[191]) = (0x80, 0x01, 0x40, 0x01);
+        let mut lcd = vec![FUNC_LCD, 0];
+        lcd.extend(words(&bytes));
+        assert_eq!(v.frame(&req(cmd::BWRITE, &lcd)).unwrap()[0] & 0xFF, 7);
+        let s = v.screen().unwrap();
+        assert_eq!(s.lcd, bytes);
+        let lit: Vec<(usize, usize)> = (0..Screen::HEIGHT).flat_map(|y| (0..Screen::WIDTH).map(move |x| (x, y))).filter(|&(x, y)| s.dot(x, y)).collect();
+        assert_eq!(lit, [(0, 0), (47, 0), (1, 1), (47, 31)]);
+        // The beeper: on with the first wave's bytes, off with none or only the second's.
+        for (word, on) in [(0x0000_65F0u32, true), (0x0000_0001, true), (0x0000_0100, true), (0x65F0_0000, false), (0, false)] {
+            assert_eq!(v.frame(&req(cmd::SETCOND, &[FUNC_CLOCK, word])).unwrap()[0] & 0xFF, 7);
+            let s = v.screen().unwrap();
+            assert_eq!((s.beep, s.beeping()), (word, on), "{word:08x}");
+        }
+        v.frame(&req(cmd::SETCOND, &[FUNC_CLOCK, 0x0000_65F0]));
+        // A SETCOND with no word changes nothing.
+        assert_eq!(v.frame(&req(cmd::SETCOND, &[FUNC_CLOCK])).unwrap()[0] & 0xFF, 7);
+        let (kept, state) = (v.screen().unwrap(), v.save());
+        let (mut other, _) = vmu();
+        other.load(&state).unwrap();
+        assert_eq!(other.screen().unwrap(), kept);
+        assert_eq!((kept.beep, kept.lcd), (0x0000_65F0, bytes));
     }
 
     /// Every reply the console's VMU gave `hil/tests/maple_info` and `maple_time`

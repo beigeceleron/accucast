@@ -122,6 +122,11 @@ pub trait MapleDevice {
     fn pad_seen(&self) -> Option<controller::PadState> {
         None
     }
+
+    /// What the device shows and whether it sounds, for a VMU: for a host's window.
+    fn screen(&self) -> Option<vmu::Screen> {
+        None
+    }
 }
 
 /// CPU cycles from the start of a transfer to its first entry.

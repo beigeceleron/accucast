@@ -195,7 +195,13 @@ a shared `Pad` handle. `accucast run --pads N` plugs N of them (default 1, in po
 A, as on the HIL console). `maple::vmu::Vmu` is the Visual
 Memory unit. It goes in a slot (`Maple::slots`), and the port device's replies
 then report it. It provides the memory card (block read, four-phase block
-write, sync, media info), the LCD image and the clock (buttons, date and time).
+write, sync, media info), the LCD image and the clock (buttons, date and time, and the
+beeper's word, kept and not sounded). The window's "VMU window (A1)" in the View menu
+(`gui/vmu.rs`, fed by `vmu.rs`; one for each port a VMU can be plugged in, now A alone,
+naming its controller and slot) shows the 48x32 picture a program last sent as the
+player sees it (a VMU in a controller is upside down, so programs send pictures turned
+half round, and the window turns them back: the first byte's top bit, the top left dot
+as sent, shows bottom right), and whether the beeper is on.
 Its 128 KB card is a shared `Card`, either `Card::formatted` (the standard
 file system) or loaded from an image. The HIL console has no VMU now, so by default
 the slot is empty; `--vmu FILE` puts one in A1 with that card and saves it back,

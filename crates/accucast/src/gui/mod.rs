@@ -47,6 +47,7 @@ mod side;
 mod sound;
 mod tools;
 mod ui;
+mod vmu;
 mod vulkan;
 
 use crate::live::Live;
@@ -621,9 +622,13 @@ mod window {
             }
             let state = session.state();
             // While the console is paused the tools show it exactly where it stands: its
-            // registers read there each time round (a state loaded meanwhile shows too).
+            // registers and its VMU's screen read there each time round (a state loaded
+            // meanwhile shows too).
             if !sides.is_empty() && matches!(state, State::Running { paused: true, .. }) {
-                session.with(|m| crate::regs::publish(crate::regs::Registers::of(m)));
+                session.with(|m| {
+                    crate::regs::publish(crate::regs::Registers::of(m));
+                    crate::vmu::publish_all(m);
+                });
             }
             sides.retain(|s| !s.failed());
             for s in &mut sides {

@@ -103,7 +103,9 @@ emulates the console (speed, the emulation, render and sound threads, the fast c
 program's memory); Dreamcast performance shows what the console itself is doing, in its own
 time (frames a second, how busy its CPU and its renderer are, its caches, its drive);
 Registers shows the CPU's, the FPU's and the main hardware registers,
-sampled while the console runs and exact while it is paused.
+sampled while the console runs and exact while it is paused. "VMU window (A1)" shows the
+picture a program sends to the screen of the VMU in controller A and whether its beeper
+is on.
 
 A gamepad drives the controller whichever program has the focus (the Controller menu
 turns that off); the keyboard does while any of accucast's windows has it.

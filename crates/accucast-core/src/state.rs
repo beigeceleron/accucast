@@ -22,7 +22,7 @@ use serde::ser::{self, Serialize};
 use std::fmt;
 
 /// Bumped whenever what a state holds changes shape.
-pub const VERSION: u32 = 6; // 2: the TA's YUV converter; 3: its macroblock count; 4: its time; 5: its FIFO; 6: its count's times
+pub const VERSION: u32 = 7; // 2: the TA's YUV converter; 3: its macroblock count; 4: its time; 5: its FIFO; 6: its count's times; 7: the VMU's beeper
 
 #[derive(Debug)]
 pub struct Error(pub String);

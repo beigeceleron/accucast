@@ -19,6 +19,7 @@ mod regs;
 mod present;
 mod settings;
 mod video;
+mod vmu;
 
 use options::{Options, Vmu, default_bios, default_disc, default_flash};
 
@@ -765,6 +766,10 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
                     perf::publish(perf::Counters { host_speed: l.status.host_speed(), ..perf::Counters::now(&mut m, t0) });
                     regs::publish(regs::Registers::of(&mut m));
                 }
+                // The VMUs' screens, for the window's VMU windows: kept when they have changed.
+                if live.is_some() {
+                    vmu::publish_all(&mut m);
+                }
                 let t = m.cycles as f64 / hz;
                 // What the program sent down the serial port (KOS's debug output).
                 let done = stop != Stop::Limit || m.cycles >= end;
@@ -790,6 +795,7 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
     // Where a run the window shows stopped: its registers as it left them.
     if live.is_some() {
         regs::publish(regs::Registers::of(&mut m));
+        vmu::publish_all(&mut m);
     }
     if let Some(p) = save_state {
         write_state(&mut m, p)?;
