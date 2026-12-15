@@ -30,7 +30,7 @@ pub trait Panel {
 /// The panel of each side window.
 pub fn panel(side: Side) -> Box<dyn Panel> {
     match side {
-        Side::Output => Box::new(super::output::Output::default()),
+        Side::Tools => Box::new(super::tools::Tools::default()),
     }
 }
 

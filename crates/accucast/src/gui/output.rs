@@ -1,12 +1,10 @@
-//! The text output window: what the program says ([`crate::log`]), as the terminal shows
-//! it. The console's serial output is among it (`  serial <seconds> s: ...`), with what
+//! The Tools window's Output tab: what the program says ([`crate::log`]), as the terminal
+//! shows it. The console's serial output is among it (`  serial <seconds> s: ...`), with what
 //! was booted, saved and loaded and where the host's time goes.
 //!
 //! It follows the newest line until the list is scrolled up, and again once it is
 //! scrolled back to the end.
 
-use super::side::Panel;
-use imgui::Condition;
 
 pub struct Output {
     lines: Vec<String>,
@@ -24,7 +22,7 @@ impl Default for Output {
 
 impl Output {
     /// Take the lines said since the last frame.
-    fn read(&mut self) {
+    pub fn read(&mut self) {
         let lines = &mut self.lines;
         self.next = crate::log::since(self.next, |l| lines.push(l.to_string()));
         if let Some(over) = self.lines.len().checked_sub(crate::log::KEEP) {
@@ -33,18 +31,10 @@ impl Output {
     }
 }
 
-impl Panel for Output {
-    fn draw(&mut self, ui: &imgui::Ui) {
-        self.read();
-        self.show(ui);
-    }
-}
-
 impl Output {
-    /// The list as it is, filling the window.
-    fn show(&mut self, ui: &imgui::Ui) {
-        let flags = imgui::WindowFlags::NO_DECORATION | imgui::WindowFlags::NO_MOVE | imgui::WindowFlags::NO_SAVED_SETTINGS | imgui::WindowFlags::NO_BRING_TO_FRONT_ON_FOCUS;
-        ui.window("output").position([0.0, 0.0], Condition::Always).size(ui.io().display_size, Condition::Always).flags(flags).build(|| {
+    /// The list as it is, filling what is left of the window it is drawn in.
+    pub fn show(&mut self, ui: &imgui::Ui) {
+        {
             ui.checkbox("Follow", &mut self.follow);
             ui.same_line();
             if ui.button("Clear") {
@@ -76,7 +66,7 @@ impl Output {
                     ui.set_scroll_y(ui.scroll_max_y());
                 }
             });
-        });
+        }
     }
 }
 
@@ -91,8 +81,10 @@ mod tests {
         let (mut ui, _) = Ui::new(None);
         let mut drawn = |lines: &[&str]| {
             let mut o = Output { lines: lines.iter().map(|l| l.to_string()).collect(), next: 0, follow: true };
-            ui.frame_of([800.0, 600.0], [1.0, 1.0], |ui| o.show(ui));
-            ui.frame_of([800.0, 600.0], [1.0, 1.0], |ui| o.show(ui)).0.indices.len()
+            let frame = |ui: &imgui::Ui| ui.window("w").size([800.0, 600.0], imgui::Condition::Always).build(|| o.show(ui));
+            ui.frame_of([800.0, 600.0], [1.0, 1.0], frame);
+            let frame = |ui: &imgui::Ui| ui.window("w").size([800.0, 600.0], imgui::Condition::Always).build(|| o.show(ui));
+            ui.frame_of([800.0, 600.0], [1.0, 1.0], frame).0.indices.len()
         };
         let (none, one) = (drawn(&[]), drawn(&["abcdefgh"]));
         assert_eq!(one, none + 8 * 6);

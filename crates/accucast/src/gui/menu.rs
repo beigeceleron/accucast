@@ -81,24 +81,24 @@ pub enum Target {
 /// menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Side {
-    /// What the program says (`crate::log`): the console's serial output among it.
-    Output,
+    /// The tools (`tools.rs`): the program's text output, the host's performance.
+    Tools,
 }
 
 impl Side {
-    pub const ALL: [Side; 1] = [Side::Output];
+    pub const ALL: [Side; 1] = [Side::Tools];
 
     /// Its line in the View menu.
     pub fn label(self) -> &'static str {
         match self {
-            Side::Output => "Text output window",
+            Side::Tools => "Tools window",
         }
     }
 
     /// Its window's title and first size, in points.
     pub fn window(self) -> (&'static str, (u32, u32)) {
         match self {
-            Side::Output => ("accucast: text output", (860, 520)),
+            Side::Tools => ("accucast: tools", (900, 640)),
         }
     }
 }

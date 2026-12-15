@@ -96,9 +96,10 @@ accucast video-probe                                                   # which h
 works on the machine); `--video-scale 3` gives video sites the 1440 lines they show at 60
 frames a second. `--video-audio` picks AAC, Opus, FLAC or MP3.
 
-The window's View menu has "Text output window": a second window with what the program
-prints in the terminal (the console's serial output, what was booted and saved, the host's
-speed), for when there is no terminal to read it in.
+The window's View menu has "Tools window": a second window with tabs. Output is what the
+program prints in the terminal (the console's serial output, what was booted and saved),
+for when there is no terminal to read it in; Performance shows where the host's time goes
+(speed, the emulation, render and sound threads, the CPU core, its caches, the drive).
 
 A gamepad drives the controller whichever program has the focus (the Controller menu
 turns that off); the keyboard does while any of accucast's windows has it.

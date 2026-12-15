@@ -47,8 +47,10 @@ to its `--seconds`; so does a machine with no display to open the window on (it 
 so), and `--gdb`. What the console computes is the same either way. `accucast run` and
 the other subcommands never open a window. What `boot` prints in the terminal (a
 program's serial output as `serial <seconds> s: ...`, what was booted, saved and loaded,
-where the host's time goes) the window also shows in a window of its own: "Text output
-window" in the View menu (`gui/side.rs`, `gui/output.rs`). Several accucasts run side by side, window
+where the host's time goes) the window also shows in a window of its own: "Tools window"
+in the View menu (`gui/side.rs`, `gui/tools.rs`), whose Output tab is that text and whose
+Performance tab draws the host-time figures as they change (`perf.rs`,
+`gui/performance.rs`). Several accucasts run side by side, window
 or not; the first to start has the network's host address (below), and the others say
 theirs is not reachable (`--net` gives one its own).
 

@@ -15,7 +15,7 @@ clap.workspace = true
 # and Dear ImGui (built from source by imgui-sys) for its menu.
 ash = { workspace = true, features = ["loaded"] }
 sdl3 = { version = "0.23", features = ["ash", "build-from-source-static"] }
-imgui = { version = "0.12" }
+imgui = { version = "0.12", features = ["tables-api"] }
 toml = "1.2.3"
 directories = "6.0.0"
 serde = { workspace = true, features = ["derive"] }

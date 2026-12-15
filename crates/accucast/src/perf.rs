@@ -1,0 +1,138 @@
+//! Where the host's time goes and what the machine's parts did: counters read off a running
+//! machine, for the terminal's report (every few console seconds) and the window's
+//! Performance tab (`gui/performance.rs`).
+//!
+//! [`Counters`] are totals since the run started, so what happened in an interval is the
+//! difference of two. A run in real time publishes them a few times a second
+//! ([`publish`]); the last few minutes' are kept, each with its number, for a reader that
+//! asks for those since the last it has ([`since`]), as with [`crate::log`]. Reading them
+//! does not reach the console: a run computes the same watched or not.
+
+use accucast_core::machine::Machine;
+use accucast_pvr::system::System;
+use std::collections::VecDeque;
+use std::sync::Mutex;
+
+/// Host time between the counters published in a real-time run.
+pub const EVERY: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// Published counters kept: five minutes of them.
+pub const KEEP: usize = 1200;
+
+/// Totals since the run started: the wall clock, the console's cycles and instructions,
+/// the renderer, the CPU's side waiting on the AICA's thread and that thread's own work,
+/// how the machine's loop ran, the fast core, the CPU's caches and the GD-ROM drive.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Counters {
+    pub wall: f64,
+    pub cycles: u64,
+    pub insns: u64,
+    pub render: accucast_pvr::worker::Time,
+    pub renders: u32,
+    pub aica: accucast_core::aica::HostTime,
+    pub quiet_runs: u64,
+    pub single_steps: u64,
+    /// FPSCR as they are read (the FPU's mode says which of the core's paths a game
+    /// takes).
+    pub fpscr: u32,
+    /// What the GD-ROM drive has done.
+    pub drive: accucast_core::gdrom::DriveStats,
+    /// What the fast core has done (all zero on the interpreter).
+    pub fast: accucast_core::sh4::fast::FastStats,
+    /// The CPU's instruction and operand caches.
+    pub cache: accucast_core::sh4::cache::Stats,
+    /// What the host could run just then, in a real-time run (`live::Throttle::host_speed`,
+    /// 1.0 being real time); zero in a run that is not in real time.
+    pub host_speed: f64,
+}
+
+impl Counters {
+    /// The counters of `m`, started at `t0`, as they are now. (Reading them changes nothing
+    /// of the console's.)
+    pub fn now(m: &mut Machine<System>, t0: std::time::Instant) -> Self {
+        let (cycles, insns, quiet_runs, single_steps, fpscr) = (m.cycles, m.cpu.insns, m.quiet_runs, m.single_steps, m.cpu.fpscr);
+        let fast = m.fast.as_ref().map(|f| f.stats).unwrap_or_default();
+        let cache = m.bus.stats;
+        let sys = m.mem();
+        Counters { wall: t0.elapsed().as_secs_f64(), cycles, insns, render: sys.render_time(), renders: sys.renders, aica: sys.dc.aica.host_time(), quiet_runs, single_steps, fpscr, drive: sys.dc.gdrom.stats, fast, cache, host_speed: 0.0 }
+    }
+
+    /// One line (two with sound) on the time since `last`.
+    pub fn report(&self, last: &Counters) {
+        let s = |ns: u64, was: u64| (ns - was) as f64 / 1e9;
+        let wall = self.wall - last.wall;
+        let cycles = (self.cycles - last.cycles) as f64;
+        let (r, l) = (&self.render, &last.render);
+        let d = |a: std::time::Duration, b: std::time::Duration| (a - b).as_secs_f64();
+        let (snap, wait) = (d(r.snapshot, l.snapshot), d(r.wait, l.wait));
+        let (a, b) = (&self.aica, &last.aica);
+        let (sync, reply) = (s(a.sync_ns, b.sync_ns), s(a.reply_ns, b.reply_ns));
+        let rest = wall - snap - wait - sync - reply;
+        say!(
+            "    {wall:8.3} s host for {:5.2} s console ({:4.1}x): render {:7.3} s ({} frames: copies {:.3}, waits {:.3} for {}; its thread {:.3} s: prep {:.3} upload {:.3} gpu {:.3} readback {:.3}), AICA waits {:7.3} s (sync {:.3} s in {} of {}, replies {:.3} s in {}), the rest {:7.3} s = {:.2} ns/cycle; {} quiet runs of {:.0} cycles, {} single steps, {:.2} cycles/instruction, FPSCR {:08x}; drive {} commands ({} reads of {} sectors), busy {:.0}%, {} register and {} data reads; {} blocks decoded, {} compiled",
+            cycles / accucast_core::spg::CPU_HZ as f64,
+            wall * accucast_core::spg::CPU_HZ as f64 / cycles.max(1.0),
+            snap + wait,
+            self.renders - last.renders,
+            snap,
+            wait,
+            r.waits - l.waits,
+            d(r.busy, l.busy),
+            d(r.prep, l.prep),
+            d(r.upload, l.upload),
+            d(r.gpu, l.gpu),
+            d(r.readback, l.readback),
+            sync + reply,
+            sync,
+            a.sync_waits - b.sync_waits,
+            a.syncs - b.syncs,
+            reply,
+            a.replies - b.replies,
+            rest,
+            rest * 1e9 / cycles.max(1.0),
+            self.quiet_runs - last.quiet_runs,
+            cycles / (self.quiet_runs - last.quiet_runs).max(1) as f64,
+            self.single_steps - last.single_steps,
+            cycles / (self.insns - last.insns).max(1) as f64,
+            self.fpscr,
+            self.drive.commands - last.drive.commands,
+            self.drive.reads - last.drive.reads,
+            self.drive.sectors - last.drive.sectors,
+            (self.drive.busy - last.drive.busy) as f64 * 100.0 / cycles.max(1.0),
+            self.drive.reg_reads - last.drive.reg_reads,
+            self.drive.data_reads - last.drive.data_reads,
+            self.fast.decoded - last.fast.decoded,
+            self.fast.compiled - last.fast.compiled,
+        );
+        say!("    AICA thread: {:5.1} s busy on {} messages ({:.0}% of the wall clock)", s(a.busy_ns, b.busy_ns), a.msgs - b.msgs, 100.0 * s(a.busy_ns, b.busy_ns) / wall.max(1e-9));
+    }
+}
+
+struct Kept {
+    counters: VecDeque<Counters>,
+    /// The number of the one after the last.
+    next: u64,
+}
+
+static KEPT: Mutex<Kept> = Mutex::new(Kept { counters: VecDeque::new(), next: 0 });
+
+/// Keep `c` for the window: the emulation thread's, every [`EVERY`] of a real-time run.
+pub fn publish(c: Counters) {
+    let mut k = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    if k.counters.len() == KEEP {
+        k.counters.pop_front();
+    }
+    k.counters.push_back(c);
+    k.next += 1;
+}
+
+/// Give `each` the counters published from number `from` on (the first is 0), oldest
+/// first, and return the number to ask from next time.
+pub fn since(from: u64, mut each: impl FnMut(&Counters)) -> u64 {
+    let k = KEPT.lock().unwrap_or_else(|e| e.into_inner());
+    let first = k.next - k.counters.len() as u64;
+    for c in k.counters.iter().skip(from.saturating_sub(first) as usize) {
+        each(c);
+    }
+    k.next
+}

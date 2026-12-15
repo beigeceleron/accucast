@@ -12,7 +12,7 @@
 //! - the present thread shows the newest field ([`vulkan`]) on its own Vulkan device,
 //!   never the renderer's, and the menu's triangles over it while it shows.
 //!
-//! Other windows can be open beside this one ([`side`]: the text output, from the View
+//! Other windows can be open beside this one ([`side`]: the tools, from the View
 //! menu), each with a present thread and a Dear ImGui context of its own; closing the main
 //! window ends them all.
 //!
@@ -40,9 +40,11 @@ mod gamepad;
 mod keys;
 mod menu;
 mod output;
+mod performance;
 mod session;
 mod side;
 mod sound;
+mod tools;
 mod ui;
 mod vulkan;
 

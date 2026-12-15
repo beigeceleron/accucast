@@ -14,6 +14,7 @@ mod gui;
 mod live;
 mod net;
 mod options;
+mod perf;
 mod present;
 mod settings;
 mod video;
@@ -728,7 +729,9 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
             // Console seconds between host-time lines (`ACCUCAST_REPORT_EVERY`, default 5).
             let every = std::env::var("ACCUCAST_REPORT_EVERY").ok().and_then(|v| v.parse::<f64>().ok()).filter(|v| *v > 0.0).unwrap_or(5.0);
             let mut next = every;
-            let mut last = HostUse::now(&mut m, t0);
+            let mut last = perf::Counters::now(&mut m, t0);
+            // When a real-time run last gave the window its counters.
+            let mut published = t0;
             loop {
                 let stop = match &mut live {
                     Some(l) => match l.slice(&mut m, |m, n| run_under_gdb(m, None, n, &mut observe))? {
@@ -754,6 +757,12 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
                     }
                     q.lock().unwrap().extend(samples);
                 }
+                if let Some(l) = &live
+                    && published.elapsed() >= perf::EVERY
+                {
+                    published = std::time::Instant::now();
+                    perf::publish(perf::Counters { host_speed: l.status.host_speed(), ..perf::Counters::now(&mut m, t0) });
+                }
                 let t = m.cycles as f64 / hz;
                 // What the program sent down the serial port (KOS's debug output).
                 let done = stop != Stop::Limit || m.cycles >= end;
@@ -762,7 +771,7 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
                 }
                 if t >= next {
                     say!("{t:6.1} s console, {:6.1} s here, {} renders", t0.elapsed().as_secs_f64(), m.mem().renders);
-                    let now = HostUse::now(&mut m, t0);
+                    let now = perf::Counters::now(&mut m, t0);
                     now.report(&last);
                     last = now;
                     while next <= t {
@@ -783,7 +792,7 @@ fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -
         say!("{note}");
     }
     say!("host time, the whole run:");
-    HostUse::now(&mut m, t0).report(&HostUse::default());
+    perf::Counters::now(&mut m, t0).report(&perf::Counters::default());
     if let Some(f) = &m.fast {
         say!("  fast core: {:?}", f.stats);
     }
@@ -1469,89 +1478,6 @@ fn write_wav(path: &std::path::Path, samples: &[[i16; 2]]) -> Result<()> {
         out.extend(s[1].to_le_bytes());
     }
     std::fs::write(path, out).with_context(|| format!("writing {}", path.display()))
-}
-
-
-/// Where the host's time has gone so far (for measuring the emulator): the wall clock,
-/// the renderer, the CPU's side waiting on the AICA's thread, that thread's own work, and
-/// how the machine's loop ran.
-#[derive(Clone, Copy, Default)]
-struct HostUse {
-    wall: f64,
-    cycles: u64,
-    insns: u64,
-    render: accucast_pvr::worker::Time,
-    renders: u32,
-    aica: accucast_core::aica::HostTime,
-    quiet_runs: u64,
-    single_steps: u64,
-    /// FPSCR as the report is made (the FPU's mode says which of the core's paths a game
-    /// takes).
-    fpscr: u32,
-    /// What the GD-ROM drive has done.
-    drive: accucast_core::gdrom::DriveStats,
-    /// The fast core's blocks decoded and compiled.
-    decoded: u64,
-    compiled: u64,
-}
-
-impl HostUse {
-    fn now(m: &mut Machine<System>, t0: std::time::Instant) -> Self {
-        let (cycles, insns, quiet_runs, single_steps, fpscr) = (m.cycles, m.cpu.insns, m.quiet_runs, m.single_steps, m.cpu.fpscr);
-        let (decoded, compiled) = m.fast.as_ref().map_or((0, 0), |f| (f.stats.decoded, f.stats.compiled));
-        let sys = m.mem();
-        HostUse { wall: t0.elapsed().as_secs_f64(), cycles, insns, render: sys.render_time(), renders: sys.renders, aica: sys.dc.aica.host_time(), quiet_runs, single_steps, fpscr, drive: sys.dc.gdrom.stats, decoded, compiled }
-    }
-
-    /// One line (two with sound) on the time since `last`.
-    fn report(&self, last: &HostUse) {
-        let s = |ns: u64, was: u64| (ns - was) as f64 / 1e9;
-        let wall = self.wall - last.wall;
-        let cycles = (self.cycles - last.cycles) as f64;
-        let (r, l) = (&self.render, &last.render);
-        let d = |a: std::time::Duration, b: std::time::Duration| (a - b).as_secs_f64();
-        let (snap, wait) = (d(r.snapshot, l.snapshot), d(r.wait, l.wait));
-        let (a, b) = (&self.aica, &last.aica);
-        let (sync, reply) = (s(a.sync_ns, b.sync_ns), s(a.reply_ns, b.reply_ns));
-        let rest = wall - snap - wait - sync - reply;
-        say!(
-            "    {wall:8.3} s host for {:5.2} s console ({:4.1}x): render {:7.3} s ({} frames: copies {:.3}, waits {:.3} for {}; its thread {:.3} s: prep {:.3} upload {:.3} gpu {:.3} readback {:.3}), AICA waits {:7.3} s (sync {:.3} s in {} of {}, replies {:.3} s in {}), the rest {:7.3} s = {:.2} ns/cycle; {} quiet runs of {:.0} cycles, {} single steps, {:.2} cycles/instruction, FPSCR {:08x}; drive {} commands ({} reads of {} sectors), busy {:.0}%, {} register and {} data reads; {} blocks decoded, {} compiled",
-            cycles / accucast_core::spg::CPU_HZ as f64,
-            wall * accucast_core::spg::CPU_HZ as f64 / cycles.max(1.0),
-            snap + wait,
-            self.renders - last.renders,
-            snap,
-            wait,
-            r.waits - l.waits,
-            d(r.busy, l.busy),
-            d(r.prep, l.prep),
-            d(r.upload, l.upload),
-            d(r.gpu, l.gpu),
-            d(r.readback, l.readback),
-            sync + reply,
-            sync,
-            a.sync_waits - b.sync_waits,
-            a.syncs - b.syncs,
-            reply,
-            a.replies - b.replies,
-            rest,
-            rest * 1e9 / cycles.max(1.0),
-            self.quiet_runs - last.quiet_runs,
-            cycles / (self.quiet_runs - last.quiet_runs).max(1) as f64,
-            self.single_steps - last.single_steps,
-            cycles / (self.insns - last.insns).max(1) as f64,
-            self.fpscr,
-            self.drive.commands - last.drive.commands,
-            self.drive.reads - last.drive.reads,
-            self.drive.sectors - last.drive.sectors,
-            (self.drive.busy - last.drive.busy) as f64 * 100.0 / cycles.max(1.0),
-            self.drive.reg_reads - last.drive.reg_reads,
-            self.drive.data_reads - last.drive.data_reads,
-            self.decoded - last.decoded,
-            self.compiled - last.compiled,
-        );
-        say!("    AICA thread: {:5.1} s busy on {} messages ({:.0}% of the wall clock)", s(a.busy_ns, b.busy_ns), a.msgs - b.msgs, 100.0 * s(a.busy_ns, b.busy_ns) / wall.max(1e-9));
-    }
 }
 
 /// Launched from Finder there is no `DYLD_FALLBACK_LIBRARY_PATH`: point SDL at Homebrew's
