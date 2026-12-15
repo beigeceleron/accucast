@@ -208,7 +208,7 @@ mod window {
     fn save_state(session: &Session<Machine<System>>, path: PathBuf, notes: &Sender<String>) {
         let tx = notes.clone();
         session.with(move |m| {
-            let r = path.parent().filter(|d| !d.as_os_str().is_empty()).map_or(Ok(()), std::fs::create_dir_all).map_err(anyhow::Error::from).and_then(|()| crate::write_state(m, &path));
+            let r = path.parent().filter(|d| !d.as_os_str().is_empty()).map_or(Ok(()), std::fs::create_dir_all).map_err(anyhow::Error::from).and_then(|()| crate::console::write_state(m, &path));
             let _ = tx.send(match r {
                 Ok(()) => format!("saved the state to {}", path.display()),
                 Err(e) => format!("saving the state failed: {e:#}"),
@@ -223,7 +223,7 @@ mod window {
         let (tx, recording) = (notes.clone(), recording.clone());
         session.with(move |m| {
             let was = m.mem().dc.maple.record.is_some();
-            let r = crate::read_state(m, &path);
+            let r = crate::console::read_state(m, &path);
             let now = m.mem().dc.maple.record.is_some();
             recording.store(now, Ordering::Relaxed);
             let _ = tx.send(match r {

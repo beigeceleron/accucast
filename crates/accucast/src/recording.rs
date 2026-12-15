@@ -7,7 +7,8 @@ use accucast_core::machine::Machine;
 use accucast_pvr::system::System;
 use std::path::PathBuf;
 
-use crate::{Cli, boot_flags, write_state};
+use crate::console::write_state;
+use crate::{Cli, boot_flags};
 use crate::options::{self, Options, Vmu};
 
 /// The `save` lines of an input script (`20.5 save boot.state`, `@4089750000 save
