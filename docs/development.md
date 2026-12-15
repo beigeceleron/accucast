@@ -336,6 +336,15 @@ in the same state (`--save-state`, `accucast state-diff`). `renderbench` and `co
 (`accucast-hil` examples) time the renderer's and the count's parts on a captured frame
 (`ACCUCAST_FRAME_DUMP`).
 
+The sound chip runs on the machine's thread or on a thread of its own, and moves between
+them as the program goes: to its thread while the machine has to wait for it only every
+few thousand cycles (a game with sound playing: its work, a tenth to a quarter of the
+machine's thread, is then beside it), back while the waits are a few hundred cycles apart
+(a program that keeps the chip's interrupt enabled while the sound CPU runs: each wait
+would be a hand-over). The line's "AICA waits" are the machine's waits for the thread, with
+how often the chip moved. `ACCUCAST_AICA=inline` and `ACCUCAST_AICA=thread` keep it in one
+place; all three end in the same state.
+
 ## Tests
 
 ```sh

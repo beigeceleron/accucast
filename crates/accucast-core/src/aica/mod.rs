@@ -1,5 +1,6 @@
-//! The AICA sound chip, run on the SH-4's thread or on a host thread of its own
-//! ([`Aica::new`]): either way the SH-4's side talks to it by the messages below.
+//! The AICA sound chip, run on the SH-4's thread or on a host thread of its own, moving
+//! from one to the other as the console's program makes one or the other the faster
+//! ([`Aica::new`], [`Pace`]): either way the SH-4's side talks to it by the messages below.
 //!
 //! The chip's state ([`Chip`]: sound RAM, the register block, and in time the sound CPU,
 //! the slots, the DSP and the mixer) belongs to the `aica` thread. The SH-4's side holds
@@ -85,6 +86,8 @@ pub struct HostTime {
     pub reply_ns: u64,
     pub msgs: u64,
     pub busy_ns: u64,
+    /// Times the chip moved between the SH-4's thread and its own ([`Pace`]).
+    pub moves: u64,
 }
 
 enum Msg {
@@ -99,6 +102,10 @@ enum Msg {
     ReadBlock { t: u64, off: u32, len: u32 },
     /// Run a function on the chip as it is now (tests, diagnostics); answered with `Done`.
     Inspect(Box<dyn FnOnce(&mut Chip) + Send>),
+    /// The chip, for the thread to run from here on.
+    Give(Box<Server>),
+    /// The chip back, with every message before this applied: answered with `Server`.
+    Take,
     Quit,
 }
 
@@ -110,6 +117,7 @@ enum Reply {
     Never,
     Block(Vec<u8>),
     Done,
+    Server(Box<Server>),
 }
 
 /// What a read gets: its value now, or when it would be served ([`Chip::read_wait`]).
@@ -134,6 +142,45 @@ pub struct Aica {
     sent: u64,
     shared: Arc<Shared>,
     host: HostTime,
+    /// Where the chip runs when it may move (`None`: it stays where it started).
+    pace: Option<Pace>,
+}
+
+/// Where the chip is better run, by how often the SH-4's side has to wait for it
+/// ([`Aica::sync`]: with the chip's interrupt enabled, whenever the machine's devices run).
+///
+/// On its own thread the chip's work (a tenth to a quarter of the SH-4 thread's, with
+/// sound playing) is off the SH-4's thread, and each wait costs a hand-over of about a
+/// microsecond. That pays while waits are thousands of cycles apart, as in a game's
+/// play (some 15,000). A program that leaves the chip's interrupt enabled while the
+/// sound CPU runs has the machine ask every [`LINE_DELAY`] cycles or so (Soul Calibur as
+/// it boots and loads: 150,000 times in a tenth of a console second): there the
+/// hand-overs cost many times the chip's work, and the chip is run where it is asked.
+///
+/// The measure is the console's own (cycles between waits, averaged over the last few),
+/// so the chip moves at the same points in every run of a program; and what the chip
+/// computes is the same wherever it runs.
+struct Pace {
+    /// The cycle of the last wait.
+    last: u64,
+    /// Cycles between waits: a running mean (each new gap an eighth of it).
+    mean: u64,
+}
+
+impl Pace {
+    /// With waits further apart than this the chip goes to its thread.
+    const FAR: u64 = 4000;
+    /// With waits closer than this it comes back. (A hand-over is about 3,000 host
+    /// cycles, the chip's work about 3 a console cycle.)
+    const NEAR: u64 = 1000;
+
+    /// A wait at cycle `t`: whether the chip, now `local` or not, should move.
+    fn moves(&mut self, t: u64, local: bool) -> bool {
+        let gap = t.saturating_sub(self.last).min(1 << 20);
+        self.last = t;
+        self.mean = self.mean - self.mean / 8 + gap / 8;
+        if local { self.mean > Self::FAR } else { self.mean < Self::NEAR }
+    }
 }
 
 impl Default for Aica {
@@ -143,14 +190,56 @@ impl Default for Aica {
 }
 
 impl Aica {
-    /// The chip at power-on, run on the caller's thread ([`Aica::inline`]); with
-    /// `ACCUCAST_AICA=thread`, on its own ([`Aica::threaded`]). The two compute the same.
-    /// Inline is the faster: the chip's work is a few percent of the machine's, less than
-    /// the handoffs cost a game that has the SH-4 wait for it every [`LINE_DELAY`] cycles
-    /// (Soul Calibur at boot and as it loads: 200 ms stalls on a thread, none inline; its
-    /// first 180 s take the same host time either way).
+    /// The chip at power-on, run where it is faster as the program goes ([`Pace`]): on the
+    /// caller's thread to begin with, on a thread of its own once the program's waits
+    /// for it are far apart. `ACCUCAST_AICA=inline` keeps it on the caller's thread
+    /// ([`Aica::inline`]) and `ACCUCAST_AICA=thread` on its own ([`Aica::threaded`]); a
+    /// host with fewer than four processors keeps it inline (its thread looks for work
+    /// rather than sleeping while the console runs: [`LOOK`]). All compute the same.
     pub fn new() -> Self {
-        if std::env::var_os("ACCUCAST_AICA").is_some_and(|v| v == "thread") { Self::threaded() } else { Self::inline() }
+        match std::env::var("ACCUCAST_AICA").as_deref() {
+            Ok("thread") => Self::threaded(),
+            Ok("inline") => Self::inline(),
+            _ if std::thread::available_parallelism().map_or(1, |n| n.get()) < 4 => Self::inline(),
+            _ => Self::moving(),
+        }
+    }
+
+    /// The chip at power-on, on the caller's thread until [`Pace`] says otherwise.
+    pub fn moving() -> Self {
+        let mut a = Self::inline();
+        a.pace = Some(Pace { last: 0, mean: 0 });
+        a
+    }
+
+    /// Whether the chip is on the caller's thread now.
+    pub fn is_local(&self) -> bool {
+        self.local.is_some()
+    }
+
+    /// The chip to its own thread (started the first time), or back from it.
+    fn move_chip(&mut self) {
+        self.host.moves += 1;
+        if let Some((server, reply)) = self.local.take() {
+            debug_assert!(reply.is_none(), "no reply is outstanding where the chip moves");
+            if self.thread.is_none() {
+                let (tx, msgs) = channel::<Msg>();
+                let (replies, rx) = channel::<Reply>();
+                (self.tx, self.rx) = (tx, rx);
+                self.thread = Some(std::thread::Builder::new().name("aica".into()).spawn(move || serve(msgs, replies, None)).expect("start the AICA thread"));
+            }
+            if self.tx.send(Msg::Give(server)).is_err() {
+                self.dead();
+            }
+        } else {
+            if self.tx.send(Msg::Take).is_err() {
+                self.dead();
+            }
+            match self.wait() {
+                Reply::Server(server) => self.local = Some((server, None)),
+                _ => unreachable!("the chip is what comes back"),
+            }
+        }
     }
 
     /// The chip at power-on, run on the caller's thread: the same messages in the same
@@ -163,7 +252,7 @@ impl Aica {
         let (_, rx) = channel::<Reply>();
         let shared = Arc::new(Shared::default());
         let server = Box::new(Server::new(shared.clone()));
-        Aica { tx, rx, thread: None, local: Some((server, None)), sent: 0, shared, host: HostTime::default() }
+        Aica { tx, rx, thread: None, local: Some((server, None)), sent: 0, shared, host: HostTime::default(), pace: None }
     }
 
     /// The chip at power-on, its thread started.
@@ -171,12 +260,12 @@ impl Aica {
         let (tx, msgs) = channel::<Msg>();
         let (replies, rx) = channel::<Reply>();
         let shared = Arc::new(Shared::default());
-        let theirs = shared.clone();
+        let server = Box::new(Server::new(shared.clone()));
         let thread = std::thread::Builder::new()
             .name("aica".into())
-            .spawn(move || serve(msgs, replies, theirs))
+            .spawn(move || serve(msgs, replies, Some(server)))
             .expect("start the AICA thread");
-        Aica { tx, rx, thread: Some(thread), local: None, sent: 0, shared, host: HostTime::default() }
+        Aica { tx, rx, thread: Some(thread), local: None, sent: 0, shared, host: HostTime::default(), pace: None }
     }
 
     fn send(&mut self, m: Msg, t: u64) {
@@ -197,12 +286,12 @@ impl Aica {
             return reply.take().expect("a message that is answered was applied");
         }
         let t0 = std::time::Instant::now();
-        let r = self.rx.recv();
+        let r = next(&self.rx);
         self.host.replies += 1;
         self.host.reply_ns += t0.elapsed().as_nanos() as u64;
         match r {
-            Ok(r) => r,
-            Err(_) => self.dead(),
+            Some(r) => r,
+            None => self.dead(),
         }
     }
 
@@ -238,6 +327,10 @@ impl Aica {
     pub fn sync(&mut self, t: u64) {
         self.time(t);
         self.host.syncs += 1;
+        let local = self.local.is_some();
+        if self.pace.as_mut().is_some_and(|p| p.moves(t, local)) {
+            self.move_chip();
+        }
         if self.shared.reached.load(Ordering::Acquire) >= t {
             return;
         }
@@ -440,6 +533,7 @@ impl Server {
                 f(chip);
                 Some(Reply::Done)
             }
+            Msg::Give(_) | Msg::Take => unreachable!("the chip is not moved by itself"),
             Msg::Quit => return None,
         };
         let changes = chip.take_line_changes();
@@ -454,15 +548,47 @@ impl Server {
     }
 }
 
-/// The `aica` thread: applies messages in order, answering those that are answered.
-fn serve(msgs: Receiver<Msg>, replies: Sender<Reply>, shared: Arc<Shared>) {
-    let mut server = Server::new(shared);
-    for m in msgs {
-        let quit = matches!(m, Msg::Quit);
-        let reply = server.apply(m);
-        if quit {
-            return;
+/// How long a side that has nothing yet looks for the other's next message before it goes
+/// to sleep for it. Being woken costs each side several microseconds (the waker a system
+/// call, the sleeper its way back onto a processor), and a console with sound playing
+/// hands over some ten thousand times a second, most of them with the SH-4's side
+/// waiting ([`Aica::sync`]): looking costs a fraction of a microsecond instead. A chip
+/// with nothing coming for this long (a console stopped or paused) sleeps.
+const LOOK: std::time::Duration = std::time::Duration::from_micros(200);
+
+/// The next of `from`: looked for [`LOOK`] long, then slept for. `None` when the other
+/// side is gone.
+fn next<T>(from: &Receiver<T>) -> Option<T> {
+    use std::sync::mpsc::TryRecvError;
+    let mut since = None;
+    loop {
+        for _ in 0..64 {
+            match from.try_recv() {
+                Ok(m) => return Some(m),
+                Err(TryRecvError::Disconnected) => return None,
+                Err(TryRecvError::Empty) => std::hint::spin_loop(),
+            }
         }
+        let t0 = *since.get_or_insert_with(std::time::Instant::now);
+        if t0.elapsed() >= LOOK {
+            return from.recv().ok();
+        }
+    }
+}
+
+/// The `aica` thread: applies messages in order to the chip it has (`server` to begin
+/// with, then as it is given and taken), answering those that are answered.
+fn serve(msgs: Receiver<Msg>, replies: Sender<Reply>, mut server: Option<Box<Server>>) {
+    while let Some(m) = next(&msgs) {
+        let reply = match m {
+            Msg::Quit => return,
+            Msg::Give(s) => {
+                server = Some(s);
+                None
+            }
+            Msg::Take => Some(Reply::Server(server.take().expect("the chip is here to give back"))),
+            m => server.as_mut().expect("the chip is here").apply(m),
+        };
         if let Some(r) = reply
             && replies.send(r).is_err()
         {
@@ -504,6 +630,58 @@ mod tests {
         let (name, now) = a.inspect(|c| (std::thread::current().name().map(str::to_owned), c.now()));
         assert_eq!(name.as_deref(), std::thread::current().name());
         assert_eq!(now, 40);
+    }
+
+    /// A chip that moves computes what one that stays does, and moves with the waits:
+    /// to its thread while they are far apart, back while they are close. Random
+    /// writes (registers, among them the ones that start the sound CPU, the timers and
+    /// the interrupts' enables; sound RAM), reads and waits, in stretches of each kind.
+    #[test]
+    fn a_chip_that_moves_is_the_same_chip() {
+        let mut seed = 0x2545_F491_4F6C_DD1Du64;
+        let mut rnd = move || {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            seed
+        };
+        let mut chips = [Aica::inline(), Aica::threaded(), Aica::moving()];
+        let (mut t, mut seen, mut changes, mut values) = (0u64, [0u32; 2], 0, 0);
+        for stretch in 0..40 {
+            let far = stretch % 2 == 0;
+            for _ in 0..if far { 60 } else { 400 } {
+                t += if far { 6000 + rnd() % 20000 } else { 40 + rnd() % 200 };
+                let r = rnd();
+                let off = [0x2800, 0x2890, 0x2894, 0x2898, 0x289C, 0x28A0, 0x28A4, 0x28B4, 0x28B8, 0x28BC, 0x2C00, 0x0000, 0x0004, 0x0010][(r >> 8) as usize % 14];
+                let v = if off == 0x2C00 { (r >> 40) as u32 & 1 } else { (r >> 32) as u32 & 0xFFFF };
+                let got: Vec<_> = chips
+                    .iter_mut()
+                    .map(|a| {
+                        match r % 5 {
+                            0 => a.write(t, Space::Reg, off, 4, v),
+                            1 => a.write(t, Space::Ram, (r >> 16) as u32 & 0xFFFC, 4, (r >> 32) as u32),
+                            2 => return (a.read(t, Space::Reg, off, 4), vec![], 0),
+                            3 => return (a.read(t, Space::Ram, (r >> 16) as u32 & 0xFFFC, 4), vec![], 0),
+                            _ => {}
+                        }
+                        a.sync(t);
+                        (0, a.take_line_changes(t), a.line_bound())
+                    })
+                    .collect();
+                assert!(got[0] == got[1] && got[0] == got[2], "at {t}: {got:?}");
+                changes += got[0].1.len();
+                values += (got[0].0 != 0) as u32;
+            }
+            seen[chips[2].is_local() as usize] += 1;
+            assert_eq!(chips[2].is_local(), !far, "after a stretch of waits {}", if far { "far apart" } else { "close" });
+        }
+        assert!(seen[0] > 10 && seen[1] > 10 && chips[2].host_time().moves >= 39);
+        assert!(changes > 20 && values > 200, "the line changed {changes} times, {values} reads were not 0");
+        assert!(chips[0].host_time().moves == 0 && chips[1].host_time().moves == 0);
+        let states: Vec<_> = chips.iter_mut().map(|a| a.save_state()).collect();
+        assert!(states[0] == states[1] && states[0] == states[2]);
+        let name = chips[2].inspect(|_| std::thread::current().name().map(str::to_owned));
+        assert_eq!(name.as_deref(), std::thread::current().name(), "the last stretch's waits were close");
     }
 
     #[test]
