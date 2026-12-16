@@ -29,8 +29,14 @@ the CPU (KOS) from the OPB layout formulas, not by the TA.
   registered in every tile of the union of all the volume's boxes.
 
 Floating-point and intensity colour are converted to packed ARGB (below),
-except with two volumes (counted in `Ta::ignored`). Not yet: Object List Set, YUV converter, `TA_ISP_LIMIT`, a `TA_OL_LIMIT` off a block boundary, the `TA_ALLOC_CTRL` down
-mode, HOLLY1, list continuation, Sort-DMA words, interrupt timing.
+except with two volumes (counted in `Ta::ignored`). Not yet: Object List Set (also
+counted there), list continuation (`TA_LIST_CONT`), HOLLY1, Sort-DMA words. Modelled
+but not measured on the console: a `TA_OL_LIMIT` off a block boundary (taken as a block
+that would end past it) and the `TA_ALLOC_CTRL` down mode (taken as the mirror of the
+ascending one). Running out of parameter memory at `TA_ISP_LIMIT` is modelled as
+`hil/tests/isp_overflow` showed it (`ta.rs`'s module comment), the list ends' times
+from "How long the TA takes" on, and the YUV converter beside the TA
+(`accucast-pvr::system::Yuv`).
 
 ## How it is checked
 
@@ -161,8 +167,10 @@ FIFO behaviour, so `CacheBus<System>` is a CPU bus that renders:
 - The TA takes time (`system::TaClock` and `ta::Job`, measured with
   `hil/tests/ta_dma_time` and `hil/tests/ta_clip_time`, below). Parameters are stored
   as the front end takes them; an object's tile entries are written as the binner
-  reaches each tile. `TA_LIST_CONT`, Object List
-  Set, YUV, floating/intensity colour and the limit registers are not handled.
+  reaches each tile. `TA_LIST_CONT` and Object List Set are not handled.
+- The YUV converter (`system::Yuv`, `TA_YUV_TEX_*`) takes YUV420 or YUV422 macroblocks
+  from its FIFO (`0x10800000` or `0x12800000`), writes them to texture memory as YUV422
+  texels and raises `ISTNRM` bit 6 after the last (`hil/tests/yuv_suite` on the console).
 
 ## How long the TA takes (`hil/tests/ta_dma_time`, 2026-12-09)
 

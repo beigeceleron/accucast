@@ -7,9 +7,10 @@
 //! What is modelled (and checked against hardware fixtures by
 //! `accucast-hil`'s `tareplay` example):
 //! - control parameters: end of list, user tile clip;
-//! - polygon global parameters (packed/intensity colour types, two volumes),
-//!   vertex parameters, strip partitioning by `Strip_Len`, odd-triangle
-//!   reordering in one-triangle partitions;
+//! - polygon global parameters (packed colour; floating-point and intensity colour,
+//!   converted to packed, with one volume; two volumes with packed colour), sprites
+//!   and modifier volumes; vertex parameters, strip partitioning by `Strip_Len`,
+//!   odd-triangle reordering in one-triangle partitions;
 //! - tile division by truncated bounding box, global and user tile clip;
 //! - object pointer blocks: initial layout, linking of additional blocks
 //!   from `TA_NEXT_OPB`, end-of-list markers, triangle-array merging;
@@ -47,9 +48,10 @@
 //!   reaches the tiles not yet registered (`hil/tests/ta_clip_time`). Without
 //!   ([`Ta::feed`]) every object is registered at once.
 //!
-//! Not yet: sprites, modifier volumes, object list set, floating-point
-//! colour conversion, the HOLLY1 OPB mode,
-//! YUV, Sort-DMA words.
+//! Not yet: the Object List Set parameter and two volumes with floating-point or
+//! intensity colour (both counted in [`Ta::ignored`]), list continuation
+//! (`TA_LIST_CONT`), the HOLLY1 OPB mode, Sort-DMA words. The YUV converter is not the
+//! TA's here but the system's (`system::Yuv`).
 
 use accucast_core::vram::{map32, Vram, VRAM_SIZE};
 
