@@ -1571,6 +1571,12 @@ impl<M: PhysMem> Bus for CacheBus<M> {
                 if f == Fault::Miss && access == Access::Fetch {
                     self.bsc.itlb_refill();
                 }
+                // A data access the UTLB refuses (protection, initial page write) raises
+                // its exception 4 cycles later than an address error would
+                // (`hil/tests/mmu_detail` `X pv_write`, `X init_write`: 95 against 91).
+                if matches!(f, Fault::Protection | Fault::InitialWrite) && access != Access::Fetch {
+                    self.bsc.tlb_refused();
+                }
                 if f != Fault::Multiple {
                     self.mmu.fault_at(a);
                 }

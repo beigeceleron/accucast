@@ -362,6 +362,10 @@ Three buses, by address (`q_ld_*`, `q_st_*`):
 - **An instruction TLB miss** (no UTLB entry either) searches the UTLB just as long
   before it is raised. Through a handler of LDTLB and RTE the round trip is 73 cycles
   (the model: 70); a data TLB miss's 76 to 82, as modelled.
+- **A data access the UTLB refuses** (a write to a read-only page: 0x0C0; a first write
+  to a page whose dirty bit is clear: 0x080) raises its exception 4 cycles later than an
+  address error does (`mmu_detail` `X` lines: 95 against 91 for the same handler; the
+  address error itself, 64, as modelled). Refused fetches (user mode) are not measured.
 - **LDTLB** takes 3 cycles with nothing beside it (`ldtlb; add` loops: 3 + 1 + the loop).
 - **MMU registers** cost 2 cycles more than a cache hit, as the cache controller's, and
   a write to PTEH 3.
@@ -373,6 +377,20 @@ Three buses, by address (`q_ld_*`, `q_st_*`):
   run two accesses in 28 cycles, and a load whose value is used one instruction on
   (`ld; add #1; add r0; dt; bf`) one every 9. A single access timed by the performance
   counter costs 3 to 22 cycles by what follows it. Not modelled.
+  `hil/tests/mmu_detail` looked closer, with code written for each case (`A` lines):
+  - The access is put off. With 14 or more single-cycle instructions after it, one
+    access costs 14. A register read (the performance counter, MMUCR) or RAM load 3 to
+    12 instructions after it waits until about 26 cycles after the access, while one 0
+    to 2 instructions after goes first and does not wait (the access then costs 3 by the
+    counter); a load from RAM, or a use of the value, exactly 2 instructions after it
+    makes the whole access cost 3.
+  - In straight code a second access 3 to 10 instructions after the first is all but
+    free (15 for both); 12 to 20 apart, 30 to 27; from 22 apart, 24 to 27.
+  - In loops `acc; x1; x2; dt; bf`: 28 cycles a turn when the loop is five cycles or
+    more, 14 when it is four (x2 pairs with DT), 9 for a load used two instructions on.
+  No rule found fits the loops and the straight code together; the model is the
+  28-apart one above, which holds wherever there are 14 instructions between accesses
+  and in loops of five cycles or more (what cache-flush and TLB set-up loops are).
 - From P2 (where the manual has array accesses made) the uncached fetch hides all of
   it.
 - KOS's `mmu_reset_itlb` steps through the ITLB address array by 0x10000, and the entry

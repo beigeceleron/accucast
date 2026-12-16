@@ -1,0 +1,555 @@
+S mapped mmucr=00f00201
+A pad ld ram k=0 c=58,10,10
+A pad st ram k=0 c=53,10,10
+A pair ld ram k=0 c=147,58,58
+A pair st ram k=0 c=153,58,58
+A use ram k=0 c=147,60,60
+A then ram ram k=0 c=148,58,58
+A then mmucr ram k=0 c=114,60,60
+A pad ld ram k=1 c=53,10,10
+A pad st ram k=1 c=63,10,10
+A pair ld ram k=1 c=145,58,58
+A pair st ram k=1 c=151,58,58
+A use ram k=1 c=147,60,60
+A then ram ram k=1 c=146,58,58
+A then mmucr ram k=1 c=112,60,60
+A pad ld ram k=2 c=55,11,11
+A pad st ram k=2 c=53,11,11
+A pair ld ram k=2 c=146,59,59
+A pair st ram k=2 c=152,59,59
+A use ram k=2 c=146,60,60
+A then ram ram k=2 c=147,59,59
+A then mmucr ram k=2 c=113,61,61
+A pad ld ram k=3 c=55,12,12
+A pad st ram k=3 c=53,12,12
+A pair ld ram k=3 c=146,60,60
+A pair st ram k=3 c=152,60,60
+A use ram k=3 c=146,61,61
+A then ram ram k=3 c=147,60,60
+A then mmucr ram k=3 c=113,62,62
+A pad ld ram k=4 c=57,13,13
+A pad st ram k=4 c=53,13,13
+A pair ld ram k=4 c=146,61,61
+A pair st ram k=4 c=150,61,61
+A use ram k=4 c=146,62,62
+A then ram ram k=4 c=147,61,61
+A then mmucr ram k=4 c=113,63,63
+A pad ld ram k=5 c=57,14,14
+A pad st ram k=5 c=53,14,14
+A pair ld ram k=5 c=146,62,62
+A pair st ram k=5 c=150,62,62
+A use ram k=5 c=146,63,63
+A then ram ram k=5 c=147,62,62
+A then mmucr ram k=5 c=127,64,64
+A pad ld ram k=6 c=58,15,15
+A pad st ram k=6 c=53,15,15
+A pair ld ram k=6 c=147,63,63
+A pair st ram k=6 c=139,63,63
+A use ram k=6 c=147,64,64
+A then ram ram k=6 c=148,63,63
+A then mmucr ram k=6 c=114,65,65
+A pad ld ram k=7 c=59,16,16
+A pad st ram k=7 c=53,16,16
+A pair ld ram k=7 c=148,64,64
+A pair st ram k=7 c=140,64,64
+A use ram k=7 c=148,65,65
+A then ram ram k=7 c=149,64,64
+A then mmucr ram k=7 c=115,66,66
+A pad ld ram k=8 c=60,17,17
+A pad st ram k=8 c=53,17,17
+A pair ld ram k=8 c=171,65,65
+A pair st ram k=8 c=163,65,65
+A use ram k=8 c=171,66,66
+A then ram ram k=8 c=172,65,65
+A then mmucr ram k=8 c=138,67,67
+A pad ld ram k=10 c=93,19,19
+A pad st ram k=10 c=85,19,19
+A pair ld ram k=10 c=171,67,67
+A pair st ram k=10 c=163,67,67
+A use ram k=10 c=171,68,68
+A then ram ram k=10 c=172,67,67
+A then mmucr ram k=10 c=138,69,69
+A pad ld ram k=12 c=93,21,21
+A pad st ram k=12 c=85,21,21
+A pair ld ram k=12 c=171,69,69
+A pair st ram k=12 c=163,69,69
+A use ram k=12 c=171,70,70
+A then ram ram k=12 c=172,69,69
+A then mmucr ram k=12 c=138,71,71
+A pad ld ram k=14 c=93,23,23
+A pad st ram k=14 c=85,23,23
+A pair ld ram k=14 c=171,71,71
+A pair st ram k=14 c=163,71,71
+A use ram k=14 c=171,72,72
+A then ram ram k=14 c=172,71,71
+A then mmucr ram k=14 c=138,73,73
+A pad ld ram k=16 c=93,25,25
+A pad st ram k=16 c=85,25,25
+A pair ld ram k=16 c=171,73,73
+A pair st ram k=16 c=163,73,73
+A use ram k=16 c=171,74,74
+A then ram ram k=16 c=172,73,73
+A then mmucr ram k=16 c=140,75,75
+A pad ld ram k=18 c=93,27,27
+A pad st ram k=18 c=85,27,27
+A pair ld ram k=18 c=172,75,75
+A pair st ram k=18 c=164,75,75
+A use ram k=18 c=172,76,76
+A then ram ram k=18 c=173,75,75
+A then mmucr ram k=18 c=141,77,77
+A pad ld ram k=20 c=94,29,29
+A pad st ram k=20 c=86,29,29
+A pair ld ram k=20 c=172,77,77
+A pair st ram k=20 c=164,77,77
+A use ram k=20 c=172,78,78
+A then ram ram k=20 c=173,77,77
+A then mmucr ram k=20 c=141,79,79
+A pad ld ram k=22 c=94,31,31
+A pad st ram k=22 c=86,31,31
+A pair ld ram k=22 c=173,79,79
+A pair st ram k=22 c=165,79,79
+A use ram k=22 c=173,80,80
+A then ram ram k=22 c=174,79,79
+A then mmucr ram k=22 c=140,81,81
+A pad ld ram k=24 c=96,33,33
+A pad st ram k=24 c=88,33,33
+A pair ld ram k=24 c=197,81,81
+A pair st ram k=24 c=189,81,81
+A use ram k=24 c=197,82,82
+A then ram ram k=24 c=198,81,81
+A then mmucr ram k=24 c=164,83,83
+A pad ld ram k=26 c=119,35,35
+A pad st ram k=26 c=111,35,35
+A pair ld ram k=26 c=197,83,83
+A pair st ram k=26 c=189,83,83
+A use ram k=26 c=197,84,84
+A then ram ram k=26 c=198,83,83
+A then mmucr ram k=26 c=164,85,85
+A pad ld ram k=28 c=119,37,37
+A pad st ram k=28 c=111,37,37
+A pair ld ram k=28 c=197,85,85
+A pair st ram k=28 c=189,85,85
+A use ram k=28 c=221,86,86
+A then ram ram k=28 c=198,85,85
+A then mmucr ram k=28 c=164,87,87
+A pad ld ram k=32 c=119,41,41
+A pad st ram k=32 c=111,41,41
+A pair ld ram k=32 c=197,89,89
+A pair st ram k=32 c=189,89,89
+A use ram k=32 c=197,90,90
+A then ram ram k=32 c=198,89,89
+A then mmucr ram k=32 c=166,91,91
+A pad ld ram k=40 c=122,49,49
+A pad st ram k=40 c=114,49,49
+A pair ld ram k=40 c=223,97,97
+A pair st ram k=40 c=215,97,97
+A use ram k=40 c=223,98,98
+A then ram ram k=40 c=238,97,97
+A then mmucr ram k=40 c=236,99,99
+A loop ldaa ram c=376,328,328
+A loop ldan ram c=307,264,264
+A loop ldau ram c=435,392,392
+A loop ldam ram c=307,264,264
+A loop ldna ram c=372,328,328
+A loop ldnn ram c=307,264,264
+A loop ldnu ram c=435,392,392
+A loop ldnm ram c=322,264,264
+A loop ldua ram c=515,456,456
+A loop ldun ram c=435,392,392
+A loop lduu ram c=500,456,456
+A loop ldum ram c=435,392,392
+A loop ldma ram c=372,328,328
+A loop ldmn ram c=307,264,264
+A loop ldmu ram c=435,392,392
+A loop ldmm ram c=307,264,264
+A loop staa ram c=374,328,328
+A loop stan ram c=311,264,264
+A loop stau ram c=374,328,328
+A loop stam ram c=311,264,264
+A loop stna ram c=374,328,328
+A loop stnn ram c=311,264,264
+A loop stnu ram c=374,328,328
+A loop stnm ram c=311,264,264
+A loop stua ram c=374,328,328
+A loop stun ram c=311,264,264
+A loop stuu ram c=374,328,328
+A loop stum ram c=311,264,264
+A loop stma ram c=374,328,328
+A loop stmn ram c=311,264,264
+A loop stmu ram c=374,328,328
+A loop stmm ram c=311,264,264
+A pad ld utlb k=0 c=33,13,13
+A pad st utlb k=0 c=34,16,16
+A pair ld utlb k=0 c=117,72,72
+A pair st utlb k=0 c=123,72,72
+A use utlb k=0 c=115,72,72
+A then ram utlb k=0 c=150,72,72
+A then mmucr utlb k=0 c=116,71,72
+A pad ld utlb k=1 c=33,13,13
+A pad st utlb k=1 c=34,16,16
+A pair ld utlb k=1 c=133,83,76
+A pair st utlb k=1 c=135,85,80
+A use utlb k=1 c=115,63,63
+A then ram utlb k=1 c=148,61,61
+A then mmucr utlb k=1 c=116,63,63
+A pad ld utlb k=2 c=32,14,14
+A pad st utlb k=2 c=35,17,17
+A pair ld utlb k=2 c=152,78,78
+A pair st utlb k=2 c=136,80,80
+A use utlb k=2 c=126,74,74
+A then ram utlb k=2 c=149,62,62
+A then mmucr utlb k=2 c=117,64,64
+A pad ld utlb k=3 c=33,35,34
+A pad st utlb k=3 c=36,35,34
+A pair ld utlb k=3 c=116,75,74
+A pair st utlb k=3 c=122,75,74
+A use utlb k=3 c=114,75,74
+A then ram utlb k=3 c=149,75,74
+A then mmucr utlb k=3 c=117,75,74
+A pad ld utlb k=4 c=34,35,34
+A pad st utlb k=4 c=37,35,34
+A pair ld utlb k=4 c=136,76,76
+A pair st utlb k=4 c=138,76,76
+A use utlb k=4 c=114,76,76
+A then ram utlb k=4 c=149,76,76
+A then mmucr utlb k=4 c=117,76,76
+A pad ld utlb k=5 c=35,35,34
+A pad st utlb k=5 c=38,35,34
+A pair ld utlb k=5 c=116,77,76
+A pair st utlb k=5 c=122,77,76
+A use utlb k=5 c=114,77,76
+A then ram utlb k=5 c=149,77,76
+A then mmucr utlb k=5 c=117,77,76
+A pad ld utlb k=6 c=36,35,34
+A pad st utlb k=6 c=39,35,34
+A pair ld utlb k=6 c=115,78,78
+A pair st utlb k=6 c=117,78,78
+A use utlb k=6 c=115,78,78
+A then ram utlb k=6 c=148,78,78
+A then mmucr utlb k=6 c=116,77,78
+A pad ld utlb k=7 c=37,35,34
+A pad st utlb k=7 c=40,41,34
+A pair ld utlb k=7 c=116,79,84
+A pair st utlb k=7 c=118,79,84
+A use utlb k=7 c=116,79,84
+A then ram utlb k=7 c=149,79,84
+A then mmucr utlb k=7 c=117,79,78
+A pad ld utlb k=8 c=38,35,34
+A pad st utlb k=8 c=41,35,34
+A pair ld utlb k=8 c=139,80,80
+A pair st utlb k=8 c=141,80,80
+A use utlb k=8 c=139,80,80
+A then ram utlb k=8 c=174,80,80
+A then mmucr utlb k=8 c=140,79,80
+A pad ld utlb k=10 c=61,36,36
+A pad st utlb k=10 c=65,36,36
+A pair ld utlb k=10 c=139,82,82
+A pair st utlb k=10 c=143,85,84
+A use utlb k=10 c=139,82,82
+A then ram utlb k=10 c=176,82,88
+A then mmucr utlb k=10 c=140,81,82
+A pad ld utlb k=12 c=61,36,36
+A pad st utlb k=12 c=65,36,36
+A pair ld utlb k=12 c=139,99,98
+A pair st utlb k=12 c=143,99,98
+A use utlb k=12 c=139,84,84
+A then ram utlb k=12 c=174,84,84
+A then mmucr utlb k=12 c=140,83,84
+A pad ld utlb k=14 c=61,36,36
+A pad st utlb k=14 c=65,36,36
+A pair ld utlb k=14 c=139,100,100
+A pair st utlb k=14 c=143,100,100
+A use utlb k=14 c=139,86,86
+A then ram utlb k=14 c=178,86,86
+A then mmucr utlb k=14 c=140,86,86
+A pad ld utlb k=16 c=61,39,38
+A pad st utlb k=16 c=65,39,38
+A pair ld utlb k=16 c=141,100,100
+A pair st utlb k=16 c=149,100,100
+A use utlb k=16 c=139,88,88
+A then ram utlb k=16 c=174,87,86
+A then mmucr utlb k=16 c=142,88,88
+A pad ld utlb k=18 c=61,41,40
+A pad st utlb k=18 c=65,41,40
+A pair ld utlb k=18 c=142,104,104
+A pair st utlb k=18 c=150,104,104
+A use utlb k=18 c=140,90,90
+A then ram utlb k=18 c=175,89,88
+A then mmucr utlb k=18 c=143,91,90
+A pad ld utlb k=20 c=62,43,42
+A pad st utlb k=20 c=66,43,42
+A pair ld utlb k=20 c=162,108,108
+A pair st utlb k=20 c=166,108,108
+A use utlb k=20 c=140,92,92
+A then ram utlb k=20 c=175,91,90
+A then mmucr utlb k=20 c=143,93,92
+A pad ld utlb k=22 c=62,45,44
+A pad st utlb k=22 c=66,45,44
+A pair ld utlb k=22 c=165,103,102
+A pair st utlb k=22 c=169,103,102
+A use utlb k=22 c=141,94,94
+A then ram utlb k=22 c=174,93,92
+A then mmucr utlb k=22 c=142,94,94
+A pad ld utlb k=24 c=64,47,46
+A pad st utlb k=24 c=68,47,46
+A pair ld utlb k=24 c=165,106,106
+A pair st utlb k=24 c=177,106,106
+A use utlb k=24 c=165,96,96
+A then ram utlb k=24 c=200,95,94
+A then mmucr utlb k=24 c=166,96,96
+A pad ld utlb k=26 c=87,49,48
+A pad st utlb k=26 c=91,49,48
+A pair ld utlb k=26 c=165,107,106
+A pair st utlb k=26 c=169,107,106
+A use utlb k=26 c=165,98,98
+A then ram utlb k=26 c=202,97,96
+A then mmucr utlb k=26 c=166,98,98
+A pad ld utlb k=28 c=87,51,50
+A pad st utlb k=28 c=91,51,50
+A pair ld utlb k=28 c=165,110,110
+A pair st utlb k=28 c=169,110,110
+A use utlb k=28 c=165,100,100
+A then ram utlb k=28 c=200,99,98
+A then mmucr utlb k=28 c=166,100,100
+A pad ld utlb k=32 c=87,55,54
+A pad st utlb k=32 c=91,55,54
+A pair ld utlb k=32 c=167,116,116
+A pair st utlb k=32 c=175,116,116
+A use utlb k=32 c=165,104,104
+A then ram utlb k=32 c=200,109,102
+A then mmucr utlb k=32 c=168,104,104
+A pad ld utlb k=40 c=90,63,62
+A pad st utlb k=40 c=94,63,62
+A pair ld utlb k=40 c=191,132,122
+A pair st utlb k=40 c=195,122,122
+A use utlb k=40 c=191,112,112
+A then ram utlb k=40 c=226,111,110
+A then mmucr utlb k=40 c=192,112,112
+A loop ldaa utlb c=1809,1799,1810
+A loop ldan utlb c=929,909,902
+A loop ldau utlb c=602,584,584
+A loop ldam utlb c=929,903,914
+A loop ldna utlb c=1797,1811,1810
+A loop ldnn utlb c=929,903,916
+A loop ldnu utlb c=602,584,584
+A loop ldnm utlb c=941,903,902
+A loop ldua utlb c=1823,1799,1810
+A loop ldun utlb c=1815,1799,1810
+A loop lduu utlb c=1811,1799,1810
+A loop ldum utlb c=1811,1799,1824
+A loop ldma utlb c=1813,1799,1810
+A loop ldmn utlb c=929,915,902
+A loop ldmu utlb c=602,584,584
+A loop ldmm utlb c=929,903,914
+A loop staa utlb c=1799,1811,1798
+A loop stan utlb c=931,903,914
+A loop stau utlb c=1799,1815,1798
+A loop stam utlb c=931,903,914
+A loop stna utlb c=1799,1815,1798
+A loop stnn utlb c=949,903,902
+A loop stnu utlb c=1811,1811,1798
+A loop stnm utlb c=943,903,902
+A loop stua utlb c=1821,1811,1798
+A loop stun utlb c=943,903,902
+A loop stuu utlb c=1811,1811,1798
+A loop stum utlb c=945,903,902
+A loop stma utlb c=1811,1799,1804
+A loop stmn utlb c=943,903,902
+A loop stmu utlb c=1811,1799,1810
+A loop stmm utlb c=931,909,902
+A pad ld oc k=0 c=33,13,13
+A pad st oc k=0 c=33,13,13
+A pair ld oc k=0 c=117,72,72
+A pair st oc k=0 c=117,72,72
+A use oc k=0 c=115,72,72
+A then ram oc k=0 c=150,72,72
+A then mmucr oc k=0 c=116,71,72
+A pad ld oc k=1 c=33,13,13
+A pad st oc k=1 c=33,13,13
+A pair ld oc k=1 c=133,77,76
+A pair st oc k=1 c=133,77,76
+A use oc k=1 c=115,63,63
+A then ram oc k=1 c=148,61,61
+A then mmucr oc k=1 c=116,63,63
+A pad ld oc k=2 c=32,14,14
+A pad st oc k=2 c=32,14,14
+A pair ld oc k=2 c=134,78,78
+A pair st oc k=2 c=134,78,78
+A use oc k=2 c=114,74,74
+A then ram oc k=2 c=149,62,62
+A then mmucr oc k=2 c=117,64,64
+A pad ld oc k=3 c=33,35,34
+A pad st oc k=3 c=33,35,34
+A pair ld oc k=3 c=116,75,74
+A pair st oc k=3 c=116,75,74
+A use oc k=3 c=114,75,74
+A then ram oc k=3 c=149,75,74
+A then mmucr oc k=3 c=117,75,74
+A pad ld oc k=4 c=34,35,34
+A pad st oc k=4 c=34,35,34
+A pair ld oc k=4 c=136,76,76
+A pair st oc k=4 c=136,76,76
+A use oc k=4 c=114,76,76
+A then ram oc k=4 c=149,76,76
+A then mmucr oc k=4 c=117,76,76
+A pad ld oc k=5 c=35,35,34
+A pad st oc k=5 c=35,35,34
+A pair ld oc k=5 c=116,77,76
+A pair st oc k=5 c=116,77,76
+A use oc k=5 c=114,77,76
+A then ram oc k=5 c=149,77,76
+A then mmucr oc k=5 c=117,77,76
+A pad ld oc k=6 c=36,35,34
+A pad st oc k=6 c=36,35,34
+A pair ld oc k=6 c=115,78,78
+A pair st oc k=6 c=115,78,78
+A use oc k=6 c=115,78,78
+A then ram oc k=6 c=148,78,78
+A then mmucr oc k=6 c=116,77,84
+A pad ld oc k=7 c=37,35,34
+A pad st oc k=7 c=37,35,34
+A pair ld oc k=7 c=116,79,78
+A pair st oc k=7 c=116,79,78
+A use oc k=7 c=116,79,78
+A then ram oc k=7 c=149,79,78
+A then mmucr oc k=7 c=117,79,78
+A pad ld oc k=8 c=38,35,34
+A pad st oc k=8 c=39,35,34
+A pair ld oc k=8 c=139,80,80
+A pair st oc k=8 c=139,80,80
+A use oc k=8 c=139,80,80
+A then ram oc k=8 c=174,80,80
+A then mmucr oc k=8 c=140,79,80
+A pad ld oc k=10 c=61,36,36
+A pad st oc k=10 c=61,36,36
+A pair ld oc k=10 c=139,82,82
+A pair st oc k=10 c=139,82,82
+A use oc k=10 c=139,82,82
+A then ram oc k=10 c=176,82,82
+A then mmucr oc k=10 c=140,81,82
+A pad ld oc k=12 c=73,36,36
+A pad st oc k=12 c=61,36,36
+A pair ld oc k=12 c=139,113,98
+A pair st oc k=12 c=139,99,98
+A use oc k=12 c=139,84,84
+A then ram oc k=12 c=174,84,84
+A then mmucr oc k=12 c=140,107,84
+A pad ld oc k=14 c=61,42,36
+A pad st oc k=14 c=61,36,36
+A pair ld oc k=14 c=139,114,100
+A pair st oc k=14 c=139,100,100
+A use oc k=14 c=139,86,86
+A then ram oc k=14 c=174,86,86
+A then mmucr oc k=14 c=140,86,86
+A pad ld oc k=16 c=61,39,38
+A pad st oc k=16 c=61,39,38
+A pair ld oc k=16 c=141,100,100
+A pair st oc k=16 c=141,100,100
+A use oc k=16 c=139,88,88
+A then ram oc k=16 c=174,87,86
+A then mmucr oc k=16 c=142,88,88
+A pad ld oc k=18 c=61,41,40
+A pad st oc k=18 c=61,41,40
+A pair ld oc k=18 c=142,104,104
+A pair st oc k=18 c=142,104,104
+A use oc k=18 c=140,90,90
+A then ram oc k=18 c=175,89,88
+A then mmucr oc k=18 c=143,91,90
+A pad ld oc k=20 c=62,43,42
+A pad st oc k=20 c=62,43,42
+A pair ld oc k=20 c=162,108,108
+A pair st oc k=20 c=162,108,108
+A use oc k=20 c=152,92,92
+A then ram oc k=20 c=175,91,90
+A then mmucr oc k=20 c=143,93,92
+A pad ld oc k=22 c=62,45,44
+A pad st oc k=22 c=62,45,44
+A pair ld oc k=22 c=165,103,102
+A pair st oc k=22 c=165,103,102
+A use oc k=22 c=141,94,94
+A then ram oc k=22 c=174,93,92
+A then mmucr oc k=22 c=142,94,94
+A pad ld oc k=24 c=64,47,46
+A pad st oc k=24 c=64,53,46
+A pair ld oc k=24 c=165,106,106
+A pair st oc k=24 c=165,106,106
+A use oc k=24 c=165,96,96
+A then ram oc k=24 c=200,95,94
+A then mmucr oc k=24 c=166,96,96
+A pad ld oc k=26 c=87,49,48
+A pad st oc k=26 c=87,49,48
+A pair ld oc k=26 c=165,107,106
+A pair st oc k=26 c=165,107,106
+A use oc k=26 c=165,98,98
+A then ram oc k=26 c=216,97,96
+A then mmucr oc k=26 c=166,98,98
+A pad ld oc k=28 c=87,51,50
+A pad st oc k=28 c=87,51,50
+A pair ld oc k=28 c=165,110,110
+A pair st oc k=28 c=165,110,130
+A use oc k=28 c=165,100,100
+A then ram oc k=28 c=200,99,98
+A then mmucr oc k=28 c=166,100,100
+A pad ld oc k=32 c=87,55,54
+A pad st oc k=32 c=87,55,54
+A pair ld oc k=32 c=167,116,116
+A pair st oc k=32 c=167,116,116
+A use oc k=32 c=165,104,104
+A then ram oc k=32 c=200,109,102
+A then mmucr oc k=32 c=168,104,104
+A pad ld oc k=40 c=90,63,62
+A pad st oc k=40 c=90,63,62
+A pair ld oc k=40 c=209,122,122
+A pair st oc k=40 c=191,122,122
+A use oc k=40 c=191,112,112
+A then ram oc k=40 c=226,111,110
+A then mmucr oc k=40 c=192,112,112
+A loop ldaa oc c=1809,1799,1810
+A loop ldan oc c=929,921,902
+A loop ldau oc c=602,584,584
+A loop ldam oc c=929,903,914
+A loop ldna oc c=1797,1811,1798
+A loop ldnn oc c=941,903,902
+A loop ldnu oc c=602,584,584
+A loop ldnm oc c=929,915,902
+A loop ldua oc c=1815,1799,1810
+A loop ldun oc c=1823,1799,1810
+A loop lduu oc c=1821,1799,1810
+A loop ldum oc c=1817,1799,1810
+A loop ldma oc c=1797,1805,1814
+A loop ldmn oc c=929,903,914
+A loop ldmu oc c=602,584,584
+A loop ldmm oc c=941,903,902
+A loop staa oc c=1823,1811,1798
+A loop stan oc c=941,903,902
+A loop stau oc c=1811,1799,1810
+A loop stam oc c=951,903,902
+A loop stna oc c=1809,1799,1810
+A loop stnn oc c=929,927,902
+A loop stnu oc c=1809,1799,1822
+A loop stnm oc c=929,915,902
+A loop stua oc c=1809,1799,1820
+A loop stun oc c=929,915,902
+A loop stuu oc c=1797,1811,1824
+A loop stum oc c=929,903,914
+A loop stma oc c=1797,1815,1810
+A loop stmn oc c=929,903,926
+A loop stmu oc c=1797,1821,1810
+A loop stmm oc c=929,903,918
+X none c=130,55,56
+X miss_read c=142,82,76
+X miss_read then c=30,30,30
+X miss_write c=93,61,61
+X miss_write then c=30,30,30
+S exc misses=6 other=0
+X pv_write miss c=189,95,95
+S pv code=0c0 n=3
+X pv_write c=139,95,95
+X pv_read_ok c=61,61,61
+X init_write miss c=95,95,95
+S init code=080 n=3
+X init_write c=139,95,95
+X init_read_ok c=61,61,61
+X addr_err c=64,64,64
+S addr code=0e0 n=3 misses=24 irqs=0
+S end mmucr=00f04a01

@@ -125,6 +125,9 @@ impl Default for Bsc {
 /// copied (`hil/tests/itlb_timing` rings of five to eight pages, one jump to each, against
 /// four: 1,020 misses add 7,140 cycles).
 pub const ITLB_REFILL: u64 = 7;
+/// A data access refused by the UTLB's protection or dirty bit raises its exception this
+/// much later than an address error (`hil/tests/mmu_detail`).
+pub const TLB_REFUSED: u64 = 4;
 /// An access to a TLB or cache array (`itlb_timing` `ld`/`st` lines): it starts no sooner
 /// than this many cycles after the one before it, and the pipeline waits until this
 /// many cycles after it started.
@@ -895,6 +898,11 @@ impl Bsc {
         let s = t.max(self.array_next);
         self.array_next = s + ARRAY_SPACING;
         self.hold_until(Side::Operand, s + ARRAY_HOLD);
+    }
+
+    /// A data access the UTLB refused: the exception comes [`TLB_REFUSED`] cycles later.
+    pub fn tlb_refused(&mut self) {
+        self.held(Side::Operand, TLB_REFUSED);
     }
 
     /// An ITLB miss the UTLB answered: the fetch waits for the entry to be copied. When

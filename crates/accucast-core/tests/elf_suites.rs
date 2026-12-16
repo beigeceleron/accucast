@@ -369,3 +369,80 @@ fn mmu_costs_are_timed_as_on_the_console() {
     assert!(out_of.is_empty(), "itlb_timing too far from the console:\n{}", out_of.join("\n"));
     assert!(inside >= 108, "itlb_timing: {inside} of the {held} lines held inside the console's range");
 }
+
+/// `hil/tests/mmu_detail`: TLB protection exceptions and the arrays in more detail. A data
+/// access the UTLB refuses (a write to a read-only page, a first write to a clean page)
+/// raises its exception 4 cycles later than an address error (`X` lines, through a
+/// handler of our own). Of the array lines (`A`), held where the model is meant to fit:
+/// an access with 14 or more instructions after it before the next access to the arrays
+/// or to an on-chip register (`pad`, `use`, `then`; `pair` from 22 apart), and loops of
+/// five cycles or more. Not held, as the console does them in ways not modelled (see
+/// `Bsc::array`): accesses closer together than that in straight code (two 3 to 10
+/// instructions apart cost about one; a register read soon after waits for the access to
+/// be over, or goes first and does not); four-cycle loops (two accesses in 28 cycles); a
+/// load whose value is used two instructions on (9 cycles a turn). 305 of the 341 lines
+/// held were inside the range of four console runs on 2026-12-16, the rest within 1%.
+#[test]
+fn tlb_exceptions_and_arrays_are_timed_as_on_the_console() {
+    let path = root().join("hil/tests/mmu_detail/mmu_detail.elf");
+    let Ok(bytes) = std::fs::read(&path) else {
+        eprintln!("skipping: {} not built (make -C hil/tests/mmu_detail)", path.display());
+        return;
+    };
+    let elf = Elf::parse(&bytes).unwrap();
+    let mut m = Machine::new(Dreamcast::new());
+    let (controller, _) = Controller::new();
+    m.mem().maple.ports[0] = Some(Box::new(controller));
+    m.boot_dcload(&elf);
+    m.fast = Some(Box::new(accucast_core::sh4::fast::FastCore::new()));
+    let stop = m.run(2_000_000_000);
+    assert_eq!(stop, Stop::Exit, "mmu_detail did not exit; pc {:08x}", m.cpu.pc);
+    let out = String::from_utf8_lossy(&m.dcload.console).into_owned();
+    let console: Vec<String> = ["", "_2", "_3", "_4"].iter().map(|n| hw(&format!("mmu_detail{n}.txt"))).collect();
+    let state = |s: &str| s.lines().filter(|l| l.starts_with("S ")).map(str::to_string).collect::<Vec<_>>();
+    assert_eq!(state(&out), state(&console[0]), "mmu_detail state lines (exception codes, counts)");
+    let (mut inside, mut held, mut out_of) = (0, 0, Vec::new());
+    for prefix in ["A", "X"] {
+        let here = kernel_cycles(&out, prefix);
+        let runs: Vec<_> = console.iter().map(|s| kernel_cycles(s, prefix)).collect();
+        assert!(runs.iter().all(|r| r.len() == here.len()), "mmu_detail {prefix}: kernels here and in each console run");
+        for (k, h) in &here {
+            let w: Vec<&str> = k.0.split(' ').collect();
+            let keep = match w.as_slice() {
+                ["X", ..] => true,
+                [_, "pad" | "pair" | "use" | "then", ..] => {
+                    let arr = w[w.len() - 2];
+                    let n: u32 = w[w.len() - 1].trim_start_matches("k=").parse().unwrap();
+                    arr == "ram" || n >= if w[1] == "pair" { 22 } else { 14 }
+                }
+                [_, "loop", body, arr] => {
+                    let b = body.as_bytes();
+                    let (acc_ld, x1, x2) = (body.starts_with("ld"), b[2], b[3]);
+                    *arr == "ram" || !(x2 == b'n' || x2 == b'm' || acc_ld && x1 != b'u' && x2 == b'u')
+                }
+                _ => panic!("unknown line {}", k.0),
+            };
+            if !keep {
+                continue;
+            }
+            held += 1;
+            let e = *h.iter().min().unwrap();
+            let all = runs.iter().flat_map(|r| r[k].iter().copied());
+            let (lo, hi) = all.fold((u64::MAX, 0), |(lo, hi), x| (lo.min(x), hi.max(x)));
+            // The refused accesses and the address error repeat to the cycle on the
+            // console: held exactly.
+            let exact = matches!(w.as_slice(), ["X", "pv_write" | "init_write" | "addr_err", ..]);
+            let d = if e + 1 < lo { lo - e } else if e > hi + 1 { e - hi } else { 0 };
+            if exact && (e < lo || e > hi) {
+                out_of.push(format!("{} here {e}, console {lo}-{hi} (held exactly)", k.0));
+            } else if d == 0 {
+                inside += 1;
+            } else if d > 2.max(lo / 100) {
+                out_of.push(format!("{} here {e}, console {lo}-{hi}", k.0));
+            }
+        }
+    }
+    eprintln!("mmu_detail: {inside} of the {held} lines held inside the console's range");
+    assert!(out_of.is_empty(), "mmu_detail too far from the console:\n{}", out_of.join("\n"));
+    assert!(inside >= 300, "mmu_detail: {inside} of the {held} lines held inside the console's range");
+}
