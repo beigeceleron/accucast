@@ -1,0 +1,405 @@
+S mapped mmucr=00b00201
+I ring p1 p=1 c=6182,6150,6150
+I ring p1 p=2 c=6189,6150,6150
+I ring p1 p=3 c=6207,6150,6150
+I ring p1 p=4 c=6225,6150,6150
+I ring p1 p=5 c=6256,6150,6150
+I ring p1 p=6 c=6289,6150,6150
+I ring p1 p=7 c=6291,6150,6150
+I ring p1 p=8 c=6309,6150,6150
+I lap4 p1 warm c=30,30,30
+I lap4 p1 itlb c=30,30,30
+I lap4 p1 icache c=120,120,120
+I lap4 p1 both c=120,120,120
+I ring v4k p=1 c=6180,6150,6150
+I ring v4k p=2 c=6209,6150,6150
+I ring v4k p=3 c=6243,6150,6150
+I ring v4k p=4 c=6273,6150,6150
+S ring v4k p=4 mmucr=ecb0ae01,00b08201 itlb0=00403100 itlb1=00402100 itlb2=00401100 itlb3=00400100
+I ring v4k p=5 c=13423,13290,13290
+S ring v4k p=5 mmucr=00b0a201,00b07601 itlb0=00403100 itlb1=00402100 itlb2=00401100 itlb3=00400100
+I ring v4k p=6 c=13455,13290,13290
+I ring v4k p=7 c=13502,13304,13304
+I ring v4k p=8 c=13555,13317,13317
+I lap4 v4k warm c=30,30,30
+I lap4 v4k itlb c=57,57,57
+I lap4 v4k icache c=108,108,108
+I lap4 v4k both c=134,134,134
+I ring v1m p=1 c=6180,6150,6150
+I ring v1m p=2 c=6209,6209,6187
+I ring v1m p=3 c=6243,6187,6187
+I ring v1m p=4 c=6260,6187,6187
+S ring v1m p=4 mmucr=a4b03e01,78b01201 itlb0=01100100 itlb1=01000100 itlb2=01300100 itlb3=01200100
+I ring v1m p=5 c=13407,13349,13327
+S ring v1m p=5 mmucr=78b03201,78b00601 itlb0=01100100 itlb1=01000100 itlb2=01300100 itlb3=01200100
+I ring v1m p=6 c=13424,13327,13327
+I ring v1m p=7 c=13441,13343,13343
+I ring v1m p=8 c=13478,13355,13355
+I lap4 v1m warm c=61,61,61
+I lap4 v1m itlb c=89,89,89
+I lap4 v1m icache c=121,121,121
+I lap4 v1m both c=151,151,151
+I nop c=3109,3080,3080
+I ldtlb c=6178,6152,6152
+I nop2 c=4132,4104,4104
+I ldtlb_nop c=6177,6152,6152
+I nop_ld v c=4148,4104,4104
+I ldtlb_ld v c=6178,6152,6152
+I nop_ld p1 c=4104,4104,4104
+I ldtlb_ld p1 c=6152,6152,6152
+S after_ldtlb mmucr=00b04201 utlb0=7ff00000,00000200
+I st ram c=3109,3080,3080
+I st pteh c=6152,6152,6152
+I st ptel c=5128,5128,5128
+I st ptea c=5128,5128,5128
+I st ttb c=5128,5128,5128
+I st mmucr c=5128,5128,5128
+I st utlb_a c=14412,14402,14402
+I st utlb_a_assoc c=14418,14402,14402
+I st utlb_d1 c=14422,14402,14390
+I st utlb_d2 c=14420,14402,14402
+I st itlb_a c=14412,14390,14414
+I st itlb_d1 c=14412,14414,14402
+I ld ram c=3108,3080,3080
+I ld_use ram c=6179,6152,6152
+I ld pteh c=5128,5128,5128
+I ld_use pteh c=8200,8200,8200
+I ld ptel c=5128,5128,5128
+I ld_use ptel c=8200,8200,8200
+I ld mmucr c=5128,5128,5128
+I ld_use mmucr c=8200,8200,8200
+I ld utlb_a c=14413,14412,14402
+I ld_use utlb_a c=28796,28812,28798
+I ld utlb_d1 c=14401,14402,14412
+I ld_use utlb_d1 c=28808,28786,28798
+I ld utlb_d2 c=14423,14390,14396
+I ld_use utlb_d2 c=28816,28786,28792
+I ld itlb_a c=14413,14412,14390
+I ld_use itlb_a c=28804,28798,28786
+I ld itlb_d1 c=14413,14402,14414
+I ld_use itlb_d1 c=28798,28798,28798
+I ld itlb_d2 c=14401,14402,14402
+I ld_use itlb_d2 c=28808,28786,28798
+I nop_p2 c=49574,49540,49564
+I ld_p2 ram c=49574,49540,49564
+I ld_p2 utlb_a c=49550,49564,49540
+I ld_p2 itlb_a c=49550,49564,49540
+I st_p2 ram c=49550,49564,49540
+I st_p2 utlb_a c=49550,49564,49540
+I st_p2 utlb_a_assoc c=49550,49564,49540
+I st_p2 mmucr c=49574,49540,49540
+S after_regs mmucr=00b00201
+I ld ram a1 c=1060,1032,1032
+I ld_use ram a1 c=1570,1544,1544
+I ld ram a2 c=1315,1288,1288
+I ld_use ram a2 c=1570,1544,1544
+I ld ram a4 c=1825,1800,1800
+I ld_use ram a4 c=2095,2056,2056
+I ld ram a8 c=2888,2824,2824
+I ld_use ram a8 c=3126,3080,3080
+I ld ram a16 c=4897,4872,4872
+I ld_use ram a16 c=5152,5128,5128
+I ld_use ram a24 c=7232,7176,7176
+I ld mmucr a1 c=1570,1544,1544
+I ld_use mmucr a1 c=2056,2056,2056
+I ld mmucr a2 c=1800,1800,1800
+I ld_use mmucr a2 c=2056,2056,2056
+I ld mmucr a4 c=2312,2312,2312
+I ld_use mmucr a4 c=2568,2568,2568
+I ld mmucr a8 c=3336,3336,3336
+I ld_use mmucr a8 c=3592,3592,3592
+I ld mmucr a16 c=5384,5384,5384
+I ld_use mmucr a16 c=5640,5640,5640
+I ld_use mmucr a24 c=7688,7688,7688
+I ld utlb_a a1 c=3634,3602,3614
+I ld_use utlb_a a1 c=2312,2312,2312
+I ld utlb_a a2 c=7220,7198,7198
+I ld_use utlb_a a2 c=7220,7210,7210
+I ld utlb_a a4 c=7208,7224,7198
+I ld_use utlb_a a4 c=7224,7198,7198
+I ld utlb_a a8 c=7209,7200,7224
+I ld_use utlb_a a8 c=7223,7212,7212
+I ld utlb_a a16 c=8266,8236,8252
+I ld_use utlb_a a16 c=8769,8758,8742
+I ld_use utlb_a a24 c=10827,10828,10828
+I ld utlb_d1 a1 c=3640,3602,3602
+I ld_use utlb_d1 a1 c=2312,2312,2312
+I ld utlb_d1 a2 c=7222,7210,7198
+I ld_use utlb_d1 a2 c=7232,7198,7210
+I ld utlb_d1 a4 c=7208,7198,7204
+I ld_use utlb_d1 a4 c=7208,7220,7198
+I ld utlb_d1 a8 c=7223,7200,7224
+I ld_use utlb_d1 a8 c=7209,7212,7212
+I ld utlb_d1 a16 c=8254,8236,8228
+I ld_use utlb_d1 a16 c=8751,8758,8758
+I ld_use utlb_d1 a24 c=10811,10828,10802
+I ld itlb_a a1 c=3634,3602,3602
+I ld_use itlb_a a1 c=2312,2312,2312
+I ld itlb_a a2 c=7208,7210,7210
+I ld_use itlb_a a2 c=7208,7204,7212
+I ld itlb_a a4 c=7222,7198,7210
+I ld_use itlb_a a4 c=7208,7224,7198
+I ld itlb_a a8 c=7209,7220,7200
+I ld_use itlb_a a8 c=7227,7200,7224
+I ld itlb_a a16 c=8254,8228,8236
+I ld_use itlb_a a16 c=8763,8758,8758
+I ld_use itlb_a a24 c=10843,10828,10802
+I ld ic_a a1 c=3646,3602,3614
+I ld_use ic_a a1 c=2312,2312,2312
+I ld ic_a a2 c=7216,7198,7204
+I ld_use ic_a a2 c=7208,7210,7212
+I ld ic_a a4 c=7230,7198,7210
+I ld_use ic_a a4 c=7208,7210,7210
+I ld ic_a a8 c=7221,7212,7200
+I ld_use ic_a a8 c=7205,7200,7224
+I ld ic_a a16 c=8264,8228,8236
+I ld_use ic_a a16 c=8769,8758,8758
+I ld_use ic_a a24 c=10837,10802,10828
+I ld ic_d a1 c=6193,3609,3602
+I ld_use ic_d a1 c=2312,2312,2312
+I ld ic_d a2 c=7208,7198,7210
+I ld_use ic_d a2 c=7218,7210,7198
+I ld ic_d a4 c=7220,7198,7224
+I ld_use ic_d a4 c=7208,7198,7224
+I ld ic_d a8 c=7209,7212,7208
+I ld_use ic_d a8 c=7221,7214,7212
+I ld ic_d a16 c=8248,8228,8236
+I ld_use ic_d a16 c=8765,8758,8758
+I ld_use ic_d a24 c=10845,10802,10828
+I ld oc_a a1 c=3638,3614,3602
+I ld_use oc_a a1 c=2312,2312,2312
+I ld oc_a a2 c=7208,7198,7222
+I ld_use oc_a a2 c=7218,7210,7198
+I ld oc_a a4 c=7224,7198,7198
+I ld_use oc_a a4 c=7208,7198,7222
+I ld oc_a a8 c=7211,7212,7212
+I ld_use oc_a a8 c=7227,7200,7224
+I ld oc_a a16 c=8228,8252,8236
+I ld_use oc_a a16 c=8749,8758,8758
+I ld_use oc_a a24 c=10849,10802,10828
+I ld oc_d a1 c=3634,3614,3614
+I ld_use oc_d a1 c=2312,2312,2312
+I ld oc_d a2 c=7220,7198,7222
+I ld_use oc_d a2 c=7216,7210,7198
+I ld oc_d a4 c=7210,7210,7198
+I ld_use oc_d a4 c=7220,7212,7210
+I ld oc_d a8 c=7223,7212,7212
+I ld_use oc_d a8 c=7229,7200,7212
+I ld oc_d a16 c=8244,8236,8252
+I ld_use oc_d a16 c=8779,8758,8758
+I ld_use oc_d a24 c=10845,10802,10828
+I st ram a1 c=1032,1032,1032
+I st ram a2 c=1315,1288,1288
+I st ram a4 c=1825,1800,1800
+I st ram a8 c=2874,2824,2824
+I st ram a16 c=4898,4872,4872
+I st mmucr a1 c=1544,1544,1544
+I st mmucr a2 c=1800,1800,1800
+I st mmucr a4 c=2312,2312,2312
+I st mmucr a8 c=3336,3336,3336
+I st mmucr a16 c=5384,5384,5384
+I st pteh a1 c=1800,1800,1800
+I st pteh a2 c=2056,2056,2056
+I st pteh a4 c=2568,2568,2568
+I st pteh a8 c=3592,3592,3592
+I st pteh a16 c=5640,5640,5640
+I st utlb_a a1 c=3624,3612,3602
+I st utlb_a a2 c=7224,7198,7198
+I st utlb_a a4 c=7208,7210,7210
+I st utlb_a a8 c=7209,7206,7208
+I st utlb_a a16 c=8239,8252,8236
+I st utlb_d1 a1 c=3624,3602,3614
+I st utlb_d1 a2 c=7208,7198,7204
+I st utlb_d1 a4 c=7212,7210,7198
+I st utlb_d1 a8 c=7233,7200,7224
+I st utlb_d1 a16 c=8259,8228,8236
+I st itlb_a a1 c=3612,3614,3616
+I st itlb_a a2 c=7218,7210,7198
+I st itlb_a a4 c=7220,7198,7224
+I st itlb_a a8 c=7209,7212,7208
+I st itlb_a a16 c=8251,8236,8228
+I st ic_a a1 c=3624,3614,3602
+I st oc_a a1 c=3612,3602,3626
+I st ic_a a2 c=7208,7212,7210
+I st oc_a a2 c=7208,7210,7210
+I st ic_a a4 c=7208,7210,7198
+I st oc_a a4 c=7220,7198,7220
+I st ic_a a8 c=7205,7214,7212
+I st oc_a a8 c=7209,7222,7200
+I st ic_a a16 c=8253,8228,8252
+I st oc_a a16 c=8254,8236,8252
+I ld_then_ram utlb_a c=3643,3614,3602
+I st_then_ram utlb_a c=3652,3602,3602
+I ld_then_ram mmucr c=1544,1544,1544
+I ld_then_ram ram c=1055,1032,1032
+I ldtlb a1 c=1825,1800,1800
+I ldtlb a2 c=2079,2056,2056
+I ldtlb a3 c=2335,2312,2312
+I ldtlb a4 c=2591,2568,2568
+I nop a1 c=1060,1032,1032
+I nop a2 c=1315,1288,1288
+I nop a3 c=1570,1544,1544
+I nop a4 c=1825,1800,1800
+I ldtlb2 c=2335,2312,2312
+I seq ram ld n=1 c=38,11,11
+I seq ram ld n=2 c=14,14,14
+I seq ram ld n=3 c=17,17,17
+I seq ram ld n=4 c=20,20,20
+I seq ram ld n=5 c=23,23,23
+I seq ram ld n=6 c=26,26,26
+I seq ram ld_use n=1 c=39,14,14
+I seq ram ld_use n=2 c=20,20,20
+I seq ram ld_use n=3 c=26,26,26
+I seq ram ld_use n=4 c=32,32,32
+I seq ram ld_use n=5 c=38,38,38
+I seq ram ld_use n=6 c=44,44,44
+I seq ram ld_a1 n=1 c=38,12,12
+I seq ram ld_a1 n=2 c=44,16,16
+I seq ram ld_a1 n=3 c=48,20,20
+I seq ram ld_a1 n=4 c=52,24,24
+I seq ram ld_a1 n=5 c=56,28,28
+I seq ram ld_a1 n=6 c=60,32,32
+I seq ram ld_a1_use n=1 c=39,14,14
+I seq ram ld_a1_use n=2 c=20,20,20
+I seq ram ld_a1_use n=3 c=26,26,26
+I seq ram ld_a1_use n=4 c=32,32,32
+I seq ram ld_a1_use n=5 c=38,38,38
+I seq ram ld_a1_use n=6 c=44,44,44
+I seq ram ld_a2 n=1 c=38,13,13
+I seq ram ld_a2 n=2 c=18,18,18
+I seq ram ld_a2 n=3 c=23,23,23
+I seq ram ld_a2 n=4 c=28,28,28
+I seq ram ld_a2 n=5 c=33,33,33
+I seq ram ld_a2 n=6 c=38,38,38
+I seq ram ld_a4_use n=1 c=39,16,16
+I seq ram ld_a4_use n=2 c=24,24,24
+I seq ram ld_a4_use n=3 c=32,32,32
+I seq ram ld_a4_use n=4 c=40,40,40
+I seq ram ld_a4_use n=5 c=48,48,48
+I seq ram ld_a4_use n=6 c=56,56,56
+I seq ram st n=1 c=38,11,11
+I seq ram st n=2 c=14,14,14
+I seq ram st n=3 c=17,17,17
+I seq ram st n=4 c=20,20,20
+I seq ram st n=5 c=23,23,23
+I seq ram st n=6 c=26,26,26
+I seq ram st_a1 n=1 c=12,12,12
+I seq ram st_a1 n=2 c=16,16,16
+I seq ram st_a1 n=3 c=20,20,20
+I seq ram st_a1 n=4 c=24,24,24
+I seq ram st_a1 n=5 c=28,28,28
+I seq ram st_a1 n=6 c=32,32,32
+I seq ram st_a2 n=1 c=13,13,13
+I seq ram st_a2 n=2 c=18,18,18
+I seq ram st_a2 n=3 c=23,23,23
+I seq ram st_a2 n=4 c=28,28,28
+I seq ram st_a2 n=5 c=33,33,33
+I seq ram st_a2 n=6 c=38,38,38
+I seq utlb_a ld n=1 c=14,14,14
+I seq utlb_a ld n=2 c=44,34,34
+I seq utlb_a ld n=3 c=52,42,42
+I seq utlb_a ld n=4 c=72,62,62
+I seq utlb_a ld n=5 c=80,70,70
+I seq utlb_a ld n=6 c=100,90,90
+I seq utlb_a ld_use n=1 c=44,34,34
+I seq utlb_a ld_use n=2 c=72,62,62
+I seq utlb_a ld_use n=3 c=100,90,90
+I seq utlb_a ld_use n=4 c=128,118,118
+I seq utlb_a ld_use n=5 c=166,146,146
+I seq utlb_a ld_use n=6 c=184,174,174
+I seq utlb_a ld_a1 n=1 c=38,34,34
+I seq utlb_a ld_a1 n=2 c=66,34,34
+I seq utlb_a ld_a1 n=3 c=66,62,62
+I seq utlb_a ld_a1 n=4 c=94,62,62
+I seq utlb_a ld_a1 n=5 c=94,90,90
+I seq utlb_a ld_a1 n=6 c=122,90,90
+I seq utlb_a ld_a1_use n=1 c=17,17,17
+I seq utlb_a ld_a1_use n=2 c=26,26,26
+I seq utlb_a ld_a1_use n=3 c=35,35,35
+I seq utlb_a ld_a1_use n=4 c=44,44,44
+I seq utlb_a ld_a1_use n=5 c=53,53,53
+I seq utlb_a ld_a1_use n=6 c=62,62,62
+I seq utlb_a ld_a2 n=1 c=44,34,34
+I seq utlb_a ld_a2 n=2 c=72,62,62
+I seq utlb_a ld_a2 n=3 c=100,90,90
+I seq utlb_a ld_a2 n=4 c=128,118,118
+I seq utlb_a ld_a2 n=5 c=156,146,146
+I seq utlb_a ld_a2 n=6 c=184,174,174
+I seq utlb_a ld_a4_use n=1 c=44,34,34
+I seq utlb_a ld_a4_use n=2 c=72,62,62
+I seq utlb_a ld_a4_use n=3 c=100,90,106
+I seq utlb_a ld_a4_use n=4 c=128,118,118
+I seq utlb_a ld_a4_use n=5 c=156,146,146
+I seq utlb_a ld_a4_use n=6 c=202,174,174
+I seq utlb_a st n=1 c=17,17,17
+I seq utlb_a st n=2 c=44,34,34
+I seq utlb_a st n=3 c=55,46,46
+I seq utlb_a st n=4 c=72,62,62
+I seq utlb_a st n=5 c=83,74,74
+I seq utlb_a st n=6 c=100,90,90
+I seq utlb_a st_a1 n=1 c=44,34,34
+I seq utlb_a st_a1 n=2 c=44,34,34
+I seq utlb_a st_a1 n=3 c=72,62,62
+I seq utlb_a st_a1 n=4 c=72,62,62
+I seq utlb_a st_a1 n=5 c=100,90,90
+I seq utlb_a st_a1 n=6 c=100,90,90
+I seq utlb_a st_a2 n=1 c=44,34,34
+I seq utlb_a st_a2 n=2 c=72,62,62
+I seq utlb_a st_a2 n=3 c=100,90,90
+I seq utlb_a st_a2 n=4 c=128,118,118
+I seq utlb_a st_a2 n=5 c=156,146,146
+I seq utlb_a st_a2 n=6 c=184,174,186
+I seq oc_a ld n=1 c=14,14,14
+I seq oc_a ld n=2 c=44,34,34
+I seq oc_a ld n=3 c=52,42,42
+I seq oc_a ld n=4 c=72,62,62
+I seq oc_a ld n=5 c=80,70,70
+I seq oc_a ld n=6 c=100,90,90
+I seq oc_a ld_use n=1 c=44,34,34
+I seq oc_a ld_use n=2 c=72,62,62
+I seq oc_a ld_use n=3 c=100,90,90
+I seq oc_a ld_use n=4 c=128,118,118
+I seq oc_a ld_use n=5 c=168,146,146
+I seq oc_a ld_use n=6 c=184,174,174
+I seq oc_a ld_a1 n=1 c=38,34,34
+I seq oc_a ld_a1 n=2 c=66,34,34
+I seq oc_a ld_a1 n=3 c=66,62,62
+I seq oc_a ld_a1 n=4 c=94,62,62
+I seq oc_a ld_a1 n=5 c=94,90,90
+I seq oc_a ld_a1 n=6 c=122,90,90
+I seq oc_a ld_a1_use n=1 c=17,17,17
+I seq oc_a ld_a1_use n=2 c=26,26,26
+I seq oc_a ld_a1_use n=3 c=35,35,35
+I seq oc_a ld_a1_use n=4 c=44,44,44
+I seq oc_a ld_a1_use n=5 c=53,53,53
+I seq oc_a ld_a1_use n=6 c=62,62,62
+I seq oc_a ld_a2 n=1 c=44,34,34
+I seq oc_a ld_a2 n=2 c=72,62,62
+I seq oc_a ld_a2 n=3 c=100,90,90
+I seq oc_a ld_a2 n=4 c=128,118,118
+I seq oc_a ld_a2 n=5 c=156,146,146
+I seq oc_a ld_a2 n=6 c=184,174,174
+I seq oc_a ld_a4_use n=1 c=44,34,34
+I seq oc_a ld_a4_use n=2 c=72,62,62
+I seq oc_a ld_a4_use n=3 c=100,90,90
+I seq oc_a ld_a4_use n=4 c=130,118,118
+I seq oc_a ld_a4_use n=5 c=156,146,146
+I seq oc_a ld_a4_use n=6 c=184,174,174
+X imiss c=1424 n=1 [code=040 tea=03000e00 pteh=03000c00 mmucr=00b02201 pc=03000e00]
+X then c=34 n=0
+X imiss c=682 n=1 [code=040 tea=03001e00 pteh=03001c00 mmucr=2cb02201 pc=03001e00]
+X then c=9 n=0
+X imiss c=693 n=1 [code=040 tea=03002e00 pteh=03002c00 mmucr=78b02201 pc=03002e00]
+X then c=33 n=0
+I xv none c=112,30,30
+I xv dread c=77,30,30
+I xv dread_v c=30,30,30
+I xv dmiss_read c=129,82,76
+I xv dmiss_read then c=30,51,30
+I xv dmiss_write c=122,61,64
+I xv dmiss_write then c=30,30,32
+I xv imiss c=73,103,73
+I xv imiss then c=28,28,28
+I xv irefill c=73,100,73
+S vbr misses=12 other=0 mmucr=2cb05e01
+S end mmucr=2cb05e01

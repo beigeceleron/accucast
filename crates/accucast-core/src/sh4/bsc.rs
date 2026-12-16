@@ -106,6 +106,13 @@ pub struct Bsc {
     ahead: [Option<u64>; 2],
     /// The fetch now being made is of a taken branch's target.
     pub fetch_target: bool,
+    /// The first cycle the next access to a TLB or cache array can start
+    /// ([`Bsc::array`]).
+    array_next: u64,
+    /// The fetch now being made waited this long for an ITLB refill (0 or
+    /// [`ITLB_REFILL`]): an instruction-cache fill for it starts that much later.
+    #[serde(skip)]
+    refill: u64,
 }
 
 impl Default for Bsc {
@@ -113,6 +120,16 @@ impl Default for Bsc {
         Self::new()
     }
 }
+
+/// An ITLB miss that the UTLB answers: the fetch waits this long while the entry is
+/// copied (`hil/tests/itlb_timing` rings of five to eight pages, one jump to each, against
+/// four: 1,020 misses add 7,140 cycles).
+pub const ITLB_REFILL: u64 = 7;
+/// An access to a TLB or cache array (`itlb_timing` `ld`/`st` lines): it starts no sooner
+/// than this many cycles after the one before it, and the pipeline waits until this
+/// many cycles after it started.
+const ARRAY_SPACING: u64 = 28;
+const ARRAY_HOLD: u64 = 15;
 
 /// Cycles between refreshes: RTCOR (0x5E) counts of CKIO / 16, two CPU cycles to a
 /// bus cycle.
@@ -245,6 +262,8 @@ impl Bsc {
             fetch_second: false,
             ahead: [None; 2],
             fetch_target: false,
+            array_next: 0,
+            refill: 0,
         }
     }
 
@@ -258,6 +277,7 @@ impl Bsc {
     pub fn set_now(&mut self, now: u64) {
         self.now = now;
         self.locked = false;
+        self.refill = 0;
     }
 
     /// Whether nothing an access could wait for is in flight: the cache answers a hit
@@ -638,6 +658,12 @@ impl Bsc {
     /// `wanted` is false for a line the fetch only ran on into behind a taken branch:
     /// nothing waits for its data, only for the cache.
     pub fn fetch_fill(&mut self, base: u32, wanted: bool) {
+        let refill = std::mem::take(&mut self.refill);
+        if refill != 0 {
+            self.hold -= refill as u32;
+            self.perf.hold_ic -= refill;
+            self.fetch.0 += refill;
+        }
         let mut began = self.fetch.0;
         if began < self.ifill_end + 2 {
             began = self.ifill_end + 3;
@@ -844,11 +870,40 @@ impl Bsc {
                 self.hold_until(Side::Operand, s + n + 2);
                 s + n - PERIPHERAL_SAMPLE
             }
+            // A write to PTEH takes a cycle more than the other MMU registers
+            // (`itlb_timing` `st pteh`).
+            _ if write && a == super::mmu::PTEH => {
+                self.held(Side::Operand, 3);
+                t + 3
+            }
             _ => {
                 self.held(Side::Operand, 2);
                 t + 2
             }
         }
+    }
+
+    /// A load from or store to a TLB array or a cache array (P4 `0xF000_0000` to
+    /// `0xF7FF_FFFF`). Such accesses go one at a time, `ARRAY_SPACING` cycles apart, and
+    /// the pipeline waits `ARRAY_HOLD` cycles from the start of its own. That is what the
+    /// console does in loops of five instructions or more (`hil/tests/itlb_timing`:
+    /// 28 cycles a turn for loops of 5 to 12, the loop and 13 past that). Shorter loops
+    /// run faster there (two accesses in 28 cycles; 9 a turn for a load whose value is
+    /// used one instruction on); that is not modelled.
+    pub fn array(&mut self) {
+        let t = self.at() - 2;
+        let s = t.max(self.array_next);
+        self.array_next = s + ARRAY_SPACING;
+        self.hold_until(Side::Operand, s + ARRAY_HOLD);
+    }
+
+    /// An ITLB miss the UTLB answered: the fetch waits for the entry to be copied. When
+    /// the fetch then misses the instruction cache, the fill starts that much later
+    /// ([`Bsc::fetch_fill`]) in place of the hold: the two add (`itlb_timing` `lap4 ..
+    /// both`, one miss of each to a jump).
+    pub fn itlb_refill(&mut self) {
+        self.refill = ITLB_REFILL;
+        self.held(Side::Instruction, ITLB_REFILL);
     }
 
     /// A store that is not a hit in the operand cache: it waits for a fill to be complete

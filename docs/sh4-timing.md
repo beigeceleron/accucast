@@ -209,6 +209,8 @@ With the bus controller as the boot ROM leaves it (`TSR` line: `BCR1 A3020008`,
 | Uncached RAM read (P2), long or byte | 16.13 |
 | Uncached RAM write | 10.08 |
 | On-chip register read (MMUCR) | 3 |
+| ITLB miss the UTLB answers | 7 more |
+| TLB or cache array access | 28 apart; see "The MMU" |
 | Store-queue store | 1 |
 | Store-queue flush to RAM (PREF) | 12.09 |
 | Holly register read (PVR ID) | 76.4 |
@@ -346,6 +348,35 @@ Three buses, by address (`q_ld_*`, `q_st_*`):
   count is the next edge of the free-running prescaler; an edge in the very cycle the
   start arrives counts. The interrupt request reaches the CPU 2 cycles after the
   underflow.
+
+## The MMU (`hil/tests/mmu_timing`, `hil/tests/itlb_timing`, 2026-12-16)
+
+- **A UTLB hit costs nothing**: loads, stores, cache instructions and store-queue
+  flushes through any page size take what they take in P1 (`mmu_timing`).
+- **An ITLB miss the UTLB answers holds the fetch 7 cycles.** A ring of jumps through
+  five to eight pages (four ITLB entries) takes 7 cycles a jump more than one through
+  four; replacement is true LRU (MMUCR.LRUI as the manual has it: a ring of seven pays
+  two misses more, one of eight four more, where the previous lap left them). Behind an
+  instruction-cache miss the two add: the fill starts 7 cycles later. Refills do not
+  step MMUCR.URC; translated data accesses do.
+- **An instruction TLB miss** (no UTLB entry either) searches the UTLB just as long
+  before it is raised. Through a handler of LDTLB and RTE the round trip is 73 cycles
+  (the model: 70); a data TLB miss's 76 to 82, as modelled.
+- **LDTLB** takes 3 cycles with nothing beside it (`ldtlb; add` loops: 3 + 1 + the loop).
+- **MMU registers** cost 2 cycles more than a cache hit, as the cache controller's, and
+  a write to PTEH 3.
+- **The TLB and cache arrays** (`0xF0` to `0xF7`, all eight alike, read or write) are
+  slow: in loops of five instructions or more an access comes every 28 cycles, or the
+  loop and 13 when that is longer (a load's use one cycle after that). Modelled as
+  accesses 28 cycles apart that hold the pipeline to 13 after issue. In shorter loops
+  the console is faster, and not by a rule found: `ld; dt; bf` and `ld; add; dt; bf`
+  run two accesses in 28 cycles, and a load whose value is used one instruction on
+  (`ld; add #1; add r0; dt; bf`) one every 9. A single access timed by the performance
+  counter costs 3 to 22 cycles by what follows it. Not modelled.
+- From P2 (where the manual has array accesses made) the uncached fetch hides all of
+  it.
+- KOS's `mmu_reset_itlb` steps through the ITLB address array by 0x10000, and the entry
+  is in bits 9:8: it empties entry 0 four times and leaves the other three.
 
 ## Interrupts (`TSI` lines)
 
@@ -489,7 +520,7 @@ static per block, and a block-at-a-time core that ignored the rest would be 0.5%
 
 ## Not measured yet
 
-- The table rows still unsampled (RTE and SLEEP by themselves, LDTLB, the MMU's).
+- The table rows still unsampled (RTE and SLEEP by themselves).
 - Interrupts from Holly (the IRL lines), SLEEP wake-up closer than 3 cycles, an exception
   in a delay slot (`e_adv_slot` ran, 41 cycles, but its handler is not right for a slot).
 - The bus controller's SDRAM sequences in full: write-back then read, and a dirty

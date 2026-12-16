@@ -441,7 +441,9 @@ fn shape_of(op: Op, f: u32) -> Shape {
         Op::Nop | Op::BranchNop => s(MT),
         // An undefined opcode issues beside another instruction before it traps.
         Op::Illegal => s(MT),
-        Op::PrivNop | Op::Ldtlb => s(CO),
+        Op::PrivNop => s(CO),
+        // Three cycles with nothing beside it (`hil/tests/itlb_timing` `ldtlb aN`).
+        Op::Ldtlb => Shape::co(3),
         Op::Clrt | Op::Sett => s(MT).def(T, 1),
         Op::Div0u => s(EX).def(T, 1),
         // F1 is the multiplier's too: CLRMAC keeps FPU operations out for two cycles.

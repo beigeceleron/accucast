@@ -282,3 +282,90 @@ fn store_misses_and_fills_are_timed_as_on_the_console() {
         assert!(inside >= floor, "{probe}: {inside} of {} inside the console's range", here.len());
     }
 }
+
+/// `hil/tests/itlb_timing`: the MMU's own costs. An ITLB miss the UTLB answers holds the
+/// fetch 7 cycles (rings of five to eight pages; true LRU replacement, so a ring of seven
+/// or eight misses two or four jumps more), or starts an instruction-cache fill 7 cycles
+/// later; an instruction TLB miss searches the UTLB for as long before it is raised;
+/// LDTLB takes three cycles with nothing beside it; a PTEH write one more than the other
+/// MMU registers; and accesses to the TLB and cache arrays go 28 cycles apart and hold
+/// the pipeline 13 past issue. Each line is scored against the range of four console
+/// runs, as in [`store_misses_and_fills_are_timed_as_on_the_console`]; 111 of the 193 lines
+/// held were inside it on 2026-12-16, the rest within 1%. Not held:
+/// - lines with an instruction-cache miss (`icache`, `both`), which are 4 to 6 cycles
+///   out in every view, P1's included (the fill, not the MMU): `both` is held as its
+///   difference from `icache`;
+/// - array accesses in loops shorter than five instructions (`ld`/`st` of an array 1,024
+///   times, `a1`, `*_then_ram`, `seq`): the console runs those faster, in a pattern not
+///   modelled (see `Bsc::array`); and a load's use 16 or 24 instructions on, a cycle
+///   later there than here;
+/// - the instruction TLB miss through a handler of our own (`xv imiss`, `xv irefill`),
+///   allowed 3 cycles.
+#[test]
+fn mmu_costs_are_timed_as_on_the_console() {
+    let path = root().join("hil/tests/itlb_timing/itlb_timing.elf");
+    let Ok(bytes) = std::fs::read(&path) else {
+        eprintln!("skipping: {} not built (make -C hil/tests/itlb_timing)", path.display());
+        return;
+    };
+    let elf = Elf::parse(&bytes).unwrap();
+    let mut m = Machine::new(Dreamcast::new());
+    let (controller, _) = Controller::new();
+    m.mem().maple.ports[0] = Some(Box::new(controller));
+    m.boot_dcload(&elf);
+    m.fast = Some(Box::new(accucast_core::sh4::fast::FastCore::new()));
+    let stop = m.run(2_000_000_000);
+    assert_eq!(stop, Stop::Exit, "itlb_timing did not exit; pc {:08x}", m.cpu.pc);
+    let out = String::from_utf8_lossy(&m.dcload.console).into_owned();
+    let console: Vec<String> = ["", "_2", "_3", "_4"].iter().map(|n| hw(&format!("itlb_timing{n}.txt"))).collect();
+    // What the console read back (the ITLB after a ring, MMUCR) is the same in every run.
+    let state = |s: &str| s.lines().filter(|l| l.starts_with("S ")).map(str::to_string).collect::<Vec<_>>();
+    assert_eq!(state(&out), state(&console[0]), "itlb_timing state lines");
+    let here = kernel_cycles(&out, "I");
+    let runs: Vec<_> = console.iter().map(|s| kernel_cycles(s, "I")).collect();
+    assert!(runs.iter().all(|r| r.len() == here.len()), "itlb_timing: kernels here and in each console run");
+    let range = |k: &(String, usize)| {
+        let all = runs.iter().flat_map(|r| r[k].iter().copied());
+        all.fold((u64::MAX, 0), |(lo, hi), x| (lo.min(x), hi.max(x)))
+    };
+    let short_array = |name: &str| {
+        let w: Vec<&str> = name.split(' ').collect();
+        let array = |s: &str| s != "ram" && s != "mmucr" && s != "pteh" && s != "ptel" && s != "ptea" && s != "ttb";
+        match w.as_slice() {
+            ["I", "seq", ..] => true,
+            ["I", "ld" | "st" | "ld_then_ram" | "st_then_ram", a] => array(a),
+            ["I", "ld" | "ld_use" | "st", a, k] => array(a) && (*k == "a1" || *k == "a16" && w[1] == "ld_use" || *k == "a24"),
+            _ => false,
+        }
+    };
+    let (mut inside, mut held, mut out_of) = (0, 0, Vec::new());
+    for (k, h) in &here {
+        let name = k.0.as_str();
+        if name.contains(" icache") || name.contains(" both") || short_array(name) {
+            continue;
+        }
+        held += 1;
+        let e = *h.iter().min().unwrap();
+        let (lo, hi) = range(k);
+        let d = if e + 1 < lo { lo - e } else if e > hi + 1 { e - hi } else { 0 };
+        let allowed = if name.starts_with("I xv imiss") || name.starts_with("I xv irefill") { 3 } else { 2.max(lo / 100) };
+        if d == 0 {
+            inside += 1;
+        } else if d > allowed {
+            out_of.push(format!("{name} here {e}, console {lo}-{hi}"));
+        }
+    }
+    // Four ITLB misses behind instruction-cache misses: what they add to the fills alone
+    // (26 cycles in 4 KB pages on the console, 30 in 1 MB pages; a cycle a miss allowed).
+    for view in ["v4k", "v1m"] {
+        let key = |s: &str| (format!("I lap4 {view} {s}"), 0);
+        let add_here = *here[&key("both")].iter().min().unwrap() as i64 - *here[&key("icache")].iter().min().unwrap() as i64;
+        let add_console = range(&key("both")).0 as i64 - range(&key("icache")).0 as i64;
+        if (add_here - add_console).abs() > 4 {
+            out_of.push(format!("lap4 {view}: an ITLB miss on a fill adds {add_here} here, {add_console} on the console"));
+        }
+    }
+    eprintln!("itlb_timing: {inside} of the {held} lines held inside the console's range");
+    assert!(out_of.is_empty(), "itlb_timing too far from the console:\n{}", out_of.join("\n"));
+    assert!(inside >= 108, "itlb_timing: {inside} of the {held} lines held inside the console's range");
+}

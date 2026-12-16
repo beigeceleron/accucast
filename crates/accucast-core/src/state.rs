@@ -22,7 +22,7 @@ use serde::ser::{self, Serialize};
 use std::fmt;
 
 /// Bumped whenever what a state holds changes shape.
-pub const VERSION: u32 = 9; // 2: the TA's YUV converter; 3: its macroblock count; 4: its time; 5: its FIFO; 6: its count's times; 7: the VMU's beeper; 8: PVR-DMA; 9: the TA's face colours, its tile cursors, its held entries, its input state; Sort-DMA
+pub const VERSION: u32 = 10; // 2: the TA's YUV converter; 3: its macroblock count; 4: its time; 5: its FIFO; 6: its count's times; 7: the VMU's beeper; 8: PVR-DMA; 9: the TA's face colours, its tile cursors, its held entries, its input state; Sort-DMA; 10: the TLB and cache arrays' turn
 
 #[derive(Debug)]
 pub struct Error(pub String);

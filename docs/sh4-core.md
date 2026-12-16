@@ -34,9 +34,10 @@ instruction counts as one cycle.
   controller, refresh, clock and power control; `OnChip::touched` lists what a program
   used.
 
-Not modelled: the MMU/TLB (`LDTLB` is a privileged no-op, no translation, no TLB
-exceptions), standby modes, and every cycle count (`Cpu::insns` counts retired
-instructions; the machine charges one cycle each).
+- `mmu.rs`: the MMU: translation, the UTLB and ITLB and their arrays, `LDTLB`, the TLB
+  exceptions; what it costs is in `bsc.rs` (docs/sh4-timing.md, "The MMU").
+
+Not modelled: standby modes.
 
 ## Checked so far
 
@@ -130,7 +131,7 @@ exceptions, the interrupt controller, undefined opcodes, the DMAC. Still open:
    a general exception while SR.BL = 1 (a manual reset, from the manual); interrupt
    ties between equal priorities; `MMUCR.SQMD`; DMAC request sources other than auto and
    CH2, and a CH2 request longer than `DMATCR2` allows.
-4. **Not built:** the MMU, the on-chip modules listed under "What exists" as storage,
+4. **Not built:** the on-chip modules listed under "What exists" as storage,
    the real boot ROM (dcload and the ROM's system calls are stood in for).
 5. **Time:** instruction issue, latencies, the caches and the bus are modelled from the
    console's measurements (`docs/sh4-timing.md`; `sh4/timing.rs`, `sh4/bsc.rs`). DMA
@@ -149,8 +150,8 @@ the 8 KB direct-mapped I-cache (256 lines) and the 16 KB direct-mapped O-cache
 uncached mirrors (P0/U0 and P3 write-through if `WT`, P1 write-through unless
 `CB`, P2 never cached), `PREF`/`OCBI`/`OCBP`/`OCBWB`/`MOVCA.L` on cached lines,
 and the P4 address and data arrays (`0xF0..`, `0xF1..`, `0xF4..`, `0xF5..`,
-associative writes through address bit 3), and the Store Queues (below). The MMU and the TLB
-arrays are not modelled. There is no timing.
+associative writes through address bit 3), and the Store Queues (below). The TLB
+arrays are the MMU's (`mmu.rs`). What it all costs is `bsc.rs`'s.
 
 Unit tests cover mirror visibility, write-back ordering, aliasing,
 OCBI/OCBP/OCBWB, MOVCA, OCI, stale instructions, arrays, RAM mode, and the interpreter

@@ -1185,6 +1185,7 @@ impl<M: PhysMem> CacheBus<M> {
             return if n == 4 { v } else { v & ((1 << (8 * n)) - 1) };
         }
         if Mmu::is_array(a) {
+            self.bsc.array();
             return self.mmu.read_array(a);
         }
         if sq::contains(a) {
@@ -1192,6 +1193,9 @@ impl<M: PhysMem> CacheBus<M> {
             // just written, in privileged and user mode (exc_suite sc_sq_readback,
             // sc_user_read_sq, 2026-11-29).
             return 0;
+        }
+        if matches!(a >> 24, 0xF0 | 0xF1 | 0xF4 | 0xF5) {
+            self.bsc.array();
         }
         match a >> 24 {
             0xF0 => {
@@ -1247,6 +1251,7 @@ impl<M: PhysMem> CacheBus<M> {
             return;
         }
         if Mmu::is_array(a) {
+            self.bsc.array();
             // (An associative write that finds two entries is a multiple hit: not raised.)
             let _ = self.mmu.write_array(a, v);
             return;
@@ -1264,6 +1269,9 @@ impl<M: PhysMem> CacheBus<M> {
                 v,
             );
             return;
+        }
+        if matches!(a >> 24, 0xF0 | 0xF1 | 0xF4 | 0xF5) {
+            self.bsc.array();
         }
         match a >> 24 {
             0xF0 => {
@@ -1546,7 +1554,12 @@ impl<M: PhysMem> Bus for CacheBus<M> {
     fn mmu_check(&mut self, a: u32, access: Access, md: bool) -> Result<(), Fault> {
         self.x_md = md;
         let r = match access {
-            Access::Fetch => self.mmu.fetch(a, md),
+            Access::Fetch => self.mmu.fetch(a, md).map(|(p, refilled)| {
+                if refilled {
+                    self.bsc.itlb_refill();
+                }
+                p
+            }),
             Access::Read => self.mmu.data(a, false, md),
             Access::Write => self.mmu.data(a, true, md),
             Access::Probe => return self.mmu.data_page(a, md).map(|_| ()).ok_or(Fault::Miss),
@@ -1554,6 +1567,10 @@ impl<M: PhysMem> Bus for CacheBus<M> {
         match r {
             Ok(_) => Ok(()),
             Err(f) => {
+                // An ITLB miss searches the UTLB before the TLB miss is raised.
+                if f == Fault::Miss && access == Access::Fetch {
+                    self.bsc.itlb_refill();
+                }
                 if f != Fault::Multiple {
                     self.mmu.fault_at(a);
                 }

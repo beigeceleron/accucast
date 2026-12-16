@@ -4,7 +4,9 @@
 //! ([`super::cache::CacheBus`]) asks before each access to an address that is translated
 //! and reaches memory and the caches with the answer, the CPU takes the exceptions.
 //!
-//! As the manual has it (nothing here is measured on the console yet):
+//! As the manual has it (and as the console does where `hil/tests/mmu_timing` and
+//! `hil/tests/itlb_timing` looked: the ITLB filled from the UTLB by true LRU, PTEH and
+//! TEA on a miss, the arrays read back):
 //!
 //! - With `MMUCR.AT` set, addresses in P0/U0 (`0x0000_0000`-`0x7FFF_FFFF`) and P3
 //!   (`0xC000_0000`-`0xDFFF_FFFF`) are translated, and so is the address a store queue is
@@ -30,9 +32,11 @@
 //!   matches the VPN written, in both TLBs, and nowhere if none does), data array 1
 //!   `0xF700_0000`, data array 2 `0xF780_0000`.
 //!
-//! What the manual does not say, as modelled: URC counts once for each translated data
-//! access and each ITLB refill; a translated access takes no more time than one that is
-//! not.
+//! What the manual does not say, measured (`hil/tests/mmu_timing`, `hil/tests/itlb_timing`):
+//! URC counts once for each translated data access, not for an ITLB refill; a data access
+//! that hits the UTLB takes no more time than one that is not translated; an ITLB refill
+//! costs 7 cycles (`Bsc::itlb_refill`), and so does the search before an instruction TLB
+//! miss; the arrays are slow (`Bsc::array`).
 
 pub const PTEH: u32 = 0xFF00_0000;
 pub const PTEL: u32 = 0xFF00_0004;
@@ -238,12 +242,15 @@ impl Mmu {
         self.find(&self.utlb, a, md).ok().flatten().map(|i| Self::page(&self.utlb[i]))
     }
 
-    /// A fetch from `a`: the page, or the exception. An ITLB miss the UTLB answers
-    /// fills the ITLB entry LRUI names.
-    pub fn fetch(&mut self, a: u32, md: bool) -> Result<Page, Fault> {
+    /// A fetch from `a`: the page, and whether the ITLB missed and was filled from the
+    /// UTLB; or the exception. An ITLB miss the UTLB answers fills the ITLB entry LRUI
+    /// names.
+    pub fn fetch(&mut self, a: u32, md: bool) -> Result<(Page, bool), Fault> {
+        let mut refilled = false;
         let i = match self.find(&self.itlb, a, md)? {
             Some(i) => i,
             None => {
+                refilled = true;
                 let u = self.find(&self.utlb, a, md)?.ok_or(Fault::Miss)?;
                 let lrui = self.mmucr >> mmucr::LRUI_SHIFT;
                 let i = if lrui & 0b111000 == 0b111000 {
@@ -271,7 +278,7 @@ impl Mmu {
         let (clear, set) = [(0b111000, 0), (0b000110, 0b100000), (0b000001, 0b010100), (0, 0b001011)][i];
         let lrui = (self.mmucr >> mmucr::LRUI_SHIFT) & !clear | set;
         self.mmucr = self.mmucr & !(63 << mmucr::LRUI_SHIFT) | lrui << mmucr::LRUI_SHIFT;
-        Ok(Self::page(&e))
+        Ok((Self::page(&e), refilled))
     }
 
     /// The page a fetch from `a` reads, with nothing changed.
@@ -500,12 +507,13 @@ mod tests {
         let lrui = |m: &Mmu| m.mmucr >> 26;
         // LRUI 0 has entry 3 the oldest, then 2, 1 and 0; then 3 again.
         for (k, entry) in [(0u32, 3usize), (1, 2), (2, 1), (3, 0), (4, 3)] {
-            assert_eq!(m.fetch(k << 12 | 0x10, true).map(|p| p.phys(k << 12 | 0x10)), Ok(0x0C00_0010 | k << 12), "page {k}");
+            let got = m.fetch(k << 12 | 0x10, true).map(|(p, refilled)| (p.phys(k << 12 | 0x10), refilled));
+            assert_eq!(got, Ok((0x0C00_0010 | k << 12, true)), "page {k}");
             assert_eq!(m.itlb[entry].vpn, k << 12, "page {k} in entry {entry}, LRUI {:06b}", lrui(&m));
         }
-        // A hit changes no entry.
+        // A hit changes no entry, and is not a refill.
         let before = m.itlb;
-        assert!(m.fetch(0x2000, true).is_ok());
+        assert_eq!(m.fetch(0x2000, true).map(|(_, refilled)| refilled), Ok(false));
         assert_eq!(m.itlb, before);
         assert_eq!(m.fetch_page(0x2000, true).map(|p| p.base), Some(0x0C00_2000));
         assert_eq!(m.fetch_page(0x0000, true), None);
