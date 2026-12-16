@@ -66,9 +66,10 @@ pub enum Target {
     /// setting: the answer goes to the console, not the form.
     SaveState,
     LoadState,
-    /// The running console's VMU card: written to a 128 KB image, or replaced by one.
-    VmuSave,
-    VmuLoad,
+    /// The card of the running console's VMU in this port's controller: written to a
+    /// 128 KB image, or replaced by one.
+    VmuSave(u8),
+    VmuLoad(u8),
     /// A script to write from the controllers' input
     /// (`crate::recording::record_input_to`): from the running console as it is now, or
     /// from power-on, the console booted again.
@@ -90,10 +91,13 @@ pub enum Side {
 }
 
 impl Side {
-    /// Every side window there can be: the tools, and a VMU window for each port a VMU can
-    /// be plugged in (now A alone: the other ports' join it when their controllers take
-    /// one).
-    pub const ALL: [Side; 2] = [Side::Tools, Side::Vmu(0)];
+    /// The side windows the View menu lists: the tools, and a VMU window for each port
+    /// with a VMU in the console that runs (`running`), and for any still `open` from a
+    /// console that had one there (to close it by).
+    pub fn listed(running: Option<&Options>, open: &[Side]) -> Vec<Side> {
+        let vmu = |port: usize| running.is_some_and(|o| *o.ports[port].plugged_vmu() != Vmu::None) || open.contains(&Side::Vmu(port as u8));
+        std::iter::once(Side::Tools).chain((0..options::PORTS).filter(|&p| vmu(p)).map(|p| Side::Vmu(p as u8))).collect()
+    }
 
     /// Its line in the View menu.
     pub fn label(self) -> &'static str {
@@ -363,7 +367,7 @@ impl Form {
                 self.record = true;
                 self.video = text;
             }
-            Target::SaveState | Target::LoadState | Target::VmuSave | Target::VmuLoad | Target::InputRecord | Target::InputRecordRestart | Target::InputPlay => {}
+            Target::SaveState | Target::LoadState | Target::VmuSave(_) | Target::VmuLoad(_) | Target::InputRecord | Target::InputRecordRestart | Target::InputPlay => {}
         }
     }
 
@@ -409,6 +413,21 @@ mod tests {
         for k in [ESCAPE, P, F11, 29, 40] {
             assert_eq!(route(k, true), Key::Text);
         }
+    }
+
+    /// The View menu has a VMU window for each VMU plugged in, and for one left open.
+    #[test]
+    fn a_vmu_window_for_each_vmu() {
+        let mut o = Options::no_disc("ref");
+        assert_eq!(Side::listed(None, &[]), [Side::Tools]);
+        assert_eq!(Side::listed(Some(&o), &[]), [Side::Tools]);
+        o.ports[2] = options::Port { pad: true, vmu: Vmu::Blank };
+        o.ports[3] = options::Port { pad: false, vmu: Vmu::Blank };
+        o.ports[0].vmu = Vmu::Card("/d/a.vmu".into());
+        assert_eq!(Side::listed(Some(&o), &[Side::Tools]), [Side::Tools, Side::Vmu(0), Side::Vmu(2)]);
+        assert_eq!(Side::listed(Some(&o), &[Side::Vmu(1)]), [Side::Tools, Side::Vmu(0), Side::Vmu(1), Side::Vmu(2)]);
+        assert_eq!(Side::listed(None, &[Side::Vmu(3)]), [Side::Tools, Side::Vmu(3)]);
+        assert_eq!((Side::Vmu(2).label(), Side::Vmu(2).window().0), ("VMU window (C1)", "accucast: VMU C1"));
     }
 
     #[test]

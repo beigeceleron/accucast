@@ -55,6 +55,30 @@ impl Readings {
 
 static LATEST: Mutex<Readings> = Mutex::new(Readings::new());
 
+/// What each port's VMU has for a card in the console that runs, in words: for its window
+/// to say beside where it is.
+static CARDS: Mutex<[String; PORTS]> = Mutex::new([const { String::new() }; PORTS]);
+
+/// A VMU's card in words: the file's name, `a blank card`, or nothing with no VMU.
+pub fn card_name(vmu: &crate::options::Vmu) -> String {
+    use crate::options::Vmu;
+    match vmu {
+        Vmu::None => String::new(),
+        Vmu::Blank => "a blank card".into(),
+        Vmu::Card(p) => p.file_name().unwrap_or(p.as_os_str()).to_string_lossy().into_owned(),
+    }
+}
+
+/// A console boots with `ports`: what its VMUs' cards are, for their windows.
+pub fn booted(ports: &[crate::options::Port; PORTS]) {
+    *CARDS.lock().unwrap_or_else(|e| e.into_inner()) = ports.each_ref().map(|p| card_name(p.plugged_vmu()));
+}
+
+/// The card of `port`'s VMU in words ([`card_name`]).
+pub fn card(port: usize) -> String {
+    CARDS.lock().unwrap_or_else(|e| e.into_inner())[port].clone()
+}
+
 /// Keep `s` as `port`'s newest reading, if it is not what the newest already is.
 pub fn publish(port: usize, s: Option<Screen>) {
     LATEST.lock().unwrap_or_else(|e| e.into_inner()).publish(port, s);
@@ -104,6 +128,19 @@ mod tests {
         assert_eq!(r.newer(2, 0).map(|r| r.1), Some(screen(9, 0)));
         assert_eq!(r.newer(3, k).map(|r| r.1), Some(None));
         assert_eq!((letter(0), letter(3)), ('A', 'D'));
+    }
+
+    /// A card in words, and only for a VMU that is plugged in.
+    #[test]
+    fn cards_have_names() {
+        use crate::options::{Port, Vmu};
+        assert_eq!((card_name(&Vmu::None), card_name(&Vmu::Blank), card_name(&Vmu::Card("/d/saves/jgr.vmu".into()))), (String::new(), "a blank card".into(), "jgr.vmu".into()));
+        // (Ports C and D: no other test's console says what is in them.)
+        let mut ports: [Port; PORTS] = Default::default();
+        ports[2] = Port { pad: true, vmu: Vmu::Card("/d/c.vmu".into()) };
+        ports[3] = Port { pad: false, vmu: Vmu::Blank };
+        booted(&ports);
+        assert_eq!((card(2), card(3)), ("c.vmu".to_string(), String::new()));
     }
 
     /// The program's own readings: what is published is there to be read. (Other tests

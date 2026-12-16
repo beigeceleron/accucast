@@ -200,8 +200,8 @@ Memory unit. It goes in a slot (`Maple::slots`), and the port device's replies
 then report it. It provides the memory card (block read, four-phase block
 write, sync, media info), the LCD image and the clock (buttons, date and time, and the
 beeper's word, kept and not sounded). The window's "VMU window (A1)" in the View menu
-(`gui/vmu.rs`, fed by `vmu.rs`; one for each port a VMU can be plugged in, now A alone,
-naming its controller and slot) shows the 48x32 picture a program last sent as the
+(`gui/vmu.rs`, fed by `vmu.rs`; one for each port with a VMU in the console that runs,
+naming its controller, slot and card) shows the 48x32 picture a program last sent as the
 player sees it (a VMU in a controller is upside down, so programs send pictures turned
 half round, and the window turns them back: the first byte's top bit, the top left dot
 as sent, shows bottom right), and whether the beeper is on.

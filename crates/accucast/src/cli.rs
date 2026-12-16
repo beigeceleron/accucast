@@ -519,6 +519,7 @@ mod tests {
         assert_eq!(p.clone().map(|p| p.pad), [true, false, true, false]);
         assert_eq!(p.map(|p| p.vmu), [Vmu::Card("/a.vmu".into()), Vmu::None, Vmu::Card("/c d.vmu".into()), Vmu::Blank]);
         assert_eq!(ports(&["--vmu", "./B=x"])[0].vmu, Vmu::Card("./B=x".into()));
+        assert_eq!(ports(&["--ports", "AC", "--vmu", "/x.vmu", "--vmu-blank-in", "C"])[2], Port { pad: true, vmu: Vmu::Blank });
         assert_eq!(ports(&["--ports", ""]).map(|p| p.pad), [false; 4]);
         assert!(console(&["--vmu", "B="]).unwrap().ports().is_err());
         assert!(console(&["--vmu", "B=x", "--vmu", "b=y"]).unwrap().ports().is_err());

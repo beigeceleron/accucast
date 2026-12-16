@@ -1,7 +1,7 @@
 //! A VMU window: the screen of the VMU in a controller's first slot (the one at its
 //! front), in a window of its own beside the picture's ([`super::side`]). There is one
-//! for each port a VMU can be plugged in ([`super::menu::Side::Vmu`]), and it says which
-//! controller and slot its VMU is in.
+//! for each port with a VMU in the console that runs ([`super::menu::Side::listed`]), and
+//! it says which controller and slot its VMU is in and what card it has.
 //!
 //! It shows the 48x32 dots of the picture the program last sent, as the player sees
 //! them: in a controller's slot a VMU is upside down, so programs send their pictures
@@ -24,6 +24,8 @@ pub struct VmuWindow {
     shown: Option<Option<Screen>>,
     /// The number of the reading shown.
     have: u64,
+    /// The VMU's card in words ([`vmu::card`]), said after where it is.
+    card: String,
 }
 
 /// The LCD's colours: its ground, and a dot that is on.
@@ -43,13 +45,14 @@ fn dot_size(room: [f32; 2]) -> f32 {
 impl VmuWindow {
     /// The window of the VMU in the first slot of `port`'s controller.
     pub fn new(port: usize) -> Self {
-        VmuWindow { port, shown: None, have: 0 }
+        VmuWindow { port, shown: None, have: 0, card: String::new() }
     }
 
     /// Take a newer reading if there is one.
     pub fn read(&mut self) {
         if let Some((n, s)) = vmu::newer(self.port, self.have) {
             (self.have, self.shown) = (n, Some(s));
+            self.card = vmu::card(self.port);
         }
     }
 
@@ -60,8 +63,13 @@ impl VmuWindow {
             Some(None) => return ui.text_disabled(format!("{place}: no VMU.")),
             Some(Some(s)) => s,
         };
-        // Where the VMU is, then the beeper: a mark and what it was last set to.
+        // Where the VMU is and what card it has, then the beeper: a mark and what it was
+        // last set to.
         ui.text(place);
+        if !self.card.is_empty() {
+            ui.same_line();
+            ui.text_disabled(&self.card);
+        }
         ui.same_line_with_spacing(0.0, 18.0);
         let on = screen.beeping();
         let line = ui.text_line_height();
@@ -183,6 +191,24 @@ mod tests {
         assert!(of(0, blank) != of(1, blank));
         assert!(of(0, Some(None)) != of(1, Some(None)));
         assert!(of(0, blank) == of(0, blank));
+    }
+
+    /// The card's name is said with a VMU there, and not without one.
+    #[test]
+    fn the_window_names_its_card() {
+        let (mut ui, _) = Ui::new(None);
+        let mut of = |card: &str, shown| {
+            let w = VmuWindow { shown, card: card.into(), ..VmuWindow::new(1) };
+            let frame = |ui: &imgui::Ui| ui.window("w").position([0.0, 0.0], Condition::Always).size(SIZE, Condition::Always).build(|| w.show(ui));
+            ui.frame_of(SIZE, [1.0, 1.0], frame);
+            let frame = |ui: &imgui::Ui| ui.window("w").position([0.0, 0.0], Condition::Always).size(SIZE, Condition::Always).build(|| w.show(ui));
+            ui.frame_of(SIZE, [1.0, 1.0], frame).0
+        };
+        let blank = Some(Some(screen(&[], 0)));
+        let (none, named) = (of("", blank), of("jgr.vmu", blank));
+        // Seven letters more, two triangles each.
+        assert_eq!(named.indices.len(), none.indices.len() + 7 * 6);
+        assert!(of("jgr.vmu", Some(None)) == of("", Some(None)));
     }
 
     /// With no console, or none with a VMU, the window says so and draws no screen.

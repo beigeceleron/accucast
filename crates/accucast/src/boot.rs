@@ -56,6 +56,9 @@ pub(crate) fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<S
         m.mem().dc.rtc = accucast_core::rtc::Rtc::new((unix + accucast_core::rtc::UNIX_DELTA) as u32);
     }
     let (card, mut pad_of) = plug_maple(&mut m, &o.ports)?;
+    if live.is_some() {
+        vmu::booted(&o.ports);
+    }
     if let Some(pads) = live.as_ref().and_then(|l| l.pads.clone()) {
         crate::console::drive_pads(&mut m, pads, &mut pad_of);
     }

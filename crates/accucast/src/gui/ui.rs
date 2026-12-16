@@ -273,12 +273,19 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
                 actions.push(Action::Browse(Target::LoadState));
             }
             ui.separator();
-            let vmu = running && view.running.is_some_and(|o| *o.ports[0].plugged_vmu() != crate::options::Vmu::None);
-            if ui.menu_item_config("Save VMU card...").enabled(vmu).build() {
-                actions.push(Action::Browse(Target::VmuSave));
+            // Each VMU's card, by where the VMU is; with none, the lines greyed.
+            let vmus: Vec<usize> = (0..PORTS).filter(|&p| running && view.running.is_some_and(|o| *o.ports[p].plugged_vmu() != crate::options::Vmu::None)).collect();
+            for &p in &vmus {
+                if ui.menu_item(format!("Save VMU card ({}1)...", letter(p))) {
+                    actions.push(Action::Browse(Target::VmuSave(p as u8)));
+                }
+                if ui.menu_item(format!("Load VMU card ({}1)...", letter(p))) {
+                    actions.push(Action::Browse(Target::VmuLoad(p as u8)));
+                }
             }
-            if ui.menu_item_config("Load VMU card...").enabled(vmu).build() {
-                actions.push(Action::Browse(Target::VmuLoad));
+            if vmus.is_empty() {
+                ui.menu_item_config("Save VMU card...").enabled(false).build();
+                ui.menu_item_config("Load VMU card...").enabled(false).build();
             }
             ui.separator();
             // The player's input as an `--input` script, to the SH-4 cycle.
@@ -325,10 +332,13 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
             }
             ui.separator();
             // Windows of their own beside this one: shown and closed here.
-            for side in Side::ALL {
+            for side in Side::listed(view.running, view.sides) {
                 if ui.menu_item_config(side.label()).selected(view.sides.contains(&side)).build() {
                     actions.push(Action::Side(side));
                 }
+            }
+            if !view.running.is_some_and(|o| o.ports.iter().any(|p| *p.plugged_vmu() != crate::options::Vmu::None)) {
+                ui.text_disabled("(no VMU is plugged in)");
             }
         });
         ui.menu("Controllers", || {

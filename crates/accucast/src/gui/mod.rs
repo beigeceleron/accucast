@@ -218,7 +218,7 @@ mod window {
         let at = if at.is_dir() { Some(at.to_path_buf()) } else { at.parent().filter(|p| p.is_dir()).map(|p| p.to_path_buf()) };
         let filters: &[DialogFileFilter] = match target {
             Target::Disc => &[DialogFileFilter { name: "Disc images (.gdi, .cdi)", pattern: "gdi;cdi" }, DialogFileFilter { name: "All files", pattern: "*" }],
-            Target::Bios | Target::Flash | Target::Vmu(_) | Target::VmuSave | Target::VmuLoad => &[DialogFileFilter { name: "Images (.bin)", pattern: "bin" }, DialogFileFilter { name: "All files", pattern: "*" }],
+            Target::Bios | Target::Flash | Target::Vmu(_) | Target::VmuSave(_) | Target::VmuLoad(_) => &[DialogFileFilter { name: "Images (.bin)", pattern: "bin" }, DialogFileFilter { name: "All files", pattern: "*" }],
             Target::Video => &[DialogFileFilter { name: "Videos (.mp4, .mkv)", pattern: "mp4;mkv;mov" }],
             Target::SaveState | Target::LoadState => &[DialogFileFilter { name: "Save states (.state)", pattern: "state" }, DialogFileFilter { name: "All files", pattern: "*" }],
             Target::InputRecord | Target::InputRecordRestart | Target::InputPlay => &[DialogFileFilter { name: "Input scripts (.input)", pattern: "input" }, DialogFileFilter { name: "All files", pattern: "*" }],
@@ -226,7 +226,7 @@ mod window {
         };
         let r = match target {
             Target::DiscFolder => Ok(show_open_folder_dialog(at, false, window, answer)),
-            Target::Video | Target::SaveState | Target::VmuSave | Target::InputRecord | Target::InputRecordRestart => show_save_file_dialog(filters, at, window, answer),
+            Target::Video | Target::SaveState | Target::VmuSave(_) | Target::InputRecord | Target::InputRecordRestart => show_save_file_dialog(filters, at, window, answer),
             _ => show_open_file_dialog(filters, at, false, window, answer),
         };
         if let Err(e) = r {
@@ -307,9 +307,9 @@ mod window {
         });
     }
 
-    /// The card of the VMU in A1, through the device's save-state hooks.
-    fn vmu_card(m: &mut Machine<System>) -> Option<accucast_core::maple::vmu::Card> {
-        card_of(m.mem().dc.maple.slots[0][0].as_deref()?)
+    /// The card of the VMU in `port`'s controller, through the device's save-state hooks.
+    fn vmu_card(m: &mut Machine<System>, port: usize) -> Option<accucast_core::maple::vmu::Card> {
+        card_of(m.mem().dc.maple.slots[port][0].as_deref()?)
     }
 
     pub(crate) fn card_of(dev: &dyn accucast_core::maple::MapleDevice) -> Option<accucast_core::maple::vmu::Card> {
@@ -318,7 +318,7 @@ mod window {
 
     /// Put `image`'s flash in the card of `dev`, keeping its LCD and clock.
     pub(crate) fn swap_card(dev: &mut dyn accucast_core::maple::MapleDevice, image: Vec<u8>) -> Result<()> {
-        let mut c = card_of(dev).ok_or_else(|| anyhow!("the device in A1 is not a VMU"))?;
+        let mut c = card_of(dev).ok_or_else(|| anyhow!("the device in the slot is not a VMU"))?;
         let new = accucast_core::maple::vmu::Card::from_image(image).ok_or_else(|| anyhow!("a VMU image is 131072 bytes"))?;
         c.flash = new.flash;
         c.dirty = false;
@@ -326,17 +326,19 @@ mod window {
         Ok(())
     }
 
-    /// Write the running console's VMU card to `path` as a 128 KB image.
-    fn vmu_save(session: &Session<Machine<System>>, path: PathBuf, notes: &Sender<String>) {
+    /// Write the card of the running console's VMU in `port`'s controller to `path` as a
+    /// 128 KB image.
+    fn vmu_save(session: &Session<Machine<System>>, port: usize, path: PathBuf, notes: &Sender<String>) {
         let tx = notes.clone();
         session.with(move |m| {
-            let r = match vmu_card(m) {
-                None => Err(anyhow!("no VMU in A1")),
+            let at = letter(port);
+            let r = match vmu_card(m, port) {
+                None => Err(anyhow!("no VMU in {at}1")),
                 Some(c) => std::fs::write(&path, &c.flash).map_err(anyhow::Error::from),
             };
             let _ = tx.send(match r {
-                Ok(()) => format!("saved the VMU card to {}", path.display()),
-                Err(e) => format!("saving the VMU card failed: {e:#}"),
+                Ok(()) => format!("saved the VMU card in {at}1 to {}", path.display()),
+                Err(e) => format!("saving the VMU card in {at}1 failed: {e:#}"),
             });
         });
     }
@@ -344,16 +346,17 @@ mod window {
     /// Put the 128 KB image in `path` in the running console's VMU, as if the card were
     /// swapped: its LCD and clock stay. The run's own card file (if it has one) is written
     /// on exit only if the program changes the card after this.
-    fn vmu_load(session: &Session<Machine<System>>, path: PathBuf, notes: &Sender<String>) {
+    fn vmu_load(session: &Session<Machine<System>>, port: usize, path: PathBuf, notes: &Sender<String>) {
         let tx = notes.clone();
         session.with(move |m| {
+            let at = letter(port);
             let r = (|| {
                 let image = std::fs::read(&path)?;
-                swap_card(m.mem().dc.maple.slots[0][0].as_deref_mut().ok_or_else(|| anyhow!("no VMU in A1"))?, image)
+                swap_card(m.mem().dc.maple.slots[port][0].as_deref_mut().ok_or_else(|| anyhow!("no VMU in {at}1"))?, image)
             })();
             let _ = tx.send(match r {
-                Ok(()) => format!("loaded the VMU card from {}", path.display()),
-                Err(e) => format!("loading the VMU card failed: {e:#}"),
+                Ok(()) => format!("loaded the VMU card in {at}1 from {}", path.display()),
+                Err(e) => format!("loading the VMU card in {at}1 failed: {e:#}"),
             });
         });
     }
@@ -641,8 +644,8 @@ mod window {
                             Err(e) => menu.message = Some(format!("{e:#}")),
                         }
                     }
-                    Ok((Target::VmuSave, path)) => vmu_save(&session, path, &notes_tx),
-                    Ok((Target::VmuLoad, path)) => vmu_load(&session, path, &notes_tx),
+                    Ok((Target::VmuSave(p), path)) => vmu_save(&session, (p as usize).min(PORTS - 1), path, &notes_tx),
+                    Ok((Target::VmuLoad(p), path)) => vmu_load(&session, (p as usize).min(PORTS - 1), path, &notes_tx),
                     Ok((target, path)) => menu.form.chosen(target, path),
                     Err(e) => menu.message = Some(e),
                 }
@@ -799,8 +802,7 @@ mod window {
                             Target::Disc | Target::DiscFolder => &menu.form.disc,
                             Target::Bios => &menu.form.bios,
                             Target::Flash => &menu.form.flash,
-                            Target::Vmu(p) => &menu.form.ports[(p as usize).min(PORTS - 1)].vmu_path,
-                            Target::VmuSave | Target::VmuLoad => &menu.form.ports[0].vmu_path,
+                            Target::Vmu(p) | Target::VmuSave(p) | Target::VmuLoad(p) => &menu.form.ports[(p as usize).min(PORTS - 1)].vmu_path,
                             Target::Video => &menu.form.video,
                             Target::SaveState | Target::LoadState => &slot,
                             Target::InputRecord | Target::InputRecordRestart | Target::InputPlay if !recorded.is_empty() => &recorded,
