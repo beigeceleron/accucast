@@ -192,6 +192,10 @@ fn device(p: u32, n: usize) -> Option<Device> {
             0x005F_7000..=0x005F_70FF => d(105, 11, 69),
             // G1's control registers (SB_GDST): 60.4 a read in the same loop.
             0x005F_7400..=0x005F_74FF => d(57, 11, 12),
+            // PVR-DMA's registers (hil/tests/pvr_dma `R`, 256 in a row, no copy running):
+            // 60.2 cycles a read in the same loop as G1's 60.3, back-to-back writes one per
+            // 25.2. While a copy runs a read takes longer (crate::pvr_dma::slow).
+            0x005F_7C00..=0x005F_7CFF => d(57, 11, 24),
             0x005F_6000..=0x005F_7FFF => d(17, 11, 12),  // Holly's system bus: 18.1, a write 12.1
             0x005F_8000..=0x005F_9FFF => d(75, 8, 24),   // PVR registers: 76.4, a write 24
             _ => d(249, 8, 24),                           // G2 (AICA, RTC, modem): 250
@@ -863,5 +867,21 @@ impl Bsc {
     /// Cycles an instruction takes that the cache answers, but not at once.
     pub fn internal(&mut self, n: u64) {
         self.held(Side::Operand, n);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// PVR-DMA's registers read as G1's control registers do, and take writes as the PVR's
+    /// (hil/tests/pvr_dma `R`); the system block's others stay as they were.
+    #[test]
+    fn pvr_dma_registers_cost_what_the_console_measured() {
+        let at = |p| device(p, 4).map(|d| (d.read, d.write_busy)).unwrap();
+        assert_eq!(at(0x005F_7C18), (57, 24));
+        assert_eq!(at(0x005F_7CF8), (57, 24));
+        assert_eq!(at(0x005F_7418), (57, 12));
+        assert_eq!((at(0x005F_6900), at(0x005F_7D00)), ((17, 12), (17, 12)));
     }
 }

@@ -876,6 +876,9 @@ impl PhysMem for System {
         self.bus_s = Some(s);
         self.dc.bus_start(s)
     }
+    fn read_held(&mut self) -> u64 {
+        self.dc.read_held()
+    }
     fn read_line(&mut self, a: u32) -> [u8; accucast_core::sh4::cache::LINE] {
         self.dc.read_line(a)
     }
@@ -1114,6 +1117,24 @@ mod tests {
 
     /// The YUV converter: two YUV420 macroblocks into one 32x16 texture at the base,
     /// texel pairs Y0<<8|U and Y1<<8|V, the count and the end interrupt after the second.
+    /// A device's hold on a read (here texture memory's while a PVR-DMA copy runs) reaches
+    /// the CPU through the system.
+    #[test]
+    fn a_devices_read_hold_reaches_the_cpu() {
+        use accucast_core::pvr_dma as pd;
+        let Ok(mut s) = System::new() else { return eprintln!("no Vulkan device: skipped") };
+        s.write32(pd::APRO, 0x6702_007F);
+        s.write32(pd::STAP, 0x0460_0000);
+        s.write32(pd::STAR, 0x0CC1_0000);
+        s.write32(pd::LEN, 4096);
+        s.write32(pd::DIR, 1);
+        s.write32(pd::EN, 1);
+        s.write32(pd::ST, 1);
+        s.read32(0x0470_0000);
+        assert_eq!(s.read_held(), pd::slow::VRAM_READ[1].cpu);
+        assert_eq!(s.read_held(), 0, "taken");
+    }
+
     #[test]
     fn yuv420_macroblocks_become_a_yuv422_texture() {
         let Ok(mut s) = System::new() else { return eprintln!("no Vulkan device: skipped") };

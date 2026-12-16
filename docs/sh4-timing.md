@@ -427,6 +427,37 @@ transfers' times) and `Bsc::dma_begin` (the bus beside them), held to the probe 
   The model holds these to within 10% (uncached and missing loads), 12% for texture
   memory reads under CH2 (which also wait for Holly's own writes there, not modelled).
 
+## PVR-DMA (`hil/tests/pvr_dma`, 2026-12-15)
+
+Holly's own copy engine between system RAM and the PVR side (texture memory by either
+path, the PVR's registers and palette): `SB_PDSTAP`-`SB_PDST` at `0x005F7C00`. Not KOS's
+"PVR DMA", which is CH2-DMA above. Four console runs, `hil/hw/pvr_dma*.txt`; the model is
+`accucast-core/src/pvr_dma.rs` and its hooks in `memmap.rs`.
+
+- **Time.** The end is found without polling (a wait on the performance counter, then
+  one read; a binary search), since polling slows the copy. Up (RAM to the PVR side)
+  64 + 210.8 cycles a 32-byte block, 30.3 MB/s; down 160 + 163.4, 39.1 MB/s. The same
+  by the 64- and 32-bit paths and for the palette, within about 1% from 1 KB to 128 KB
+  (a copy during the visible lines runs about 2% slower than in the vertical blank: not
+  modelled). `ISTNRM` bit 11 rises as `SB_PDST` clears.
+- **The CPU beside it.** Each CPU access to the PVR side while a copy runs puts the copy
+  back and takes longer itself: a texture memory read 76 and 45-57 cycles, a PVR
+  register read 45 and 25-30, a read of the PVR-DMA registers 26 and 20-33, a texture
+  memory write 17 and 35-42 (the copy's share, then the CPU's, up and down). A loop
+  polling `SB_PDST` makes a copy 40-47% longer. Accesses to RAM and to the system
+  block's other registers cost it a cycle or less. With no copy running a read of these
+  registers takes 57 cycles, as G1's.
+- **Registers.** The counters (`SB_PDSTAPD`, `SB_PDSTARD`, `SB_PDLEND`) count the blocks;
+  `SB_PDEN` stays 1; writing it 0 stops the copy once the block in flight is done, with
+  no end bit. `SB_PDAPRO` takes a write only with its code `0x6702`, reads 0, and after a
+  reset allows no RAM at all. An address outside the PVR areas or that range sets
+  `ISTERR` bit 6 as it is written and the start is refused; a copy running past the
+  range's end stops there with bit 7. The SH-4's `DMAOR` does not matter (0: it ran).
+- **Not modelled yet:** the hardware trigger, the DMAC channel 0 registers a copy changes,
+  the counters' one-block lead on the RAM side, the CPU's line and store-queue accesses
+  and the other DMA channels during a copy (counted as word accesses), and the data's
+  place during a copy (it moves at the end, or at an abort or overrun).
+
 ## Whole programs
 
 What the model gets for programs it was not fitted to (2026-11-30):

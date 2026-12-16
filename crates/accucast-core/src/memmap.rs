@@ -23,6 +23,7 @@
 //! | `0C00_0000-0FFF_FFFF` | system RAM, 16 MB mirrored four times |
 //! | `1000_0000-107F_FFFF`, `1200_0000-127F_FFFF` | TA FIFO, polygon path: 32-bit writes are captured in [`Dreamcast::ta_poly`] |
 //! | `1080_0000-10FF_FFFF`, `1280_0000-12FF_FFFF` | TA FIFO, YUV converter path: captured in [`Dreamcast::ta_yuv`] |
+//! | `005F_7C00-005F_7CFF` | PVR-DMA between system RAM and the PVR side ([`crate::pvr_dma`]) |
 //! | `005F_6800-005F_6808` | CH2-DMA (`SB_C2DSTAT`, `SB_C2DLEN`, `SB_C2DST`): run by the SH-4's DMAC channel 2 ([`crate::sh4::dmac`]) |
 //! | `1100_0000-11FF_FFFF` / `1300_0000-13FF_FFFF` | texture memory through the TA: the 64-bit VRAM path, or the 32-bit one when bit 0 of `SB_LMMODE0` / `SB_LMMODE1` is set (both 0 at boot; measured by dma_suite) |
 //!
@@ -134,6 +135,8 @@ pub struct Dreamcast {
     g2_end: [Option<u64>; 4],
     /// When the render in progress raises its done bits (`ISTNRM` 0-2: video, ISP, TSP).
     render_done: [Option<u64>; 3],
+    /// PVR-DMA: the copy in progress and its RAM range ([`crate::pvr_dma`]).
+    pub pd: crate::pvr_dma::PvrDma,
     /// G2 DMA starts: (cycle, channel, the channel's eight registers), the first 4096, for
     /// diagnostics; and starts with a trigger other than the CPU's, which are not modelled.
     pub g2_log: Vec<(u64, u32, [u32; 8])>,
@@ -285,6 +288,7 @@ impl Dreamcast {
             g1_plan: Default::default(),
             g2_end: [None; 4],
             render_done: [None; 3],
+            pd: crate::pvr_dma::PvrDma::new(),
             g2_log: Vec::new(),
             g2_refused: Vec::new(),
             now: 0,
@@ -369,6 +373,9 @@ impl Dreamcast {
             if self.g2_end[ch].is_some_and(|t| t <= now) {
                 self.g2_finish(ch as u32);
             }
+        }
+        if self.pd.copy.is_some_and(|c| c.ends() <= now) {
+            self.pd_finish();
         }
         for (b, at) in self.render_done.iter_mut().enumerate() {
             if at.is_some_and(|t| t <= now) {
@@ -650,6 +657,113 @@ impl Dreamcast {
         self.intc.raise_normal(holly::nrm::G2_AICA_DMA_END + ch);
     }
 
+    /// A write to a PVR-DMA register ([`crate::pvr_dma`]): the range, an address checked as
+    /// it is set, a start, an abort.
+    fn pd_written(&mut self, p: u32, v: u32) {
+        use crate::pvr_dma::{self as pd, PvrDma};
+        match p {
+            pd::APRO => self.pd.write_apro(v),
+            pd::STAP if !PvrDma::pvr_ok(v) => self.intc.raise_error(holly::err::PVR_DMA_ILLEGAL_ADDRESS),
+            pd::STAR if !self.pd.ram_ok(v) => self.intc.raise_error(holly::err::PVR_DMA_ILLEGAL_ADDRESS),
+            pd::EN if v & 1 == 0 => {
+                self.pd.abort(self.now);
+                self.reschedule();
+            }
+            pd::ST => {
+                // With SB_PDEN 0 a start does nothing, and so does the hardware trigger's
+                // (SB_PDTSEL 1, not modelled).
+                if v & 1 != 0 && self.pd.copy.is_none() && self.holly32(pd::EN) & 1 != 0 && self.holly32(pd::TSEL) & 1 == 0 {
+                    let r = |a| self.holly32(a);
+                    let (stap, star, len, dir) = (r(pd::STAP), r(pd::STAR), r(pd::LEN), r(pd::DIR));
+                    if self.pd.start(self.now, stap, star, len, dir).is_err() {
+                        self.intc.raise_error(holly::err::PVR_DMA_ILLEGAL_ADDRESS);
+                    }
+                    self.reschedule();
+                }
+                // The status, for 8- and 16-bit reads too.
+                self.set_holly32(pd::ST, self.pd.copy.is_some() as u32);
+            }
+            _ => {}
+        }
+    }
+
+    /// The end of a PVR-DMA copy (done, stopped, or at the RAM range's end): the blocks it
+    /// moved land, the counters show them, and the end bit or the overrun bit is raised.
+    fn pd_finish(&mut self) {
+        use crate::pvr_dma::{self as pd, End, PvrDma};
+        let Some(c) = self.pd.copy.take() else { return };
+        let pvr = PvrDma::pvr_phys(c.pvr);
+        for i in 0..c.blocks * 8 {
+            let (ram, side) = (c.ram + 4 * i, pvr + 4 * i);
+            if c.to_ram {
+                let v = self.pd_side_read(side);
+                if let Loc::Ram(o) = self.locate(ram) {
+                    self.ram[o..o + 4].copy_from_slice(&v.to_le_bytes());
+                }
+            } else {
+                let v = match self.locate(ram) {
+                    Loc::Ram(o) => u32::from_le_bytes(self.ram[o..o + 4].try_into().unwrap()),
+                    _ => 0,
+                };
+                self.pd_side_write(side, v);
+            }
+        }
+        let [stapd, stard, lend] = PvrDma::counters(&c, c.blocks);
+        self.set_holly32(pd::STAPD, stapd);
+        self.set_holly32(pd::STARD, stard);
+        self.set_holly32(pd::LEND, lend);
+        self.set_holly32(pd::ST, 0);
+        match c.end {
+            End::Done => self.intc.raise_normal(holly::nrm::PVR_DMA_END),
+            End::Overrun => self.intc.raise_error(holly::err::PVR_DMA_OVERRUN),
+            End::Aborted => {}
+        }
+    }
+
+    /// A word of the PVR side as a copy reads it: texture memory, or a PVR register as the
+    /// CPU would read it.
+    fn pd_side_read(&mut self, a: u32) -> u32 {
+        match self.locate(a) {
+            Loc::Vram(o) => u32::from_le_bytes(self.vram.peek(o, 4).try_into().unwrap()),
+            Loc::Holly(o) => self.holly_read(a).unwrap_or_else(|| u32::from_le_bytes(self.holly[o..o + 4].try_into().unwrap())),
+            _ => 0,
+        }
+    }
+
+    /// A word to the PVR side as a copy writes it: as the CPU's 32-bit write would (a PVR
+    /// register's write reaches the devices that react to one).
+    fn pd_side_write(&mut self, a: u32, v: u32) {
+        match self.locate(a) {
+            Loc::Vram(o) => self.vram.at(o, 4).copy_from_slice(&v.to_le_bytes()),
+            Loc::Holly(o) => {
+                self.holly[o..o + 4].copy_from_slice(&v.to_le_bytes());
+                self.holly_written(a, v);
+            }
+            _ => {}
+        }
+    }
+
+    /// A CPU access while a PVR-DMA copy runs: one to the PVR side makes the copy later, and
+    /// a read takes longer itself ([`crate::pvr_dma::slow`]).
+    #[cold]
+    fn pd_access(&mut self, a: u32, write: bool) {
+        use crate::pvr_dma::{self as pd, slow};
+        let p = a & 0x1FFF_FFFF;
+        let cost = match (self.locate(p), write) {
+            (Loc::Vram(_), false) => slow::VRAM_READ,
+            (Loc::Vram(_), true) => slow::VRAM_WRITE,
+            (Loc::Holly(_), false) if pd::PVR_REGS.contains(&p) => slow::PVR_REG_READ,
+            (Loc::Holly(_), false) if pd::BLOCK.contains(&p) => slow::PD_READ,
+            _ => return,
+        };
+        let at = self.bus_s.unwrap_or(self.now);
+        let held = self.pd.slow(at, cost);
+        if !write {
+            self.read_hold += held;
+        }
+        self.reschedule();
+    }
+
     /// Holly registers a write does not change: a G2 DMA channel's length while it is
     /// enabled (`hil/tests/g2_dma`: a new length written then was not used).
     fn holly_locked(&self, p: u32) -> bool {
@@ -685,6 +799,7 @@ impl Dreamcast {
             .min(self.g1_end.map_or(u64::MAX, |e| e.0))
             .min(self.g2_end.iter().flatten().copied().min().unwrap_or(u64::MAX))
             .min(self.render_done.iter().flatten().copied().min().unwrap_or(u64::MAX))
+            .min(self.pd.copy.map_or(u64::MAX, |c| c.ends()))
             .min(self.bba.as_ref().and_then(|b| b.next_event()).unwrap_or(u64::MAX))
             .min(self.aica_line_deadline())
             .min((self.now / AICA_HINT + 1) * AICA_HINT);
@@ -846,6 +961,8 @@ impl Dreamcast {
             self.set_holly32(SB_GDST, 0);
         } else if (SB_G2_BASE..SB_G2_BASE + 0x80).contains(&p) && (p - SB_G2_BASE) % 0x20 == g2::ST && v & 1 != 0 {
             self.g2_start((p - SB_G2_BASE) / 0x20);
+        } else if crate::pvr_dma::BLOCK.contains(&p) {
+            self.pd_written(p, v);
         } else if p == SB_C2DST && v & 1 != 0 {
             let (dest, len) = (self.holly32(SB_C2DSTAT), self.holly32(SB_C2DLEN));
             self.ch2_req = Some(crate::sh4::dmac::Ch2Request { dest, len });
@@ -858,6 +975,15 @@ impl Dreamcast {
             SPG_STATUS => Some(self.spg.status(self.now)),
             MDST => Some(self.maple.busy() as u32),
             SB_SBREV => Some(SBREV),
+            // PVR-DMA's status and counters as they are when the read reaches them.
+            crate::pvr_dma::ST => Some(self.pd.busy(self.bus_s.unwrap_or(self.now)) as u32),
+            crate::pvr_dma::STAPD | crate::pvr_dma::STARD | crate::pvr_dma::LEND if self.pd.copy.is_some() => {
+                let c = self.pd.copy.unwrap();
+                let k = c.moved(self.bus_s.unwrap_or(self.now));
+                Some(crate::pvr_dma::PvrDma::counters(&c, k)[((p - crate::pvr_dma::STAPD) / 4) as usize])
+            }
+            // Write-only (hil/tests/pvr_dma `R`).
+            crate::pvr_dma::APRO => Some(0),
             SB_FFST => Some(self.g2w.status(self.now)),
             // While a G1 DMA runs, what it has moved (`gd_time` dma: 32-byte steps).
             SB_GDLEND if self.g1_end.is_some() => Some(self.g1_plan.moved(self.now) as u32),
@@ -1011,6 +1137,10 @@ impl PhysMem for Dreamcast {
         self.intc.raise_normal(holly::nrm::CH2_DMA_END);
     }
     fn bus_ready(&mut self, p: u32, n: usize, write: bool, at: u64) -> u64 {
+        // A write to texture memory waits while a PVR-DMA copy runs (crate::pvr_dma::slow).
+        if write && self.pd.copy.is_some() && matches!(self.locate(p), Loc::Vram(_)) {
+            return at + self.pd.wait(at, crate::pvr_dma::slow::VRAM_WRITE);
+        }
         if !self.is_aica(p) {
             return at;
         }
@@ -1027,9 +1157,15 @@ impl PhysMem for Dreamcast {
         std::mem::take(&mut self.read_hold)
     }
     fn read8(&mut self, a: u32) -> u8 {
+        if self.pd.copy.is_some() {
+            self.pd_access(a, false);
+        }
         self.get(a)
     }
     fn read16(&mut self, a: u32) -> u16 {
+        if self.pd.copy.is_some() {
+            self.pd_access(a, false);
+        }
         match self.locate(a) {
             Loc::Gdrom(o) => return self.gdrom_read(o),
             Loc::AicaReg(o) if a & 1 == 0 => return self.aica_read(crate::aica::Space::Reg, o, 2) as u16,
@@ -1049,6 +1185,9 @@ impl PhysMem for Dreamcast {
         u16::from_le_bytes([self.get(a), self.get(a + 1)])
     }
     fn read32(&mut self, a: u32) -> u32 {
+        if self.pd.copy.is_some() {
+            self.pd_access(a, false);
+        }
         match self.locate(a) {
             Loc::Ram(o) if a & 3 == 0 => return u32::from_le_bytes(self.ram[o..o + 4].try_into().unwrap()),
             Loc::Vram(o) if a & 3 == 0 => return u32::from_le_bytes(self.vram.peek(o, 4).try_into().unwrap()),
@@ -1130,9 +1269,15 @@ impl PhysMem for Dreamcast {
         }
     }
     fn write8(&mut self, a: u32, v: u8) {
+        if self.pd.copy.is_some() {
+            self.pd_access(a, true);
+        }
         self.put(a, v)
     }
     fn write16(&mut self, a: u32, v: u16) {
+        if self.pd.copy.is_some() {
+            self.pd_access(a, true);
+        }
         match self.locate(a) {
             Loc::Gdrom(o) => return self.gdrom_write(o, v),
             Loc::AicaReg(o) if a & 1 == 0 => return self.aica_write(crate::aica::Space::Reg, o, 2, v as u32),
@@ -1152,6 +1297,9 @@ impl PhysMem for Dreamcast {
         }
     }
     fn write32(&mut self, a: u32, v: u32) {
+        if self.pd.copy.is_some() {
+            self.pd_access(a, true);
+        }
         match self.locate(a) {
             Loc::Ram(o) if a & 3 == 0 => return self.ram[o..o + 4].copy_from_slice(&v.to_le_bytes()),
             Loc::Vram(o) if a & 3 == 0 => return self.vram.at(o, 4).copy_from_slice(&v.to_le_bytes()),
@@ -1332,4 +1480,183 @@ mod tests {
         assert_eq!(d.read32(0x0270_0400), 3, "the G2 area again from 0x0270_0000");
         assert_eq!(d.read32(0x0070_8400), 3, "the registers every 0x8000");
     }
+
+    /// PVR-DMA registers as `hil/tests/pvr_dma` writes them, and a start at cycle `now`.
+    fn pd_start(d: &mut Dreamcast, now: u64, stap: u32, star: u32, len: u32, dir: u32) {
+        use crate::pvr_dma as pd;
+        d.advance(now);
+        d.write32(pd::EN, 0);
+        d.write32(holly::BASE + holly::ISTNRM, 1 << holly::nrm::PVR_DMA_END);
+        d.write32(pd::APRO, 0x6702_007F);
+        d.write32(pd::STAP, stap);
+        d.write32(pd::STAR, star);
+        d.write32(pd::LEN, len);
+        d.write32(pd::DIR, dir);
+        d.write32(pd::TSEL, 0);
+        d.write32(pd::EN, 1);
+        d.write32(pd::ST, 1);
+    }
+
+    fn pd_ended(d: &Dreamcast) -> bool {
+        d.intc.read(holly::ISTNRM) & 1 << holly::nrm::PVR_DMA_END != 0
+    }
+
+    #[test]
+    fn pvr_dma_copies_ram_to_texture_memory_by_either_path_and_back() {
+        use crate::pvr_dma as pd;
+        let mut d = Dreamcast::new();
+        for i in 0..256u32 {
+            d.write32(0x0CC1_0000 + 4 * i, 0x9E37_79B9u32.wrapping_mul(i + 1));
+        }
+        pd_start(&mut d, 1000, 0x0460_0000, 0x0CC1_0000, 1024, 0);
+        let end = d.pd.copy.unwrap().ends();
+        assert_eq!(d.read32(pd::ST), 1);
+        assert_ne!(d.read32(0x0460_0000), 0x9E37_79B9, "the data moves at the end");
+        d.advance(end - 1);
+        assert!(!pd_ended(&d) && d.read32(pd::ST) == 1);
+        let end = d.pd.copy.unwrap().ends(); // (the reads above slowed it)
+        // A read that reaches SB_PDST at the end sees it done, before the clock gets there.
+        d.bus_start(end);
+        assert_eq!(d.read32(pd::ST), 0);
+        d.bus_s = None;
+        d.advance(end);
+        assert!(pd_ended(&d) && d.read32(pd::ST) == 0 && d.read32(pd::EN) == 1);
+        assert_eq!((d.read32(pd::STAPD), d.read32(pd::STARD), d.read32(pd::LEND)), (0x0460_0400, 0x0CC1_0400, 0));
+        for i in 0..256u32 {
+            assert_eq!(d.read32(0x0460_0000 + 4 * i), 0x9E37_79B9u32.wrapping_mul(i + 1));
+        }
+        // Back to RAM through the 32-bit path: what the CPU reads there.
+        let at = d.now() + 10;
+        pd_start(&mut d, at, 0x0530_0000, 0x0CC6_0000, 64, 1);
+        let end = d.pd.copy.unwrap().ends();
+        d.advance(end);
+        assert!(pd_ended(&d));
+        for i in 0..16u32 {
+            assert_eq!(d.read32(0x0CC6_0000 + 4 * i), d.read32(0x0530_0000 + 4 * i));
+        }
+    }
+
+    /// Palette RAM goes through the registers' own path, both ways.
+    #[test]
+    fn pvr_dma_reaches_palette_ram() {
+        let mut d = Dreamcast::new();
+        d.write32(0x0CC1_0000, 0x1234_5678);
+        pd_start(&mut d, 10, 0x005F_9000, 0x0CC1_0000, 32, 0);
+        let end = d.pd.copy.unwrap().ends();
+        d.advance(end);
+        assert_eq!(d.read32(0x005F_9000), 0x1234_5678);
+        pd_start(&mut d, end + 10, 0x025F_9000, 0x0CC6_0000, 32, 1);
+        let end = d.pd.copy.unwrap().ends();
+        d.advance(end);
+        assert_eq!(d.read32(0x0CC6_0000), 0x1234_5678, "the image area is the same palette");
+    }
+
+    /// A copy into the PVR's registers reaches the devices as the CPU's write would: here
+    /// the SPG, given a new place for its H-blank interrupt.
+    #[test]
+    fn pvr_dma_into_the_registers_reaches_the_devices() {
+        // (A copy's addresses are whole 32-byte blocks: from 0x005F_80C0.)
+        let base = pvr::PVR_REG_BASE + 0x0C0;
+        let mut by_cpu = Dreamcast::new();
+        let mut by_dma = Dreamcast::new();
+        // The eight registers from there as they are, with SPG_HBLANK_INT (the third) changed.
+        for i in 0..8 {
+            let v = by_dma.read32(base + 4 * i);
+            by_dma.write32(0x0CC1_0000 + 4 * i, v);
+        }
+        let line = 0x0200_0000; // the H-blank interrupt at pixel 0x200
+        by_dma.write32(0x0CC1_0000 + pvr::SPG_HBLANK_INT - 0x0C0, line);
+        pd_start(&mut by_dma, 0, base, 0x0CC1_0000, 32, 0);
+        let end = by_dma.pd.copy.unwrap().ends();
+        by_dma.advance(end);
+        // The CPU's write in the same cycle.
+        by_cpu.advance(end);
+        let before = by_cpu.spg.next_event();
+        by_cpu.write32(pvr::PVR_REG_BASE + pvr::SPG_HBLANK_INT, line);
+        assert_eq!(by_dma.read32(pvr::PVR_REG_BASE + pvr::SPG_HBLANK_INT), line);
+        assert_ne!(by_cpu.spg.next_event(), before);
+        assert_eq!(by_dma.spg.next_event(), by_cpu.spg.next_event());
+    }
+
+    #[test]
+    fn pvr_dma_refuses_addresses_outside_its_range() {
+        use crate::pvr_dma as pd;
+        let mut d = Dreamcast::new();
+        // After a reset SB_PDAPRO's range is empty: the RAM address is refused as it is set.
+        d.write32(pd::STAP, 0x0460_0000);
+        d.write32(pd::STAR, 0x0CC1_0000);
+        assert_eq!(d.intc.read(holly::ISTERR), 1 << holly::err::PVR_DMA_ILLEGAL_ADDRESS);
+        d.write32(pd::LEN, 32);
+        d.write32(pd::EN, 1);
+        d.write32(pd::ST, 1);
+        assert_eq!((d.pd.copy, d.read32(pd::ST), d.read8(pd::ST)), (None, 0, 0));
+        d.write32(holly::BASE + holly::ISTERR, !0);
+        // A PVR-side address outside its areas.
+        d.write32(pd::STAP, 0x0800_0000);
+        assert_eq!(d.intc.read(holly::ISTERR), 1 << holly::err::PVR_DMA_ILLEGAL_ADDRESS);
+        // SB_PDST written with SB_PDEN 0 starts nothing.
+        d.write32(holly::BASE + holly::ISTERR, !0);
+        d.write32(pd::APRO, 0x6702_007F);
+        assert_eq!(d.read32(pd::APRO), 0, "write-only");
+        d.write32(pd::STAP, 0x0460_0000);
+        d.write32(pd::EN, 0);
+        d.write32(pd::ST, 1);
+        assert_eq!((d.pd.copy, d.read32(pd::ST), d.intc.read(holly::ISTERR)), (None, 0, 0));
+    }
+
+    #[test]
+    fn a_pvr_dma_copy_past_its_range_stops_with_an_overrun() {
+        use crate::pvr_dma as pd;
+        let mut d = Dreamcast::new();
+        pd_start(&mut d, 10, 0x0460_0000, 0x0CC1_0000, 32, 0); // (any copy, to set the rest)
+        let end = d.pd.copy.unwrap().ends();
+        d.advance(end);
+        d.write32(holly::BASE + holly::ISTNRM, !0);
+        d.write32(pd::APRO, 0x6702_4C4C);
+        d.write32(pd::STAR, 0x0CCF_FC00);
+        d.write32(pd::LEN, 2048);
+        d.write32(pd::ST, 1);
+        let end = d.pd.copy.unwrap().ends();
+        d.advance(end);
+        assert_eq!(d.intc.read(holly::ISTERR), 1 << holly::err::PVR_DMA_OVERRUN);
+        assert!(!pd_ended(&d));
+        assert_eq!((d.read32(pd::ST), d.read32(pd::STARD), d.read32(pd::LEND)), (0, 0x0CD0_0000, 0x400));
+    }
+
+    #[test]
+    fn a_pvr_dma_abort_keeps_what_moved() {
+        use crate::pvr_dma as pd;
+        let mut d = Dreamcast::new();
+        for i in 0..8192u32 {
+            d.write32(0x0CC1_0000 + 4 * i, i | 0x8000_0000);
+        }
+        pd_start(&mut d, 10, 0x0460_0000, 0x0CC1_0000, 32768, 0);
+        let half = d.pd.copy.unwrap().after(512) + 5;
+        d.advance(half);
+        d.write32(pd::EN, 0);
+        let end = d.pd.copy.unwrap().ends();
+        d.advance(end);
+        assert!(!pd_ended(&d) && d.read32(pd::ST) == 0 && d.read32(pd::EN) == 0);
+        assert_eq!((d.read32(pd::STAPD), d.read32(pd::LEND)), (0x0460_0000 + 513 * 32, 32768 - 513 * 32));
+        assert_eq!(d.read32(0x0460_0000 + 513 * 32 - 4), 513 * 8 - 1 | 0x8000_0000);
+        assert_ne!(d.read32(0x0460_0000 + 513 * 32), 513 * 8 | 0x8000_0000);
+    }
+
+    /// A CPU read of texture memory while a copy runs makes it later; one of RAM does not.
+    #[test]
+    fn cpu_accesses_to_the_pvr_side_slow_a_pvr_dma_copy() {
+        let mut d = Dreamcast::new();
+        pd_start(&mut d, 10, 0x0460_0000, 0x0CC1_0000, 4096, 1);
+        let end = d.pd.copy.unwrap().ends();
+        d.read32(0x0CC0_0000);
+        assert_eq!((d.pd.copy.unwrap().ends(), d.read_held()), (end, 0));
+        d.read32(0x0470_0000);
+        use crate::pvr_dma::slow;
+        assert_eq!(d.read_held(), slow::VRAM_READ[1].cpu, "the CPU's read waits too");
+        assert_eq!(d.bus_ready(0x0470_0000, 4, true, 20), 20 + slow::VRAM_WRITE[1].cpu, "a write waits to start");
+        d.write32(0x0470_0000, 0);
+        d.read32(0x005F_8000);
+        assert_eq!(d.pd.copy.unwrap().ends(), end + slow::VRAM_READ[1].copy + slow::VRAM_WRITE[1].copy + slow::PVR_REG_READ[1].copy);
+    }
+
 }

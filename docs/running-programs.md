@@ -23,7 +23,8 @@ syscalls (KOS then waits on the GD-ROM drive, which is not modelled yet).
 - `accucast_core::machine::Machine` steps the CPU behind the caches
   (`CacheBus`). It also handles the on-chip registers (`sh4::onchip`): the
   exception registers, the interrupt controller, the TMU, the performance
-  counters, the DMA controller (`sh4::dmac`, including Holly's CH2-DMA), and plain
+  counters, the DMA controller (`sh4::dmac`, including Holly's CH2-DMA; Holly's own
+  PVR-DMA is `pvr_dma`, beside the memory map), and plain
   storage for everything else. Interrupts come from Holly's IRL lines and the
   on-chip interrupt controller. The physical memory is
   `accucast_pvr::system::System`, the memory map plus the TA and the Vulkan renderer.

@@ -1,7 +1,7 @@
 //! Holly's interrupt controller (Sega manual section 2.7 and 8.4.1): the
 //! status registers `SB_ISTNRM`/`SB_ISTEXT`/`SB_ISTERR`, the nine level mask
 //! registers `SB_IML{2,4,6}{NRM,EXT,ERR}`, and the DMA trigger masks
-//! `SB_PDT*` and `SB_G2DT*` (stored only; the DMA engines are not here yet).
+//! `SB_PDT*` and `SB_G2DT*` (stored only: the DMAs' hardware triggers are not modelled).
 //!
 //! Devices call [`Intc::raise_normal`], [`Intc::raise_error`] and
 //! [`Intc::set_external`]; the CPU side asks [`Intc::pending`] which
@@ -68,6 +68,10 @@ pub mod nrm {
 /// External interrupt bits (`ISTEXT`).
 /// Error bits.
 pub mod err {
+    /// PVR-DMA: a start address outside the areas it may use ([`crate::pvr_dma`]).
+    pub const PVR_DMA_ILLEGAL_ADDRESS: u32 = 6;
+    /// PVR-DMA: a copy ran past the end of `SB_PDAPRO`'s RAM range.
+    pub const PVR_DMA_OVERRUN: u32 = 7;
     /// G2: an SH-4 access timed out (`SB_G2TRTO`).
     pub const G2_CPU_TIMEOUT: u32 = 27;
 }
