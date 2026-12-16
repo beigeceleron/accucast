@@ -29,7 +29,8 @@ the CPU (KOS) from the OPB layout formulas, not by the TA.
   registered in every tile of the union of all the volume's boxes.
 
 Floating-point and intensity colour are converted to packed ARGB (below),
-except with two volumes (counted in `Ta::ignored`). Not yet: Object List Set (also
+except with two volumes (counted in `Ta::ignored`; see "Two volumes with intensity
+colour" at the end). Not yet: Object List Set (also
 counted there; see "Object List Set" at the end), list continuation (`TA_LIST_CONT`), HOLLY1, Sort-DMA words. Modelled
 but not measured on the console: a `TA_OL_LIMIT` off a block boundary (taken as a block
 that would end past it) and the `TA_ALLOC_CTRL` down mode (taken as the mirror of the
@@ -817,3 +818,21 @@ probe (as `ta_ol_addr`, `ta_limits`) would need to settle:
   per tile;
 - for the renderer: how the console shades a CPU-made Gouraud quad array, which the
   TA (flat sprites only) never makes.
+
+## Two volumes with intensity colour (not modelled; looked into 2026-12-15)
+
+Packed colour with two volumes (vertex types 9, 11, 12) is modelled and matches the
+console's parameter buffers word for word (the `modvol_*` fixtures). With intensity
+colour (types 10, 13, 14) `store_vertex` stores each intensity's float as it is: the
+header's two face colours are read (`Header::face`) but not applied. Floating colour
+with two volumes has no vertex format in the manual (MAME takes it as invalid).
+
+Left at the bottom with Object List Set: no game we run sends a two-volume polygon of
+any colour type (Crazy Taxi, Dead or Alive 2, Jet Grind Radio, Sonic Adventure, 90
+console seconds each with a throwaway counter, which did fire on the fixtures' packed
+two-volume headers), and no `pvr_suite` scene or SH4DER-PVR program uses it.
+
+A `pvr_suite` scene would settle it: two-volume intensity polygons (types 10, 13, 14,
+mode 1 and mode 2) under a modifier volume, and one with floating colour. Open: how the
+offset colour is made (the manual: "the Face Color is used in both the Base Color and
+the Offset Color"), and what floating colour with two volumes stores.
