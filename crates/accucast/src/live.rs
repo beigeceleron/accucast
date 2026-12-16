@@ -210,8 +210,8 @@ pub struct Live<M, C = HostClock> {
     pub status: Arc<Status>,
     /// Where fields go besides any recording (a window's [`crate::present::Publisher`]).
     pub display: Option<Box<dyn accucast_core::display::Display>>,
-    /// The pad port A's controller is driven by.
-    pub pad: Option<Pad>,
+    /// The pads the ports' controllers are driven by, A to D.
+    pub pads: Option<[Pad; 4]>,
     /// Print the speed every few seconds (without a window to show it).
     pub report: bool,
     reported: Duration,
@@ -229,7 +229,7 @@ impl<M: Cycles> Live<M, HostClock> {
 impl<M: Cycles, C: Clock> Live<M, C> {
     pub fn with_clock(clock: C) -> (Self, Sender<Command<M>>) {
         let (tx, rx) = std::sync::mpsc::channel();
-        let live = Self { commands: rx, clock, throttle: None, paused: false, status: Default::default(), display: None, pad: None, report: false, reported: Duration::ZERO, sound: None };
+        let live = Self { commands: rx, clock, throttle: None, paused: false, status: Default::default(), display: None, pads: None, report: false, reported: Duration::ZERO, sound: None };
         (live, tx)
     }
 

@@ -30,7 +30,8 @@ pub const MAPPING: [(&str, &str); 6] = [
     ("anything else", "nothing"),
 ];
 
-/// Which gamepad drives port A (with the keyboard, always).
+/// Which gamepad drives port A (with the keyboard, always), as the menu has it; which
+/// drives which port is [`super::assign`]'s.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Choice<Id> {
     /// The first one plugged in; when it goes, the next.
@@ -40,16 +41,6 @@ pub enum Choice<Id> {
     None,
     /// This one, while it is plugged in.
     This(Id),
-}
-
-/// The gamepad `choice` opens among those `plugged` (in SDL's order), the one `open` now
-/// staying open while it may.
-pub fn pick<Id: Copy + PartialEq>(choice: Choice<Id>, plugged: &[Id], open: Option<Id>) -> Option<Id> {
-    match choice {
-        Choice::None => None,
-        Choice::This(id) => plugged.contains(&id).then_some(id),
-        Choice::First => open.filter(|o| plugged.contains(o)).or(plugged.first().copied()),
-    }
 }
 
 /// The gamepad buttons with a place on the Dreamcast controller.
@@ -249,19 +240,6 @@ pub use sdl::{AXES, BUTTONS, axis as from_sdl_axis, button as from_sdl_button};
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn picking_the_gamepad() {
-        // The first, which stays while plugged even when an earlier one appears.
-        assert_eq!(pick(Choice::First, &[3, 5], None), Some(3));
-        assert_eq!(pick(Choice::First, &[3, 5], Some(5)), Some(5));
-        assert_eq!(pick(Choice::First, &[3], Some(5)), Some(3));
-        assert_eq!(pick::<u32>(Choice::First, &[], Some(5)), None);
-        assert_eq!(pick(Choice::None, &[3, 5], Some(3)), None);
-        assert_eq!(pick(Choice::This(5), &[3, 5], Some(3)), Some(5));
-        // Chosen and unplugged: none, not another.
-        assert_eq!(pick(Choice::This(7), &[3, 5], Some(7)), None);
-    }
 
     #[test]
     fn stick_scaling() {

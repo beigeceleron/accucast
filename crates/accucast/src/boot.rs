@@ -56,11 +56,8 @@ pub(crate) fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<S
         m.mem().dc.rtc = accucast_core::rtc::Rtc::new((unix + accucast_core::rtc::UNIX_DELTA) as u32);
     }
     let (card, mut pad_of) = plug_maple(&mut m, &o.ports)?;
-    if let Some(pad) = live.as_ref().and_then(|l| l.pad.clone())
-        && o.ports[0].pad
-    {
-        m.mem().dc.maple.ports[0] = Some(Box::new(accucast_core::maple::controller::Controller::with_pad(pad.clone())));
-        pad_of[0] = Some(pad);
+    if let Some(pads) = live.as_ref().and_then(|l| l.pads.clone()) {
+        crate::console::drive_pads(&mut m, pads, &mut pad_of);
     }
     let mut saves = match input {
         Some(p) => play_input(&mut m, p, pad_of)?,

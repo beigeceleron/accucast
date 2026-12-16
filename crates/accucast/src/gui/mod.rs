@@ -23,9 +23,11 @@
 //! could run at (`live::Throttle::host_speed`), the menu's status line that and the share of
 //! real time kept.
 //!
-//! The gamepad is the first SDL knows as one, at the start or when plugged in (or the one
-//! picked in the menu); when it is unplugged, the next one if there is another. What it
-//! held is let go when it goes. It drives the controller whichever program has the focus
+//! Each port with a controller has a gamepad of its own, given out by [`assign`]: the
+//! gamepads SDL knows go to the ports in order, A first, at the start or when plugged in
+//! (port A's can be picked in the menu); when one is unplugged, its port takes the next
+//! one free if there is another. What it held is let go when it goes. The keyboard drives
+//! port A's controller beside its gamepad. A gamepad drives its controller whichever program has the focus
 //! (SDL's `SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS`), unless the Controller menu says not to:
 //! then what it held is let go when the focus goes to another program. The keyboard is the
 //! controller's while any of accucast's windows has the focus (a side window's keys go to
@@ -36,6 +38,7 @@
 //! it, and each boot from the menu starts it again), every field the present thread
 //! uploaded (`presented.txt`, the same), and the last one uploaded (`last.ppm`).
 
+mod assign;
 mod gamepad;
 mod keys;
 mod menu;
@@ -64,7 +67,9 @@ impl<F: Fn(&Options, Live<Machine<System>>) -> Result<()> + Send + Sync + 'stati
 pub use window::{Screen, run};
 
 mod window {
+    use super::assign::{self, PadId, Want};
     use super::gamepad::{self, Choice, Gamepad};
+    use crate::options::{PORTS, letter};
     use super::menu::{self, Action, Key, Menu, Target};
     use super::session::{Session, State};
     use super::side::SideWindow;
@@ -90,69 +95,96 @@ mod window {
     /// The window's first size: the 640x480 picture at 1.5x.
     const SIZE: (u32, u32) = (960, 720);
 
-    /// The gamepad driving the controller, if one is plugged in, and what it holds.
+    /// The gamepads driving the controllers: for each port, the one open for it, if any,
+    /// and what it holds.
     struct Pads {
         sdl: Option<sdl3::GamepadSubsystem>,
-        open: Option<(JoystickId, sdl3::gamepad::Gamepad)>,
-        state: Gamepad,
-        /// Which one the menu said to use.
-        choice: Choice<JoystickId>,
+        open: [Option<(JoystickId, sdl3::gamepad::Gamepad)>; PORTS],
+        state: [Gamepad; PORTS],
+        /// The gamepad each port wants ([`assign`]).
+        want: [Want; PORTS],
+        /// The ports with a controller in the console that runs.
+        active: [bool; PORTS],
     }
 
     impl Pads {
-        /// Open the gamepad [`Pads::choice`] picks, if it is not the one open.
-        fn update(&mut self) {
-            let Some(sdl) = &self.sdl else { return };
-            let plugged = sdl.gamepads().unwrap_or_default();
-            let want = gamepad::pick(self.choice, &plugged, self.open.as_ref().map(|(id, _)| *id));
-            if want == self.open.as_ref().map(|(id, _)| *id) {
-                return;
-            }
-            self.open = None;
-            self.state.release_all();
-            if let Some(id) = want {
-                match sdl.open(id) {
-                    Ok(g) => {
-                        say!("window: gamepad {} drives port A", g.name().unwrap_or_else(|| "(unnamed)".into()));
-                        self.open = Some((id, g));
-                    }
-                    Err(e) => say!("window: opening gamepad {id}: {e}"),
-                }
-            }
-            self.sync();
+        /// The gamepads plugged in, by SDL's id and as the settings name them.
+        fn plugged(&self) -> Vec<(JoystickId, PadId)> {
+            let Some(sdl) = &self.sdl else { return Vec::new() };
+            let ids: Vec<_> = sdl.gamepads().unwrap_or_default().into_iter().map(|id| (id, sdl.guid_for_id(id).string())).collect();
+            assign::named(&ids)
         }
 
-        /// Read everything the open gamepad holds now (after opening it, a remapping, or
+        /// Open each port's gamepad as [`assign`] gives them out, where it is not the one
+        /// open for it.
+        fn update(&mut self) {
+            let Some(sdl) = self.sdl.clone() else { return };
+            let now = self.open.each_ref().map(|o| o.as_ref().map(|(id, _)| *id));
+            let want = assign::assign(&self.want, self.active, &self.plugged(), now);
+            for port in 0..PORTS {
+                if want[port] == now[port] {
+                    continue;
+                }
+                self.open[port] = None;
+                if let Some(id) = want[port] {
+                    match sdl.open(id) {
+                        Ok(g) => {
+                            say!("window: gamepad {} drives port {}", g.name().unwrap_or_else(|| "(unnamed)".into()), letter(port));
+                            self.open[port] = Some((id, g));
+                        }
+                        Err(e) => say!("window: opening gamepad {id}: {e}"),
+                    }
+                }
+                self.sync(port);
+            }
+        }
+
+        /// Read everything `port`'s gamepad holds now (after opening it, a remapping, or
         /// the window getting the focus back).
-        fn sync(&mut self) {
-            self.state.release_all();
-            if let Some((_, g)) = &self.open {
+        fn sync(&mut self, port: usize) {
+            self.state[port].release_all();
+            if let Some((_, g)) = &self.open[port] {
                 for b in gamepad::BUTTONS {
                     if let Some(m) = gamepad::from_sdl_button(b) {
-                        self.state.button(m, g.button(b));
+                        self.state[port].button(m, g.button(b));
                     }
                 }
                 for a in gamepad::AXES {
                     if let Some(m) = gamepad::from_sdl_axis(a) {
-                        self.state.axis(m, g.axis(a));
+                        self.state[port].axis(m, g.axis(a));
                     }
                 }
             }
         }
 
-        fn is_open(&self, id: JoystickId) -> bool {
-            self.open.as_ref().is_some_and(|(o, _)| *o == id)
+        fn sync_all(&mut self) {
+            (0..PORTS).for_each(|p| self.sync(p));
         }
 
-        /// A gamepad has gone: if it was this one, what it held is let go and the next one
-        /// (if any, and if the choice allows) takes over.
+        /// The port the gamepad `id` drives.
+        fn port_of(&self, id: JoystickId) -> Option<usize> {
+            self.open.iter().position(|o| o.as_ref().is_some_and(|(o, _)| *o == id))
+        }
+
+        /// A gamepad has gone: if it drove a port, what it held is let go and the next
+        /// one free (if any, and if the port takes whichever is) takes over.
         fn removed(&mut self, id: JoystickId) {
-            if self.is_open(id) {
-                self.open = None;
-                self.state.release_all();
-                say!("window: gamepad unplugged");
+            if let Some(port) = self.port_of(id) {
+                self.open[port] = None;
+                self.state[port].release_all();
+                say!("window: port {}'s gamepad unplugged", letter(port));
                 self.update();
             }
+        }
+
+        /// The ports with a controller have changed (a boot).
+        fn ports(&mut self, active: [bool; PORTS]) -> bool {
+            let changed = self.active != active;
+            if changed {
+                self.active = active;
+                self.update();
+            }
+            changed
         }
 
         /// The gamepads plugged in, by id and name, for the menu.
@@ -398,8 +430,8 @@ mod window {
             })?
         };
 
-        let pad = Pad::new();
-        let mut session = Session::new(Arc::new(start), pad.clone(), publisher, waker.clone());
+        let port_pads: [Pad; PORTS] = Default::default();
+        let mut session = Session::new(Arc::new(start), port_pads.clone(), publisher, waker.clone());
         // The sound, as it is made (none, with a note, if the host has no output).
         let speaker = super::sound::Speaker::open(&sdl).map_err(|e| say!("window: no sound: {e:#}")).ok();
         session.sound = speaker.as_ref().map(|s| s.queue.clone());
@@ -435,9 +467,17 @@ mod window {
         // The gamepad drives the controller whichever program has the focus.
         let mut background = true;
         sdl3::hint::set(BACKGROUND_HINT, "1");
-        let mut pads = Pads { sdl: sdl.gamepad().map_err(|e| say!("window: no gamepads: {e}")).ok(), open: None, state: Gamepad::default(), choice: Choice::First };
+        // (Until a console runs, port A's controller is the one to drive.)
+        let mut pads = Pads { sdl: sdl.gamepad().map_err(|e| say!("window: no gamepads: {e}")).ok(), open: Default::default(), state: Default::default(), want: Default::default(), active: [true, false, false, false] };
         pads.update();
-        let input = |keys: &Keys, pads: &Pads| pad.set(gamepad::combine(keys.state(), pads.state.state()));
+        // The keyboard drives port A's controller, beside its gamepad.
+        let keyboard = 0;
+        let input = |keys: &Keys, pads: &Pads| {
+            for (port, pad) in port_pads.iter().enumerate() {
+                let keys = if port == keyboard { keys.state() } else { Default::default() };
+                pad.set(gamepad::combine(keys, pads.state[port].state()));
+            }
+        };
         input(&keys, &pads);
         let mut result = Ok(());
         let mut title = String::new();
@@ -492,12 +532,12 @@ mod window {
                     Event::Window { win_event: WindowEvent::FocusLost, .. } => {
                         keys.release_all();
                         if !background {
-                            pads.state.release_all();
+                            pads.state.iter_mut().for_each(|s| s.release_all());
                         }
                         input(&keys, &pads);
                     }
                     Event::Window { win_event: WindowEvent::FocusGained, .. } => {
-                        pads.sync();
+                        pads.sync_all();
                         input(&keys, &pads);
                     }
                     Event::GamepadAdded { .. } => {
@@ -508,19 +548,21 @@ mod window {
                         pads.removed(which);
                         input(&keys, &pads);
                     }
-                    Event::GamepadRemapped { which, .. } if pads.is_open(which) => {
-                        pads.sync();
-                        input(&keys, &pads);
-                    }
-                    Event::GamepadButtonDown { which, button, .. } | Event::GamepadButtonUp { which, button, .. } if pads.is_open(which) => {
-                        if let Some(b) = gamepad::from_sdl_button(button) {
-                            pads.state.button(b, matches!(e, Event::GamepadButtonDown { .. }));
+                    Event::GamepadRemapped { which, .. } => {
+                        if let Some(port) = pads.port_of(which) {
+                            pads.sync(port);
                             input(&keys, &pads);
                         }
                     }
-                    Event::GamepadAxisMotion { which, axis, value, .. } if pads.is_open(which) => {
-                        if let Some(a) = gamepad::from_sdl_axis(axis) {
-                            pads.state.axis(a, value);
+                    Event::GamepadButtonDown { which, button, .. } | Event::GamepadButtonUp { which, button, .. } => {
+                        if let (Some(port), Some(b)) = (pads.port_of(which), gamepad::from_sdl_button(button)) {
+                            pads.state[port].button(b, matches!(e, Event::GamepadButtonDown { .. }));
+                            input(&keys, &pads);
+                        }
+                    }
+                    Event::GamepadAxisMotion { which, axis, value, .. } => {
+                        if let (Some(port), Some(a)) = (pads.port_of(which), gamepad::from_sdl_axis(axis)) {
+                            pads.state[port].axis(a, value);
                             input(&keys, &pads);
                         }
                     }
@@ -664,18 +706,25 @@ mod window {
             let (pt, px) = (window.size(), window.size_in_pixels());
             let size = [pt.0.max(1) as f32, pt.1.max(1) as f32];
             let scale = [px.0 as f32 / size[0], px.1 as f32 / size[1]];
+            // The gamepads go to the ports with a controller in the console that runs.
+            if let Some(o) = session.options()
+                && pads.ports(o.ports.clone().map(|p| p.pad))
+            {
+                input(&keys, &pads);
+            }
             let gamepads = pads.list();
-            let gamepad = match pads.choice {
-                Choice::First => Choice::First,
-                Choice::None => Choice::None,
-                Choice::This(id) => Choice::This(id.raw()),
+            // (Port A's, in the menu; one chosen and not plugged in shows as none of them.)
+            let gamepad = match &pads.want[0] {
+                Want::Auto => Choice::First,
+                Want::None => Choice::None,
+                Want::This(pad) => Choice::This(pads.plugged().iter().find(|(_, p)| p == pad).map_or(u32::MAX, |(id, _)| id.raw())),
             };
             let view = View {
                 state: &state,
                 running: session.options(),
                 gamepads: &gamepads,
                 gamepad,
-                driving: pads.open.as_ref().map(|(id, _)| id.raw()),
+                driving: pads.open[0].as_ref().map(|(id, _)| id.raw()),
                 fullscreen: window.fullscreen_state() != sdl3::video::FullscreenType::Off,
                 recording: recording.load(Ordering::Relaxed),
                 encoders: encoders.get(),
@@ -738,10 +787,10 @@ mod window {
                         sdl3::hint::set(BACKGROUND_HINT, if on { "1" } else { "0" });
                     }
                     Action::Gamepad(c) => {
-                        pads.choice = match c {
-                            Choice::First => Choice::First,
-                            Choice::None => Choice::None,
-                            Choice::This(id) => Choice::This(JoystickId::new(id)),
+                        pads.want[0] = match c {
+                            Choice::First => Want::Auto,
+                            Choice::None => Want::None,
+                            Choice::This(id) => pads.plugged().into_iter().find(|(x, _)| x.raw() == id).map_or(Want::None, |(_, pad)| Want::This(pad)),
                         };
                         pads.update();
                         input(&keys, &pads);

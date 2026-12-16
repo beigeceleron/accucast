@@ -59,6 +59,25 @@ pub(crate) const BBA_MAC: [u8; 6] = [0x00, 0xD0, 0xF1, 0x00, 0x00, 0x01];
 /// Each port's controller pad, if a controller is plugged in.
 pub(crate) type Pads = [Option<accucast_core::maple::controller::Pad>; 4];
 
+/// The controller for `port`, driven by `pad`. As the HIL console's pads: the 1999 firmware
+/// in A, the 1998 in B.
+pub(crate) fn controller(port: usize, pad: accucast_core::maple::controller::Pad) -> accucast_core::maple::controller::Controller {
+    use accucast_core::maple::controller::{Controller, Firmware};
+    let c = Controller::with_pad(pad);
+    if port == 1 { c.with_firmware(Firmware::V1010) } else { c }
+}
+
+/// With a window: each controller plugged in ([`plug_maple`]'s `pad_of`) is driven by the
+/// window's pad for its port from here on.
+pub(crate) fn drive_pads(m: &mut Machine<System>, pads: [accucast_core::maple::controller::Pad; 4], pad_of: &mut Pads) {
+    for (i, pad) in pads.into_iter().enumerate() {
+        if pad_of[i].is_some() {
+            m.mem().dc.maple.ports[i] = Some(Box::new(controller(i, pad.clone())));
+            pad_of[i] = Some(pad);
+        }
+    }
+}
+
 /// Each port's VMU card, if a VMU is plugged into its controller.
 pub(crate) type Cards = [Option<accucast_core::maple::vmu::CardRef>; 4];
 
@@ -70,11 +89,8 @@ pub(crate) fn plug_maple(m: &mut Machine<System>, ports: &[Port; 4]) -> Result<(
     let mut pad_of: Pads = Default::default();
     let mut cards: Cards = Default::default();
     for (i, port) in ports.iter().enumerate().filter(|(_, p)| p.pad) {
-        use accucast_core::maple::controller::{Controller, Firmware};
-        // As the HIL console's pads: the 1999 firmware in A, the 1998 in B.
-        let (c, p) = Controller::new();
-        let c = if i == 1 { c.with_firmware(Firmware::V1010) } else { c };
-        m.mem().dc.maple.ports[i] = Some(Box::new(c));
+        let p = accucast_core::maple::controller::Pad::new();
+        m.mem().dc.maple.ports[i] = Some(Box::new(controller(i, p.clone())));
         pad_of[i] = Some(p);
         let card = match &port.vmu {
             Vmu::None => continue,
@@ -271,6 +287,20 @@ mod tests {
         save_vmu(&cards, &ports).unwrap();
         assert_eq!(std::fs::read(&c).unwrap()[5], 0x5A);
         std::fs::remove_dir_all(&dir).unwrap();
+        // A window's pads take over the controllers plugged in, each its own port's.
+        let host: [accucast_core::maple::controller::Pad; 4] = Default::default();
+        let mut pad_of = pads;
+        drive_pads(&mut m, host.clone(), &mut pad_of);
+        for (i, h) in host.iter().enumerate() {
+            h.update(|mut s| {
+                s.ltrig = 10 + i as u8;
+                s
+            });
+        }
+        assert_eq!(pad_of.each_ref().map(|p| p.as_ref().map(|p| p.get().ltrig)), [Some(10), None, Some(12), None]);
+        let maple = &m.mem().dc.maple;
+        assert_eq!(maple.ports.each_ref().map(|p| p.is_some()), [true, false, true, false]);
+        assert!(maple.slots[0][0].is_some() && maple.slots[2][0].is_some());
         // A file that is no card stops the boot.
         let bad = std::env::temp_dir().join(format!("accucast-ports-bad-{}", std::process::id()));
         std::fs::write(&bad, b"short").unwrap();

@@ -53,7 +53,7 @@ struct Run<M> {
 
 pub struct Session<M> {
     start: Start<M>,
-    pad: Pad,
+    pads: [Pad; 4],
     /// The picture's publisher until the first boot takes it; then where the next comes from.
     first: Option<Publisher>,
     publishers: Waker,
@@ -63,8 +63,8 @@ pub struct Session<M> {
 }
 
 impl<M: Cycles + 'static> Session<M> {
-    pub fn new(start: Start<M>, pad: Pad, first: Publisher, publishers: Waker) -> Self {
-        Self { start, pad, first: Some(first), publishers, run: None, sound: None }
+    pub fn new(start: Start<M>, pads: [Pad; 4], first: Publisher, publishers: Waker) -> Self {
+        Self { start, pads, first: Some(first), publishers, run: None, sound: None }
     }
 
     /// Boot the console with `options`, ending the run there is first.
@@ -72,7 +72,7 @@ impl<M: Cycles + 'static> Session<M> {
         self.stop();
         let publisher = self.first.take().or_else(|| self.publishers.publisher()).ok_or_else(|| anyhow!("the last console still holds the picture"))?;
         let (mut live, commands) = Live::new();
-        live.pad = Some(self.pad.clone());
+        live.pads = Some(self.pads.clone());
         live.display = Some(Box::new(publisher));
         if let Some(q) = &self.sound {
             // (Nothing of the last run's left to play.)
@@ -187,7 +187,7 @@ mod tests {
         let booted = Arc::new(Mutex::new(Vec::new()));
         let (publisher, mut latest) = present::frames();
         let waker = latest.waker();
-        let mut s = Session::new(start(booted.clone()), Pad::new(), publisher, waker);
+        let mut s = Session::new(start(booted.clone()), Default::default(), publisher, waker);
         assert_eq!(s.state(), State::Idle);
         assert!(s.options().is_none());
         let mut a = Options::no_disc("ref");
@@ -220,7 +220,7 @@ mod tests {
         let booted = Arc::new(Mutex::new(Vec::new()));
         let (publisher, mut latest) = present::frames();
         let waker = latest.waker();
-        let mut s = Session::new(start(booted), Pad::new(), publisher, waker);
+        let mut s = Session::new(start(booted), Default::default(), publisher, waker);
         let mut o = Options::no_disc("ref");
         o.ports = crate::options::first_ports(0, crate::options::Vmu::None);
         s.boot(o.clone()).unwrap();
