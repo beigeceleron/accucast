@@ -21,9 +21,18 @@ use std::path::Path;
 
 /// Cases the model does not do yet.
 const NOT_MODELLED: &[&str] = &[
-    "ols_list_off", "ols_mid_strip", "tv_float_v16", "tv_float_tex_v8", "lc_strip_open",
-    "err_mid_strip", "err_vertex_first", "err_type3", "err_type6", "sd_basic", "sd_16_shift", "sd_empty",
-    "sd_param_error", "sd_chain_1", "sd_chain_8", "sd_chain_64", "sd_abort",
+    // What the TA does after an illegal parameter (ISTERR bit 4), a vertex with no header,
+    // or a reserved parameter type: the parameters after it.
+    "ols_mid_strip", "err_mid_strip", "err_vertex_first", "err_type3", "err_type6", "tv_float_v16", "tv_float_tex_v8",
+    // TA_LIST_CONT with a strip open: it resets the parameter decoding.
+    "lc_strip_open",
+    // An Object List Set into a list whose blocks are off.
+    "ols_list_off",
+    // Sort-DMA: what its parameter error leaves the TA, and how far it goes once stopped.
+    "sd_param_error", "sd_abort",
+    // The console's ISTNRM also has bit 4 (V-blank out) here, in every run: where the
+    // probe is in the frame, which the emulator's run does not match; Sort-DMA is right.
+    "sd_basic",
 ];
 
 /// Cases whose result differs between the console's runs: the tile entries held back

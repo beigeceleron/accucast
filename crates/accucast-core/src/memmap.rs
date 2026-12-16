@@ -321,12 +321,14 @@ impl Dreamcast {
         d
     }
 
-    fn holly32(&self, a: u32) -> u32 {
+    /// A Holly register (`a` its physical address), as stored.
+    pub fn holly32(&self, a: u32) -> u32 {
         let o = (a - HOLLY_BASE) as usize;
         u32::from_le_bytes(self.holly[o..o + 4].try_into().unwrap())
     }
 
-    fn set_holly32(&mut self, a: u32, v: u32) {
+    /// Set a Holly register's stored value (no write's side effects).
+    pub fn set_holly32(&mut self, a: u32, v: u32) {
         let o = (a - HOLLY_BASE) as usize;
         self.holly[o..o + 4].copy_from_slice(&v.to_le_bytes());
     }

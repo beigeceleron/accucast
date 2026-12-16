@@ -215,6 +215,74 @@ fn update_reads(dc: &Dreamcast, ta: &mut Ta) {
     ta.reads_key = (key, end);
 }
 
+/// Sort-DMA's registers (manual §2.6.5.3, §8.4.1).
+const SB_SDSTAW: u32 = 0x005F_6810;
+const SB_SDBAAW: u32 = 0x005F_6814;
+const SB_SDWLT: u32 = 0x005F_6818;
+const SB_SDLAS: u32 = 0x005F_681C;
+const SB_SDST: u32 = 0x005F_6820;
+const SB_SDDIV: u32 = 0x005F_6860;
+/// `ISTNRM` bit 20: Sort-DMA's end; `ISTERR` bit 28: its parameter error (not `ISTNRM`'s,
+/// as §2.6.5.3 has it: `hil/tests/ta_features`, `sd_param_error`).
+const SORT_DMA_END: u32 = 20;
+const SORT_DMA_ERROR: u32 = 28;
+/// Sort-DMA's own times (cycles): from the `SB_SDST` write to its first table read; a
+/// table entry, 32-bit or 16-bit; the first polygon's data, once; finding a polygon's
+/// global parameter; each 32-byte line (the TA may take it later: [`TaClock`]); from its
+/// last step to its end. Fitted to `ta_features`' `sd_*` times on the console, three runs
+/// within 32 cycles of each other: no polygon 189 cycles, one 427-459, 8 linked
+/// 1,337-1,369, 64 8,679-8,719 (131 a polygon of four lines after the first; the TA alone
+/// would take about 67), the parameter error 345; the model 183, 438, 1,355, 8,691, 320.
+/// Three polygons by three table entries took 693 (32-bit) and 793-819 (16-bit), the model
+/// 740 and 854: two of the three follow on in memory, which may cost less (not measured).
+const SD_START: u64 = 96;
+const SD_TABLE: u64 = 10;
+const SD_TABLE16: u64 = 48;
+const SD_FIRST: u64 = 98;
+const SD_LINK: u64 = 51;
+const SD_LINE: u64 = 20;
+const SD_END: u64 = 40;
+/// A link that is no link: the parameter error's last lines.
+const SD_ERROR: u32 = u32::MAX;
+
+/// What Sort-DMA does next ([`SortDma`]).
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+enum SdStep {
+    /// Read the start link table's next entry.
+    Table,
+    /// Find the global parameter of the polygon at this address (in its first 128 bytes).
+    Link(u32),
+    /// Send `left` lines from `at` to the TA, then go by `next` (a link, 1 the End Of List
+    /// code, 2 the End Of DMA code, [`SD_ERROR`]).
+    Lines { at: u32, left: u32, next: u32 },
+    /// Done: its registers and its interrupt (`error`: the parameter error's).
+    End { error: bool },
+}
+
+/// Sort-DMA under way: the TA's polygons read from RAM by a table of start links and
+/// the links in their global parameters' words 6 and 7 (the size in lines, 0 for 256, and
+/// the next link), each sent to the TA's polygon FIFO a line at a time
+/// (`hil/tests/ta_features`, `sd_*`: as the manual's §2.6.5.3 has it). At its end
+/// `SB_SDST` reads 0, `SB_SDDIV` holds the table entries read and `SB_SDSTAW` the table's
+/// 32-byte line after the last entry read (`sd_basic`, `sd_empty`: moved on 32 bytes after
+/// one entry and after three). `SB_SDST` = 0 stops it once the polygon it is sending is
+/// sent, with no interrupt (`sd_abort`: about four polygons had gone, not measured closer).
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
+struct SortDma {
+    /// The cycle of its next step.
+    at: u64,
+    step: SdStep,
+    /// The start link table's next entry, and the last read.
+    table: u32,
+    last: u32,
+    reads: u32,
+    /// `SB_SDST` = 0 was written.
+    stop: bool,
+    /// No polygon's data has been sent yet ([`SD_FIRST`]).
+    #[serde(default)]
+    first: bool,
+}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 pub struct System {
     pub dc: Dreamcast,
@@ -260,6 +328,9 @@ pub struct System {
     /// it, and list inits, on the console.
     #[serde(default)]
     ta_face: [[f32; 4]; 2],
+    /// Sort-DMA under way.
+    #[serde(default)]
+    sd: Option<SortDma>,
 }
 
 /// `ACCUCAST_TA_RECORD=DIR:N,M,...`: the TA's input from list init N (counted from 1) to
@@ -407,7 +478,7 @@ impl System {
     /// Vulkan device the renderer can use (`accucast vk-probe` lists them).
     pub fn new() -> anyhow::Result<Self> {
         let renderer = Worker::new().map_err(|e| anyhow::anyhow!("the PVR renders through Vulkan, and no usable device was found: {e:#}"))?;
-        let mut s = Self { dc: Dreamcast::new(), ta: None, ta_clock: TaClock::default(), bus_s: None, ta_words: 0, renders: 0, render_cycles: 0, render_tiles: 0, renderer, check: u64::MAX, counting: None, last_display: true, yuv: Yuv::default(), list_inits: 0, ta_rec: None, ch2: false, ta_issue: 0, ta_face: [[0.0; 4]; 2] };
+        let mut s = Self { dc: Dreamcast::new(), ta: None, ta_clock: TaClock::default(), bus_s: None, ta_words: 0, renders: 0, render_cycles: 0, render_tiles: 0, renderer, check: u64::MAX, counting: None, last_display: true, yuv: Yuv::default(), list_inits: 0, ta_rec: None, ch2: false, ta_issue: 0, ta_face: [[0.0; 4]; 2], sd: None };
         s.set_reg(r::ID, r::HOLLY_PVR_ID);
         s.set_reg(r::REVISION, 0x11);
         Ok(s)
@@ -489,6 +560,106 @@ impl System {
         self.ta = Some(ta);
         self.raise_ta_errors();
         self.sync_ta_regs();
+    }
+
+    /// `SB_SDST` written: 1 starts Sort-DMA ([`SortDma`]), 0 stops it (it reads 1 until it
+    /// has stopped).
+    fn sort_dma_written(&mut self, v: u32) {
+        match (&mut self.sd, v & 1) {
+            (None, 1) => {
+                let table = self.dc.holly32(SB_SDSTAW);
+                // 0 is taken as 0x0800_0000 (§8.4.1).
+                let table = if table == 0 { 0x0800_0000 } else { table & 0x07FF_FFE0 | 0x0800_0000 };
+                let at = self.dc.now() + SD_START;
+                self.sd = Some(SortDma { at, step: SdStep::Table, table, last: table, reads: 0, stop: false, first: true });
+            }
+            (Some(d), 0) => {
+                d.stop = true;
+                self.dc.set_holly32(SB_SDST, 1);
+            }
+            _ => {}
+        }
+    }
+
+    /// Sort-DMA's steps due by `now`.
+    fn sort_dma(&mut self, now: u64) {
+        while let Some(mut d) = self.sd.take() {
+            if d.at > now {
+                self.sd = Some(d);
+                return;
+            }
+            let link = |s: &Self, e: u32| {
+                let base = match s.dc.holly32(SB_SDBAAW) {
+                    0 => 0x0800_0000,
+                    b => b & 0x07FF_FFE0 | 0x0800_0000,
+                };
+                base.wrapping_add(if s.dc.holly32(SB_SDLAS) & 1 != 0 { e << 5 } else { e })
+            };
+            let after = |s: &Self, next: u32| match next {
+                1 => SdStep::Table,
+                2 => SdStep::End { error: false },
+                SD_ERROR => SdStep::End { error: true },
+                n => SdStep::Link(link(s, n)),
+            };
+            if d.stop && !matches!(d.step, SdStep::Lines { .. } | SdStep::End { .. }) {
+                d.step = SdStep::End { error: false };
+            }
+            match d.step {
+                SdStep::Table => {
+                    let wide = self.dc.holly32(SB_SDWLT) & 1 != 0;
+                    let e = if wide { self.dc.read32(d.table) } else { self.dc.read16(d.table) as u32 };
+                    d.last = d.table;
+                    d.table += if wide { 4 } else { 2 };
+                    d.reads += 1;
+                    d.at += if wide { SD_TABLE } else { SD_TABLE16 };
+                    d.step = match e {
+                        1 => SdStep::Table,
+                        2 => SdStep::End { error: false },
+                        e => SdStep::Link(link(self, e)),
+                    };
+                }
+                SdStep::Link(a) => {
+                    d.at += SD_LINK;
+                    d.step = match (0..4u32).find(|k| matches!(self.dc.read32(a + 32 * k) >> 29, 4 | 5)) {
+                        Some(k) => {
+                            if std::mem::take(&mut d.first) {
+                                d.at += SD_FIRST;
+                            }
+                            let g = a + 32 * k;
+                            let size = self.dc.read32(g + 24) & 0xFF;
+                            SdStep::Lines { at: a, left: if size == 0 { 256 } else { size }, next: self.dc.read32(g + 28) }
+                        }
+                        // No global parameter: the parameter error, once the 128 bytes are
+                        // sent (the console's TA had some of them).
+                        None => SdStep::Lines { at: a, left: 4, next: SD_ERROR },
+                    };
+                }
+                SdStep::Lines { at, left, next } => {
+                    let s = self.ta_clock.ready(d.at);
+                    let line = self.dc.read_line(at);
+                    self.bus_s = Some(s);
+                    self.write_line(0x1000_0000, &line);
+                    d.at = s + SD_LINE;
+                    d.step = if left > 1 { SdStep::Lines { at: at + 32, left: left - 1, next } } else { after(self, next) };
+                }
+                SdStep::End { error } => {
+                    self.dc.set_holly32(SB_SDST, 0);
+                    self.dc.set_holly32(SB_SDDIV, d.reads);
+                    self.dc.set_holly32(SB_SDSTAW, (d.last & !31) + 32);
+                    if d.stop {
+                    } else if error {
+                        self.dc.intc.raise_error(SORT_DMA_ERROR);
+                    } else {
+                        self.dc.intc.raise_normal(SORT_DMA_END);
+                    }
+                    continue;
+                }
+            }
+            if matches!(d.step, SdStep::End { .. }) {
+                d.at += SD_END;
+            }
+            self.sd = Some(d);
+        }
     }
 
     fn sync_ta_regs(&mut self) {
@@ -833,10 +1004,16 @@ impl PhysMem for System {
         if !self.ta_clock.due.is_empty() {
             self.ta_due(now);
         }
+        if self.sd.is_some() {
+            self.sort_dma(now);
+        }
         self.dc.advance(now)
     }
     fn next_event(&self) -> Option<u64> {
-        let own = self.ta_clock.due.front().map_or(self.check, |d| d.0.min(self.check));
+        let mut own = self.ta_clock.due.front().map_or(self.check, |d| d.0.min(self.check));
+        if let Some(d) = &self.sd {
+            own = own.min(d.at);
+        }
         match self.dc.next_event() {
             Some(t) => Some(t.min(own)),
             None => (own != u64::MAX).then_some(own),
@@ -964,6 +1141,8 @@ impl PhysMem for System {
             self.drain_fifo();
         } else if (PVR_BASE..PVR_END).contains(&p) {
             self.pvr_write(p - PVR_BASE, v);
+        } else if p == SB_SDST {
+            self.sort_dma_written(v);
         } else if in_yuv_fifo(p) {
             let t = self.bus_s.take().unwrap_or_else(|| self.dc.now());
             self.drain_yuv(t);
@@ -1217,6 +1396,120 @@ mod tests {
         let vram = &s.dc.vram;
         assert_eq!((vram.read32_32(0x0010_0000), vram.read32_32(0x0010_0004)), (0x8020_0000, 0xF000_0000));
         assert_eq!((vram.read32_32(0x0010_0100), vram.read32_32(0x0010_0120)), (0xF000_0000, 0x8020_000F));
+    }
+
+    /// A system with the TA set up (opaque blocks of 8 words, 4 x 2 tiles) and Sort-DMA's
+    /// table at 0x0CD4_0000, its polygons from 0x0CD0_0000: `chain` triangles in tile 0,
+    /// 160 bytes apart, each linking the next, the last with an End Of List after it and
+    /// the End Of DMA code. `wide`: 32-bit table entries, else 16-bit with links over 32.
+    fn sort_dma_system(chain: u32, wide: bool) -> Option<System> {
+        let Ok(mut s) = System::new() else {
+            eprintln!("no Vulkan device: skipped");
+            return None;
+        };
+        s.write32(PVR_BASE + r::TA_OL_BASE, 0x0010_0000);
+        s.write32(PVR_BASE + r::TA_NEXT_OPB_INIT, 0x0011_0000);
+        s.write32(PVR_BASE + r::TA_OL_LIMIT, 0x0020_0000);
+        s.write32(PVR_BASE + r::TA_ISP_LIMIT, 0x0010_0000);
+        s.write32(PVR_BASE + r::TA_ALLOC_CTRL, 1);
+        s.write32(PVR_BASE + r::TA_GLOB_TILE_CLIP, 0x0001_0003);
+        s.write32(PVR_BASE + r::TA_LIST_INIT, 0x8000_0000);
+        let link = |a: u32| if wide { a } else { a / 32 };
+        for i in 0..chain {
+            let a = 0x0CD0_0000 + 160 * i;
+            let last = i + 1 == chain;
+            let mut w = vec![0x808C_0002u32, 0xE000_0000, 0, 0, 0, 0, if last { 5 } else { 4 }, if last { 2 } else { link(160 * (i + 1)) }];
+            for k in 0..3u32 {
+                let (dx, dy) = [(0.0, 0.0), (16.0, 0.0), (0.0, 16.0)][k as usize];
+                w.extend([0xE000_0000 | (k == 2) as u32 * (1 << 28), (4.0f32 + dx).to_bits(), (4.0f32 + dy).to_bits(), 1f32.to_bits(), 0, 0, 0xFF00_0000 + k, 0]);
+            }
+            if last {
+                w.extend([0; 8]);
+            }
+            for (j, v) in w.into_iter().enumerate() {
+                s.write32(a + 4 * j as u32, v);
+            }
+        }
+        if wide {
+            s.write32(0x0CD4_0000, 0);
+        } else {
+            s.write16(0x0CD4_0000, 0);
+        }
+        s.write32(SB_SDSTAW, 0x0CD4_0000);
+        s.write32(SB_SDBAAW, 0x0CD0_0000);
+        s.write32(SB_SDWLT, wide as u32);
+        s.write32(SB_SDLAS, !wide as u32);
+        Some(s)
+    }
+
+    /// Sort-DMA sends its chain to the TA and ends with `ISTNRM` bit 20, `SB_SDST` 0,
+    /// `SB_SDDIV` the table entries read and `SB_SDSTAW` the table's next line
+    /// (`hil/tests/ta_features`, `sd_chain_8`, `sd_16_shift`).
+    #[test]
+    fn sort_dma_sends_its_chain_to_the_ta() {
+        for wide in [true, false] {
+            let Some(mut s) = sort_dma_system(8, wide) else { return };
+            s.write32(SB_SDST, 1);
+            assert!(s.next_event().is_some_and(|t| t <= SD_START), "its first step is an event");
+            let end = if wide { 1_312 } else { 1_350 };
+            s.advance(end - 1);
+            assert_eq!((s.read32(SB_SDST), s.read32(0x005F_6900) >> SORT_DMA_END & 1), (1, 0), "under way");
+            s.advance(end);
+            assert_eq!(s.read32(0x005F_6900) >> SORT_DMA_END & 1, 1, "ended at {end}");
+            assert_eq!((s.read32(SB_SDST), s.read32(SB_SDDIV), s.read32(SB_SDSTAW)), (0, 1, 0x0CD4_0020));
+            assert_eq!(s.read32(PVR_BASE + r::TA_ISP_CURRENT), 8 * 60, "eight records");
+            s.advance(end + 5_000);
+            assert_eq!(s.read32(0x005F_6900) >> 7 & 1, 1, "the End Of List, once the TA is done");
+        }
+    }
+
+    /// A size of 0 is 256 lines (manual §2.6.5.3: 8,192 bytes), not measured on the console.
+    #[test]
+    fn a_sort_dma_size_of_0_is_256_lines() {
+        let Some(mut s) = sort_dma_system(1, true) else { return };
+        s.write32(0x0CD0_0018, 0);
+        s.write32(SB_SDST, 1);
+        // Start, table entry, first data, the global parameter, 256 lines (the zeros after
+        // the triangle are End Of List parameters to the TA, whose FIFO holds the rest
+        // back: later still), the end.
+        s.advance(96 + 10 + 98 + 51 + 256 * 20 + 40 - 1);
+        assert_eq!(s.read32(SB_SDST), 1);
+        let mut t = 0;
+        while s.read32(SB_SDST) != 0 {
+            t += 100;
+            s.advance(t);
+        }
+        // The TA's FIFO held it back: 256 lines alone would have ended by 5,500.
+        assert!(t > 20_000, "ended at {t}");
+    }
+
+    /// No global parameter in a polygon's first 128 bytes: `ISTERR` bit 28 and no end bit
+    /// (`hil/tests/ta_features`, `sd_param_error`).
+    #[test]
+    fn sort_dma_without_a_global_parameter_is_its_parameter_error() {
+        let Some(mut s) = sort_dma_system(1, true) else { return };
+        for i in 0..8 {
+            s.write32(0x0CD0_0000 + 4 * i, 0xE000_0000 * (i % 8 == 0) as u32);
+        }
+        s.write32(SB_SDST, 1);
+        s.advance(10_000);
+        assert_eq!(s.read32(0x005F_6908) >> SORT_DMA_ERROR & 1, 1);
+        assert_eq!((s.read32(0x005F_6900) >> SORT_DMA_END & 1, s.read32(SB_SDST)), (0, 0));
+    }
+
+    /// `SB_SDST` = 0 stops it once the polygon it is sending is sent, with no end bit; it
+    /// reads 1 until then (`hil/tests/ta_features`, `sd_abort`).
+    #[test]
+    fn sort_dma_stops_when_told() {
+        let Some(mut s) = sort_dma_system(8, true) else { return };
+        s.write32(SB_SDST, 1);
+        s.advance(300);
+        s.write32(SB_SDST, 0);
+        assert_eq!(s.read32(SB_SDST), 1, "not stopped yet");
+        s.advance(10_000);
+        assert_eq!((s.read32(SB_SDST), s.read32(0x005F_6900) >> SORT_DMA_END & 1), (0, 0));
+        let isp = s.read32(PVR_BASE + r::TA_ISP_CURRENT);
+        assert!(isp > 0 && isp < 8 * 60, "stopped part way: {isp}");
     }
 
     #[test]

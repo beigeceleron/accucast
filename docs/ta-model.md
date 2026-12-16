@@ -31,9 +31,10 @@ the CPU (KOS) from the OPB layout formulas, not by the TA.
 Floating-point and intensity colour are converted to packed ARGB (below), with two
 volumes too (see "Two volumes with intensity colour" at the end). Not yet: `TA_LIST_CONT`
 with a strip open, what follows an illegal parameter, an Object List Set into a list whose
-blocks are off (`ols_list_off`), Sort-DMA. Object List Set, the lists after their End Of
-List and the tile entries held back are modelled as "The less used inputs on the console"
-has them; HOLLY1 does not apply to the console's HOLLY2. Modelled
+blocks are off (`ols_list_off`). Object List Set, the lists after their End Of List, the
+tile entries held back and Sort-DMA are modelled as "The less used inputs on the console"
+has them (`crates/accucast-hil/tests/ta_features.rs` holds the model to the console's
+records case by case); HOLLY1 does not apply to the console's HOLLY2. Modelled
 but not measured on the console: a `TA_OL_LIMIT` off a block boundary (taken as a block
 that would end past it) and the `TA_ALLOC_CTRL` down mode (taken as the mirror of the
 ascending one). Running out of parameter memory at `TA_ISP_LIMIT` is modelled as
@@ -917,7 +918,9 @@ Illegal parameters (`ISTERR` bit 4)
 - A vertex with no header since the init raises nothing but swallows the End Of List;
   reserved parameter types 3 and 6 raise nothing and everything after them is dropped.
 
-Sort-DMA (`sd_*` cases; not in the model at all: `SB_SDST` and the rest are plain storage)
+Sort-DMA (`sd_*` cases; modelled: `accucast-pvr::system`'s `SortDma`, its times fitted to
+these and two more runs, `hil/hw/ta_features_run7.txt`, `_run8.txt`, within 32 cycles of
+each other; how far it goes once stopped is not)
 - The chain runs as the manual's §2.6.5.3 has it: start links from the table at
   `SB_SDSTAW` (16-bit or 32-bit by `SB_SDWLT`, links times 32 with `SB_SDLAS`), each
   polygon's global parameter found within its first 128 bytes (a User Tile Clip before it
