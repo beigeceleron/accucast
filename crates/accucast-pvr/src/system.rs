@@ -256,6 +256,10 @@ pub struct System {
     /// The cycle the last line for the TA's FIFO was sent, before any wait for room.
     #[serde(skip)]
     ta_issue: u64,
+    /// The TA's face colours ([`Ta::face`]) while it is reset (`SOFTRESET`): they outlive
+    /// it, and list inits, on the console.
+    #[serde(default)]
+    ta_face: [[f32; 4]; 2],
 }
 
 /// `ACCUCAST_TA_RECORD=DIR:N,M,...`: the TA's input from list init N (counted from 1) to
@@ -403,7 +407,7 @@ impl System {
     /// Vulkan device the renderer can use (`accucast vk-probe` lists them).
     pub fn new() -> anyhow::Result<Self> {
         let renderer = Worker::new().map_err(|e| anyhow::anyhow!("the PVR renders through Vulkan, and no usable device was found: {e:#}"))?;
-        let mut s = Self { dc: Dreamcast::new(), ta: None, ta_clock: TaClock::default(), bus_s: None, ta_words: 0, renders: 0, render_cycles: 0, render_tiles: 0, renderer, check: u64::MAX, counting: None, last_display: true, yuv: Yuv::default(), list_inits: 0, ta_rec: None, ch2: false, ta_issue: 0 };
+        let mut s = Self { dc: Dreamcast::new(), ta: None, ta_clock: TaClock::default(), bus_s: None, ta_words: 0, renders: 0, render_cycles: 0, render_tiles: 0, renderer, check: u64::MAX, counting: None, last_display: true, yuv: Yuv::default(), list_inits: 0, ta_rec: None, ch2: false, ta_issue: 0, ta_face: [[0.0; 4]; 2] };
         s.set_reg(r::ID, r::HOLLY_PVR_ID);
         s.set_reg(r::REVISION, 0x11);
         Ok(s)
@@ -477,7 +481,9 @@ impl System {
         if let Some(old) = self.ta.as_mut() {
             ta.bursts = std::mem::take(&mut old.bursts);
             ta.reads_key = old.reads_key;
+            self.ta_face = old.face;
         }
+        ta.face = self.ta_face;
         ta.list_init(&mut self.dc.vram);
         self.dc.ta_poly.clear();
         self.ta = Some(ta);
@@ -786,7 +792,9 @@ impl System {
                 self.raise_ta_errors();
             }
             r::SOFTRESET if v & 1 != 0 => {
-                self.ta = None;
+                if let Some(old) = self.ta.take() {
+                    self.ta_face = old.face;
+                }
                 self.dc.ta_poly.clear();
                 // The YUV converter too: its part block, position and count.
                 self.yuv = Yuv::default();
@@ -1133,6 +1141,26 @@ mod tests {
         s.read32(0x0470_0000);
         assert_eq!(s.read_held(), pd::slow::VRAM_READ[1].cpu);
         assert_eq!(s.read_held(), 0, "taken");
+    }
+
+    /// The TA's face colours outlive a `SOFTRESET` and the list init after it
+    /// (`hil/tests/ta_features`, `tv_float_v8`).
+    #[test]
+    fn the_face_colours_outlive_a_ta_reset() {
+        let Ok(mut s) = System::new() else { return eprintln!("no Vulkan device: skipped") };
+        s.write32(PVR_BASE + r::TA_ALLOC_CTRL, 1);
+        s.write32(PVR_BASE + r::TA_LIST_INIT, 0x8000_0000);
+        // An intensity mode 1 header with Offset, 64 bytes: face colours in words 8..16.
+        let mut h = vec![0x8080_0026u32, 0xE000_0000, 0, 0, 0, 0, 0, 0];
+        h.extend([1.0f32, 0.2, 0.6, 0.8, 0.5, 0.9, 0.3, 0.1].map(f32::to_bits));
+        for w in h {
+            s.write32(0x1000_0000, w);
+        }
+        s.read32(PVR_BASE + r::TA_ISP_CURRENT);
+        s.write32(PVR_BASE + r::SOFTRESET, 1);
+        s.write32(PVR_BASE + r::SOFTRESET, 0);
+        s.write32(PVR_BASE + r::TA_LIST_INIT, 0x8000_0000);
+        assert_eq!(s.ta.as_ref().unwrap().face, [[1.0, 0.2, 0.6, 0.8], [0.5, 0.9, 0.3, 0.1]]);
     }
 
     #[test]

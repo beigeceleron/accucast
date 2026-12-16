@@ -8,7 +8,9 @@
 //! `accucast-hil`'s `tareplay` example):
 //! - control parameters: end of list, user tile clip;
 //! - polygon global parameters (packed colour; floating-point and intensity colour,
-//!   converted to packed, with one volume; two volumes with packed colour), sprites
+//!   converted to packed; two volumes, floating colour with them taken as intensity mode
+//!   2; the face colours kept as the console keeps them, [`Ta::face`]; a polygon without
+//!   texture stores its texture control words as 0: `hil/tests/ta_features`), sprites
 //!   and modifier volumes; vertex parameters, strip partitioning by `Strip_Len`,
 //!   odd-triangle reordering in one-triangle partitions;
 //! - tile division by truncated bounding box, global and user tile clip;
@@ -48,8 +50,7 @@
 //!   reaches the tiles not yet registered (`hil/tests/ta_clip_time`). Without
 //!   ([`Ta::feed`]) every object is registered at once.
 //!
-//! Not yet: the Object List Set parameter and two volumes with floating-point or
-//! intensity colour (both counted in [`Ta::ignored`]), list continuation
+//! Not yet: the Object List Set parameter (counted in [`Ta::ignored`]), list continuation
 //! (`TA_LIST_CONT`), the HOLLY1 OPB mode, Sort-DMA words. The YUV converter is not the
 //! TA's here but the system's (`system::Yuv`).
 
@@ -169,13 +170,9 @@ struct Header {
     volume: bool,
     shadow: bool,
     col_type: u32,
-    /// Face colour for intensity mode, as ARGB floats (volume 0, volume 1).
-    face: [[f32; 4]; 2],
-    face_offset: [f32; 4],
-    /// `face[0]` and `face_offset` as channels (`channel`), which is all a vertex's
+    /// The face colours ([`Ta::face`]) as channels (`channel`), which is all a vertex's
     /// intensity needs of them: converted once per header, not per vertex.
-    face_ch: [u32; 4],
-    face_offset_ch: [u32; 4],
+    face_ch: [[u32; 4]; 2],
     skip: u32,
 }
 
@@ -526,6 +523,13 @@ pub struct Ta {
     started_id: u32,
     #[serde(default)]
     started_before: u64,
+    /// The two face colours of intensity mode (ARGB floats), as an intensity mode 1 header
+    /// sets them: the first for one volume's base colour, the second for its offset colour;
+    /// with two volumes, each volume's for its base and offset. Mode 2 headers use them as
+    /// they are, whatever headers came between; they outlive `TA_LIST_INIT` and `SOFTRESET`
+    /// (`hil/tests/ta_features`, `tv_float_v8`), which `crate::system` sees to.
+    #[serde(default)]
+    pub face: [[f32; 4]; 2],
 }
 
 fn no_row() -> u32 {
@@ -659,6 +663,7 @@ impl Ta {
             part_id: 0,
             started_id: 0,
             started_before: 0,
+            face: [[0.0; 4]; 2],
             pending: Vec::new(),
             ignored: 0,
             list_done: Vec::new(),
@@ -1338,11 +1343,14 @@ impl Ta {
             h.sprite_colours = [p[4], p[5]];
             h.volume = false;
         }
-        h.words = [isp, p[2], p[3], 0, 0];
+        // The texture control words are stored as 0 in a polygon without texture
+        // (`hil/tests/ta_features`, `tv_packed`, `sd_words`; KallistiOS sends 0 there).
+        let tcw = |w: u32| if h.texture { w } else { 0 };
+        h.words = [isp, p[2], tcw(p[3]), 0, 0];
         h.nwords = 3;
         if h.volume {
             h.words[3] = p[4];
-            h.words[4] = p[5];
+            h.words[4] = tcw(p[5]);
             h.nwords = 5;
         }
         h.skip = match (h.texture, h.offset, h.uv16) {
@@ -1352,27 +1360,21 @@ impl Ta {
             (true, true, false) => 4,
             (true, true, true) => 3,
         };
+        let fc = |o: usize| [f(p[o]), f(p[o + 1]), f(p[o + 2]), f(p[o + 3])];
         if kind == Kind::Sprite {
         } else if h.col_type == 2 && p.len() >= 16 {
-            let fc = |o: usize| [f(p[o]), f(p[o + 1]), f(p[o + 2]), f(p[o + 3])];
-            if h.volume {
-                h.face = [fc(8), fc(12)];
-            } else {
-                h.face[0] = fc(8);
-                if h.offset {
-                    h.face_offset = fc(12);
-                }
-            }
+            // Polygon types 2 and 4: the face colours in words 8..16.
+            self.face = [fc(8), fc(12)];
         } else if h.col_type == 2 {
-            // Polygon type 1: face colour in words 4..8.
-            h.face[0] = [f(p[4]), f(p[5]), f(p[6]), f(p[7])];
-        } else if h.col_type == 3 {
-            h.face = self.hdr.face;
-            h.face_offset = self.hdr.face_offset;
+            // Polygon type 1: the first face colour in words 4..8.
+            self.face[0] = fc(4);
+        } else if h.col_type == 1 && h.volume {
+            // Floating colour with two volumes has no format of its own: the console takes
+            // it as intensity mode 2 (`ta_features`, `tv_float_v8`, `tv_float_tex_v16`).
+            h.col_type = 3;
         }
         if h.col_type >= 2 {
-            h.face_ch = h.face[0].map(channel);
-            h.face_offset_ch = h.face_offset.map(channel);
+            h.face_ch = self.face.map(|c| c.map(channel));
         }
         self.hdr = h;
         self.drop_strip();
@@ -1405,12 +1407,9 @@ impl Ta {
     /// Pack a polygon vertex parameter into the words the ISP/TSP parameter
     /// record holds for it, at the end of `verts`: x, y, z, then per volume the UV
     /// (one word for 16-bit, two for 32-bit), the base colour, and the offset
-    /// colour when the polygon has one. Only packed colour is converted so far.
+    /// colour when the polygon has one, as the TA stores them: packed ARGB.
     fn store_vertex(&mut self, p: &[u32]) {
         let h = &self.hdr;
-        if h.col_type != 0 && h.volume {
-            self.ignored += 1;
-        }
         // Written where they are kept: room for the most a vertex has, and the words
         // it does not use dropped at the end.
         let at = self.verts.len();
@@ -1428,7 +1427,7 @@ impl Ta {
                 (0, _) => p[6],
                 (1, false) => pack_float(&p[4..8]),
                 (1, true) => pack_float(&p[8..12]),
-                (_, _) => intensity(h.face_ch, f(p[6])),
+                (_, _) => intensity(h.face_ch[0], f(p[6])),
             };
             if h.texture {
                 push(p[4]);
@@ -1440,24 +1439,30 @@ impl Ta {
                     push(match h.col_type {
                         0 => p[7],
                         1 => pack_float(&p[12..16]),
-                        _ => intensity(h.face_offset_ch, f(p[7])),
+                        _ => intensity(h.face_ch[1], f(p[7])),
                     });
                 }
             } else {
                 push(base);
             }
         } else if h.texture {
+            // Each volume's UV, base and offset colour; with intensity, the volume's face
+            // colour times each of its intensities (`ta_features`, `tv_int_tex`).
             for vol in 0..2 {
                 let b = vol * 4;
+                let col = |w: u32| if h.col_type >= 2 { intensity(h.face_ch[vol], f(w)) } else { w };
                 push(p[4 + b]);
                 if !h.uv16 {
                     push(p[5 + b]);
                 }
-                push(p[6 + b]);
+                push(col(p[6 + b]));
                 if h.offset {
-                    push(p[7 + b]);
+                    push(col(p[7 + b]));
                 }
             }
+        } else if h.col_type >= 2 {
+            push(intensity(h.face_ch[0], f(p[4])));
+            push(intensity(h.face_ch[1], f(p[5])));
         } else {
             push(p[4]);
             push(p[5]);
@@ -2007,5 +2012,90 @@ mod tests {
         assert_eq!(before, after);
         assert_eq!(t.isp_cur, 0x1000);
     }
-}
 
+    /// A header for two-volume polygons (polygon type 3, or type 4 with intensity: 16
+    /// words) with the face colours of `hil/tests/ta_features`: (1.0, 0.2, 0.6, 0.8) and
+    /// (0.5, 0.9, 0.3, 0.1).
+    fn two_volume_header(obj: u32, col: u32) -> Vec<u32> {
+        let mut h = vec![4 << 29 | 1 << 23 | 3 << 18 | 0xC2 | obj | col << 4, 0xE000_0000, 0x2080_001B, 0x0D00_0800, 0x2080_001B, 0x0D00_0900, 0, 0];
+        if col == 2 {
+            h.extend([1.0f32, 0.2, 0.6, 0.8, 0.5, 0.9, 0.3, 0.1].map(f32::to_bits));
+        }
+        h
+    }
+
+    /// An untextured two-volume vertex (type 9 or 10) in tile 0.
+    fn two_volume_vertex(last: bool, a: u32, b: u32) -> [u32; 8] {
+        [7 << 29 | (last as u32) << 28, 4f32.to_bits(), 4f32.to_bits(), 1f32.to_bits(), a, b, 0, 0]
+    }
+
+    #[test]
+    fn untextured_polygons_store_their_texture_words_as_zero() {
+        // hil/tests/ta_features, tv_packed and sd_words on the console.
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        let mut p = two_volume_header(0, 0);
+        for k in 0..3 {
+            p.extend(two_volume_vertex(k == 2, 0xFF10_2030, 0x8040_5060));
+        }
+        t.feed(&mut vram, &p);
+        let words: Vec<u32> = (0..5).map(|i| vram.read32_32(0x1000 + 4 * i)).collect();
+        assert_eq!(words, [0xE0A0_0000, 0x2080_001B, 0, 0x2080_001B, 0], "a packed two-volume record's words");
+        // Textured, they stay.
+        let mut t = ta(&mut vram);
+        let mut p = two_volume_header(8, 0);
+        for k in 0..3 {
+            p.extend(two_volume_vertex(k == 2, 0, 0));
+            p.extend([0; 8]);
+        }
+        t.feed(&mut vram, &p);
+        assert_eq!((vram.read32_32(0x1008), vram.read32_32(0x1010)), (0x0D00_0800, 0x0D00_0900));
+    }
+
+    #[test]
+    fn two_volume_intensity_takes_each_volumes_face_colour() {
+        // hil/tests/ta_features, tv_int: intensities 0.5 and 0.25 of the two face colours.
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        let mut p = two_volume_header(0, 2);
+        for k in 0..3 {
+            p.extend(two_volume_vertex(k == 2, 0.5f32.to_bits(), 0.25f32.to_bits()));
+        }
+        t.feed(&mut vram, &p);
+        assert_eq!((vram.read32_32(0x1014 + 12), vram.read32_32(0x1014 + 16)), (0xFF19_4C65, 0x7F39_1206));
+        // Textured with offset (type 13): base and offset colours of each volume from its
+        // own face colour (tv_int_tex: 0.5 and 0.75, then 0.25 and 1.0).
+        let mut t = ta(&mut vram);
+        let mut p = two_volume_header(8 | 4, 2);
+        for k in 0..3 {
+            let i = |x: f32| x.to_bits();
+            p.extend([7 << 29 | (k == 2) as u32 * (1 << 28), 4f32.to_bits(), 4f32.to_bits(), 1f32.to_bits(), 0x3E00_0000, 0x3F00_0000, i(0.5), i(0.75)]);
+            p.extend([0x3E10_0000, 0x3F10_0000, i(0.25), i(1.0), 0, 0, 0, 0]);
+        }
+        t.feed(&mut vram, &p);
+        let v0: Vec<u32> = (0..8).map(|i| vram.read32_32(0x1014 + 12 + 4 * i)).collect();
+        assert_eq!(v0, [0x3E00_0000, 0x3F00_0000, 0xFF19_4C65, 0xFF25_7298, 0x3E10_0000, 0x3F10_0000, 0x7F39_1206, 0x7FE5_4B18]);
+    }
+
+    #[test]
+    fn floating_colour_with_two_volumes_is_intensity_mode_two() {
+        // hil/tests/ta_features, tv_float_v8: the face colours kept from an intensity mode 1
+        // header, through a packed one, and the vertex's first two words as intensities
+        // (0.0625 and 0.125).
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        let mut p = two_volume_header(0, 2);
+        for k in 0..3 {
+            p.extend(two_volume_vertex(k == 2, 0, 0));
+        }
+        p.extend(tri(0, 0, [(4.0, 4.0), (20.0, 4.0), (4.0, 20.0)]));
+        p.extend(two_volume_header(0, 1));
+        for k in 0..3 {
+            p.extend(two_volume_vertex(k == 2, 0.0625f32.to_bits(), 0.125f32.to_bits()));
+        }
+        t.feed(&mut vram, &p);
+        let rec = 0x1000 + 4 * (20 + 15);
+        assert_eq!((vram.read32_32(rec + 20 + 12), vram.read32_32(rec + 20 + 16)), (0xFF03_090C, 0x7F1C_0903));
+        assert_eq!(t.face[1], [0.5, 0.9, 0.3, 0.1]);
+    }
+}

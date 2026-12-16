@@ -28,10 +28,9 @@ the CPU (KOS) from the OPB layout formulas, not by the TA.
   tiles; the volume's last triangle (ISP volume instruction non-zero) is
   registered in every tile of the union of all the volume's boxes.
 
-Floating-point and intensity colour are converted to packed ARGB (below),
-except with two volumes (counted in `Ta::ignored`; see "Two volumes with intensity
-colour" at the end). Not yet: Object List Set (also
-counted there; see "Object List Set" at the end), list continuation (`TA_LIST_CONT`), HOLLY1, Sort-DMA words. Modelled
+Floating-point and intensity colour are converted to packed ARGB (below), with two
+volumes too (see "Two volumes with intensity colour" at the end). Not yet: Object List
+Set (counted in `Ta::ignored`; see "Object List Set" at the end), list continuation (`TA_LIST_CONT`), HOLLY1, Sort-DMA words. Modelled
 but not measured on the console: a `TA_OL_LIMIT` off a block boundary (taken as a block
 that would end past it) and the `TA_ALLOC_CTRL` down mode (taken as the mirror of the
 ascending one). Running out of parameter memory at `TA_ISP_LIMIT` is modelled as
@@ -822,7 +821,10 @@ probe (as `ta_ol_addr`, `ta_limits`) would need to settle:
 The console's answers to the TA questions are in "The less used inputs on the console"
 below.
 
-## Two volumes with intensity colour (not modelled; looked into 2026-12-15)
+## Two volumes with intensity colour (looked into 2026-12-15, modelled since)
+
+Modelled as "The less used inputs on the console" below has it; what follows is what
+was known before.
 
 Packed colour with two volumes (vertex types 9, 11, 12) is modelled and matches the
 console's parameter buffers word for word (the `modvol_*` fixtures). With intensity
@@ -864,7 +866,7 @@ Object List Set
 - A list whose block size is 0 (`TA_ALLOC_CTRL`) still takes it, at the start of the next
   list's blocks (`ols_list_off`).
 
-Two volumes
+Two volumes (modelled: `ta.rs`, `Ta::face`; the `tv_*` and `sd_words` cases match)
 - Intensity colour (types 10, 13, 14): each volume's base and offset colours are its own
   face colour times the vertex's intensities, as `intensity()` does for one volume.
 - Floating colour with two volumes is taken as intensity mode 2: a 32-byte header,
