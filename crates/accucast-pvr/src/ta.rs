@@ -62,7 +62,7 @@
 //! - what the TA takes of its input after a reserved parameter type or an illegal parameter
 //!   ([`Input`]), strips of fewer than three vertices, lists whose blocks are off.
 //!
-//! Not yet (docs/ta-model.md, "The TA's input, step by step"): what a vertex with no header
+//! Left unmodelled on purpose (docs/ta-model.md, "The TA's input, step by step"): what a vertex with no header
 //! (after `SOFTRESET` or `TA_LIST_CONT`) is stored as; the race that decides whether a set
 //! or a user clip in the middle of a strip is an illegal parameter. The console's chip is HOLLY2, so the
 //! manual's HOLLY1 OPB mode does not apply; Sort-DMA is not the TA's but the system's.

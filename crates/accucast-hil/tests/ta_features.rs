@@ -19,7 +19,8 @@ use accucast_pvr::system::System;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-/// Cases the model does not do yet.
+/// Cases the model does not do: left so on purpose (docs/ta-model.md, "The TA's input, step
+/// by step"), a TA race and its internal buffers, not rules.
 const NOT_MODELLED: &[&str] = &[
     // A vertex with no header since a SOFTRESET or a TA_LIST_CONT (which resets the header
     // state as SOFTRESET does): the console stores what look like its internal buffers

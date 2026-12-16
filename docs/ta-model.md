@@ -962,7 +962,11 @@ Modelled (`ta.rs`'s `Input`, `Ta::illegal`, `Ta::vertex_half`, `Ta::block_words`
   so after 0 or 2 reads of `SB_SDST` no table entry is read, after 5 to 80 reads 1, 2, 4, 8
   and 16 polygons go (`sd_stop_*`; `system::SD_START` and on).
 
-Not modelled:
+Not modelled, and left so on purpose (decided 2026-12-16): no program we run does either,
+and modelling them would mean mapping the TA's internal timing and buffers, not a rule
+(sweeps of the gap between a strip's vertex and the control parameter for the race, many
+marker cases for the buffers). The 13 cases stay in `tests/ta_features.rs`'s
+`NOT_MODELLED`, which fails if one of them ever starts to match.
 - The race. Sent right behind its strip's vertices (in one DMA), a set or a user clip in
   the middle of the strip is an illegal parameter; sent by itself 300 us later it is none:
   a clip changes nothing, a set is lost and the vertex before it is stored twice (`st_set`,
