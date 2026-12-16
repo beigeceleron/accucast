@@ -6,12 +6,13 @@
 //! Dear ImGui and its built-in font (ProggyClean) are MIT; the bindings are MIT or Apache-2.0
 //! (notices in `NOTICE`).
 
-use super::gamepad::{self, Choice};
+use super::assign::{Inputs, PadId, Want};
+use super::gamepad;
 use super::keys;
 use super::menu::{AUTO, Action, Form, Menu, Side, Target, VMUS};
 use super::session::State;
 use crate::encoders::{AudioCodec, Codec, Quality};
-use crate::options::{CORES, DRIVES, Options, VIDEO_MODES};
+use crate::options::{CORES, DRIVES, Options, PORTS, VIDEO_MODES, letter};
 use imgui::{Condition, DrawCmd, DrawCmdParams, DrawVert, Key, MouseButton};
 use sdl3::event::{Event, WindowEvent};
 use sdl3::keyboard::{Mod, Scancode};
@@ -48,11 +49,14 @@ pub struct View<'a> {
     pub state: &'a State,
     /// What the console was last booted with.
     pub running: Option<&'a Options>,
-    /// The gamepads plugged in: SDL's id and name.
-    pub gamepads: &'a [(u32, String)],
-    pub gamepad: Choice<u32>,
-    /// The gamepad driving port A now.
-    pub driving: Option<u32>,
+    /// The gamepads plugged in: as the settings name them, and what they call themselves.
+    pub gamepads: &'a [(PadId, String)],
+    /// What drives each port's controller, as chosen.
+    pub inputs: &'a Inputs,
+    /// The gamepad driving each port now.
+    pub driving: [Option<PadId>; PORTS],
+    /// Each port's pad has something pressed or pushed now.
+    pub pressed: [bool; PORTS],
     pub fullscreen: bool,
     /// The controllers' input is being written down as a script.
     pub recording: bool,
@@ -60,8 +64,6 @@ pub struct View<'a> {
     pub encoders: Option<&'a Result<Vec<String>, String>>,
     /// The windows open beside this one.
     pub sides: &'a [Side],
-    /// The gamepad drives the controller while another program has the focus.
-    pub background: bool,
 }
 
 /// Dear ImGui's state for one window. Each window has its own; Dear ImGui works on one
@@ -245,6 +247,8 @@ fn key(sc: Scancode) -> Option<Key> {
 }
 
 const RED: [f32; 4] = [1.0, 0.45, 0.4, 1.0];
+const GREEN: [f32; 4] = [0.35, 0.9, 0.45, 1.0];
+const GREY: [f32; 4] = [0.55, 0.55, 0.55, 1.0];
 
 /// The menu bar and whichever of its windows are open.
 fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>) {
@@ -327,25 +331,9 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
                 }
             }
         });
-        ui.menu("Controller", || {
-            ui.text_disabled("Port A: the keyboard, and");
-            let mut pick = |label: &str, c: Choice<u32>| {
-                if ui.menu_item_config(label).selected(view.gamepad == c).build() {
-                    actions.push(Action::Gamepad(c));
-                }
-            };
-            pick("the first gamepad plugged in", Choice::First);
-            pick("no gamepad", Choice::None);
-            for (id, name) in view.gamepads {
-                let driving = if view.driving == Some(*id) { " (driving port A)" } else { "" };
-                pick(&format!("{name}{driving}##{id}"), Choice::This(*id));
-            }
-            if view.gamepads.is_empty() {
-                ui.text_disabled("(no gamepad is plugged in)");
-            }
-            ui.separator();
-            if ui.menu_item_config("Gamepad works while another program has the focus").selected(view.background).build() {
-                actions.push(Action::Background(!view.background));
+        ui.menu("Controllers", || {
+            if ui.menu_item("Controllers...") {
+                menu.controllers = true;
             }
             if ui.menu_item("Key and gamepad mapping...") {
                 menu.mapping = true;
@@ -373,6 +361,9 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
     if menu.settings {
         settings(ui, menu, view, actions);
     }
+    if menu.controllers {
+        controllers(ui, menu, view, actions);
+    }
     if menu.mapping {
         let mut open = true;
         ui.window("Key and gamepad mapping").opened(&mut open).always_auto_resize(true).position([40.0, 60.0], Condition::Appearing).build(|| {
@@ -392,10 +383,179 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
     }
 }
 
+/// How the form differs from the running console's settings, and the button that boots
+/// with it: the foot of the settings window and of the Controllers window.
+fn boot_row(ui: &imgui::Ui, form: &mut Form, message: &mut Option<String>, view: &View, actions: &mut Vec<Action>) {
+    let pending = form.pending(view.running);
+    match &pending {
+        Err(e) => ui.text_colored(RED, e),
+        Ok(_) if view.running.is_none() => ui.text_disabled("No console is running."),
+        Ok(c) if c.is_empty() => ui.text_disabled("Same as the console's."),
+        Ok(c) => ui.text(format!("Changed: {}.", c.join(", "))),
+    }
+    let label = if view.running.is_some() { "Restart the console with these" } else { "Boot" };
+    ui.disabled(pending.is_err(), || {
+        if ui.button(label)
+            && let Ok(o) = form.options()
+        {
+            *message = None;
+            actions.push(Action::Boot(o));
+        }
+    });
+    if let Some(r) = view.running {
+        ui.same_line();
+        if ui.button("Revert to the console's") {
+            *form = Form::from(r);
+        }
+    }
+}
+
+/// What the form plugs into the ports, in a line: `A (VMU), C`, or `none`.
+pub fn plugged(form: &Form) -> String {
+    let ports: Vec<String> = form.ports.iter().enumerate().filter(|(_, p)| p.pad).map(|(i, p)| format!("{}{}", letter(i), if p.vmu != 0 { " (VMU)" } else { "" })).collect();
+    if ports.is_empty() { "none".into() } else { ports.join(", ") }
+}
+
+/// The choices of gamepad for `port`, each with its label: whichever is free (saying which
+/// that is now), none, each gamepad plugged in (saying whose it is, if another port's),
+/// and the port's own named one if it is not plugged in.
+pub fn gamepad_choices(port: usize, view: &View) -> Vec<(String, Want, String)> {
+    let name_of = |id: &PadId| view.gamepads.iter().find(|(p, _)| p == id).map(|(_, n)| n.as_str());
+    let auto = match (&view.inputs.want[port], view.driving[port].as_ref().and_then(name_of)) {
+        (Want::Auto, Some(n)) => format!("Any free gamepad (now: {n})"),
+        _ => "Any free gamepad".to_string(),
+    };
+    let mut c = vec![(auto, Want::Auto, String::new()), ("No gamepad".to_string(), Want::None, String::new())];
+    for (id, name) in view.gamepads {
+        // Two of a model are told apart by their place.
+        let twin = view.gamepads.iter().filter(|(p, _)| p.guid == id.guid).count() > 1;
+        let nth = if twin { format!(" #{}", id.nth + 1) } else { String::new() };
+        let other = (0..PORTS).find(|&p| p != port && view.driving[p].as_ref() == Some(id));
+        let whose = other.map(|p| format!("  (driving port {})", letter(p))).unwrap_or_default();
+        c.push((format!("{name}{nth}{whose}"), Want::This(id.clone()), name.clone()));
+    }
+    if let Want::This(id) = &view.inputs.want[port]
+        && name_of(id).is_none()
+    {
+        let name = if view.inputs.names[port].is_empty() { "The gamepad chosen" } else { &view.inputs.names[port] };
+        c.push((format!("{name}  (not plugged in)"), Want::This(id.clone()), view.inputs.names[port].clone()));
+    }
+    c
+}
+
+/// The Controllers window: what is plugged into each port (the console's side, which takes
+/// effect when it boots again) and what drives each controller (the host's, which takes
+/// effect at once and is kept).
+fn controllers(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>) {
+    use imgui::{TableColumnFlags, TableColumnSetup, TableFlags};
+    let mut open = true;
+    let Menu { form, message, moved, mapping, .. } = menu;
+    let size = ui.io().display_size;
+    ui.window("Controllers").opened(&mut open).always_auto_resize(true).collapsible(false).position([size[0] / 2.0, size[1] / 2.0], Condition::Appearing).position_pivot([0.5, 0.5]).build(|| {
+        let column = |name: &'static str, width: f32| {
+            let mut c = TableColumnSetup::new(name);
+            c.flags = TableColumnFlags::WIDTH_FIXED;
+            c.init_width_or_weight = width;
+            c
+        };
+        let columns = [column("Port", 44.0), column("Controller", 112.0), column("Driven by", 372.0), column("VMU in its first slot", 330.0)];
+        if let Some(_t) = ui.begin_table_header_with_flags("ports", columns, TableFlags::ROW_BG | TableFlags::BORDERS_INNER_H | TableFlags::PAD_OUTER_X) {
+            for port in 0..PORTS {
+                let _id = ui.push_id_usize(port);
+                let p = &mut form.ports[port];
+                ui.table_next_row();
+                ui.table_next_column();
+                // The port's letter, and a light that is on while its pad has anything
+                // pressed: which gamepad is whose, at a press.
+                ui.align_text_to_frame_padding();
+                ui.text(format!(" {}", letter(port)));
+                ui.same_line();
+                let at = ui.cursor_screen_pos();
+                let h = ui.frame_height();
+                let centre = [at[0] + 6.0, at[1] + h / 2.0];
+                let draw = ui.get_window_draw_list();
+                if view.pressed[port] {
+                    draw.add_circle(centre, 5.0, GREEN).filled(true).build();
+                } else {
+                    draw.add_circle(centre, 5.0, GREY).build();
+                }
+                ui.dummy([12.0, h]);
+                ui.table_next_column();
+                ui.checkbox("##pad", &mut p.pad);
+                ui.same_line();
+                ui.text_disabled(if p.pad { "plugged in" } else { "none" });
+                ui.table_next_column();
+                // (What drives the controller the form plugs in: with none, nothing to say.)
+                ui.disabled(!p.pad, || {
+                    let mut keyboard = view.inputs.keyboard == Some(port);
+                    if ui.checkbox("Keyboard", &mut keyboard) {
+                        let mut i = view.inputs.clone();
+                        i.set_keyboard(port, keyboard);
+                        actions.push(Action::Input(i));
+                    }
+                    ui.same_line();
+                    let choices = gamepad_choices(port, view);
+                    let now = choices.iter().rposition(|(_, w, _)| *w == view.inputs.want[port]).unwrap_or(0);
+                    ui.set_next_item_width(260.0);
+                    if let Some(_c) = ui.begin_combo("##gamepad", &choices[now].0) {
+                        for (n, (label, want, name)) in choices.iter().enumerate() {
+                            if ui.selectable_config(format!("{label}##{n}")).selected(n == now).build() && n != now {
+                                let mut i = view.inputs.clone();
+                                *moved = i.choose(port, want.clone(), name).map(|from| format!("{name} was port {}'s: it drives port {} now, and port {} takes any free gamepad.", letter(from), letter(port), letter(from)));
+                                actions.push(Action::Input(i));
+                            }
+                        }
+                    }
+                });
+                ui.table_next_column();
+                ui.disabled(!p.pad, || {
+                    ui.set_next_item_width(200.0);
+                    ui.combo_simple_string("##vmu", &mut p.vmu, &VMUS);
+                    if p.vmu == 2 {
+                        ui.set_next_item_width(240.0);
+                        ui.input_text("##card", &mut p.vmu_path).hint("the card's image file").build();
+                        ui.same_line();
+                        if ui.button("File...") {
+                            actions.push(Action::Browse(Target::Vmu(port as u8)));
+                        }
+                        let path = p.vmu_path.trim();
+                        if !path.is_empty() && !std::path::Path::new(path).exists() {
+                            ui.text_disabled("no such file yet: a new card, saved there");
+                        }
+                    }
+                });
+            }
+        }
+        if let Some(m) = moved.as_deref() {
+            ui.text_wrapped(m);
+        }
+        if view.gamepads.is_empty() {
+            ui.text_disabled("No gamepad is plugged in.");
+        }
+        ui.text_disabled("Who drives a controller changes at once. What is plugged in changes when the console boots again.");
+        let mut background = view.inputs.background;
+        if ui.checkbox("Gamepads work while another program has the focus", &mut background) {
+            let mut i = view.inputs.clone();
+            i.background = background;
+            actions.push(Action::Input(i));
+        }
+        ui.same_line();
+        if ui.button("Key and gamepad mapping...") {
+            *mapping = true;
+        }
+        ui.separator();
+        boot_row(ui, form, message, view, actions);
+    });
+    menu.controllers = open;
+    if !open {
+        menu.moved = None;
+    }
+}
+
 /// The settings window: what the console boots with next.
 fn settings(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>) {
     let mut open = true;
-    let Menu { form, message, .. } = menu;
+    let Menu { form, message, controllers, .. } = menu;
     ui.window("Console settings").opened(&mut open).always_auto_resize(true).collapsible(false).position([20.0, 40.0], Condition::Appearing).build(|| {
         ui.text_disabled("These take effect when the console boots again (it restarts).");
         ui.separator();
@@ -424,12 +584,12 @@ fn settings(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Acti
             ui.input_text("##clock", &mut form.clock).build();
         }
         ui.checkbox("Save flash changes (settings, date) to the flash file", &mut form.save_flash);
-        ui.set_next_item_width(160.0);
-        ui.slider("Controllers", 0, 4, &mut form.pads);
-        ui.set_next_item_width(220.0);
-        ui.combo_simple_string("VMU in A1", &mut form.vmu, &VMUS);
-        if form.vmu == 2 {
-            file(ui, "Card", &mut form.vmu_path, Some(Target::Vmu), actions);
+        // What is plugged into the ports, in a line; the Controllers window changes it.
+        ui.align_text_to_frame_padding();
+        ui.text(format!("Controllers: {}", plugged(form)));
+        ui.same_line();
+        if ui.button("Controllers...") {
+            *controllers = true;
         }
         ui.checkbox("Broadband Adapter, at host address", &mut form.bba);
         if form.bba {
@@ -447,28 +607,7 @@ fn settings(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Acti
             recording(ui, form, view.encoders);
         }
         ui.separator();
-        let pending = form.pending(view.running);
-        match &pending {
-            Err(e) => ui.text_colored(RED, e),
-            Ok(_) if view.running.is_none() => ui.text_disabled("No console is running."),
-            Ok(c) if c.is_empty() => ui.text_disabled("Same as the console's."),
-            Ok(c) => ui.text(format!("Changed: {}.", c.join(", "))),
-        }
-        let label = if view.running.is_some() { "Restart the console with these" } else { "Boot" };
-        ui.disabled(pending.is_err(), || {
-            if ui.button(label)
-                && let Ok(o) = form.options()
-            {
-                *message = None;
-                actions.push(Action::Boot(o));
-            }
-        });
-        if let Some(r) = view.running {
-            ui.same_line();
-            if ui.button("Revert to the console's") {
-                *form = Form::from(r);
-            }
-        }
+        boot_row(ui, form, message, view, actions);
         if let Some(m) = message.as_deref() {
             // Wrapped within the form's width (the window sizes itself to its contents).
             let _wrap = ui.push_text_wrap_pos_with_pos(700.0);
@@ -547,7 +686,8 @@ mod tests {
     use super::*;
 
     fn view<'a>(state: &'a State, running: Option<&'a Options>) -> View<'a> {
-        View { state, running, gamepads: &[], gamepad: Choice::First, driving: None, fullscreen: false, recording: false, encoders: None, sides: &[], background: true }
+        static INPUTS: std::sync::LazyLock<Inputs> = std::sync::LazyLock::new(|| Inputs::from_host(&Default::default()));
+        View { state, running, gamepads: &[], inputs: &INPUTS, driving: Default::default(), pressed: [false; PORTS], fullscreen: false, recording: false, encoders: None, sides: &[] }
     }
 
     /// While the controllers' input is being recorded the bar says so.
@@ -567,6 +707,67 @@ mod tests {
         let (plain, recording) = (drawn(false), drawn(true));
         // "recording input   ": 14 letters more, two triangles each.
         assert_eq!(recording, plain + 14 * 6);
+    }
+
+    /// What is plugged in, in the settings window's line.
+    #[test]
+    fn the_ports_in_a_line() {
+        let mut o = Options::no_disc("ref");
+        o.ports = crate::options::first_ports(0, crate::options::Vmu::Blank);
+        // (A's VMU with no controller is not plugged in.)
+        assert_eq!(plugged(&Form::from(&o)), "none");
+        o.ports[0].pad = true;
+        o.ports[2].pad = true;
+        assert_eq!(plugged(&Form::from(&o)), "A (VMU), C");
+    }
+
+    /// A port's choices of gamepad say which is free, whose each one is, and keep a named
+    /// one that is not plugged in.
+    #[test]
+    fn a_ports_choices_of_gamepad() {
+        let pad = |guid: &str, nth| PadId { guid: guid.into(), nth };
+        let state = State::Idle;
+        let gamepads = [(pad("x", 0), "X Pad".to_string()), (pad("p", 0), "P Pad".to_string()), (pad("x", 1), "X Pad".to_string())];
+        let mut inputs = Inputs::from_host(&Default::default());
+        inputs.choose(1, Want::This(pad("x", 1)), "X Pad");
+        inputs.choose(2, Want::This(pad("gone", 0)), "Old Pad");
+        inputs.choose(3, Want::This(pad("gone", 3)), "");
+        let v = View { gamepads: &gamepads, inputs: &inputs, driving: [Some(pad("x", 0)), Some(pad("x", 1)), None, None], ..view(&state, None) };
+        let labels = |port| gamepad_choices(port, &v).into_iter().map(|(l, ..)| l).collect::<Vec<_>>();
+        assert_eq!(labels(0), ["Any free gamepad (now: X Pad)", "No gamepad", "X Pad #1", "P Pad", "X Pad #2  (driving port B)"]);
+        assert_eq!(labels(1), ["Any free gamepad", "No gamepad", "X Pad #1  (driving port A)", "P Pad", "X Pad #2"]);
+        assert_eq!(labels(2)[5], "Old Pad  (not plugged in)");
+        assert_eq!(labels(3)[5], "The gamepad chosen  (not plugged in)");
+        let c = gamepad_choices(1, &v);
+        assert_eq!((&c[0].1, &c[1].1, &c[4].1, c[4].2.as_str()), (&Want::Auto, &Want::None, &Want::This(pad("x", 1)), "X Pad"));
+        assert_eq!(gamepad_choices(2, &v)[5].1, Want::This(pad("gone", 0)));
+    }
+
+    /// The Controllers window draws, with and without a console, asking nothing of the
+    /// window without input; its rows are there for each port.
+    #[test]
+    fn the_controllers_window_draws() {
+        let (mut ui, _) = Ui::new(None);
+        let mut o = Options::no_disc("ref");
+        o.ports[2] = crate::options::Port { pad: true, vmu: crate::options::Vmu::Card("/nowhere/c.vmu".into()) };
+        let state = State::Idle;
+        let mut size = |controllers: bool, running: Option<&Options>, pressed| {
+            let mut menu = Menu::new(&o, true);
+            menu.controllers = controllers;
+            let v = View { pressed, ..view(&state, running) };
+            ui.frame([1280.0, 900.0], [1.0, 1.0], &mut menu, &v);
+            let (overlay, actions) = ui.frame([1280.0, 900.0], [1.0, 1.0], &mut menu, &v);
+            assert!(actions.is_empty());
+            assert!(menu.controllers == controllers);
+            overlay.indices.len()
+        };
+        let (closed, open) = (size(false, Some(&o), [false; PORTS]), size(true, Some(&o), [false; PORTS]));
+        assert!(open > closed + 1000, "{open} {closed}");
+        // A port's light on: a filled circle in place of a ring, so other triangles.
+        assert_ne!(size(true, Some(&o), [true, false, false, false]), open);
+        // With no console: "No console is running." in place of "Same as the console's.",
+        // and no button to go back to its settings.
+        assert_ne!(size(true, None, [false; PORTS]), open);
     }
 
     /// A frame: the menu bar is drawn, all its triangles index vertices there are, and

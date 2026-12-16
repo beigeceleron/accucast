@@ -2,6 +2,9 @@
 //! in the user's config folder (`~/.config/accucast` on Linux; the `directories` crate's
 //! choice on macOS and Windows).
 //!
+//! Besides those, what the window's controllers are driven by ([`Host`]: the keyboard's
+//! port, each port's gamepad), which no boot depends on: kept as soon as it is changed.
+//!
 //! Only the window reads them: the defaults its menu starts from. A boot without the window
 //! (`boot`, `run`, the HIL suites) is made of its flags alone, so a run means the same on
 //! every machine. A boot from the menu writes them back; one from the command line does not.
@@ -47,8 +50,37 @@ pub struct Settings {
     pub bba: Option<bool>,
     /// The host address its network is reached at.
     pub net: Option<Ipv4Addr>,
+    /// A gamepad drives its controller while another program has the focus.
+    pub gamepad_in_background: Option<bool>,
     /// The controller ports, A first: one `[[port]]` each (tables go last in the file).
     pub port: Option<Vec<PortSettings>>,
+}
+
+/// What drives a port's controller in the window.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostPort {
+    pub keyboard: bool,
+    /// `auto` (whichever gamepad is free), `none`, or a gamepad's name for the file
+    /// (the window's: `gui/assign.rs`).
+    pub gamepad: String,
+    /// What a named gamepad calls itself, to show while it is not plugged in.
+    pub gamepad_name: String,
+}
+
+/// What drives the controllers in the window: not the console's settings (a boot is the
+/// same whichever does), the host's.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Host {
+    pub ports: [HostPort; PORTS],
+    pub gamepad_in_background: bool,
+}
+
+impl Default for Host {
+    /// The keyboard on port A; each port's gamepad whichever is free; gamepads working
+    /// while another program has the focus.
+    fn default() -> Self {
+        Self { ports: std::array::from_fn(|i| HostPort { keyboard: i == 0, gamepad: "auto".into(), gamepad_name: String::new() }), gamepad_in_background: true }
+    }
 }
 
 /// One `[[port]]`: what is plugged into a controller port.
@@ -60,6 +92,11 @@ pub struct PortSettings {
     /// `vmu_card`).
     pub vmu: Option<String>,
     pub vmu_card: Option<PathBuf>,
+    /// The keyboard drives this port's controller (one port's at most).
+    pub keyboard: Option<bool>,
+    /// The gamepad that does ([`HostPort::gamepad`]), and its name.
+    pub gamepad: Option<String>,
+    pub gamepad_name: Option<String>,
 }
 
 /// A VMU as the file's two fields.
@@ -112,12 +149,13 @@ impl Settings {
             vmu_card: None,
             bba: Some(o.net.is_some()),
             net: o.net,
+            gamepad_in_background: None,
             port: Some(
                 o.ports
                     .iter()
                     .map(|p| {
                         let (vmu, vmu_card) = vmu_fields(&p.vmu);
-                        PortSettings { controller: Some(p.pad), vmu, vmu_card }
+                        PortSettings { controller: Some(p.pad), vmu, vmu_card, ..Default::default() }
                     })
                     .collect(),
             ),
@@ -183,6 +221,40 @@ impl Settings {
         bad
     }
 
+    /// What drives the controllers, with the defaults for what the file does not say; the
+    /// keyboard on the first port that claims it.
+    pub fn host(&self) -> Host {
+        let mut h = Host::default();
+        if let Some(b) = self.gamepad_in_background {
+            h.gamepad_in_background = b;
+        }
+        let ports = self.port.as_deref().unwrap_or_default();
+        // The keyboard is where the file puts it, once it says anything about it.
+        if ports.iter().any(|p| p.keyboard.is_some()) {
+            let at = ports.iter().take(PORTS).position(|p| p.keyboard == Some(true));
+            h.ports.iter_mut().enumerate().for_each(|(i, p)| p.keyboard = Some(i) == at);
+        }
+        for (p, to) in ports.iter().zip(&mut h.ports) {
+            if let Some(g) = &p.gamepad {
+                to.gamepad = g.clone();
+                to.gamepad_name = p.gamepad_name.clone().unwrap_or_default();
+            }
+        }
+        h
+    }
+
+    /// Keep `h` in the file's fields, the rest as it is.
+    pub fn set_host(&mut self, h: &Host) {
+        self.gamepad_in_background = Some(h.gamepad_in_background);
+        let ports = self.port.get_or_insert_default();
+        ports.resize_with(ports.len().max(PORTS), Default::default);
+        for (p, from) in ports.iter_mut().zip(&h.ports) {
+            p.keyboard = Some(from.keyboard);
+            p.gamepad = Some(from.gamepad.clone());
+            p.gamepad_name = (!from.gamepad_name.is_empty()).then(|| from.gamepad_name.clone());
+        }
+    }
+
     /// The file at `path`; `None` if there is none.
     pub fn read(path: &Path) -> Result<Option<Self>> {
         let text = match std::fs::read_to_string(path) {
@@ -225,12 +297,55 @@ pub fn load(path: Option<&Path>, mut defaults: Options) -> Options {
     defaults
 }
 
-/// Keep `o` at `path` for the next run; a failure is a line on stderr.
+/// The file as it is, to change part of; one that does not read is as none.
+fn current(path: &Path) -> Settings {
+    Settings::read(path).ok().flatten().unwrap_or_default()
+}
+
+/// Keep `o` at `path` for the next run, and what drives the controllers as the file has
+/// it; a failure is a line on stderr.
 pub fn save(path: Option<&Path>, o: &Options) {
-    if let Some(path) = path
-        && let Err(e) = Settings::from_options(o).write(path)
-    {
+    let Some(path) = path else { return };
+    let was = current(path);
+    let mut s = Settings::from_options(o);
+    if was.gamepad_in_background.is_some() || was.port.iter().flatten().any(|p| p.keyboard.is_some() || p.gamepad.is_some()) {
+        s.set_host(&was.host());
+    }
+    if let Err(e) = s.write(path) {
         say!("settings: {e:#}");
+    }
+}
+
+/// What drives the controllers, from the file at `path`.
+pub fn load_host(path: Option<&Path>) -> Host {
+    path.map(|p| current(p).host()).unwrap_or_default()
+}
+
+/// Keep `h` at `path`, the rest of the file as it is; a failure is a line on stderr.
+pub fn save_host(path: Option<&Path>, h: &Host) {
+    let Some(path) = path else { return };
+    let mut s = current(path);
+    s.version = Some(VERSION);
+    s.set_host(h);
+    if let Err(e) = s.write(path) {
+        say!("settings: {e:#}");
+    }
+}
+
+/// The settings file for the window: where it keeps what it boots and what drives the
+/// controllers (`None`: nowhere, `--no-settings`).
+#[derive(Clone, Debug)]
+pub struct Store(pub Option<PathBuf>);
+
+impl Store {
+    pub fn save(&self, o: &Options) {
+        save(self.0.as_deref(), o)
+    }
+    pub fn host(&self) -> Host {
+        load_host(self.0.as_deref())
+    }
+    pub fn save_host(&self, h: &Host) {
+        save_host(self.0.as_deref(), h)
     }
 }
 
@@ -328,6 +443,67 @@ mod tests {
         assert_eq!(bad.len(), 3, "{bad:?}");
         assert!(bad[1].starts_with("port A: vmu") && bad[2].starts_with("port B: vmu"), "{bad:?}");
         assert_eq!(o.ports, crate::options::first_ports(2, Vmu::None));
+    }
+
+    /// What drives the controllers is kept beside what is booted, each leaving the other.
+    #[test]
+    fn the_hosts_side_is_kept_apart() {
+        let dir = std::env::temp_dir().join(format!("accucast-host-{}", std::process::id()));
+        let path = dir.join("settings.toml");
+        let store = Store(Some(path.clone()));
+        // No file: the defaults.
+        let d = Host::default();
+        assert_eq!(store.host(), d);
+        assert_eq!((d.ports.clone().map(|p| p.keyboard), d.ports[2].gamepad.as_str(), d.gamepad_in_background), ([true, false, false, false], "auto", true));
+        let mut o = options();
+        o.ports[1] = crate::options::Port { pad: true, vmu: Vmu::Blank };
+        store.save(&o);
+        // A file that says nothing of it: still the defaults, and a boot adds nothing.
+        assert_eq!(store.host(), d);
+        assert!(!std::fs::read_to_string(&path).unwrap().contains("keyboard"));
+        let mut h = d.clone();
+        h.ports[0].keyboard = false;
+        h.ports[2].keyboard = true;
+        h.ports[1] = HostPort { keyboard: false, gamepad: "0300#1".into(), gamepad_name: "A Pad".into() };
+        h.ports[3].gamepad = "none".into();
+        h.gamepad_in_background = false;
+        store.save_host(&h);
+        assert_eq!(store.host(), h);
+        // What is booted is as it was, and a boot leaves the host's side.
+        let mut got = options();
+        assert!(Settings::read(&path).unwrap().unwrap().apply(&mut got).is_empty());
+        assert_eq!(got, o);
+        o.ports[1].pad = false;
+        o.core = "block".into();
+        store.save(&o);
+        assert_eq!(store.host(), h);
+        let mut got = options();
+        Settings::read(&path).unwrap().unwrap().apply(&mut got);
+        assert_eq!(got, o);
+        // Nowhere to keep it: nothing is written, the defaults are read.
+        let none = Store(None);
+        none.save_host(&h);
+        none.save(&o);
+        assert_eq!(none.host(), d);
+        std::fs::remove_dir_all(&dir).unwrap();
+        // Before any boot: the host's side alone makes the file.
+        store.save_host(&h);
+        assert_eq!(store.host(), h);
+        let mut got = options();
+        assert!(Settings::read(&path).unwrap().unwrap().apply(&mut got).is_empty());
+        assert_eq!(got, options());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// The keyboard drives one port: the first the file gives it to; none if it says so.
+    #[test]
+    fn the_keyboard_has_one_port() {
+        let s: Settings = toml::from_str("[[port]]\n[[port]]\nkeyboard = true\n[[port]]\nkeyboard = true\ngamepad = \"none\"").unwrap();
+        let h = s.host();
+        assert_eq!(h.ports.clone().map(|p| p.keyboard), [false, true, false, false]);
+        assert_eq!(h.ports.map(|p| p.gamepad), ["auto", "auto", "none", "auto"]);
+        let s: Settings = toml::from_str("[[port]]\nkeyboard = false").unwrap();
+        assert_eq!(s.host().ports.map(|p| p.keyboard), [false; 4]);
     }
 
     #[test]

@@ -30,19 +30,6 @@ pub const MAPPING: [(&str, &str); 6] = [
     ("anything else", "nothing"),
 ];
 
-/// Which gamepad drives port A (with the keyboard, always), as the menu has it; which
-/// drives which port is [`super::assign`]'s.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Choice<Id> {
-    /// The first one plugged in; when it goes, the next.
-    #[default]
-    First,
-    /// None: the keyboard alone.
-    None,
-    /// This one, while it is plugged in.
-    This(Id),
-}
-
 /// The gamepad buttons with a place on the Dreamcast controller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Button {

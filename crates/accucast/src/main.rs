@@ -34,10 +34,7 @@ fn main() -> Result<()> {
     let mut cli = Cli::parse();
     let core = cli.core();
     let settings_path = cli.settings_path();
-    let keep = {
-        let path = settings_path.clone();
-        move |o: &Options| settings::save(path.as_deref(), o)
-    };
+    let keep = settings::Store(settings_path.clone());
     let Some(cmd) = cli.cmd.take() else {
         let screen = match screen(cli.cli) {
             Ok(s) => s,
@@ -61,7 +58,7 @@ fn main() -> Result<()> {
         });
         if let Ok(screen) = screen {
             let defaults = cli.window_defaults(settings_path.as_deref());
-            gui::run(screen, Some(o), defaults, keep, move |o: &Options, live| boot(o, &dev, Some(live)))
+            gui::run(screen, Some(o), defaults, keep.clone(), move |o: &Options, live| boot(o, &dev, Some(live)))
         } else if realtime {
             let (mut live, _commands) = live::Live::new();
             live.report = true;

@@ -67,8 +67,8 @@ impl<F: Fn(&Options, Live<Machine<System>>) -> Result<()> + Send + Sync + 'stati
 pub use window::{Screen, run};
 
 mod window {
-    use super::assign::{self, PadId, Want};
-    use super::gamepad::{self, Choice, Gamepad};
+    use super::assign::{self, Inputs, PadId, Want};
+    use super::gamepad::{self, Gamepad};
     use crate::options::{PORTS, letter};
     use super::menu::{self, Action, Key, Menu, Target};
     use super::session::{Session, State};
@@ -187,10 +187,17 @@ mod window {
             changed
         }
 
-        /// The gamepads plugged in, by id and name, for the menu.
-        fn list(&self) -> Vec<(u32, String)> {
+        /// The gamepads plugged in, as the settings name them and by what they call
+        /// themselves, for the menu.
+        fn list(&self) -> Vec<(PadId, String)> {
             let Some(sdl) = &self.sdl else { return Vec::new() };
-            sdl.gamepads().unwrap_or_default().into_iter().map(|id| (id.raw(), sdl.name_for_id(id).unwrap_or_else(|_| format!("gamepad {id}")))).collect()
+            self.plugged().into_iter().map(|(id, pad)| (pad, sdl.name_for_id(id).unwrap_or_else(|_| format!("gamepad {id}")))).collect()
+        }
+
+        /// The gamepad driving each port, as the settings name them.
+        fn driving(&self) -> [Option<PadId>; PORTS] {
+            let plugged = self.plugged();
+            self.open.each_ref().map(|o| o.as_ref().and_then(|(id, _)| plugged.iter().find(|(x, _)| x == id).map(|(_, pad)| pad.clone())))
         }
     }
 
@@ -211,7 +218,7 @@ mod window {
         let at = if at.is_dir() { Some(at.to_path_buf()) } else { at.parent().filter(|p| p.is_dir()).map(|p| p.to_path_buf()) };
         let filters: &[DialogFileFilter] = match target {
             Target::Disc => &[DialogFileFilter { name: "Disc images (.gdi, .cdi)", pattern: "gdi;cdi" }, DialogFileFilter { name: "All files", pattern: "*" }],
-            Target::Bios | Target::Flash | Target::Vmu | Target::VmuSave | Target::VmuLoad => &[DialogFileFilter { name: "Images (.bin)", pattern: "bin" }, DialogFileFilter { name: "All files", pattern: "*" }],
+            Target::Bios | Target::Flash | Target::Vmu(_) | Target::VmuSave | Target::VmuLoad => &[DialogFileFilter { name: "Images (.bin)", pattern: "bin" }, DialogFileFilter { name: "All files", pattern: "*" }],
             Target::Video => &[DialogFileFilter { name: "Videos (.mp4, .mkv)", pattern: "mp4;mkv;mov" }],
             Target::SaveState | Target::LoadState => &[DialogFileFilter { name: "Save states (.state)", pattern: "state" }, DialogFileFilter { name: "All files", pattern: "*" }],
             Target::InputRecord | Target::InputRecordRestart | Target::InputPlay => &[DialogFileFilter { name: "Input scripts (.input)", pattern: "input" }, DialogFileFilter { name: "All files", pattern: "*" }],
@@ -407,7 +414,7 @@ mod window {
     /// line that fails closes the window with its error, as before the menu; one from the
     /// menu says why in the menu. A boot from the menu that starts is given to `keep`
     /// (the settings file, for the next run).
-    pub fn run(screen: Screen, first: Option<Options>, defaults: Options, keep: impl Fn(&Options), start: impl Start) -> Result<()> {
+    pub fn run(screen: Screen, first: Option<Options>, defaults: Options, store: crate::settings::Store, start: impl Start) -> Result<()> {
         let Screen { sdl, video, mut window, vk, surface } = screen;
         say!("window: SDL {} on {}", sdl3::version::version(), video.current_video_driver());
 
@@ -464,21 +471,20 @@ mod window {
 
         let mut events = sdl.event_pump().map_err(|e| anyhow!("SDL's events: {e}"))?;
         let mut keys = Keys::default();
-        // The gamepad drives the controller whichever program has the focus.
-        let mut background = true;
-        sdl3::hint::set(BACKGROUND_HINT, "1");
+        // What drives the controllers: as the settings file has it, and kept there.
+        let mut inputs = Inputs::from_host(&store.host());
+        sdl3::hint::set(BACKGROUND_HINT, if inputs.background { "1" } else { "0" });
         // (Until a console runs, port A's controller is the one to drive.)
-        let mut pads = Pads { sdl: sdl.gamepad().map_err(|e| say!("window: no gamepads: {e}")).ok(), open: Default::default(), state: Default::default(), want: Default::default(), active: [true, false, false, false] };
+        let mut pads = Pads { sdl: sdl.gamepad().map_err(|e| say!("window: no gamepads: {e}")).ok(), open: Default::default(), state: Default::default(), want: inputs.want.clone(), active: [true, false, false, false] };
         pads.update();
-        // The keyboard drives port A's controller, beside its gamepad.
-        let keyboard = 0;
-        let input = |keys: &Keys, pads: &Pads| {
+        // The keyboard drives one port's controller, beside that port's gamepad.
+        let input = |keys: &Keys, pads: &Pads, keyboard: Option<usize>| {
             for (port, pad) in port_pads.iter().enumerate() {
-                let keys = if port == keyboard { keys.state() } else { Default::default() };
+                let keys = if keyboard == Some(port) { keys.state() } else { Default::default() };
                 pad.set(gamepad::combine(keys, pads.state[port].state()));
             }
         };
-        input(&keys, &pads);
+        input(&keys, &pads, inputs.keyboard);
         let mut result = Ok(());
         let mut title = String::new();
         let mut titled = Instant::now();
@@ -531,39 +537,39 @@ mod window {
                     // gamepad's too, if it is not to drive the controller from behind.
                     Event::Window { win_event: WindowEvent::FocusLost, .. } => {
                         keys.release_all();
-                        if !background {
+                        if !inputs.background {
                             pads.state.iter_mut().for_each(|s| s.release_all());
                         }
-                        input(&keys, &pads);
+                        input(&keys, &pads, inputs.keyboard);
                     }
                     Event::Window { win_event: WindowEvent::FocusGained, .. } => {
                         pads.sync_all();
-                        input(&keys, &pads);
+                        input(&keys, &pads, inputs.keyboard);
                     }
                     Event::GamepadAdded { .. } => {
                         pads.update();
-                        input(&keys, &pads);
+                        input(&keys, &pads, inputs.keyboard);
                     }
                     Event::GamepadRemoved { which, .. } => {
                         pads.removed(which);
-                        input(&keys, &pads);
+                        input(&keys, &pads, inputs.keyboard);
                     }
                     Event::GamepadRemapped { which, .. } => {
                         if let Some(port) = pads.port_of(which) {
                             pads.sync(port);
-                            input(&keys, &pads);
+                            input(&keys, &pads, inputs.keyboard);
                         }
                     }
                     Event::GamepadButtonDown { which, button, .. } | Event::GamepadButtonUp { which, button, .. } => {
                         if let (Some(port), Some(b)) = (pads.port_of(which), gamepad::from_sdl_button(button)) {
                             pads.state[port].button(b, matches!(e, Event::GamepadButtonDown { .. }));
-                            input(&keys, &pads);
+                            input(&keys, &pads, inputs.keyboard);
                         }
                     }
                     Event::GamepadAxisMotion { which, axis, value, .. } => {
                         if let (Some(port), Some(a)) = (pads.port_of(which), gamepad::from_sdl_axis(axis)) {
                             pads.state[port].axis(a, value);
-                            input(&keys, &pads);
+                            input(&keys, &pads, inputs.keyboard);
                         }
                     }
                     // (The menu and fullscreen are this window's: not from a side window.)
@@ -584,14 +590,14 @@ mod window {
                             let full = window.fullscreen_state() != sdl3::video::FullscreenType::Off;
                             let _ = window.set_fullscreen(!full);
                         }
-                        Key::Pad if !repeat && keys.key(sc as u32, true) => input(&keys, &pads),
+                        Key::Pad if !repeat && keys.key(sc as u32, true) => input(&keys, &pads, inputs.keyboard),
                         _ => {}
                     },
                     // A key let go always reaches the pad (it may have been pressed before
                     // a text field took the keyboard).
                     Event::KeyUp { scancode: Some(sc), .. } => {
                         if keys.key(sc as u32, false) {
-                            input(&keys, &pads);
+                            input(&keys, &pads, inputs.keyboard);
                         }
                     }
                     _ => {}
@@ -710,26 +716,21 @@ mod window {
             if let Some(o) = session.options()
                 && pads.ports(o.ports.clone().map(|p| p.pad))
             {
-                input(&keys, &pads);
+                input(&keys, &pads, inputs.keyboard);
             }
             let gamepads = pads.list();
-            // (Port A's, in the menu; one chosen and not plugged in shows as none of them.)
-            let gamepad = match &pads.want[0] {
-                Want::Auto => Choice::First,
-                Want::None => Choice::None,
-                Want::This(pad) => Choice::This(pads.plugged().iter().find(|(_, p)| p == pad).map_or(u32::MAX, |(id, _)| id.raw())),
-            };
+
             let view = View {
                 state: &state,
                 running: session.options(),
                 gamepads: &gamepads,
-                gamepad,
-                driving: pads.open[0].as_ref().map(|(id, _)| id.raw()),
+                inputs: &inputs,
+                driving: pads.driving(),
+                pressed: port_pads.each_ref().map(|p| p.get() != Default::default()),
                 fullscreen: window.fullscreen_state() != sdl3::video::FullscreenType::Off,
                 recording: recording.load(Ordering::Relaxed),
                 encoders: encoders.get(),
                 sides: &sides.iter().map(|s| s.side).collect::<Vec<_>>(),
-                background,
             };
             let mut actions = Vec::new();
             let mut overlay = Overlay::default();
@@ -757,7 +758,7 @@ mod window {
                             recording_of(&session, &recording);
                             // (Playing a recording again is not a change of settings.)
                             if o.replay.is_none() {
-                                keep(&o);
+                                store.save(&o);
                             }
                             from_cli = false;
                             menu.message = None;
@@ -782,18 +783,15 @@ mod window {
                     Action::Scale(s) => {
                         let _ = window.set_size((640.0 * s) as u32, (480.0 * s) as u32);
                     }
-                    Action::Background(on) => {
-                        background = on;
-                        sdl3::hint::set(BACKGROUND_HINT, if on { "1" } else { "0" });
-                    }
-                    Action::Gamepad(c) => {
-                        pads.want[0] = match c {
-                            Choice::First => Want::Auto,
-                            Choice::None => Want::None,
-                            Choice::This(id) => pads.plugged().into_iter().find(|(x, _)| x.raw() == id).map_or(Want::None, |(_, pad)| Want::This(pad)),
-                        };
+                    Action::Input(i) => {
+                        if i.background != inputs.background {
+                            sdl3::hint::set(BACKGROUND_HINT, if i.background { "1" } else { "0" });
+                        }
+                        inputs = i;
+                        pads.want = inputs.want.clone();
                         pads.update();
-                        input(&keys, &pads);
+                        input(&keys, &pads, inputs.keyboard);
+                        store.save_host(&inputs.host());
                     }
                     Action::Browse(t) => {
                         let slot = menu_quick(&session).map(|p| p.display().to_string()).unwrap_or_default();
@@ -801,7 +799,8 @@ mod window {
                             Target::Disc | Target::DiscFolder => &menu.form.disc,
                             Target::Bios => &menu.form.bios,
                             Target::Flash => &menu.form.flash,
-                            Target::Vmu | Target::VmuSave | Target::VmuLoad => &menu.form.vmu_path,
+                            Target::Vmu(p) => &menu.form.ports[(p as usize).min(PORTS - 1)].vmu_path,
+                            Target::VmuSave | Target::VmuLoad => &menu.form.ports[0].vmu_path,
                             Target::Video => &menu.form.video,
                             Target::SaveState | Target::LoadState => &slot,
                             Target::InputRecord | Target::InputRecordRestart | Target::InputPlay if !recorded.is_empty() => &recorded,

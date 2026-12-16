@@ -211,9 +211,13 @@ the slot is empty; `--vmu FILE` puts one in A1 with that card and saves it back,
 `--vmu-blank` one with a fresh card (as the earlier captures, `cache_suite`'s among
 them, had). The other controllers' first slots take one the same way: `--vmu B=FILE`
 (C, D), once for each, and `--vmu-blank-in BC`; a port with no controller gets none.
-The window keeps each port's controller and VMU in `settings.toml` (a `[[port]]` table
-for each of A to D: `controller`, `vmu`, `vmu_card`; a file from before, with `pads` and
-`vmu`, still reads). KOS's device list is then line for line the console's. The transfer's
+The window's Controllers window (Controllers menu) sets each port's controller and VMU,
+which take effect when the console boots again, and what drives each controller: the
+keyboard (one port's) and a gamepad (any free one, none, or one by name), which take
+effect at once. A light by each port's letter is on while its pad has something pressed.
+All of it is kept in `settings.toml`: a `[[port]]` table for each of A to D (`controller`,
+`vmu`, `vmu_card`, `keyboard`, `gamepad`, `gamepad_name`) and `gamepad_in_background`; a
+file from before, with `pads` and `vmu`, still reads. KOS's device list is then line for line the console's. The transfer's
 timing is the console's (`hil/tests/maple_time`, replayed by `tests/maple_time.rs`
 within 2.4 us): frames go out at the bus rate in `SB_MSYS`, the controller answers at
 its own measured pace, replies land in RAM 32 bytes at a time as they arrive, an empty

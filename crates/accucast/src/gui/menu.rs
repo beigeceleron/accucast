@@ -10,7 +10,7 @@
 //!   [`Options`] only when it reads as such, and the console boots again with them only when
 //!   asked to.
 
-use super::gamepad::Choice;
+use super::assign::Inputs;
 use crate::encoders::{AudioCodec, Codec, Quality};
 use crate::options::{self, CORES, DRIVES, Direct, Options, VIDEO_MODES, Video, VideoMode, Vmu};
 use std::path::PathBuf;
@@ -58,7 +58,8 @@ pub enum Target {
     DiscFolder,
     Bios,
     Flash,
-    Vmu,
+    /// The card of the VMU in this port's controller (0: A).
+    Vmu(u8),
     /// The recording (a file to write).
     Video,
     /// A save state to write from the running console, or to load into it. Not a
@@ -133,10 +134,8 @@ pub enum Action {
     StopRecording,
     /// The window's size: the 640x480 picture at this scale.
     Scale(f32),
-    /// Which gamepad drives port A (SDL's ids).
-    Gamepad(Choice<u32>),
-    /// The gamepad drives the controller while another program has the focus, or not.
-    Background(bool),
+    /// What drives the controllers from now on (the Controllers window's choices).
+    Input(Inputs),
     /// Ask for a file with a dialog.
     Browse(Target),
     Quit,
@@ -150,6 +149,10 @@ pub struct Menu {
     pub settings: bool,
     /// The key and gamepad mapping's window is open.
     pub mapping: bool,
+    /// The Controllers window is open.
+    pub controllers: bool,
+    /// What its last choice moved (a gamepad from another port), said in it.
+    pub moved: Option<String>,
     pub form: Form,
     /// The last thing to tell the user (a boot that failed, a file dialog missing).
     pub message: Option<String>,
@@ -161,7 +164,7 @@ impl Menu {
     /// The menu as the window opens: shown, with the settings for `options` (the console's,
     /// or with none running the defaults, the settings window open to pick a disc).
     pub fn new(options: &Options, running: bool) -> Self {
-        Self { shown: true, settings: !running, mapping: false, form: Form::from(options), message: None, note: None }
+        Self { shown: true, settings: !running, mapping: false, controllers: false, moved: None, form: Form::from(options), message: None, note: None }
     }
 
     /// Escape: hide the menu, or show it; with no console running it stays.
@@ -195,14 +198,8 @@ pub struct Form {
     pub clock: String,
     /// Write the flash back to its file when the run ends, if the console changed it.
     pub save_flash: bool,
-    /// The ports as the form was filled from: what [`Form::options`] gives for all that
-    /// its fields do not say (the other ports' VMUs; which ports, while `pads` is still
-    /// their number).
-    pub ports: [options::Port; options::PORTS],
-    pub pads: i32,
-    /// Port A's VMU: 0 none, 1 a blank card, 2 the card in `vmu_path`.
-    pub vmu: usize,
-    pub vmu_path: String,
+    /// What is plugged into each port (the Controllers window's fields).
+    pub ports: [PortForm; options::PORTS],
     pub bba: bool,
     pub net: String,
     pub record: bool,
@@ -220,6 +217,17 @@ pub struct Form {
     pub scale: i32,
     /// 0, the mode's own; else [`AudioCodec::ALL`]`[sound - 1]`.
     pub sound: usize,
+}
+
+/// A controller port as the form's fields hold it.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PortForm {
+    /// A controller is plugged in.
+    pub pad: bool,
+    /// The VMU in its first slot, by [`VMUS`]: 0 none, 1 a blank card, 2 the card in
+    /// `vmu_path`.
+    pub vmu: usize,
+    pub vmu_path: String,
 }
 
 /// The encoder that is the first that works for the codec asked for.
@@ -245,17 +253,18 @@ impl From<&Options> for Form {
             fixed_clock: o.clock.is_some(),
             clock: o.clock.map(|c| c.to_string()).unwrap_or_default(),
             save_flash: o.save_flash,
-            ports: o.ports.clone(),
-            pads: o.pads() as i32,
-            vmu: match o.ports[0].vmu {
-                Vmu::None => 0,
-                Vmu::Blank => 1,
-                Vmu::Card(_) => 2,
-            },
-            vmu_path: match &o.ports[0].vmu {
-                Vmu::Card(p) => text(p),
-                _ => String::new(),
-            },
+            ports: o.ports.each_ref().map(|p| PortForm {
+                pad: p.pad,
+                vmu: match p.vmu {
+                    Vmu::None => 0,
+                    Vmu::Blank => 1,
+                    Vmu::Card(_) => 2,
+                },
+                vmu_path: match &p.vmu {
+                    Vmu::Card(p) => text(p),
+                    _ => String::new(),
+                },
+            }),
             bba: o.net.is_some(),
             net: o.net.unwrap_or(options::NET).to_string(),
             record: video.is_some(),
@@ -285,11 +294,17 @@ impl Form {
             false => None,
             true => Some(self.clock.trim().parse::<u64>().map_err(|_| format!("clock: {:?} is not a number of seconds", self.clock))?),
         };
-        let vmu = match self.vmu {
-            0 => Vmu::None,
-            1 => Vmu::Blank,
-            _ => Vmu::Card(needed(&self.vmu_path, "VMU card")?),
-        };
+        let mut ports: [options::Port; options::PORTS] = Default::default();
+        for (i, (p, to)) in self.ports.iter().zip(&mut ports).enumerate() {
+            to.pad = p.pad;
+            to.vmu = match p.vmu {
+                0 => Vmu::None,
+                1 => Vmu::Blank,
+                // (Only a card that would be plugged in needs its file.)
+                _ if !p.pad && p.vmu_path.trim().is_empty() => Vmu::None,
+                _ => Vmu::Card(needed(&p.vmu_path, &format!("VMU card in {}1", options::letter(i)))?),
+            };
+        }
         let net = match self.bba {
             false => None,
             true => Some(self.net.trim().parse().map_err(|_| format!("network: {:?} is not an IPv4 address", self.net))?),
@@ -325,15 +340,7 @@ impl Form {
             core: CORES[self.core.min(CORES.len() - 1)].into(),
             clock,
             save_flash: self.save_flash,
-            ports: {
-                let mut ports = self.ports.clone();
-                let pads = self.pads.clamp(0, options::PORTS as i32) as usize;
-                if ports.iter().filter(|p| p.pad).count() != pads {
-                    ports.iter_mut().enumerate().for_each(|(i, p)| p.pad = i < pads);
-                }
-                ports[0].vmu = vmu;
-                ports
-            },
+            ports,
             net,
             video,
             replay: None,
@@ -347,9 +354,10 @@ impl Form {
             Target::Disc | Target::DiscFolder => self.disc = text,
             Target::Bios => self.bios = text,
             Target::Flash => self.flash = text,
-            Target::Vmu => {
-                self.vmu = 2;
-                self.vmu_path = text;
+            Target::Vmu(port) => {
+                let p = &mut self.ports[(port as usize).min(options::PORTS - 1)];
+                p.vmu = 2;
+                p.vmu_path = text;
             }
             Target::Video => {
                 self.record = true;
@@ -431,7 +439,9 @@ mod tests {
         let o = options();
         let f = Form::from(&o);
         assert_eq!(f.disc, "/discs/Jet Grind Radio (USA).gdi");
-        assert_eq!((f.drive, f.core, f.pads, f.vmu), (1, 2, 2, 2));
+        assert_eq!((f.drive, f.core), (1, 2));
+        assert_eq!(f.ports.clone().map(|p| (p.pad, p.vmu)), [(true, 2), (false, 0), (true, 1), (false, 0)]);
+        assert_eq!(f.ports[0].vmu_path, "/d/vmu.bin");
         assert_eq!((f.clock.as_str(), f.size.as_str()), ("1796390000", "720x480"));
         assert_eq!(f.options().unwrap(), o);
         let d = Options::no_disc("block");
@@ -486,12 +496,19 @@ mod tests {
         f.chosen(Target::Disc, "/discs/240pSuite.cdi".into());
         f.core = 0;
         assert_eq!(f.pending(Some(&o)).unwrap(), ["disc", "CPU core"]);
-        f.vmu = 0;
-        f.chosen(Target::Vmu, "/d/other.bin".into());
+        f.ports[0].vmu = 0;
+        f.chosen(Target::Vmu(0), "/d/other.bin".into());
         assert_eq!(f.options().unwrap().ports[0].vmu, Vmu::Card("/d/other.bin".into()));
-        // The number of controllers changed: they are the first so many ports.
-        f.pads = 3;
-        assert_eq!(f.options().unwrap().ports.map(|p| p.pad), [true, true, true, false]);
+        // Each port's card goes to its own field, and a card needs its file only where
+        // there is a controller for it.
+        f.chosen(Target::Vmu(3), "/d/d.bin".into());
+        assert_eq!(f.options().unwrap().ports[3], options::Port { pad: false, vmu: Vmu::Card("/d/d.bin".into()) });
+        f.ports[1].vmu = 2;
+        assert_eq!(f.options().unwrap().ports[1].vmu, Vmu::None);
+        f.ports[1].pad = true;
+        assert_eq!(f.options().unwrap_err(), "VMU card in B1: no file given");
+        f.ports[1].vmu = 1;
+        assert_eq!(f.options().unwrap().ports[1], options::Port { pad: true, vmu: Vmu::Blank });
         f.record = false;
         f.chosen(Target::Video, "/tmp/b.mkv".into());
         assert_eq!(f.options().unwrap().video.unwrap().path, PathBuf::from("/tmp/b.mkv"));

@@ -15,6 +15,7 @@
 //! one is plugged in ([`PadId`]): the name lasts across runs and replugging.
 
 use crate::options::PORTS;
+use crate::settings::{Host, HostPort};
 
 /// A gamepad as the settings name it: SDL's GUID for its model (vendor, product, version,
 /// as text) and its place among those of that model plugged in, in SDL's order (two of the
@@ -40,6 +41,84 @@ pub enum Want {
     /// None: the port is driven by the keyboard, or by nothing.
     None,
     This(PadId),
+}
+
+impl Want {
+    /// As the settings file has it: `auto`, `none`, or the gamepad's GUID and place
+    /// (`0300...#0`).
+    pub fn text(&self) -> String {
+        match self {
+            Want::Auto => "auto".into(),
+            Want::None => "none".into(),
+            Want::This(p) => format!("{}#{}", p.guid, p.nth),
+        }
+    }
+
+    /// [`Want::text`] read back; anything else is whichever is free.
+    pub fn from_text(s: &str) -> Want {
+        match (s, s.rsplit_once('#').and_then(|(g, n)| Some((g, n.parse().ok()?)))) {
+            ("none", _) => Want::None,
+            (_, Some((guid, nth))) if !guid.is_empty() => Want::This(PadId { guid: guid.into(), nth }),
+            _ => Want::Auto,
+        }
+    }
+}
+
+/// What drives each port's controller: the window's side of the settings' [`Host`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Inputs {
+    /// The port the keyboard drives.
+    pub keyboard: Option<usize>,
+    pub want: [Want; PORTS],
+    /// What each named gamepad calls itself, to show while it is not plugged in.
+    pub names: [String; PORTS],
+    /// Gamepads drive their controllers while another program has the focus.
+    pub background: bool,
+}
+
+impl Inputs {
+    pub fn from_host(h: &Host) -> Self {
+        Self {
+            keyboard: h.ports.iter().position(|p| p.keyboard),
+            want: h.ports.each_ref().map(|p| Want::from_text(&p.gamepad)),
+            names: h.ports.each_ref().map(|p| p.gamepad_name.clone()),
+            background: h.gamepad_in_background,
+        }
+    }
+
+    pub fn host(&self) -> Host {
+        Host {
+            ports: std::array::from_fn(|i| HostPort {
+                keyboard: self.keyboard == Some(i),
+                gamepad: self.want[i].text(),
+                gamepad_name: if matches!(self.want[i], Want::This(_)) { self.names[i].clone() } else { String::new() },
+            }),
+            gamepad_in_background: self.background,
+        }
+    }
+
+    /// `port` wants `want` (a named gamepad calls itself `name`). A gamepad has one port:
+    /// another port that named the same one takes whichever is free instead, and is
+    /// returned, to tell the player.
+    pub fn choose(&mut self, port: usize, want: Want, name: &str) -> Option<usize> {
+        let moved = (0..PORTS).find(|&p| p != port && matches!(want, Want::This(_)) && self.want[p] == want);
+        if let Some(p) = moved {
+            self.want[p] = Want::Auto;
+            self.names[p].clear();
+        }
+        self.names[port] = if matches!(want, Want::This(_)) { name.into() } else { String::new() };
+        self.want[port] = want;
+        moved
+    }
+
+    /// The keyboard drives `port`'s controller (and so no other's), or stops driving it.
+    pub fn set_keyboard(&mut self, port: usize, on: bool) {
+        if on {
+            self.keyboard = Some(port);
+        } else if self.keyboard == Some(port) {
+            self.keyboard = None;
+        }
+    }
 }
 
 /// The gamepad for each port: `want` by port, `active` the ports with a controller,
@@ -79,6 +158,49 @@ mod tests {
         let plugged = [(7, "xbox".to_string()), (9, "ps".to_string()), (4, "xbox".to_string())];
         assert_eq!(named(&plugged), [(7, pad("xbox", 0)), (9, pad("ps", 0)), (4, pad("xbox", 1))]);
         assert!(named::<u32>(&[]).is_empty());
+    }
+
+    #[test]
+    fn wants_as_the_file_has_them() {
+        for w in [Want::Auto, Want::None, Want::This(pad("030000005e040000120b000007050000", 1)), Want::This(pad("odd#name", 0))] {
+            assert_eq!(Want::from_text(&w.text()), w);
+        }
+        assert_eq!(Want::This(pad("03aa", 2)).text(), "03aa#2");
+        for odd in ["", "first", "#1", "03aa#x", "03aa"] {
+            assert_eq!(Want::from_text(odd), Want::Auto, "{odd:?}");
+        }
+    }
+
+    #[test]
+    fn inputs_and_the_settings() {
+        let d = Inputs::from_host(&Host::default());
+        assert_eq!((d.keyboard, &d.want, d.background), (Some(0), &Default::default(), true));
+        assert_eq!(d.host(), Host::default());
+        let mut i = d.clone();
+        // A named gamepad has one port: B names A's, and A goes back to whichever is free.
+        assert_eq!(i.choose(0, Want::This(pad("x", 0)), "X Pad"), None);
+        assert_eq!(i.choose(2, Want::This(pad("x", 1)), "X Pad"), None);
+        assert_eq!(i.choose(1, Want::This(pad("x", 0)), "X Pad"), Some(0));
+        assert_eq!((&i.want[0], i.names[0].as_str(), &i.want[1], i.names[1].as_str()), (&Want::Auto, "", &Want::This(pad("x", 0)), "X Pad"));
+        // None and whichever-is-free are any number of ports' at once.
+        assert_eq!((i.choose(3, Want::None, "ignored"), i.choose(0, Want::None, "")), (None, None));
+        assert_eq!((i.want[3].clone(), i.names[3].as_str()), (Want::None, ""));
+        // The same port again is no move.
+        assert_eq!(i.choose(1, Want::This(pad("x", 0)), "X Pad"), None);
+        // The keyboard has one port, or none.
+        i.set_keyboard(2, true);
+        assert_eq!(i.keyboard, Some(2));
+        i.set_keyboard(0, false);
+        assert_eq!(i.keyboard, Some(2));
+        i.set_keyboard(2, false);
+        assert_eq!(i.keyboard, None);
+        i.set_keyboard(3, true);
+        i.background = false;
+        let h = i.host();
+        assert_eq!(h.ports.clone().map(|p| p.keyboard), [false, false, false, true]);
+        assert_eq!(h.ports.clone().map(|p| p.gamepad), ["none", "x#0", "x#1", "none"]);
+        assert_eq!((h.ports[1].gamepad_name.as_str(), h.gamepad_in_background), ("X Pad", false));
+        assert_eq!(Inputs::from_host(&h), i);
     }
 
     #[test]
