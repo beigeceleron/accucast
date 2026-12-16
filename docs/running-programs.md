@@ -192,8 +192,10 @@ field, hsync, vsync and blank as the console does (`hil/tests/spg_time`, replaye
 plugged in times out and gets `0xFFFFFFFF`. A `MapleDevice` on a port
 answers instead. `maple::controller::Controller` is the standard pad. It
 answers device info, condition, reset and kill, and its state is held through
-a shared `Pad` handle. `accucast run --pads N` plugs N of them (default 1, in port
-A, as on the HIL console). `maple::vmu::Vmu` is the Visual
+a shared `Pad` handle. `accucast run --pads N` plugs N of them into the first ports
+(default 1, in port A, as on the HIL console); `--ports AC` names the ports instead.
+What is plugged in is fixed for a run: there is no plugging or pulling while the console
+is on. `maple::vmu::Vmu` is the Visual
 Memory unit. It goes in a slot (`Maple::slots`), and the port device's replies
 then report it. It provides the memory card (block read, four-phase block
 write, sync, media info), the LCD image and the clock (buttons, date and time, and the
@@ -207,7 +209,11 @@ Its 128 KB card is a shared `Card`, either `Card::formatted` (the standard
 file system) or loaded from an image. The HIL console has no VMU now, so by default
 the slot is empty; `--vmu FILE` puts one in A1 with that card and saves it back,
 `--vmu-blank` one with a fresh card (as the earlier captures, `cache_suite`'s among
-them, had). KOS's device list is then line for line the console's. The transfer's
+them, had). The other controllers' first slots take one the same way: `--vmu B=FILE`
+(C, D), once for each, and `--vmu-blank-in BC`; a port with no controller gets none.
+The window keeps each port's controller and VMU in `settings.toml` (a `[[port]]` table
+for each of A to D: `controller`, `vmu`, `vmu_card`; a file from before, with `pads` and
+`vmu`, still reads). KOS's device list is then line for line the console's. The transfer's
 timing is the console's (`hil/tests/maple_time`, replayed by `tests/maple_time.rs`
 within 2.4 us): frames go out at the bus rate in `SB_MSYS`, the controller answers at
 its own measured pace, replies land in RAM 32 bytes at a time as they arrive, an empty

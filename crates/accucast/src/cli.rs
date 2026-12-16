@@ -7,7 +7,7 @@ use clap::{Args, Parser, Subcommand};
 use std::path::PathBuf;
 
 use crate::{encoders, settings};
-use crate::options::{self, Options, Vmu, default_bios, default_disc, default_flash};
+use crate::options::{self, Options, PORTS, Port, Vmu, default_bios, default_disc, default_flash};
 
 #[derive(Parser)]
 #[command(name = "accucast", about = "Cycle-accurate Dreamcast emulator")]
@@ -120,22 +120,63 @@ pub(crate) struct ConsoleArgs {
     pub flash: PathBuf,
     /// Controllers plugged into ports A, B, ... (0-4). The HIL console usually has one, in
     /// port A, and no VMU.
-    #[arg(long, default_value_t = 1)]
-    pub pads: usize,
-    /// A VMU in port A's first slot (A1) with this 128 KB card image, read if it exists
-    /// and written back when the program changed it.
-    #[arg(long)]
-    pub vmu: Option<PathBuf>,
+    #[arg(long, default_value_t = 1, value_parser = clap::value_parser!(u8).range(0..=4))]
+    pub pads: u8,
+    /// The ports with a controller, by their letters (`AC`; `""` for none), in place of
+    /// `--pads`' first so many.
+    #[arg(long, value_name = "LETTERS", conflicts_with = "pads", value_parser = port_letters)]
+    pub ports: Option<PortSet>,
+    /// A VMU in a controller's first slot with this 128 KB card image, read if it exists
+    /// and written back when the program changed it: `FILE` for port A's controller (A1),
+    /// `B=FILE` (C, D) for another's; once for each. (A file whose own name starts like
+    /// that: `./B=FILE`.) Nothing is plugged into a port with no controller.
+    #[arg(long, value_name = "[PORT=]FILE")]
+    pub vmu: Vec<String>,
     /// A VMU in A1 with a freshly formatted card, thrown away afterwards (the
     /// earlier captures, such as cache_suite's, had one).
     #[arg(long)]
     pub vmu_blank: bool,
+    /// The same in the first slots of these ports' controllers (`BC`).
+    #[arg(long, value_name = "LETTERS", value_parser = port_letters)]
+    pub vmu_blank_in: Option<PortSet>,
+}
+
+/// Ports named by their letters.
+pub type PortSet = [bool; PORTS];
+
+/// `--ports`' letters.
+fn port_letters(s: &str) -> Result<PortSet, String> {
+    let mut set = [false; PORTS];
+    for c in s.chars() {
+        set[options::port_of(c).ok_or_else(|| format!("{c:?} is no port: they are A, B, C and D"))?] = true;
+    }
+    Ok(set)
+}
+
+/// One `--vmu`: the port (A unless `X=` names one) and the card's file.
+fn vmu_flag(s: &str) -> (usize, PathBuf) {
+    let mut c = s.chars();
+    match (c.next().and_then(options::port_of), c.next()) {
+        (Some(port), Some('=')) => (port, s[2..].into()),
+        _ => (0, s.into()),
+    }
 }
 
 impl ConsoleArgs {
-    /// `--vmu` and `--vmu-blank` as one.
-    pub fn vmu(&self) -> Vmu {
-        Vmu::from_flags(self.vmu.clone(), self.vmu_blank)
+    /// What the flags plug into each port. A card's file wins over a blank card, as
+    /// `--vmu` over `--vmu-blank` ([`Vmu::from_flags`]).
+    pub fn ports(&self) -> Result<[Port; PORTS]> {
+        let mut blank = self.vmu_blank_in.unwrap_or_default();
+        blank[0] |= self.vmu_blank;
+        let mut cards: [Option<PathBuf>; PORTS] = Default::default();
+        for v in &self.vmu {
+            let (port, path) = vmu_flag(v);
+            anyhow::ensure!(!path.as_os_str().is_empty(), "--vmu {v}: no file named");
+            anyhow::ensure!(cards[port].is_none(), "--vmu: port {} is given two cards", options::letter(port));
+            cards[port] = Some(path);
+        }
+        let pads = self.ports.unwrap_or(std::array::from_fn(|i| i < self.pads as usize));
+        Ok(std::array::from_fn(|i| Port { pad: pads[i], vmu: Vmu::from_flags(cards[i].take(), blank[i]) }))
     }
 }
 
@@ -425,9 +466,9 @@ fn parse_hex(s: &str) -> Result<u32, std::num::ParseIntError> {
 /// `boot`'s flags as what to boot and how to run it, and whether `--realtime` is among them.
 pub(crate) fn boot_flags(a: BootArgs, core: String) -> Result<(Options, Dev, bool)> {
     let BootArgs { console, max_steps, seconds, trace, dump_ram, audio, input, record_input, load_state, save_state, gdb, stop_at_exception, net, no_bba, clock, refresh_phase, aica_phase, save_flash, video, realtime } = a;
-    let vmu = console.vmu();
-    let ConsoleArgs { bios, disc, drive, flash, pads, .. } = console;
-    let o = Options { bios, flash, disc: Some(disc), drive, core, clock, save_flash, pads, vmu, net: (!no_bba).then_some(net), video: video.video()?, replay: None };
+    let ports = console.ports()?;
+    let ConsoleArgs { bios, disc, drive, flash, .. } = console;
+    let o = Options { bios, flash, disc: Some(disc), drive, core, clock, save_flash, ports, net: (!no_bba).then_some(net), video: video.video()?, replay: None };
     let dev = Dev { max_steps, seconds, trace, dump_ram, audio, gdb: gdb.port(), stop_at: stop_at_exception, input, record_input, phases: (refresh_phase, aica_phase), load_state, save_state };
     Ok((o, dev, realtime))
 }
@@ -454,8 +495,35 @@ mod tests {
         let Some(Cmd::Boot(b)) = parse(&["boot"]) else { panic!("not boot") };
         for c in [&r.console, &b.console] {
             assert_eq!((c.bios.to_str(), c.disc.to_str(), c.drive.as_str(), c.flash.to_str(), c.pads), (Some("/b/rom.bin"), Some("/d/x.gdi"), "katana", Some("/b/f.bin"), 2));
-            assert_eq!(c.vmu(), Vmu::Card("/v.vmu".into()));
+            assert_eq!(c.ports().unwrap(), options::first_ports(2, Vmu::Card("/v.vmu".into())));
         }
         assert_eq!((r.gdb.port(), b.gdb.port()), (Some((1234, 9)), Some((1234, 9))));
+    }
+
+    fn console(flags: &[&str]) -> Result<ConsoleArgs, clap::Error> {
+        Cli::try_parse_from(["accucast", "boot"].iter().chain(flags)).map(|c| match c.cmd {
+            Some(Cmd::Boot(b)) => b.console,
+            _ => panic!("not boot"),
+        })
+    }
+
+    /// Each port's controller and VMU by the flags.
+    #[test]
+    fn ports_by_their_flags() {
+        let ports = |flags: &[&str]| console(flags).unwrap().ports().unwrap();
+        assert_eq!(ports(&[]), options::first_ports(1, Vmu::None));
+        assert_eq!(ports(&["--pads", "0", "--vmu-blank"]), options::first_ports(0, Vmu::Blank));
+        // (`./B=x` is port A's, by a file's name: a second card for it.)
+        assert!(console(&["--vmu", "/a.vmu", "--vmu", "./B=x"]).unwrap().ports().is_err());
+        let p = ports(&["--ports", "AC", "--vmu", "/a.vmu", "--vmu", "c=/c d.vmu", "--vmu-blank-in", "CD", "--vmu-blank"]);
+        assert_eq!(p.clone().map(|p| p.pad), [true, false, true, false]);
+        assert_eq!(p.map(|p| p.vmu), [Vmu::Card("/a.vmu".into()), Vmu::None, Vmu::Card("/c d.vmu".into()), Vmu::Blank]);
+        assert_eq!(ports(&["--vmu", "./B=x"])[0].vmu, Vmu::Card("./B=x".into()));
+        assert_eq!(ports(&["--ports", ""]).map(|p| p.pad), [false; 4]);
+        assert!(console(&["--vmu", "B="]).unwrap().ports().is_err());
+        assert!(console(&["--vmu", "B=x", "--vmu", "b=y"]).unwrap().ports().is_err());
+        assert!(console(&["--ports", "AE"]).is_err());
+        assert!(console(&["--pads", "5"]).is_err());
+        assert!(console(&["--pads", "2", "--ports", "A"]).is_err());
     }
 }

@@ -86,8 +86,10 @@ pub(crate) fn replay_of(path: &std::path::Path, core: &str) -> Result<Options> {
         (false, Some(b)) if b.exists() => b,
         _ => p,
     };
-    if let Vmu::Card(p) = o.vmu {
-        o.vmu = Vmu::Card(beside(p));
+    for port in &mut o.ports {
+        if let Vmu::Card(p) = &mut port.vmu {
+            *p = beside(std::mem::take(p));
+        }
     }
     o.replay = Some(options::Replay { input: path.to_path_buf(), state: dev.load_state.map(beside), phases: dev.phases });
     Ok(o)
@@ -98,6 +100,26 @@ pub(crate) fn replay_of(path: &std::path::Path, core: &str) -> Result<Options> {
 pub(crate) fn recording_end(path: &std::path::Path) -> Option<f64> {
     let text = std::fs::read_to_string(path).ok()?;
     text.lines().rev().find_map(|l| l.strip_prefix("# stopped at @")?.split_once("--seconds ")?.1.split_whitespace().next()?.parse().ok())
+}
+
+/// The flag that plugs `o`'s controllers in: `--pads` when they are the first ports (as
+/// recordings have always had it), else `--ports` and their letters.
+fn pads_flag(o: &Options) -> String {
+    let n = o.pads();
+    if o.ports.iter().take(n).all(|p| p.pad) {
+        format!("--pads {n}")
+    } else {
+        format!("--ports {}", (0..options::PORTS).filter(|&i| o.ports[i].pad).map(options::letter).collect::<String>())
+    }
+}
+
+/// Where the copy of `port`'s VMU card goes, beside the recording at `path`: `.vmu` for
+/// A's (as ever), `.b.vmu` and on for the others'.
+fn vmu_copy(path: &std::path::Path, port: usize) -> PathBuf {
+    match port {
+        0 => path.with_extension("vmu"),
+        _ => path.with_extension(format!("{}.vmu", options::letter(port).to_ascii_lowercase())),
+    }
 }
 
 /// `s` as one word of a shell command.
@@ -128,11 +150,12 @@ pub(crate) fn record_input_to(m: &mut Machine<System>, path: &std::path::Path, o
     if let Some(d) = &o.disc {
         flags += &format!(" --disc {}", abs(d));
     }
-    flags += &format!(" --drive {} --pads {}", o.drive, o.pads);
+    flags += &format!(" --drive {} {}", o.drive, pads_flag(o));
     if o.net.is_none() {
         flags += " --no-bba";
     }
-    let vmu = o.pads > 0 && o.vmu != Vmu::None;
+    // The ports with a VMU: A's by `--vmu` and `--vmu-blank` as ever, the others' named.
+    let vmus: Vec<usize> = (0..options::PORTS).filter(|&i| *o.ports[i].plugged_vmu() != Vmu::None).collect();
     let state = path.with_extension("state");
     let mut header = String::from("Controller input recorded by accucast: each change at the SH-4 cycle (@cycles, from\npower-on) of the Maple transfer that first read it.\n");
     if now == 0 {
@@ -146,21 +169,28 @@ pub(crate) fn record_input_to(m: &mut Machine<System>, path: &std::path::Path, o
             flags += &format!(" --aica-phase {aica}");
         }
         header += "Recorded from power-on.";
-        if vmu {
+        for &i in &vmus {
             // The card as the console found it: the run's own file is written back when
             // the game saves.
-            let card: Option<accucast_core::maple::vmu::Card> = d.maple.slots[0][0].as_deref().and_then(|v| accucast_core::state::from_bytes(&v.save()).ok());
-            let copy = path.with_extension("vmu");
+            let card: Option<accucast_core::maple::vmu::Card> = d.maple.slots[i][0].as_deref().and_then(|v| accucast_core::state::from_bytes(&v.save()).ok());
+            let copy = vmu_copy(path, i);
             if let Some(c) = card {
                 std::fs::write(&copy, &c.flash).with_context(|| format!("writing {}", copy.display()))?;
             }
-            flags += &format!(" --vmu {}", abs(&copy));
-            header += &format!(" The VMU's card as it was then is in {}; a replay in\nwhich the game saves writes that file, so play back from a copy of it.", copy.display());
+            flags += &match i {
+                0 => format!(" --vmu {}", abs(&copy)),
+                _ => format!(" --vmu {}={}", options::letter(i), abs(&copy)),
+            };
+            header += &format!(" The card of the VMU in {}1 as it was then is in {}; a replay in\nwhich the game saves writes that file, so play back from a copy of it.", options::letter(i), copy.display());
         }
         header.push('\n');
     } else {
-        if vmu {
+        // (The state holds the cards.)
+        if vmus.contains(&0) {
             flags += " --vmu-blank";
+        }
+        if vmus.iter().any(|&i| i != 0) {
+            flags += &format!(" --vmu-blank-in {}", vmus.iter().filter(|&&i| i != 0).map(|&i| options::letter(i)).collect::<String>());
         }
         flags += &format!(" --load-state {}", abs(&state));
         header += &format!("Recorded from @{now} ({:.4} s): the console's state then is in {}.\n", now as f64 / hz, state.display());
@@ -226,6 +256,35 @@ mod tests {
 
     /// A recording's header is all it takes to play it: the settings, the script itself
     /// and where it starts.
+    /// The controllers' flag and the card copies' names, port by port.
+    #[test]
+    fn ports_in_a_recordings_header() {
+        let mut o = Options::no_disc("ref");
+        assert_eq!(pads_flag(&o), "--pads 1");
+        o.ports = options::first_ports(0, Vmu::Blank);
+        assert_eq!(pads_flag(&o), "--pads 0");
+        o.ports = options::first_ports(3, Vmu::None);
+        assert_eq!(pads_flag(&o), "--pads 3");
+        o.ports[1].pad = false;
+        assert_eq!(pads_flag(&o), "--ports AC");
+        let p = std::path::Path::new("/r/run 1.input");
+        assert_eq!((vmu_copy(p, 0), vmu_copy(p, 2)), ("/r/run 1.vmu".into(), "/r/run 1.c.vmu".into()));
+        // As a header has them, they boot the same ports.
+        let dir = std::env::temp_dir().join(format!("accucast-replay-ports-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("r.input");
+        std::fs::write(dir.join("r.c.vmu"), b"").unwrap();
+        std::fs::write(&script, format!("#   accucast boot {} --vmu /old/r.vmu --vmu C=/old/r.c.vmu --vmu-blank-in D --input /old/r.input --seconds S\n", pads_flag(&o))).unwrap();
+        let got = replay_of(&script, "ref").unwrap();
+        let mut want = options::first_ports(3, Vmu::Card("/old/r.vmu".into()));
+        want[1].pad = false;
+        // (C's card is beside the script now; D has no controller, its VMU is the flag's.)
+        want[2].vmu = Vmu::Card(dir.join("r.c.vmu"));
+        want[3].vmu = Vmu::Blank;
+        assert_eq!(got.ports, want);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
     #[test]
     fn a_recording_says_what_to_boot() {
         let dir = std::env::temp_dir().join(format!("accucast-replay-{}", std::process::id()));
@@ -240,8 +299,8 @@ mod tests {
         std::fs::write(&script, text).unwrap();
         let o = replay_of(&script, "block").unwrap();
         assert_eq!(o.disc.as_deref(), Some(std::path::Path::new("/discs/It's a game.gdi")));
-        assert_eq!((o.drive.as_str(), o.core.as_str(), o.pads, o.net, o.clock), ("katana", "block", 2, None, Some(1795737600)));
-        assert_eq!(o.vmu, Vmu::Card("/old/card.vmu".into()));
+        assert_eq!((o.drive.as_str(), o.core.as_str(), o.net, o.clock), ("katana", "block", None, Some(1795737600)));
+        assert_eq!(o.ports, options::first_ports(2, Vmu::Card("/old/card.vmu".into())));
         assert_eq!(o.replay, Some(options::Replay { input: script.clone(), state: Some(dir.join("run 1.state")), phases: (7, 0) }));
         assert_eq!(recording_end(&script), Some(24.0353));
         // A script written by hand says nothing of the kind.

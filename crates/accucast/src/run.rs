@@ -24,10 +24,10 @@ fn name(elf: &Elf, pc: u32) -> String {
 
 /// `run`: the program in `a.elf` started as dcload-ip would start it, on the core `core`.
 pub(crate) fn run(core: &str, a: RunArgs) -> Result<()> {
-    let vmu = a.console.vmu();
+    let ports = a.console.ports()?;
     let gdb = a.gdb.port();
     let record = a.record.map(|p| (p, a.record_from));
-    let RunArgs { elf, console: ConsoleArgs { bios, disc, drive: drive_name, flash, pads, .. }, rom_boot, pc_root, max_steps, trace, block_stats, snapshot, audio, dump_ram, input, .. } = a;
+    let RunArgs { elf, console: ConsoleArgs { bios, disc, drive: drive_name, flash, .. }, rom_boot, pc_root, max_steps, trace, block_stats, snapshot, audio, dump_ram, input, .. } = a;
     let (path, bios, flash, profile) = (&elf, &bios, &flash, drive_profile(&drive_name));
     let bytes = std::fs::read(path).with_context(|| format!("reading {}", path.display()))?;
     let elf = Elf::parse(&bytes).with_context(|| format!("parsing {}", path.display()))?;
@@ -39,7 +39,7 @@ pub(crate) fn run(core: &str, a: RunArgs) -> Result<()> {
         m.fast = None;
     }
     m.mem().dc.load_rom(&image);
-    let (card, pad_of) = plug_maple(&mut m, pads, &vmu)?;
+    let (card, pad_of) = plug_maple(&mut m, &ports)?;
     if let Some(p) = &input {
         if !play_input(&mut m, p, pad_of)?.is_empty() {
             anyhow::bail!("{}: save lines are for `boot`", p.display());
@@ -138,7 +138,7 @@ pub(crate) fn run(core: &str, a: RunArgs) -> Result<()> {
     if let (Some((path, _)), Some(runs)) = (&record, &runs) {
         runs.write(&mut m, path, irq_base)?;
     }
-    save_vmu(&card, &vmu)?;
+    save_vmu(&card, &ports)?;
 
     say!("\n--- stopped: {stop:x?} after {} steps, {} instructions ({:.1} MIPS)",
         m.steps, m.cpu.insns, m.cpu.insns as f64 / secs / 1e6);

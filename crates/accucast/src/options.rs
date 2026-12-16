@@ -25,9 +25,48 @@ pub const DRIVES: [&str; 4] = accucast_core::gdrom::Profile::NAMES;
 /// Where the host address the Broadband Adapter's network is reached at defaults to.
 pub const NET: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 2);
 
-/// A VMU in port A's first slot.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The console's controller ports, A to D.
+pub const PORTS: usize = 4;
+
+/// A port's letter.
+pub fn letter(port: usize) -> char {
+    (b'A' + port as u8) as char
+}
+
+/// The port a letter names, in either case.
+pub fn port_of(letter: char) -> Option<usize> {
+    "ABCD".find(letter.to_ascii_uppercase())
+}
+
+/// What is plugged into a controller port. Fixed while the console runs, as everything in
+/// [`Options`]: the console is not told of a plug pulled or pushed in.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Port {
+    /// A controller.
+    pub pad: bool,
+    /// The VMU in the controller's first slot. With no controller there is no slot: it is
+    /// kept (the menu shows it again when the controller comes back) and not plugged.
+    pub vmu: Vmu,
+}
+
+impl Port {
+    /// The VMU that is plugged in: the port's, if it has a controller to be in.
+    pub fn plugged_vmu(&self) -> &Vmu {
+        if self.pad { &self.vmu } else { &Vmu::None }
+    }
+}
+
+/// Controllers in the first `pads` ports (`--pads`) and `vmu` in A1.
+pub fn first_ports(pads: usize, vmu: Vmu) -> [Port; PORTS] {
+    let mut ports: [Port; PORTS] = std::array::from_fn(|i| Port { pad: i < pads, vmu: Vmu::None });
+    ports[0].vmu = vmu;
+    ports
+}
+
+/// A VMU in a controller's first slot.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub enum Vmu {
+    #[default]
     None,
     /// A freshly formatted card, thrown away afterwards.
     Blank,
@@ -125,9 +164,8 @@ pub struct Options {
     pub clock: Option<u64>,
     /// Write the flash back to `flash` when the run ends, if the console changed it.
     pub save_flash: bool,
-    /// Controllers in ports A, B, ... (0-4).
-    pub pads: usize,
-    pub vmu: Vmu,
+    /// What is plugged into ports A to D.
+    pub ports: [Port; PORTS],
     /// The Broadband Adapter, reached at this host address; `None`, no adapter.
     pub net: Option<Ipv4Addr>,
     pub video: Option<Video>,
@@ -161,12 +199,16 @@ impl Options {
             core: core.into(),
             clock: None,
             save_flash: false,
-            pads: 1,
-            vmu: Vmu::None,
+            ports: first_ports(1, Vmu::None),
             net: Some(NET),
             video: None,
             replay: None,
         }
+    }
+
+    /// How many controllers are plugged in.
+    pub fn pads(&self) -> usize {
+        self.ports.iter().filter(|p| p.pad).count()
     }
 
     /// What differs from `other`, by the names the menu shows them under.
@@ -184,8 +226,10 @@ impl Options {
         differ(self.core != other.core, "CPU core");
         differ(self.clock != other.clock, "clock");
         differ(self.save_flash != other.save_flash, "save flash");
-        differ(self.pads != other.pads, "controllers");
-        differ(self.vmu != other.vmu, "VMU");
+        let pads = |o: &Options| o.ports.clone().map(|p| p.pad);
+        let vmus = |o: &Options| o.ports.clone().map(|p| p.plugged_vmu().clone());
+        differ(pads(self) != pads(other), "controllers");
+        differ(vmus(self) != vmus(other), "VMU");
         differ(self.net != other.net, "network");
         differ(self.video != other.video, "recording");
         c
@@ -255,6 +299,30 @@ mod tests {
         b.net = None;
         assert_eq!(a.changes(&b), ["disc", "CPU core", "network"]);
         assert_eq!(b.changes(&a), ["disc", "CPU core", "network"]);
+    }
+
+    #[test]
+    fn ports_and_their_vmus() {
+        let p = first_ports(2, Vmu::Blank);
+        assert_eq!(p.clone().map(|p| p.pad), [true, true, false, false]);
+        assert_eq!(p.clone().map(|p| p.vmu), [Vmu::Blank, Vmu::None, Vmu::None, Vmu::None]);
+        // A VMU needs a controller to be in; the choice is kept all the same.
+        let none = first_ports(0, Vmu::Blank);
+        assert_eq!((none[0].plugged_vmu(), &none[0].vmu), (&Vmu::None, &Vmu::Blank));
+        assert_eq!(p[0].plugged_vmu(), &Vmu::Blank);
+        assert_eq!((letter(0), letter(3), port_of('b'), port_of('D'), port_of('E')), ('A', 'D', Some(1), Some(3), None));
+        let mut a = Options::no_disc("ref");
+        assert_eq!(a.pads(), 1);
+        let mut b = a.clone();
+        b.ports[2].pad = true;
+        assert_eq!((b.pads(), a.changes(&b)), (2, vec!["controllers"]));
+        b.ports[2].vmu = Vmu::Blank;
+        assert_eq!(a.changes(&b), ["controllers", "VMU"]);
+        // One not plugged in is no change to the console.
+        a.ports[3].vmu = Vmu::Blank;
+        b.ports = a.ports.clone();
+        b.ports[3].vmu = Vmu::None;
+        assert!(a.changes(&b).is_empty());
     }
 
     #[test]

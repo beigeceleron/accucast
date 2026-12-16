@@ -14,14 +14,14 @@
 //! Not kept: a recording (it is for one run) and a fixed clock (it is for repeating one run
 //! exactly); neither should come back by surprise.
 
-use crate::options::{CORES, DRIVES, Options, Vmu};
+use crate::options::{CORES, DRIVES, Options, PORTS, Vmu, letter};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
 /// The file's format. A change that reads differently from what is there now raises it.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// The file as it reads, field for field.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -35,14 +35,53 @@ pub struct Settings {
     pub drive: Option<String>,
     pub core: Option<String>,
     pub save_flash: Option<bool>,
+    /// Version 1's controllers, in the first so many ports, and its VMU, in A1: read when
+    /// there is no `[[port]]`, never written.
+    #[serde(skip_serializing)]
     pub pads: Option<usize>,
-    /// `none`, `blank`, or `card` (the image in `vmu_card`).
+    #[serde(skip_serializing)]
     pub vmu: Option<String>,
+    #[serde(skip_serializing)]
     pub vmu_card: Option<PathBuf>,
     /// The Broadband Adapter is plugged in.
     pub bba: Option<bool>,
     /// The host address its network is reached at.
     pub net: Option<Ipv4Addr>,
+    /// The controller ports, A first: one `[[port]]` each (tables go last in the file).
+    pub port: Option<Vec<PortSettings>>,
+}
+
+/// One `[[port]]`: what is plugged into a controller port.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PortSettings {
+    pub controller: Option<bool>,
+    /// The VMU in the controller's first slot: `none`, `blank`, or `card` (the image in
+    /// `vmu_card`).
+    pub vmu: Option<String>,
+    pub vmu_card: Option<PathBuf>,
+}
+
+/// A VMU as the file's two fields.
+fn vmu_fields(v: &Vmu) -> (Option<String>, Option<PathBuf>) {
+    match v {
+        Vmu::None => (Some("none".into()), None),
+        Vmu::Blank => (Some("blank".into()), None),
+        Vmu::Card(p) => (Some("card".into()), Some(absolute(p))),
+    }
+}
+
+/// The file's two fields as a VMU into `to`, or what is wrong with them (`what` names
+/// them).
+fn read_vmu(vmu: Option<&str>, card: &Option<PathBuf>, what: &str, to: &mut Vmu, bad: &mut Vec<String>) {
+    match (vmu, card) {
+        (None, _) => {}
+        (Some("none"), _) => *to = Vmu::None,
+        (Some("blank"), _) => *to = Vmu::Blank,
+        (Some("card"), Some(p)) => *to = Vmu::Card(p.clone()),
+        (Some("card"), None) => bad.push(format!("{what} \"card\" needs vmu_card, the image's path")),
+        (Some(v), _) => bad.push(format!("{what} {v:?} is not \"none\", \"blank\" or \"card\"")),
+    }
 }
 
 /// Where the file is: `$XDG_CONFIG_HOME/accucast/settings.toml` or its host's equivalent;
@@ -60,11 +99,6 @@ fn absolute(p: &Path) -> PathBuf {
 impl Settings {
     /// What to keep of `o`.
     pub fn from_options(o: &Options) -> Self {
-        let (vmu, vmu_card) = match &o.vmu {
-            Vmu::None => ("none", None),
-            Vmu::Blank => ("blank", None),
-            Vmu::Card(p) => ("card", Some(absolute(p))),
-        };
         Self {
             version: Some(VERSION),
             bios: Some(absolute(&o.bios)),
@@ -73,11 +107,20 @@ impl Settings {
             drive: Some(o.drive.clone()),
             core: Some(o.core.clone()),
             save_flash: Some(o.save_flash),
-            pads: Some(o.pads),
-            vmu: Some(vmu.into()),
-            vmu_card,
+            pads: None,
+            vmu: None,
+            vmu_card: None,
             bba: Some(o.net.is_some()),
             net: o.net,
+            port: Some(
+                o.ports
+                    .iter()
+                    .map(|p| {
+                        let (vmu, vmu_card) = vmu_fields(&p.vmu);
+                        PortSettings { controller: Some(p.pad), vmu, vmu_card }
+                    })
+                    .collect(),
+            ),
         }
     }
 
@@ -109,18 +152,27 @@ impl Settings {
         if let Some(s) = self.save_flash {
             o.save_flash = s;
         }
-        match self.pads {
-            Some(n) if n <= 4 => o.pads = n,
-            Some(n) => bad.push(format!("pads {n}: there are 4 ports")),
-            None => {}
-        }
-        match (self.vmu.as_deref(), &self.vmu_card) {
-            (None, _) => {}
-            (Some("none"), _) => o.vmu = Vmu::None,
-            (Some("blank"), _) => o.vmu = Vmu::Blank,
-            (Some("card"), Some(p)) => o.vmu = Vmu::Card(p.clone()),
-            (Some("card"), None) => bad.push("vmu \"card\" needs vmu_card, the image's path".into()),
-            (Some(v), _) => bad.push(format!("vmu {v:?} is not \"none\", \"blank\" or \"card\"")),
+        match &self.port {
+            Some(ports) => {
+                if ports.len() > PORTS {
+                    bad.push(format!("{} [[port]]s: there are {PORTS} ports; reading the first {PORTS}", ports.len()));
+                }
+                for (i, (p, to)) in ports.iter().zip(&mut o.ports).enumerate() {
+                    if let Some(c) = p.controller {
+                        to.pad = c;
+                    }
+                    read_vmu(p.vmu.as_deref(), &p.vmu_card, &format!("port {}: vmu", letter(i)), &mut to.vmu, &mut bad);
+                }
+            }
+            // A version 1 file.
+            None => {
+                match self.pads {
+                    Some(n) if n <= PORTS => o.ports.iter_mut().enumerate().for_each(|(i, p)| p.pad = i < n),
+                    Some(n) => bad.push(format!("pads {n}: there are {PORTS} ports")),
+                    None => {}
+                }
+                read_vmu(self.vmu.as_deref(), &self.vmu_card, "vmu", &mut o.ports[0].vmu, &mut bad);
+            }
         }
         match (self.bba, self.net) {
             (Some(false), _) => o.net = None,
@@ -199,9 +251,11 @@ mod tests {
         o.disc = Some("/d/games/jgr.gdi".into());
         o.core = "block".into();
         o.drive = DRIVES[1].into();
-        o.pads = 2;
+        o.ports[2].pad = true;
+        o.ports[3].vmu = Vmu::Blank;
         o.save_flash = true;
-        o.vmu = Vmu::Card("/d/vmu.bin".into());
+        o.ports[0].vmu = Vmu::Card("/d/vmu.bin".into());
+        o.ports[2].vmu = Vmu::Card("/d/c.bin".into());
         o.net = Some(Ipv4Addr::new(10, 0, 0, 5));
         let text = toml::to_string(&Settings::from_options(&o)).unwrap();
         let back: Settings = toml::from_str(&text).unwrap();
@@ -246,6 +300,34 @@ mod tests {
         let bad = s.apply(&mut o);
         assert_eq!(bad.len(), 5, "{bad:?}");
         assert_eq!(o, options());
+    }
+
+    /// A file from before the ports had tables of their own.
+    #[test]
+    fn a_version_1_file_reads() {
+        let s: Settings = toml::from_str("version = 1\npads = 3\nvmu = \"card\"\nvmu_card = \"/d/v.bin\"").unwrap();
+        let mut o = options();
+        o.ports[3].pad = true;
+        assert!(s.apply(&mut o).is_empty());
+        assert_eq!(o.ports, crate::options::first_ports(3, Vmu::Card("/d/v.bin".into())));
+        // Written back, it is the ports' tables alone.
+        let text = toml::to_string(&Settings::from_options(&o)).unwrap();
+        assert!(!text.contains("pads") && text.contains("[[port]]") && text.contains("version = 2"), "{text}");
+        // With both, the tables are what counts.
+        let s: Settings = toml::from_str("pads = 4\nvmu = \"blank\"\n[[port]]\n[[port]]\ncontroller = true").unwrap();
+        let mut o = options();
+        assert!(s.apply(&mut o).is_empty());
+        assert_eq!(o.ports, crate::options::first_ports(2, Vmu::None));
+    }
+
+    #[test]
+    fn bad_ports_are_named_and_skipped() {
+        let s: Settings = toml::from_str("[[port]]\nvmu = \"card\"\n[[port]]\nvmu = \"x\"\ncontroller = true\n[[port]]\n[[port]]\n[[port]]\ncontroller = true").unwrap();
+        let mut o = options();
+        let bad = s.apply(&mut o);
+        assert_eq!(bad.len(), 3, "{bad:?}");
+        assert!(bad[1].starts_with("port A: vmu") && bad[2].starts_with("port B: vmu"), "{bad:?}");
+        assert_eq!(o.ports, crate::options::first_ports(2, Vmu::None));
     }
 
     #[test]

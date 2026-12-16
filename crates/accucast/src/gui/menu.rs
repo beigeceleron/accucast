@@ -195,8 +195,12 @@ pub struct Form {
     pub clock: String,
     /// Write the flash back to its file when the run ends, if the console changed it.
     pub save_flash: bool,
+    /// The ports as the form was filled from: what [`Form::options`] gives for all that
+    /// its fields do not say (the other ports' VMUs; which ports, while `pads` is still
+    /// their number).
+    pub ports: [options::Port; options::PORTS],
     pub pads: i32,
-    /// 0 none, 1 a blank card, 2 the card in `vmu_path`.
+    /// Port A's VMU: 0 none, 1 a blank card, 2 the card in `vmu_path`.
     pub vmu: usize,
     pub vmu_path: String,
     pub bba: bool,
@@ -241,13 +245,14 @@ impl From<&Options> for Form {
             fixed_clock: o.clock.is_some(),
             clock: o.clock.map(|c| c.to_string()).unwrap_or_default(),
             save_flash: o.save_flash,
-            pads: o.pads as i32,
-            vmu: match o.vmu {
+            ports: o.ports.clone(),
+            pads: o.pads() as i32,
+            vmu: match o.ports[0].vmu {
                 Vmu::None => 0,
                 Vmu::Blank => 1,
                 Vmu::Card(_) => 2,
             },
-            vmu_path: match &o.vmu {
+            vmu_path: match &o.ports[0].vmu {
                 Vmu::Card(p) => text(p),
                 _ => String::new(),
             },
@@ -320,8 +325,15 @@ impl Form {
             core: CORES[self.core.min(CORES.len() - 1)].into(),
             clock,
             save_flash: self.save_flash,
-            pads: self.pads.clamp(0, 4) as usize,
-            vmu,
+            ports: {
+                let mut ports = self.ports.clone();
+                let pads = self.pads.clamp(0, options::PORTS as i32) as usize;
+                if ports.iter().filter(|p| p.pad).count() != pads {
+                    ports.iter_mut().enumerate().for_each(|(i, p)| p.pad = i < pads);
+                }
+                ports[0].vmu = vmu;
+                ports
+            },
             net,
             video,
             replay: None,
@@ -368,8 +380,11 @@ mod tests {
             core: "fast".into(),
             clock: Some(1796390000),
             save_flash: true,
-            pads: 2,
-            vmu: Vmu::Card("/d/vmu.bin".into()),
+            ports: {
+                let mut p = options::first_ports(1, Vmu::Card("/d/vmu.bin".into()));
+                p[2] = options::Port { pad: true, vmu: Vmu::Blank };
+                p
+            },
             net: None,
             video: Some(Video { path: "/tmp/a.mp4".into(), border: true, size: (720, 480), mode: Default::default(), audio: None }),
             replay: None,
@@ -473,7 +488,10 @@ mod tests {
         assert_eq!(f.pending(Some(&o)).unwrap(), ["disc", "CPU core"]);
         f.vmu = 0;
         f.chosen(Target::Vmu, "/d/other.bin".into());
-        assert_eq!(f.options().unwrap().vmu, Vmu::Card("/d/other.bin".into()));
+        assert_eq!(f.options().unwrap().ports[0].vmu, Vmu::Card("/d/other.bin".into()));
+        // The number of controllers changed: they are the first so many ports.
+        f.pads = 3;
+        assert_eq!(f.options().unwrap().ports.map(|p| p.pad), [true, true, true, false]);
         f.record = false;
         f.chosen(Target::Video, "/tmp/b.mkv".into());
         assert_eq!(f.options().unwrap().video.unwrap().path, PathBuf::from("/tmp/b.mkv"));

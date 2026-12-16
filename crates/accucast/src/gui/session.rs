@@ -158,10 +158,10 @@ mod tests {
     fn start(booted: Arc<Mutex<Vec<Options>>>) -> Start<Console> {
         Arc::new(move |o: &Options, mut live: Live<Console>| {
             booted.lock().unwrap().push(o.clone());
-            anyhow::ensure!(o.pads > 0, "no pads");
+            anyhow::ensure!(o.pads() > 0, "no pads");
             let mut m = Console { cycles: 0 };
             let mut d = live.display.take().unwrap();
-            d.field(&Frame { width: o.pads, height: 1, rgb: vec![0; o.pads * 3] }, 0, 59.94);
+            d.field(&Frame { width: o.pads(), height: 1, rgb: vec![0; o.pads() * 3] }, 0, 59.94);
             while live.slice(&mut m, |m, steps| {
                 m.cycles += 2 * steps;
                 Ok(Stop::Limit)
@@ -191,7 +191,7 @@ mod tests {
         assert_eq!(s.state(), State::Idle);
         assert!(s.options().is_none());
         let mut a = Options::no_disc("ref");
-        a.pads = 1;
+        a.ports = crate::options::first_ports(1, crate::options::Vmu::None);
         s.boot(a.clone()).unwrap();
         wait_for(|| latest.take().is_some());
         assert_eq!(latest.current().frame.width, 1);
@@ -199,7 +199,7 @@ mod tests {
         s.pause(true);
         wait_for(|| matches!(s.state(), State::Running { paused: true, .. }));
         let mut b = a.clone();
-        b.pads = 2;
+        b.ports = crate::options::first_ports(2, crate::options::Vmu::None);
         b.core = "fast".into();
         s.boot(b.clone()).unwrap();
         wait_for(|| latest.take().is_some());
@@ -222,7 +222,7 @@ mod tests {
         let waker = latest.waker();
         let mut s = Session::new(start(booted), Pad::new(), publisher, waker);
         let mut o = Options::no_disc("ref");
-        o.pads = 0;
+        o.ports = crate::options::first_ports(0, crate::options::Vmu::None);
         s.boot(o.clone()).unwrap();
         let mut r = None;
         wait_for(|| {
@@ -232,7 +232,7 @@ mod tests {
         assert_eq!(format!("{:#}", r.unwrap().unwrap_err()), "no pads");
         assert_eq!(s.state(), State::Failed("no pads".into()));
         assert!(s.poll(false).is_none());
-        o.pads = 3;
+        o.ports = crate::options::first_ports(3, crate::options::Vmu::None);
         s.boot(o).unwrap();
         wait_for(|| latest.take().is_some());
         assert_eq!(latest.current().frame.width, 3);

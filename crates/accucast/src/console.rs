@@ -7,7 +7,7 @@ use accucast_core::machine::Machine;
 use accucast_pvr::system::System;
 use std::path::PathBuf;
 
-use crate::options::{Options, Vmu};
+use crate::options::{Options, Port, Vmu};
 use crate::recording::{self, write_input};
 
 /// A machine with the CPU core `core` (one of [`crate::options::CORES`]).
@@ -59,33 +59,36 @@ pub(crate) const BBA_MAC: [u8; 6] = [0x00, 0xD0, 0xF1, 0x00, 0x00, 0x01];
 /// Each port's controller pad, if a controller is plugged in.
 pub(crate) type Pads = [Option<accucast_core::maple::controller::Pad>; 4];
 
-/// Controllers in the first `pads` ports and, unless `vmu` is [`Vmu::None`], a VMU in A1
-/// (the card in the file if it exists, else a freshly formatted one). Returns the card and
-/// each port's pad.
-pub(crate) fn plug_maple(m: &mut Machine<System>, pads: usize, vmu: &Vmu) -> Result<(Option<accucast_core::maple::vmu::CardRef>, Pads)> {
+/// Each port's VMU card, if a VMU is plugged into its controller.
+pub(crate) type Cards = [Option<accucast_core::maple::vmu::CardRef>; 4];
+
+/// A controller in each port that has one and, in its first slot, the port's VMU (the
+/// card in the file if it exists, else a freshly formatted one). Returns each port's card
+/// and pad.
+pub(crate) fn plug_maple(m: &mut Machine<System>, ports: &[Port; 4]) -> Result<(Cards, Pads)> {
     use accucast_core::maple::vmu::Card;
     let mut pad_of: Pads = Default::default();
-    for (i, (port, pad)) in m.mem().dc.maple.ports.iter_mut().zip(pad_of.iter_mut()).take(pads).enumerate() {
+    let mut cards: Cards = Default::default();
+    for (i, port) in ports.iter().enumerate().filter(|(_, p)| p.pad) {
         use accucast_core::maple::controller::{Controller, Firmware};
         // As the HIL console's pads: the 1999 firmware in A, the 1998 in B.
         let (c, p) = Controller::new();
         let c = if i == 1 { c.with_firmware(Firmware::V1010) } else { c };
-        *port = Some(Box::new(c));
-        *pad = Some(p);
+        m.mem().dc.maple.ports[i] = Some(Box::new(c));
+        pad_of[i] = Some(p);
+        let card = match &port.vmu {
+            Vmu::None => continue,
+            Vmu::Card(p) if p.exists() => {
+                let image = std::fs::read(p).with_context(|| format!("reading {}", p.display()))?;
+                Card::from_image(image).with_context(|| format!("{}: a VMU image is 131072 bytes", p.display()))?
+            }
+            _ => Card::formatted_now(),
+        };
+        let (dev, handle) = accucast_core::maple::vmu::Vmu::new(card);
+        m.mem().dc.maple.slots[i][0] = Some(Box::new(dev));
+        cards[i] = Some(handle);
     }
-    if pads == 0 || *vmu == Vmu::None {
-        return Ok((None, pad_of));
-    }
-    let card = match vmu {
-        Vmu::Card(p) if p.exists() => {
-            let image = std::fs::read(p).with_context(|| format!("reading {}", p.display()))?;
-            Card::from_image(image).with_context(|| format!("{}: a VMU image is 131072 bytes", p.display()))?
-        }
-        _ => Card::formatted_now(),
-    };
-    let (dev, handle) = accucast_core::maple::vmu::Vmu::new(card);
-    m.mem().dc.maple.slots[0][0] = Some(Box::new(dev));
-    Ok((Some(handle), pad_of))
+    Ok((cards, pad_of))
 }
 
 /// Play the controller input script at `path` on the ports' pads.
@@ -95,7 +98,7 @@ pub(crate) fn play_input(m: &mut Machine<System>, path: &std::path::Path, pads: 
     let (text, saves) = recording::state_saves(&text, path)?;
     let events = script::parse(&text).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
     if let Some(e) = events.iter().find(|e| pads[e.port].is_none()) {
-        anyhow::bail!("{}: port {} has no controller (--pads)", path.display(), (b'A' + e.port as u8) as char);
+        anyhow::bail!("{}: port {} has no controller (--pads, --ports)", path.display(), (b'A' + e.port as u8) as char);
     }
     say!("controller input: {} changes from {}", events.len(), path.display());
     m.mem().dc.maple.script = Some(script::Script::new(events, pads));
@@ -145,13 +148,15 @@ pub(crate) fn read_state(m: &mut Machine<System>, path: &std::path::Path) -> Res
     Ok(())
 }
 
-/// Write the VMU's card back to its file if the program changed it.
-pub(crate) fn save_vmu(card: &Option<accucast_core::maple::vmu::CardRef>, vmu: &Vmu) -> Result<()> {
-    if let (Some(card), Vmu::Card(p)) = (card, vmu) {
-        let c = card.borrow();
-        if c.dirty || !p.exists() {
-            std::fs::write(p, &c.flash).with_context(|| format!("writing {}", p.display()))?;
-            say!("VMU card saved to {}", p.display());
+/// Write each VMU's card back to its file if the program changed it.
+pub(crate) fn save_vmu(cards: &Cards, ports: &[Port; 4]) -> Result<()> {
+    for (i, (card, port)) in cards.iter().zip(ports).enumerate() {
+        if let (Some(card), Vmu::Card(p)) = (card, &port.vmu) {
+            let c = card.borrow();
+            if c.dirty || !p.exists() {
+                std::fs::write(p, &c.flash).with_context(|| format!("writing {}", p.display()))?;
+                say!("VMU card ({}1) saved to {}", crate::options::letter(i), p.display());
+            }
         }
     }
     Ok(())
@@ -222,5 +227,56 @@ pub(crate) fn say_unmodelled(m: &mut Machine<System>) {
         for (a, k) in un {
             say!("  {a:08x} {k:?}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::options::first_ports;
+
+    /// Each port gets what its options say: a controller, and a VMU in its first slot only
+    /// with one; each card goes back to its own file.
+    #[test]
+    fn each_port_is_plugged_as_its_options_say() {
+        // (No machine without Vulkan: nothing to plug into.)
+        let Ok(mut m) = new_machine("ref") else { return };
+        let dir = std::env::temp_dir().join(format!("accucast-ports-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (a, c, d) = (dir.join("a.vmu"), dir.join("c.vmu"), dir.join("d.vmu"));
+        let mut image = accucast_core::maple::vmu::Card::formatted_now().flash.to_vec();
+        image[5] = 0x5A;
+        std::fs::write(&c, &image).unwrap();
+        let mut ports = first_ports(3, Vmu::Card(a.clone()));
+        ports[1].vmu = Vmu::Blank;
+        ports[2].vmu = Vmu::Card(c.clone());
+        ports[1].pad = false;
+        ports[3].vmu = Vmu::Card(d.clone());
+        let (cards, pads) = plug_maple(&mut m, &ports).unwrap();
+        let maple = &m.mem().dc.maple;
+        assert_eq!(maple.ports.each_ref().map(|p| p.is_some()), [true, false, true, false]);
+        assert_eq!(maple.slots.each_ref().map(|s| s[0].is_some()), [true, false, true, false]);
+        assert!(maple.slots.iter().all(|s| s[1].is_none()));
+        assert_eq!(pads.each_ref().map(|p| p.is_some()), [true, false, true, false]);
+        assert_eq!(cards.each_ref().map(|c| c.is_some()), [true, false, true, false]);
+        // C's card is its file's; A's, with no file yet, a fresh one.
+        assert_eq!(cards[2].as_ref().unwrap().borrow().flash[5], 0x5A);
+        // A's file is made; C's, unchanged, is left; then written once the card changes.
+        std::fs::write(&c, b"as it was").unwrap();
+        save_vmu(&cards, &ports).unwrap();
+        assert_eq!(std::fs::read(&a).unwrap().len(), 131072);
+        assert_eq!(std::fs::read(&c).unwrap(), b"as it was");
+        assert!(!d.exists());
+        cards[2].as_ref().unwrap().borrow_mut().dirty = true;
+        save_vmu(&cards, &ports).unwrap();
+        assert_eq!(std::fs::read(&c).unwrap()[5], 0x5A);
+        std::fs::remove_dir_all(&dir).unwrap();
+        // A file that is no card stops the boot.
+        let bad = std::env::temp_dir().join(format!("accucast-ports-bad-{}", std::process::id()));
+        std::fs::write(&bad, b"short").unwrap();
+        let mut ports = first_ports(2, Vmu::None);
+        ports[1].vmu = Vmu::Card(bad.clone());
+        assert!(plug_maple(&mut m, &ports).is_err());
+        std::fs::remove_file(&bad).unwrap();
     }
 }

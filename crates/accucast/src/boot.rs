@@ -43,7 +43,6 @@ pub(crate) fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<S
         None => (input.as_ref(), load_state.as_ref(), phases),
     };
     let _ = recording::PHASES.set(phases);
-    let pads = o.pads;
     let image = read_bios(&o.bios)?;
     let mut m = new_machine(&o.core)?;
     let (refresh_phase, aica_phase) = phases;
@@ -56,9 +55,9 @@ pub(crate) fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<S
     if let Some(unix) = o.clock {
         m.mem().dc.rtc = accucast_core::rtc::Rtc::new((unix + accucast_core::rtc::UNIX_DELTA) as u32);
     }
-    let (card, mut pad_of) = plug_maple(&mut m, pads, &o.vmu)?;
+    let (card, mut pad_of) = plug_maple(&mut m, &o.ports)?;
     if let Some(pad) = live.as_ref().and_then(|l| l.pad.clone())
-        && pads > 0
+        && o.ports[0].pad
     {
         m.mem().dc.maple.ports[0] = Some(Box::new(accucast_core::maple::controller::Controller::with_pad(pad.clone())));
         pad_of[0] = Some(pad);
@@ -188,7 +187,7 @@ pub(crate) fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<S
     report(&mut m, stop, secs, &jumps);
     report_devices(&mut m);
     save_flash(m.mem(), o)?;
-    save_vmu(&card, &o.vmu)?;
+    save_vmu(&card, &o.ports)?;
     Ok(())
 }
 
