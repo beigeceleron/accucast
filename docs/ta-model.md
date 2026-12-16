@@ -30,7 +30,10 @@ the CPU (KOS) from the OPB layout formulas, not by the TA.
 
 Floating-point and intensity colour are converted to packed ARGB (below), with two
 volumes too (see "Two volumes with intensity colour" at the end). Not yet: Object List
-Set (counted in `Ta::ignored`; see "Object List Set" at the end), list continuation (`TA_LIST_CONT`), HOLLY1, Sort-DMA words. Modelled
+Set (counted in `Ta::ignored`; see "Object List Set" at the end), `TA_LIST_CONT` with a
+strip open, what follows an illegal parameter, Sort-DMA (the lists after their End Of List
+are modelled as "The less used inputs on the console" has them; HOLLY1 does not apply
+to the console's HOLLY2). Modelled
 but not measured on the console: a `TA_OL_LIMIT` off a block boundary (taken as a block
 that would end past it) and the `TA_ALLOC_CTRL` down mode (taken as the mirror of the
 ascending one). Running out of parameter memory at `TA_ISP_LIMIT` is modelled as
@@ -167,7 +170,9 @@ FIFO behaviour, so `CacheBus<System>` is a CPU bus that renders:
 - The TA takes time (`system::TaClock` and `ta::Job`, measured with
   `hil/tests/ta_dma_time` and `hil/tests/ta_clip_time`, below). Parameters are stored
   as the front end takes them; an object's tile entries are written as the binner
-  reaches each tile. `TA_LIST_CONT` and Object List Set are not handled.
+  reaches each tile. `TA_OL_BASE`, `TA_GLOB_TILE_CLIP` and `TA_ALLOC_CTRL` count as
+  written (`Ta::set_layout`), not only at the list init; `TA_LIST_CONT` reads 0 and does
+  nothing more here. Object List Set is not handled.
 - The YUV converter (`system::Yuv`, `TA_YUV_TEX_*`) takes YUV420 or YUV422 macroblocks
   from its FIFO (`0x10800000` or `0x12800000`), writes them to texture memory as YUV422
   texels and raises `ISTNRM` bit 6 after the last (`hil/tests/yuv_suite` on the console).
@@ -878,7 +883,7 @@ Two volumes (modelled: `ta.rs`, `Ta::face`; the `tv_*` and `sd_words` cases matc
 
 The Sort-DMA words (6 and 7 of a global parameter) are not stored.
 
-Lists after their End Of List, and `TA_LIST_CONT`
+Lists after their End Of List, and `TA_LIST_CONT` (modelled but `lc_strip_open`)
 - A list opened again after its End Of List starts at the first entry of its tiles'
   blocks, at the `TA_OL_BASE`, `TA_GLOB_TILE_CLIP` and `TA_ALLOC_CTRL` of then; with the
   base not moved it writes over its first pass (`lc_reopen`). `TA_ISP_CURRENT` and

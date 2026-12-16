@@ -22,12 +22,10 @@ use std::path::Path;
 /// Cases the model does not do yet.
 const NOT_MODELLED: &[&str] = &[
     "ols_basic", "ols_strip", "ols_merge", "ols_after_poly", "ols_link_end", "ols_clip", "ols_user", "ols_opens_tr",
-    "ols_list_off", "ols_mid_strip", "ols_many", "lc_basic", "lc_bit0", "lc_none", "lc_same_base", "lc_isp_base",
-    "lc_clip_alloc", "lc_open", "lc_warn", "lc_links", "lc_reopen", "lc_other_list", "tv_float_v16",
-    "tv_float_tex_v8", "cache_one_9", "cache_poly_16", "cache_poly_17", "cache_poly_20", "lc_open_nocont",
-    "lc_move_mid", "lc_clip_alloc_nocont", "eol_eol", "eol_cont_eol", "lc_strip_open", "lc_three", "err_mid_strip",
-    "err_clip_mid_strip", "err_vertex_first", "err_type3", "err_type6", "sd_basic", "sd_16_shift", "sd_empty",
-    "sd_param_error", "sd_chain_1", "sd_chain_8", "sd_chain_64", "sd_abort",
+    "ols_list_off", "ols_mid_strip", "ols_many", "tv_float_v16", "tv_float_tex_v8", "cache_one_9", "cache_poly_16",
+    "cache_poly_17", "cache_poly_20", "lc_strip_open", "err_mid_strip", "err_clip_mid_strip", "err_vertex_first",
+    "err_type3", "err_type6", "sd_basic", "sd_16_shift", "sd_empty", "sd_param_error", "sd_chain_1", "sd_chain_8",
+    "sd_chain_64", "sd_abort",
 ];
 
 /// Cases whose result differs between the console's runs: the tile entries held back

@@ -772,6 +772,9 @@ impl System {
                     self.list_init();
                 }
             }
+            // Reads 0 (`hil/tests/ta_features`, `lc_basic`). What it does is in
+            // `Ta::set_layout`'s note: a list opened again starts afresh without it too.
+            r::TA_LIST_CONT => self.set_reg(off, 0),
             r::STARTRENDER => {
                 self.set_reg(off, 0);
                 self.start_render();
@@ -790,6 +793,13 @@ impl System {
                     ta.set_ol_limit(v & 0x00FF_FFFC);
                 }
                 self.raise_ta_errors();
+            }
+            // The TA goes by these as it works, not only at the list init (`Ta::set_layout`).
+            r::TA_OL_BASE | r::TA_GLOB_TILE_CLIP | r::TA_ALLOC_CTRL => {
+                let (base, clip, alloc) = (self.reg(r::TA_OL_BASE) & 0x00FF_FFFC, self.reg(r::TA_GLOB_TILE_CLIP), self.reg(r::TA_ALLOC_CTRL));
+                if let Some(ta) = self.ta.as_mut() {
+                    ta.set_layout(&mut self.dc.vram, base, clip, alloc);
+                }
             }
             r::SOFTRESET if v & 1 != 0 => {
                 if let Some(old) = self.ta.take() {
@@ -1161,6 +1171,43 @@ mod tests {
         s.write32(PVR_BASE + r::SOFTRESET, 0);
         s.write32(PVR_BASE + r::TA_LIST_INIT, 0x8000_0000);
         assert_eq!(s.ta.as_ref().unwrap().face, [[1.0, 0.2, 0.6, 0.8], [0.5, 0.9, 0.3, 0.1]]);
+    }
+
+    /// `TA_OL_BASE` written after an End Of List moves the list's next pass, with no list
+    /// init (`hil/tests/ta_features`, `lc_none`); `TA_LIST_CONT` reads 0 (`lc_basic`).
+    #[test]
+    fn the_object_list_base_goes_as_written() {
+        let Ok(mut s) = System::new() else { return eprintln!("no Vulkan device: skipped") };
+        s.write32(PVR_BASE + r::TA_OL_BASE, 0x0010_0000);
+        s.write32(PVR_BASE + r::TA_NEXT_OPB_INIT, 0x0011_0000);
+        s.write32(PVR_BASE + r::TA_OL_LIMIT, 0x0020_0000);
+        s.write32(PVR_BASE + r::TA_ISP_LIMIT, 0x0010_0000);
+        s.write32(PVR_BASE + r::TA_ALLOC_CTRL, 1);
+        s.write32(PVR_BASE + r::TA_GLOB_TILE_CLIP, 0x0001_0003);
+        s.write32(PVR_BASE + r::TA_LIST_INIT, 0x8000_0000);
+        let tri = |x: f32| {
+            let mut w = vec![0x808C_0002u32, 0xE000_0000, 0, 0, 0, 0, 0, 0];
+            for k in 0..3u32 {
+                let (dx, dy) = [(0.0, 0.0), (16.0, 0.0), (0.0, 16.0)][k as usize];
+                w.extend([0xE000_0000 | (k == 2) as u32 * (1 << 28), (x + dx).to_bits(), (4.0f32 + dy).to_bits(), 1f32.to_bits(), 0, 0, 0xFF00_0000 + k, 0]);
+            }
+            w.extend([0; 8]);
+            w
+        };
+        for w in tri(4.0) {
+            s.write32(0x1000_0000, w);
+        }
+        s.read32(PVR_BASE + r::TA_ISP_CURRENT);
+        s.write32(PVR_BASE + r::TA_OL_BASE, 0x0010_0100);
+        s.write32(PVR_BASE + r::TA_LIST_CONT, 0x8000_0000);
+        assert_eq!(s.read32(PVR_BASE + r::TA_LIST_CONT), 0);
+        for w in tri(36.0) {
+            s.write32(0x1000_0000, w);
+        }
+        s.read32(PVR_BASE + r::TA_ISP_CURRENT);
+        let vram = &s.dc.vram;
+        assert_eq!((vram.read32_32(0x0010_0000), vram.read32_32(0x0010_0004)), (0x8020_0000, 0xF000_0000));
+        assert_eq!((vram.read32_32(0x0010_0100), vram.read32_32(0x0010_0120)), (0xF000_0000, 0x8020_000F));
     }
 
     #[test]

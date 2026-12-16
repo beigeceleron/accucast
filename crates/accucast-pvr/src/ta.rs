@@ -50,9 +50,16 @@
 //!   reaches the tiles not yet registered (`hil/tests/ta_clip_time`). Without
 //!   ([`Ta::feed`]) every object is registered at once.
 //!
-//! Not yet: the Object List Set parameter (counted in [`Ta::ignored`]), list continuation
-//! (`TA_LIST_CONT`), the HOLLY1 OPB mode, Sort-DMA words. The YUV converter is not the
-//! TA's here but the system's (`system::Yuv`).
+//! - lists after their End Of List (`hil/tests/ta_features`): opened again, a list starts
+//!   its tiles afresh, each tile's block worked out at its first entry of the pass from
+//!   the object list registers of then ([`Cursor`], [`Ta::set_layout`]), with or without
+//!   `TA_LIST_CONT`; an End Of List with no list open ends the opaque list.
+//!
+//! Not yet: the Object List Set parameter (counted in [`Ta::ignored`]); `TA_LIST_CONT`
+//! with a strip open (it resets the parameter decoding then, `lc_strip_open`); what the TA
+//! does after an illegal parameter (`ISTERR` bit 4). The console's chip is HOLLY2, so the
+//! manual's HOLLY1 OPB mode does not apply; Sort-DMA is not the TA's but the system's.
+//! The YUV converter is not the TA's here but the system's (`system::Yuv`).
 
 use accucast_core::vram::{map32, Vram, VRAM_SIZE};
 
@@ -407,8 +414,14 @@ fn write_queue() -> Vec<u64> {
 /// Words a stored polygon vertex has at most: x, y, z and four per volume.
 const VERTEX_WORDS: usize = 11;
 
-#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug)]
+/// A tile's place in its list's object lists. A tile has no block until its first entry
+/// of the list's pass: then its first block is worked out from the registers of then
+/// (`TA_OL_BASE`, `TA_GLOB_TILE_CLIP`, `TA_ALLOC_CTRL`), and it stays there for the pass
+/// (`hil/tests/ta_features`, `lc_move_mid`).
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default)]
 struct Cursor {
+    /// The tile has had an entry this pass: `slot` and `last` hold.
+    started: bool,
     /// Address of the next free slot of the current block.
     slot: u32,
     /// Address of the last slot of the current block (reserved for a link).
@@ -456,8 +469,6 @@ pub struct Ta {
     /// Tiles visited registering objects (each tile of an object's box) and closing lists
     /// (each tile of the tile area): what the TA's time goes by (`crate::system`).
     pub visits: u64,
-    /// A list was opened since the list init.
-    opened: bool,
     /// Objects being or to be registered, in order ([`Job`]).
     jobs: std::collections::VecDeque<Job>,
     /// When the binner is done with the jobs it has finished (1/20 cycles).
@@ -628,7 +639,6 @@ impl Ta {
             isp_cur: cfg.isp_base,
             clamped: false,
             visits: 0,
-            opened: false,
             next_opb: cfg.next_opb_init,
             cfg,
             cur: Default::default(),
@@ -679,29 +689,13 @@ impl Ta {
     /// the same buffer, and `tri_textured` dumped the old lists after such an
     /// init (docs/ta-model.md).
     pub fn list_init(&mut self, _vram: &mut Vram) {
-        let t = self.cfg.tiles();
-        let mut off = self.cfg.ol_base;
-        for l in 0..5 {
-            let s = self.cfg.opb_words[l];
-            self.cur[l].clear();
-            if s == 0 {
-                continue;
-            }
-            for _ in 0..t {
-                self.cur[l].push(Cursor {
-                    slot: off,
-                    last: off + (s - 1) * 4,
-                    out: false,
-                    last_job: 0,
-                });
-                off += s * 4;
-            }
+        for c in &mut self.cur {
+            c.clear();
         }
         self.isp_cur = self.cfg.isp_base;
         self.next_opb = self.cfg.next_opb_init;
         self.ol_warned = false;
         self.list = None;
-        self.opened = false;
         self.strip_len = 6;
         self.user = UserClip::Off;
         self.hdr = Header::default();
@@ -776,6 +770,31 @@ impl Ta {
             self.ol_warned = true;
             self.errors |= 1 << ERR_OL_FULL;
         }
+    }
+
+    /// The object lists' registers written (`TA_OL_BASE`, `TA_GLOB_TILE_CLIP`,
+    /// `TA_ALLOC_CTRL`): the TA goes by them for each tile's first entry of a pass and for
+    /// the End Of List's end words in tiles with none (`hil/tests/ta_features`: a list
+    /// opened again after its End Of List starts at the base of then, with or without
+    /// `TA_LIST_CONT`). What the TA has been given before is registered first.
+    pub fn set_layout(&mut self, vram: &mut Vram, ol_base: u32, glob_tile_clip: u32, alloc_ctrl: u32) {
+        self.finish(vram);
+        self.cfg.ol_base = ol_base;
+        self.cfg = self.cfg.clone().with_regs(glob_tile_clip, alloc_ctrl);
+    }
+
+    /// Tile `ti`'s cursor in `list`, given its first block if it has none yet.
+    fn start(&mut self, list: usize, ti: usize) -> Cursor {
+        if ti >= self.cur[list].len() {
+            self.cur[list].resize(ti + 1, Cursor::default());
+        }
+        if !self.cur[list][ti].started {
+            let first = self.opb_start(list, ti as u32);
+            let words = self.cfg.opb_words[list];
+            let c = &mut self.cur[list][ti];
+            (c.started, c.slot, c.last, c.out) = (true, first, first + 4 * words.max(1) - 4, false);
+        }
+        self.cur[list][ti]
     }
 
     /// Byte address of the first initial OPB of list `l` (what the region
@@ -1191,12 +1210,12 @@ impl Ta {
         let list = job.list;
         match job.kind {
             JobKind::Array { entry, rec_words, .. } => {
-                let c = self.cur[list][ti as usize];
+                let c = self.cur[list].get(ti as usize).copied().unwrap_or_default();
                 let block = self.cfg.opb_words[list] * 4;
-                // Previous entry in this block, if any: read and, to merge, written
-                // back in its place (as `Vram::load32_32` and `write32_32` reach it).
-                let first = c.last + 4 - block;
-                if c.slot > first {
+                // Previous entry in this block, if any (none in a tile with no block yet):
+                // read and, to merge, written back in its place (as `Vram::load32_32` and
+                // `write32_32` reach it). The block starts at `last + 4 - block`.
+                if c.started && c.slot + block > c.last + 4 {
                     let prev_addr = c.slot - 4;
                     let word: &mut [u8; 4] = vram.at(map32(prev_addr & !3) as usize, 4).try_into().unwrap();
                     let prev = u32::from_le_bytes(*word);
@@ -1263,18 +1282,32 @@ impl Ta {
     fn end_of_list(&mut self, vram: &mut Vram) {
         self.finish(vram);
         self.visits += self.cfg.tiles() as u64;
-        if let Some(l) = self.list.take() {
-            self.list_done.push(l);
-            for c in &self.cur[l] {
-                vram.write32_32(c.slot, 0xF000_0000);
+        // With no list open it ends the opaque list, at any time (`hil/tests/ta_dma_time`,
+        // `eol`: ISTNRM bit 7 after the list init; `ta_features`, `eol_eol`: after another
+        // list's End Of List, its end words written too).
+        let l = self.list.take().unwrap_or(LIST_OP);
+        self.list_done.push(l);
+        // The end word goes after each tile's last entry, or, in a tile with none this pass,
+        // at the start of the block the registers of now give it; only the tiles of the
+        // global clip (`ols_clip`: an Object List Set's blocks past them get none). The
+        // list's next pass starts each tile afresh (`lc_reopen`).
+        if self.cfg.opb_words[l] != 0 {
+            for ti in 0..self.cfg.tiles() {
+                let at = match self.cur[l].get(ti as usize) {
+                    Some(c) if c.started => c.slot,
+                    _ => self.opb_start(l, ti),
+                };
+                vram.write32_32(at, 0xF000_0000);
             }
-        } else if !self.opened {
-            // An End Of List before any list since the list init ends the opaque list
-            // (`hil/tests/ta_dma_time`, `eol`: ISTNRM bit 7). Its blocks already start
-            // with their end word.
-            self.opened = true;
-            self.list_done.push(0);
         }
+        self.cur[l].clear();
+    }
+
+    /// A list's first parameter of a pass: its tiles have no blocks yet ([`Cursor`]).
+    fn open(&mut self, list: usize) {
+        self.list = Some(list);
+        self.cur[list].clear();
+        self.cur[list].resize(self.cfg.tiles() as usize, Cursor::default());
     }
 
     /// Forget the vertices of a strip that was not ended.
@@ -1287,12 +1320,11 @@ impl Ta {
     fn global(&mut self, w0: u32, p: &[u32]) {
         let list = ((w0 >> 24) & 7) as usize;
         if self.list.is_none() {
-            if list > 4 || self.cur[list].is_empty() {
+            if list > 4 || self.cfg.opb_words[list] == 0 {
                 self.ignored += 1;
                 return;
             }
-            self.list = Some(list);
-            self.opened = true;
+            self.open(list);
         }
         if w0 & (1 << 23) != 0 {
             self.strip_len = [1, 2, 4, 6][((w0 >> 18) & 3) as usize];
@@ -1682,7 +1714,7 @@ impl Ta {
     /// Append an object to a tile's list.
     #[inline]
     fn push_entry(&mut self, vram: &mut Vram, list: usize, ti: u32, entry: u32) {
-        let c = self.cur[list][ti as usize];
+        let c = self.start(list, ti as usize);
         if c.out {
             return;
         }
@@ -1710,6 +1742,7 @@ impl Ta {
             nb.checked_add(size).is_some_and(|end| end <= self.cfg.ol_limit)
         };
         let mut c = Cursor {
+            started: true,
             slot: nb,
             last: nb + size - 4,
             out: !left,
@@ -2097,5 +2130,52 @@ mod tests {
         let rec = 0x1000 + 4 * (20 + 15);
         assert_eq!((vram.read32_32(rec + 20 + 12), vram.read32_32(rec + 20 + 16)), (0xFF03_090C, 0x7F1C_0903));
         assert_eq!(t.face[1], [0.5, 0.9, 0.3, 0.1]);
+    }
+
+    #[test]
+    fn a_list_opened_again_starts_its_tiles_afresh() {
+        // hil/tests/ta_features, lc_reopen: the second pass's End Of List writes over the
+        // first pass's entry in tile 0, and tile 1's entry goes to its block's start.
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        t.feed(&mut vram, &tri(0, 0, [(4.0, 4.0), (20.0, 4.0), (4.0, 20.0)]));
+        t.feed(&mut vram, &[0; 8]);
+        assert_eq!((vram.read32_32(0x8000), vram.read32_32(0x8004)), (0x8020_0400, 0xF000_0000));
+        t.feed(&mut vram, &tri(0, 0, [(36.0, 4.0), (52.0, 4.0), (36.0, 20.0)]));
+        t.feed(&mut vram, &[0; 8]);
+        assert_eq!((vram.read32_32(0x8000), vram.read32_32(0x8020)), (0xF000_0000, 0x8020_040F));
+        assert_eq!(t.list_done, [0, 0]);
+    }
+
+    #[test]
+    fn a_tiles_block_is_fixed_by_its_first_entry() {
+        // hil/tests/ta_features, lc_move_mid: TA_OL_BASE moved within the list; tile 0
+        // goes on in its block, tile 1 and the end words of the untouched tiles go by the
+        // new base.
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        t.feed(&mut vram, &tri(0, 0, [(4.0, 4.0), (20.0, 4.0), (4.0, 20.0)]));
+        t.set_layout(&mut vram, 0x9000, 0x0001_0001, 1);
+        let mut p = tri(0, 0, [(36.0, 4.0), (52.0, 4.0), (36.0, 20.0)]);
+        p.extend(tri(0, 0, [(4.0, 4.0), (20.0, 4.0), (4.0, 20.0)]));
+        p.extend([0; 8]);
+        t.feed(&mut vram, &p);
+        assert_eq!((vram.read32_32(0x8000), vram.read32_32(0x8004), vram.read32_32(0x8008)), (0x8020_0400, 0x8020_041E, 0xF000_0000));
+        assert_eq!((vram.read32_32(0x9020), vram.read32_32(0x9024)), (0x8020_040F, 0xF000_0000));
+        assert_eq!((vram.read32_32(0x9040), vram.read32_32(0x9060)), (0xF000_0000, 0xF000_0000));
+        assert_ne!(vram.read32_32(0x9000), 0xF000_0000, "tile 0 ended in its own block");
+    }
+
+    #[test]
+    fn an_end_of_list_with_no_list_open_ends_the_opaque_list() {
+        // hil/tests/ta_features, eol_eol: also after another End Of List, with its end
+        // words (here over tile 0's entry of the pass before).
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        t.feed(&mut vram, &tri(0, 0, [(4.0, 4.0), (20.0, 4.0), (4.0, 20.0)]));
+        t.feed(&mut vram, &[0; 8]);
+        t.feed(&mut vram, &[0; 8]);
+        assert_eq!(t.list_done, [0, 0]);
+        assert_eq!(vram.read32_32(0x8000), 0xF000_0000);
     }
 }
