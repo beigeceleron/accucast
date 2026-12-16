@@ -7,7 +7,7 @@
 //! (notices in `NOTICE`).
 
 use super::assign::{Inputs, PadId, Want};
-use super::gamepad;
+use super::bind::{Capture, Control, KeyMap, MAX_DEAD_ZONE, Maps, PadMap};
 use super::keys;
 use super::menu::{AUTO, Action, Form, Menu, Side, Target, VMUS};
 use super::session::State;
@@ -53,6 +53,8 @@ pub struct View<'a> {
     pub gamepads: &'a [(PadId, String)],
     /// What drives each port's controller, as chosen.
     pub inputs: &'a Inputs,
+    /// Which key, button or axis works each control.
+    pub maps: &'a Maps,
     /// The gamepad driving each port now.
     pub driving: [Option<PadId>; PORTS],
     /// Each port's pad has something pressed or pushed now.
@@ -249,6 +251,7 @@ fn key(sc: Scancode) -> Option<Key> {
 const RED: [f32; 4] = [1.0, 0.45, 0.4, 1.0];
 const GREEN: [f32; 4] = [0.35, 0.9, 0.45, 1.0];
 const GREY: [f32; 4] = [0.55, 0.55, 0.55, 1.0];
+const YELLOW: [f32; 4] = [1.0, 0.85, 0.3, 1.0];
 
 /// The menu bar and whichever of its windows are open.
 fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>) {
@@ -375,21 +378,139 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
         controllers(ui, menu, view, actions);
     }
     if menu.mapping {
-        let mut open = true;
-        ui.window("Key and gamepad mapping").opened(&mut open).always_auto_resize(true).position([40.0, 60.0], Condition::Appearing).build(|| {
-            ui.text("Keyboard (by key position; US names)");
-            for (key, does) in keys::mapping() {
-                ui.text(format!("  {key:<8} {does}"));
+        mapping(ui, menu, view, actions);
+    }
+}
+
+/// The mappings the Mapping window can show: the keyboard's, each model of gamepad
+/// plugged in, each model with a mapping kept that is not, and the one it shows now
+/// whatever it is. By the model's GUID (`None`: the keyboard), with a label.
+pub fn map_sources(view: &View, now: &Option<String>) -> Vec<(Option<String>, String)> {
+    let mut sources = vec![(None, "Keyboard".to_string())];
+    for (id, name) in view.gamepads {
+        if !sources.iter().any(|(g, _)| g.as_ref() == Some(&id.guid)) {
+            sources.push((Some(id.guid.clone()), name.clone()));
+        }
+    }
+    let named = |guid: &str| view.maps.pads.get(guid).map(|p| p.1.as_str()).filter(|n| !n.is_empty()).unwrap_or("A gamepad").to_string();
+    for guid in view.maps.pads.keys().chain(now) {
+        if !sources.iter().any(|(g, _)| g.as_ref() == Some(guid)) {
+            sources.push((Some(guid.clone()), format!("{}  (not plugged in)", named(guid))));
+        }
+    }
+    sources
+}
+
+/// What works `c` in the mapping of `source`, in words; `None`, nothing.
+pub fn bound(maps: &Maps, source: &Option<String>, c: Control) -> Option<String> {
+    match source {
+        None => maps.keyboard.0[c as usize].map(keys::name),
+        Some(guid) => maps.pad(guid).map[c as usize].map(|i| i.label().to_string()),
+    }
+}
+
+/// The Mapping window: which key, button or axis works each of the controller's controls,
+/// for the keyboard or a model of gamepad. "Change" waits for the next key or gamepad
+/// input (the window's loop binds it: `mod.rs`); a change takes effect at once and is kept.
+fn mapping(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>) {
+    use imgui::{TableColumnFlags, TableColumnSetup, TableFlags};
+    let mut open = true;
+    let Menu { map_source, capture, map_note, .. } = menu;
+    ui.window("Key and gamepad mapping").opened(&mut open).always_auto_resize(true).collapsible(false).position([60.0, 50.0], Condition::Appearing).build(|| {
+        let sources = map_sources(view, map_source);
+        let now = sources.iter().position(|(g, _)| g == map_source).unwrap_or(0);
+        ui.align_text_to_frame_padding();
+        ui.text("Mapping for");
+        ui.same_line();
+        ui.set_next_item_width(330.0);
+        if let Some(_c) = ui.begin_combo("##source", &sources[now].1) {
+            for (n, (guid, label)) in sources.iter().enumerate() {
+                if ui.selectable_config(format!("{label}##{n}")).selected(n == now).build() && n != now {
+                    (*map_source, *capture, *map_note) = (guid.clone(), None, None);
+                }
             }
-            ui.separator();
-            ui.text("Gamepad (SDL's standard layout)");
-            for (pad, does) in gamepad::MAPPING {
-                ui.text(format!("  {pad:<44} {does}"));
+        }
+        // A gamepad's inputs are taken from it: it has to be plugged in to change them.
+        let here = map_source.as_ref().is_none_or(|g| view.gamepads.iter().any(|(id, _)| &id.guid == g));
+        let name = map_source.as_ref().and_then(|g| view.gamepads.iter().find(|(id, _)| &id.guid == g)).map(|(_, n)| n.as_str()).unwrap_or_default();
+        // The mappings with this source's control `c` set to nothing, or all as at first.
+        let changed = |change: &dyn Fn(&mut KeyMap, &mut PadMap)| {
+            let mut maps = view.maps.clone();
+            let mut pad = map_source.as_ref().map(|g| maps.pad(g)).unwrap_or_default();
+            change(&mut maps.keyboard, &mut pad);
+            if let Some(g) = map_source.as_ref() {
+                let kept = maps.pads.get(g).map(|p| p.1.clone()).unwrap_or_default();
+                maps.set_pad(g, if name.is_empty() { &kept } else { name }, pad);
             }
-            ui.separator();
-            ui.text("The window's own: P pause, Esc menu, F11 fullscreen");
+            Action::Maps(maps)
+        };
+        let column = |name: &'static str, width: f32| {
+            let mut c = TableColumnSetup::new(name);
+            c.flags = TableColumnFlags::WIDTH_FIXED;
+            c.init_width_or_weight = width;
+            c
+        };
+        let columns = [column("Controller", 150.0), column(if map_source.is_none() { "Key" } else { "Button or axis" }, 230.0), column("", 130.0)];
+        if let Some(_t) = ui.begin_table_header_with_flags("controls", columns, TableFlags::ROW_BG | TableFlags::BORDERS_INNER_H | TableFlags::PAD_OUTER_X) {
+            for c in Control::ALL {
+                let _id = ui.push_id_usize(c as usize);
+                ui.table_next_row();
+                ui.table_next_column();
+                ui.align_text_to_frame_padding();
+                ui.text(c.label());
+                ui.table_next_column();
+                ui.align_text_to_frame_padding();
+                let input = bound(view.maps, map_source, c);
+                match (capture.is_some_and(|cap| cap.control == c), &input) {
+                    (true, _) => ui.text_colored(YELLOW, if map_source.is_none() { "press a key  (Esc: leave it)" } else { "press or push it  (Esc: leave it)" }),
+                    (false, Some(i)) => ui.text(i),
+                    (false, None) => ui.text_disabled("nothing"),
+                }
+                ui.table_next_column();
+                ui.disabled(!here, || {
+                    if ui.button("Change") {
+                        (*capture, *map_note) = (Some(Capture { control: c, all: false }), None);
+                    }
+                });
+                ui.same_line();
+                ui.disabled(input.is_none(), || {
+                    if ui.button("Clear") {
+                        (*capture, *map_note) = (None, None);
+                        actions.push(changed(&|k, p| (k.0[c as usize], p.map[c as usize]) = if map_source.is_none() { (None, p.map[c as usize]) } else { (k.0[c as usize], None) }));
+                    }
+                });
+            }
+        }
+        if let Some(g) = map_source.as_ref() {
+            // The dead zone, as a share of the stick's travel.
+            let mut zone = (view.maps.pad(g).dead_zone as f32 / 327.67).round() as i32;
+            ui.set_next_item_width(200.0);
+            if ui.slider_config("Stick dead zone", 0, MAX_DEAD_ZONE * 100 / 32767).display_format("%d%%").build(&mut zone) {
+                actions.push(changed(&|_, p| p.dead_zone = (zone * 32767 / 100).clamp(0, MAX_DEAD_ZONE)));
+            }
+            if !here {
+                ui.text_disabled("Plug this gamepad in to change what its buttons do.");
+            }
+        }
+        if let Some(n) = map_note.as_deref() {
+            ui.text_wrapped(n);
+        }
+        ui.separator();
+        ui.disabled(!here, || {
+            if ui.button("Set them all, one after another") {
+                (*capture, *map_note) = (Some(Capture { control: Control::ALL[0], all: true }), None);
+            }
         });
-        menu.mapping = open;
+        ui.same_line();
+        if ui.button("Back to the default mapping") {
+            (*capture, *map_note) = (None, None);
+            actions.push(changed(&|k, p| if map_source.is_none() { *k = KeyMap::default() } else { *p = PadMap::default() }));
+        }
+        ui.text_disabled("The window's own keys: P pause, Esc menu, F5 and F8 quick save and load, F11 fullscreen.");
+    });
+    menu.mapping = open;
+    if !open {
+        (menu.capture, menu.map_note) = (None, None);
     }
 }
 
@@ -459,7 +580,7 @@ pub fn gamepad_choices(port: usize, view: &View) -> Vec<(String, Want, String)> 
 fn controllers(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>) {
     use imgui::{TableColumnFlags, TableColumnSetup, TableFlags};
     let mut open = true;
-    let Menu { form, message, moved, mapping, .. } = menu;
+    let Menu { form, message, moved, mapping, map_source, .. } = menu;
     let size = ui.io().display_size;
     ui.window("Controllers").opened(&mut open).always_auto_resize(true).collapsible(false).position([size[0] / 2.0, size[1] / 2.0], Condition::Appearing).position_pivot([0.5, 0.5]).build(|| {
         let column = |name: &'static str, width: f32| {
@@ -468,7 +589,7 @@ fn controllers(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<A
             c.init_width_or_weight = width;
             c
         };
-        let columns = [column("Port", 44.0), column("Controller", 112.0), column("Driven by", 372.0), column("VMU in its first slot", 330.0)];
+        let columns = [column("Port", 44.0), column("Controller", 112.0), column("Driven by", 420.0), column("VMU in its first slot", 300.0)];
         if let Some(_t) = ui.begin_table_header_with_flags("ports", columns, TableFlags::ROW_BG | TableFlags::BORDERS_INNER_H | TableFlags::PAD_OUTER_X) {
             for port in 0..PORTS {
                 let _id = ui.push_id_usize(port);
@@ -506,7 +627,7 @@ fn controllers(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<A
                     ui.same_line();
                     let choices = gamepad_choices(port, view);
                     let now = choices.iter().rposition(|(_, w, _)| *w == view.inputs.want[port]).unwrap_or(0);
-                    ui.set_next_item_width(260.0);
+                    ui.set_next_item_width(240.0);
                     if let Some(_c) = ui.begin_combo("##gamepad", &choices[now].0) {
                         for (n, (label, want, name)) in choices.iter().enumerate() {
                             if ui.selectable_config(format!("{label}##{n}")).selected(n == now).build() && n != now {
@@ -516,13 +637,19 @@ fn controllers(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<A
                             }
                         }
                     }
+                    // Its mapping: the gamepad's that drives it, else the keyboard's.
+                    ui.same_line();
+                    if ui.button("Mapping...") {
+                        *mapping = true;
+                        *map_source = view.driving[port].as_ref().map(|id| id.guid.clone());
+                    }
                 });
                 ui.table_next_column();
                 ui.disabled(!p.pad, || {
                     ui.set_next_item_width(200.0);
                     ui.combo_simple_string("##vmu", &mut p.vmu, &VMUS);
                     if p.vmu == 2 {
-                        ui.set_next_item_width(240.0);
+                        ui.set_next_item_width(220.0);
                         ui.input_text("##card", &mut p.vmu_path).hint("the card's image file").build();
                         ui.same_line();
                         if ui.button("File...") {
@@ -548,10 +675,6 @@ fn controllers(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<A
             let mut i = view.inputs.clone();
             i.background = background;
             actions.push(Action::Input(i));
-        }
-        ui.same_line();
-        if ui.button("Key and gamepad mapping...") {
-            *mapping = true;
         }
         ui.separator();
         boot_row(ui, form, message, view, actions);
@@ -697,7 +820,8 @@ mod tests {
 
     fn view<'a>(state: &'a State, running: Option<&'a Options>) -> View<'a> {
         static INPUTS: std::sync::LazyLock<Inputs> = std::sync::LazyLock::new(|| Inputs::from_host(&Default::default()));
-        View { state, running, gamepads: &[], inputs: &INPUTS, driving: Default::default(), pressed: [false; PORTS], fullscreen: false, recording: false, encoders: None, sides: &[] }
+        static MAPS: std::sync::LazyLock<Maps> = std::sync::LazyLock::new(Maps::default);
+        View { state, running, gamepads: &[], inputs: &INPUTS, maps: &MAPS, driving: Default::default(), pressed: [false; PORTS], fullscreen: false, recording: false, encoders: None, sides: &[] }
     }
 
     /// While the controllers' input is being recorded the bar says so.
@@ -778,6 +902,62 @@ mod tests {
         // With no console: "No console is running." in place of "Same as the console's.",
         // and no button to go back to its settings.
         assert_ne!(size(true, None, [false; PORTS]), open);
+    }
+
+    /// The Mapping window's sources: the keyboard, each model plugged in once, and models
+    /// with a mapping kept (or shown) that are not plugged in.
+    #[test]
+    fn the_mappings_there_are_to_show() {
+        let pad = |guid: &str, nth| PadId { guid: guid.into(), nth };
+        let state = State::Idle;
+        let gamepads = [(pad("x", 0), "X Pad".to_string()), (pad("p", 0), "P Pad".to_string()), (pad("x", 1), "X Pad".to_string())];
+        let mut maps = Maps::default();
+        maps.bind_pad("old", "Old Pad", Control::A, crate::gui::bind::PadInput::Button(9));
+        maps.bind_pad("p", "P Pad", Control::A, crate::gui::bind::PadInput::Button(9));
+        maps.bind_pad("anon", "", Control::A, crate::gui::bind::PadInput::Button(9));
+        maps.bind_key(Control::B, 44);
+        let v = View { gamepads: &gamepads, maps: &maps, ..view(&state, None) };
+        let s = |now: Option<&str>| map_sources(&v, &now.map(String::from)).into_iter().map(|(g, l)| (g.unwrap_or_default(), l)).collect::<Vec<_>>();
+        let t = |g: &str, l: &str| (g.to_string(), l.to_string());
+        assert_eq!(s(None), [t("", "Keyboard"), t("x", "X Pad"), t("p", "P Pad"), t("anon", "A gamepad  (not plugged in)"), t("old", "Old Pad  (not plugged in)")]);
+        assert_eq!(s(Some("x")).len(), 5);
+        assert_eq!(s(Some("new"))[5], t("new", "A gamepad  (not plugged in)"));
+        // What works a control, in words.
+        assert_eq!(bound(&maps, &None, Control::B), Some("Space".into()));
+        assert_eq!(bound(&maps, &None, Control::A), Some("Z".into()));
+        assert_eq!(bound(&maps, &Some("p".into()), Control::A), Some("Left shoulder".into()));
+        assert_eq!(bound(&maps, &Some("x".into()), Control::StickUp), Some("Left stick up".into()));
+        maps.keyboard.0[Control::A as usize] = None;
+        assert_eq!(bound(&maps, &None, Control::A), None);
+    }
+
+    /// The Mapping window draws for the keyboard and for a gamepad, asks nothing without
+    /// input, and shows the control it waits for.
+    #[test]
+    fn the_mapping_window_draws() {
+        let (mut ui, _) = Ui::new(None);
+        let o = Options::no_disc("ref");
+        let state = State::Idle;
+        let gamepads = [(PadId { guid: "x".into(), nth: 0 }, "X Pad".to_string())];
+        let mut size = |source: Option<&str>, capture: Option<Capture>, plugged: bool| {
+            let mut menu = Menu::new(&o, true);
+            (menu.mapping, menu.map_source, menu.capture) = (true, source.map(String::from), capture);
+            let v = View { gamepads: if plugged { &gamepads } else { &[] }, ..view(&state, Some(&o)) };
+            ui.frame([1280.0, 900.0], [1.0, 1.0], &mut menu, &v);
+            let (overlay, actions) = ui.frame([1280.0, 900.0], [1.0, 1.0], &mut menu, &v);
+            assert!(actions.is_empty());
+            assert!(menu.mapping && menu.capture == capture);
+            overlay.indices.len()
+        };
+        let keyboard = size(None, None, true);
+        assert!(keyboard > 3000, "{keyboard}");
+        // A gamepad's has other words and a slider.
+        assert_ne!(size(Some("x"), None, true), keyboard);
+        // Waiting for a key for A: its line says so in place of "Z".
+        let waiting = size(None, Some(Capture { control: Control::A, all: false }), true);
+        assert_eq!(waiting, keyboard + ("press a key  (Esc: leave it)".replace(' ', "").len() - 1) * 6);
+        // Not plugged in: a line says to plug it in.
+        assert!(size(Some("x"), None, false) > size(Some("x"), None, true));
     }
 
     /// A frame: the menu bar is drawn, all its triangles index vertices there are, and

@@ -20,6 +20,7 @@
 use crate::options::{CORES, DRIVES, Options, PORTS, Vmu, letter};
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
@@ -54,6 +55,24 @@ pub struct Settings {
     pub gamepad_in_background: Option<bool>,
     /// The controller ports, A first: one `[[port]]` each (tables go last in the file).
     pub port: Option<Vec<PortSettings>>,
+    /// The keyboard's mapping: `[keyboard]`, a key's name for each control's
+    /// (`a = "Z"`; `""`, no key). The window's: `gui/bind.rs`.
+    pub keyboard: Option<BTreeMap<String, String>>,
+    /// Each model of gamepad's mapping, by SDL's GUID: `[gamepad.<GUID>]`.
+    pub gamepad: Option<BTreeMap<String, GamepadSettings>>,
+}
+
+/// One `[gamepad.<GUID>]`: a model of gamepad's mapping.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GamepadSettings {
+    /// What the gamepad calls itself: for the file's reader.
+    pub name: Option<String>,
+    /// How far from centre (of 32768) its stick reads as centred.
+    pub dead_zone: Option<i32>,
+    /// A button or axis for each control's name (`a = "button:south"`; `""`, none).
+    #[serde(flatten)]
+    pub controls: BTreeMap<String, String>,
 }
 
 /// What drives a port's controller in the window.
@@ -73,13 +92,16 @@ pub struct HostPort {
 pub struct Host {
     pub ports: [HostPort; PORTS],
     pub gamepad_in_background: bool,
+    /// The mappings, as the file has them ([`Settings::keyboard`], [`Settings::gamepad`]).
+    pub keyboard: BTreeMap<String, String>,
+    pub gamepads: BTreeMap<String, GamepadSettings>,
 }
 
 impl Default for Host {
     /// The keyboard on port A; each port's gamepad whichever is free; gamepads working
     /// while another program has the focus.
     fn default() -> Self {
-        Self { ports: std::array::from_fn(|i| HostPort { keyboard: i == 0, gamepad: "auto".into(), gamepad_name: String::new() }), gamepad_in_background: true }
+        Self { ports: std::array::from_fn(|i| HostPort { keyboard: i == 0, gamepad: "auto".into(), gamepad_name: String::new() }), gamepad_in_background: true, keyboard: BTreeMap::new(), gamepads: BTreeMap::new() }
     }
 }
 
@@ -150,6 +172,8 @@ impl Settings {
             bba: Some(o.net.is_some()),
             net: o.net,
             gamepad_in_background: None,
+            keyboard: None,
+            gamepad: None,
             port: Some(
                 o.ports
                     .iter()
@@ -228,6 +252,8 @@ impl Settings {
         if let Some(b) = self.gamepad_in_background {
             h.gamepad_in_background = b;
         }
+        h.keyboard = self.keyboard.clone().unwrap_or_default();
+        h.gamepads = self.gamepad.clone().unwrap_or_default();
         let ports = self.port.as_deref().unwrap_or_default();
         // The keyboard is where the file puts it, once it says anything about it.
         if ports.iter().any(|p| p.keyboard.is_some()) {
@@ -246,6 +272,8 @@ impl Settings {
     /// Keep `h` in the file's fields, the rest as it is.
     pub fn set_host(&mut self, h: &Host) {
         self.gamepad_in_background = Some(h.gamepad_in_background);
+        self.keyboard = (!h.keyboard.is_empty()).then(|| h.keyboard.clone());
+        self.gamepad = (!h.gamepads.is_empty()).then(|| h.gamepads.clone());
         let ports = self.port.get_or_insert_default();
         ports.resize_with(ports.len().max(PORTS), Default::default);
         for (p, from) in ports.iter_mut().zip(&h.ports) {
@@ -308,7 +336,7 @@ pub fn save(path: Option<&Path>, o: &Options) {
     let Some(path) = path else { return };
     let was = current(path);
     let mut s = Settings::from_options(o);
-    if was.gamepad_in_background.is_some() || was.port.iter().flatten().any(|p| p.keyboard.is_some() || p.gamepad.is_some()) {
+    if was.gamepad_in_background.is_some() || was.keyboard.is_some() || was.gamepad.is_some() || was.port.iter().flatten().any(|p| p.keyboard.is_some() || p.gamepad.is_some()) {
         s.set_host(&was.host());
     }
     if let Err(e) = s.write(path) {
@@ -467,8 +495,12 @@ mod tests {
         h.ports[1] = HostPort { keyboard: false, gamepad: "0300#1".into(), gamepad_name: "A Pad".into() };
         h.ports[3].gamepad = "none".into();
         h.gamepad_in_background = false;
+        h.keyboard.insert("a".into(), "Space".into());
+        h.gamepads.insert("0300abcd".into(), GamepadSettings { name: Some("A Pad".into()), dead_zone: Some(5000), controls: [("a".to_string(), "button:east".to_string()), ("x".to_string(), String::new())].into() });
         store.save_host(&h);
         assert_eq!(store.host(), h);
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("[keyboard]\na = \"Space\"") && text.contains("[gamepad.0300abcd]") && text.contains("dead_zone = 5000") && text.contains("a = \"button:east\""), "{text}");
         // What is booted is as it was, and a boot leaves the host's side.
         let mut got = options();
         assert!(Settings::read(&path).unwrap().unwrap().apply(&mut got).is_empty());

@@ -215,9 +215,15 @@ The window's Controllers window (Controllers menu) sets each port's controller a
 which take effect when the console boots again, and what drives each controller: the
 keyboard (one port's) and a gamepad (any free one, none, or one by name), which take
 effect at once. A light by each port's letter is on while its pad has something pressed.
+Each row's "Mapping..." opens the Mapping window (`gui/bind.rs`): which key, or which of
+a gamepad's buttons and axes, works each of the controller's fifteen controls, for the
+keyboard or for a model of gamepad (two of a model share theirs). "Change" takes the next
+key or gamepad input; one that another control had moves, and the window says so; the
+window's own keys cannot be had. A gamepad's mapping has its stick's dead zone too.
 All of it is kept in `settings.toml`: a `[[port]]` table for each of A to D (`controller`,
-`vmu`, `vmu_card`, `keyboard`, `gamepad`, `gamepad_name`) and `gamepad_in_background`; a
-file from before, with `pads` and `vmu`, still reads. KOS's device list is then line for line the console's. The transfer's
+`vmu`, `vmu_card`, `keyboard`, `gamepad`, `gamepad_name`), `gamepad_in_background`,
+`[keyboard]` (`a = "Z"`) and `[gamepad.<GUID>]` (`a = "button:south"`, `dead_zone`) for
+mappings that are not the default; a file from before, with `pads` and `vmu`, still reads. KOS's device list is then line for line the console's. The transfer's
 timing is the console's (`hil/tests/maple_time`, replayed by `tests/maple_time.rs`
 within 2.4 us): frames go out at the bus rate in `SB_MSYS`, the controller answers at
 its own measured pace, replies land in RAM 32 bytes at a time as they arrive, an empty

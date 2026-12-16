@@ -94,6 +94,7 @@ impl Inputs {
                 gamepad_name: if matches!(self.want[i], Want::This(_)) { self.names[i].clone() } else { String::new() },
             }),
             gamepad_in_background: self.background,
+            ..Default::default()
         }
     }
 

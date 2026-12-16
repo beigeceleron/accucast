@@ -11,6 +11,7 @@
 //!   asked to.
 
 use super::assign::Inputs;
+use super::bind::{Capture, Maps};
 use crate::encoders::{AudioCodec, Codec, Quality};
 use crate::options::{self, CORES, DRIVES, Direct, Options, VIDEO_MODES, Video, VideoMode, Vmu};
 use std::path::PathBuf;
@@ -140,6 +141,8 @@ pub enum Action {
     Scale(f32),
     /// What drives the controllers from now on (the Controllers window's choices).
     Input(Inputs),
+    /// The mappings from now on (the Mapping window's changes).
+    Maps(Maps),
     /// Ask for a file with a dialog.
     Browse(Target),
     Quit,
@@ -153,6 +156,12 @@ pub struct Menu {
     pub settings: bool,
     /// The key and gamepad mapping's window is open.
     pub mapping: bool,
+    /// The mapping it shows: the keyboard's (`None`) or a model of gamepad's, by its GUID.
+    pub map_source: Option<String>,
+    /// The control it waits for a key or a gamepad's input for.
+    pub capture: Option<Capture>,
+    /// What its last binding did besides (took an input from another control).
+    pub map_note: Option<String>,
     /// The Controllers window is open.
     pub controllers: bool,
     /// What its last choice moved (a gamepad from another port), said in it.
@@ -168,7 +177,7 @@ impl Menu {
     /// The menu as the window opens: shown, with the settings for `options` (the console's,
     /// or with none running the defaults, the settings window open to pick a disc).
     pub fn new(options: &Options, running: bool) -> Self {
-        Self { shown: true, settings: !running, mapping: false, controllers: false, moved: None, form: Form::from(options), message: None, note: None }
+        Self { shown: true, settings: !running, mapping: false, map_source: None, capture: None, map_note: None, controllers: false, moved: None, form: Form::from(options), message: None, note: None }
     }
 
     /// Escape: hide the menu, or show it; with no console running it stays.
