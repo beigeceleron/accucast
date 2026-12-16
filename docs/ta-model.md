@@ -907,3 +907,20 @@ Illegal parameters (`ISTERR` bit 4)
   reverse) raise bit 4 or swallow the End Of List (`tv_float_v16`, `tv_float_tex_v8`).
 - A vertex with no header since the init raises nothing but swallows the End Of List;
   reserved parameter types 3 and 6 raise nothing and everything after them is dropped.
+
+Sort-DMA (`sd_*` cases; not in the model at all: `SB_SDST` and the rest are plain storage)
+- The chain runs as the manual's §2.6.5.3 has it: start links from the table at
+  `SB_SDSTAW` (16-bit or 32-bit by `SB_SDWLT`, links times 32 with `SB_SDLAS`), each
+  polygon's global parameter found within its first 128 bytes (a User Tile Clip before it
+  goes to the TA too), its words 6 and 7 the size in 32-byte units and the next link; 1
+  the End Of List code, 2 the End Of DMA. The TA receives every polygon.
+- At the end `SB_SDST` reads 0, `SB_SDDIV` holds the table entries read (3 for A, the End
+  Of List code, C) and `ISTNRM` bit 20 is set. `SB_SDSTAW` had moved on 32 bytes after one
+  entry and after three: by the table's 32-byte line (one case each so far).
+- No global parameter in the first 128 bytes: `ISTERR` bit 28 (the manual's §2.6.5.3
+  says `ISTNRM`, wrongly), `SB_SDST` 0; the TA has had some of the bytes (two records
+  stored).
+- `SB_SDST` = 0 stops it: about four polygons had gone, no bit 20.
+- Times (CPU cycles from `SB_SDST` = 1 to bit 20): one 128-byte polygon 459, 8 linked
+  1,369, 64 linked 8,679: about 130 a polygon and 330 to start, with the TA's own time
+  in it.

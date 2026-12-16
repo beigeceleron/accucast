@@ -7,6 +7,8 @@
  * 0x10003), and sends its parameters with CH2-DMA, interrupts off, register writes
  * between the pieces where the case needs them. Then it prints what the TA left:
  *
+ * and the Sort-DMA cases (sd_*) first
+ *   S <case> t=<cycles to the end> sdst= staw= div= nrm=<SB_ISTNRM> err=<SB_ISTERR> st=
  *   C <case> nrm=<ISTNRM's TA bits> err=<ISTERR> next=<TA_NEXT_OPB as read> isp=<TA_ISP_CURRENT>
  *   M <case> <mark> nrm= err= next= isp=     the same at a point within the case
  *   O <case> +<offset>=<word> ...            object list words not the pattern any more
@@ -17,7 +19,7 @@
  *
  *   make -C hil/tests/ta_features
  *   hil/tools/spg_fetch.sh hil/tests/ta_features/ta_features.elf log.txt out.txt
- *   grep -a '^[HCMOP] ' out.txt > hil/hw/ta_features.txt
+ *   grep -a '^[HCMOPS] ' out.txt > hil/hw/ta_features.txt
  *
  * ta_features_emu.elf (make emu) prints the lines instead, for the emulator.
  */
@@ -789,6 +791,154 @@ static void errors(void) {
     finish();
 }
 
+/* ---- Sort-DMA ------------------------------------------------------------------------
+   The table and the polygons in RAM through P2 at 13 MB; SB_SDBAAW is the polygons' base.
+   Each case then prints
+     S <case> t=<cycles to the end> sdst=<SB_SDST> staw=<SB_SDSTAW> div=<SB_SDDIV>
+       nrm=<SB_ISTNRM> err=<SB_ISTERR>
+   and the TA's work as the other cases do. */
+#define SDSTAW R32(0xA05F6810u)
+#define SDBAAW R32(0xA05F6814u)
+#define SDWLT R32(0xA05F6818u)
+#define SDLAS R32(0xA05F681Cu)
+#define SDST R32(0xA05F6820u)
+#define SDDIV R32(0xA05F6860u)
+#define PMCTR1L R32(0xFF100008u)
+#define PMCR1 (*(volatile uint16_t *)0xFF000084u)
+#define SD_BASE 0xACD00000u
+#define SD_TABLE (SD_BASE + 0x40000u)
+#define END_SORT (1u << 20)
+
+static void sd_w(uint32_t off, const uint32_t *w, int n) {
+    for(int i = 0; i < n; i++) R32(SD_BASE + off + 4 * i) = w[i];
+}
+
+/* A triangle in tile (tx, ty) at `off`, its header's Sort-DMA words `size` and `next`;
+   `pre` a User Tile Clip before it, `post` an End Of List after it. Returns its bytes. */
+static uint32_t sd_tri(uint32_t off, int tx, int ty, uint32_t argb, uint32_t size, uint32_t next, int pre, int post) {
+    uint32_t o = off;
+    if(pre) {
+        uint32_t c[8] = {0x20000000u, 0, 0, 0, 0, 0, 3, 1};
+        sd_w(o, c, 8);
+        o += 32;
+    }
+    uint32_t h[8] = {pcw(0, GOUR, 0), ISP_W, TSP_W, TCW_W, 0, 0, size, next};
+    sd_w(o, h, 8);
+    o += 32;
+    float x = tx * 32 + 4, y = ty * 32 + 4;
+    for(int k = 0; k < 3; k++) {
+        uint32_t v[8] = {k == 2 ? 0xF0000000u : 0xE0000000u, f2u(x + (k == 1 ? 16 : 0)), f2u(y + (k == 2 ? 16 : 0)), f2u(1.0f), 0, 0, argb + k, 0};
+        sd_w(o, v, 8);
+        o += 32;
+    }
+    if(post) {
+        uint32_t e[8] = {0};
+        sd_w(o, e, 8);
+        o += 32;
+    }
+    return o - off;
+}
+
+static void sd_run(uint32_t wlt, uint32_t las, int abort_after) {
+    ISTNRM = 0xFFFFFFFFu & ~0xC0000000u;
+    ISTERR = 0xFFFFFFFFu;
+    SDSTAW = PHYS(SD_TABLE);
+    SDBAAW = PHYS(SD_BASE);
+    SDWLT = wlt;
+    SDLAS = las;
+    uint32_t t0 = PMCTR1L, t = 0, st = 0;
+    SDST = 1;
+    if(abort_after >= 0) {
+        for(int i = 0; i < abort_after; i++) (void)SDST;
+        SDST = 0;
+        for(uint32_t i = 0; i < LIMIT && (st = SDST); i++) {}
+        t = PMCTR1L - t0;
+    } else {
+        for(uint32_t i = 0; i < LIMIT; i++) {
+            if(ISTNRM & (END_SORT | 1u << 28) || ISTERR & (1u << 28)) {
+                t = PMCTR1L - t0;
+                break;
+            }
+        }
+    }
+    timer_spin_delay_us(300);
+    LOG("S %s t=%lu sdst=%lx staw=%08lx div=%lx nrm=%08lx err=%08lx st=%lx\n", cur, (unsigned long)t, (unsigned long)SDST,
+        (unsigned long)SDSTAW, (unsigned long)SDDIV, (unsigned long)ISTNRM, (unsigned long)ISTERR, (unsigned long)st);
+    ISTNRM = END_SORT | 1u << 28;
+    ISTERR = 1u << 28;
+}
+
+static void sort_dma(void) {
+    if((PMCR1 & 0xC000) != 0xC000) { PMCR1 = 0x0000; PMCR1 = 0x2000; PMCR1 = 0xC023; }
+    /* A, then B (a User Tile Clip before its header), from the first table entry; an End
+       Of List code; C (an End Of List after it) from the third, which ends the DMA. */
+    begin("sd_basic", 0x1);
+    sd_tri(0x000, 0, 0, 0xFF000010u, 4, 0x080, 0, 0);
+    sd_tri(0x080, 1, 0, 0xFF000020u, 5, 0x00000001u, 1, 0);
+    sd_tri(0x200, 2, 0, 0xFF000030u, 5, 0x00000002u, 0, 1);
+    {
+        uint32_t t[4] = {0x000, 0x00000001u, 0x200, 0x00000002u};
+        for(int i = 0; i < 4; i++) R32(SD_TABLE + 4 * i) = t[i];
+    }
+    sd_run(1, 0, -1);
+    finish();
+
+    /* The same with 16-bit table entries and links divided by 32. */
+    begin("sd_16_shift", 0x1);
+    sd_tri(0x000, 0, 0, 0xFF000010u, 4, 0x080 / 32, 0, 0);
+    sd_tri(0x080, 1, 0, 0xFF000020u, 5, 0x00000001u, 1, 0);
+    sd_tri(0x200, 2, 0, 0xFF000030u, 5, 0x00000002u, 0, 1);
+    {
+        volatile uint16_t *t = (volatile uint16_t *)SD_TABLE;
+        t[0] = 0x000 / 32; t[1] = 1; t[2] = 0x200 / 32; t[3] = 2;
+    }
+    sd_run(0, 1, -1);
+    finish();
+
+    /* An End Of DMA code first in the table. */
+    begin("sd_empty", 0x1);
+    R32(SD_TABLE) = 0x00000002u;
+    sd_run(1, 0, -1);
+    finish();
+
+    /* No global parameter in the first 128 bytes: five vertices. */
+    begin("sd_param_error", 0x1);
+    for(int i = 0; i < 5; i++) {
+        uint32_t v[8] = {0xE0000000u, f2u(4), f2u(4), f2u(1.0f), 0, 0, 0xFF000000u + (uint32_t)i, 0};
+        sd_w(0x400 + 32 * i, v, 8);
+    }
+    R32(SD_TABLE) = 0x400;
+    R32(SD_TABLE + 4) = 0x00000002u;
+    sd_run(1, 0, -1);
+    finish();
+
+    /* Times: N triangles linked one after another (128 bytes each), all in tile 0 then the
+       End Of List, from one table entry. */
+    static const int NS[] = {1, 8, 64};
+    static char name[32];
+    for(int k = 0; k < 3; k++) {
+        int n = NS[k];
+        snprintf(name, sizeof name, "sd_chain_%d", n);
+        begin(name, 0x1);
+        for(int i = 0; i < n; i++) {
+            int last = i == n - 1;
+            sd_tri(0x1000 + 0xA0u * i, i & 3, 0, 0xFF000000u + (uint32_t)i * 4, last ? 5 : 4, last ? 2 : 0x1000 + 0xA0u * (i + 1), 0, last);
+        }
+        R32(SD_TABLE) = 0x1000;
+        sd_run(1, 0, -1);
+        finish();
+    }
+    /* The same 64, stopped after a few reads of SB_SDST. */
+    begin("sd_abort", 0x1);
+    for(int i = 0; i < 64; i++) {
+        int last = i == 63;
+        sd_tri(0x1000 + 0xA0u * i, i & 3, 0, 0xFF000000u + (uint32_t)i * 4, last ? 5 : 4, last ? 2 : 0x1000 + 0xA0u * (i + 1), 0, last);
+    }
+    R32(SD_TABLE) = 0x1000;
+    sd_run(1, 0, 20);
+    finish();
+}
+
 int main(void) {
     pvr_init_defaults();
     pvr_wait_ready();
@@ -813,6 +963,7 @@ int main(void) {
     entry_cache();
     continuation_more();
     errors();
+    sort_dma();
     SOFTRESET = 1;
     SOFTRESET = 0;
     for(int i = 0; i < 7; i++) PVR_REG(SAVE[i]) = saved[i];
