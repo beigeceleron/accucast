@@ -819,6 +819,9 @@ probe (as `ta_ol_addr`, `ta_limits`) would need to settle:
 - for the renderer: how the console shades a CPU-made Gouraud quad array, which the
   TA (flat sprites only) never makes.
 
+The console's answers to the TA questions are in "The less used inputs on the console"
+below.
+
 ## Two volumes with intensity colour (not modelled; looked into 2026-12-15)
 
 Packed colour with two volumes (vertex types 9, 11, 12) is modelled and matches the
@@ -835,4 +838,72 @@ two-volume headers), and no `pvr_suite` scene or SH4DER-PVR program uses it.
 A `pvr_suite` scene would settle it: two-volume intensity polygons (types 10, 13, 14,
 mode 1 and mode 2) under a modifier volume, and one with floating colour. Open: how the
 offset colour is made (the manual: "the Face Color is used in both the Base Color and
-the Offset Color"), and what floating colour with two volumes stores.
+the Offset Color"), and what floating colour with two volumes stores. Both answered in "The less used
+inputs on the console" below.
+
+## The less used inputs on the console (`hil/tests/ta_features`, 2026-12-15)
+
+`ta_features` sets the TA's registers itself (4 x 2 tiles), sends each case's parameters
+by CH2-DMA and prints the registers, the end-of-list bits, `ISTERR` and every word of
+the object lists and parameters that differs from a fill pattern (`hil/hw/ta_features.txt`,
+a second run in `ta_features_run4.txt`). The console's chip reads `ID` 0x17FD11DB and
+`REVISION` 0x0011: the HOLLY2 family (manual §1.4; HOLLY1 reads 0x0001), so the manual's
+HOLLY1 OPB mode does not apply to it. What the console showed, not yet in the model:
+
+Object List Set
+- The word is stored as it is in every tile of the box, a link or end word too; one
+  after another, or after a TA-made array they continue, are not merged.
+- Its list type opens the list (`ols_opens_tr`: translucent, `ISTNRM` bit 9 at the End
+  Of List). The user clip does not apply, whatever the group control bits.
+- The box is not clipped to `TA_GLOB_TILE_CLIP`: each tile (x, y) of it goes to the
+  block of tile index y * (Tile_X_Num + 1) + x of the list, beyond the list's tiles too
+  (into the next list's blocks and on). A minimum past its maximum wraps: x counts up
+  modulo 64, y modulo 16 (`olsb_1_0_0_0` writes x = 1 .. 63, 0).
+- A full block links another from `TA_NEXT_OPB`, as for polygons.
+- In the middle of a strip it is an illegal parameter (`ISTERR` bit 4, below).
+- A list whose block size is 0 (`TA_ALLOC_CTRL`) still takes it, at the start of the next
+  list's blocks (`ols_list_off`).
+
+Two volumes
+- Intensity colour (types 10, 13, 14): each volume's base and offset colours are its own
+  face colour times the vertex's intensities, as `intensity()` does for one volume.
+- Floating colour with two volumes is taken as intensity mode 2: a 32-byte header,
+  intensity vertices, and the face colours kept from before.
+- The face colours outlive `TA_LIST_INIT` and even `SOFTRESET` (`tv_float_v8` used the
+  previous case's). The model forgets them at each list init.
+- The texture control word is stored as 0 in a polygon without texture, both volumes'
+  (KallistiOS sends 0 there, so no fixture showed it).
+
+The Sort-DMA words (6 and 7 of a global parameter) are not stored.
+
+Lists after their End Of List, and `TA_LIST_CONT`
+- A list opened again after its End Of List starts at the first entry of its tiles'
+  blocks, at the `TA_OL_BASE`, `TA_GLOB_TILE_CLIP` and `TA_ALLOC_CTRL` of then; with the
+  base not moved it writes over its first pass (`lc_reopen`). `TA_ISP_CURRENT` and
+  `TA_NEXT_OPB` go on. The model appends to the first pass instead.
+- A tile's block is fixed by its first entry in the pass: `TA_OL_BASE` moved within a
+  list (`lc_move_mid`) leaves the tiles already started where they were, and those not
+  yet started, and the End Of List's end words for untouched tiles, at the new base.
+- All of that is the same with `TA_LIST_CONT` written or not, bit 31 set or not
+  (`lc_basic`, `lc_bit0`, `lc_none`, `lc_open`, `lc_open_nocont`); it reads 0. What it
+  does do: with a strip open, the strip's last vertex is then stored as a wider vertex and
+  the End Of List taken as its second half (`lc_strip_open`): it resets the parameter
+  decoding. It does not set `ISTERR` bit 3's comparison going again (`lc_warn`).
+- An End Of List with no list open ends the opaque list (bit 7 and its end words) at any
+  time, not only first after `TA_LIST_INIT` (`eol_eol`).
+
+The tile entries are held back
+- Object list entries (not parameters) reach video memory late: with no End Of List,
+  one to 30 entries in distinct tiles, or nine in one tile, or 20 triangles' entries,
+  are none of them in video memory 300 us after the last parameter. With more, the
+  oldest are written, about 16 kept back (31 entries: 15 written, 64: 48; it varies by a
+  few from run to run past 32). The End Of List writes them all.
+
+Illegal parameters (`ISTERR` bit 4)
+- An Object List Set or a User Tile Clip in the middle of a strip raises bit 4, drops
+  the strip and ends the open list at once (its `ISTNRM` bit before the End Of List is
+  sent); what follows is then stored oddly (`err_mid_strip`).
+- Vertices of the wrong size for the header (64-byte where 32-byte are due, or the
+  reverse) raise bit 4 or swallow the End Of List (`tv_float_v16`, `tv_float_tex_v8`).
+- A vertex with no header since the init raises nothing but swallows the End Of List;
+  reserved parameter types 3 and 6 raise nothing and everything after them is dropped.
