@@ -939,6 +939,239 @@ static void sort_dma(void) {
     finish();
 }
 
+/* ---- the TA's input state, step by step ---------------------------------------------
+   Each parameter sent by itself; after each a line
+     M <case> <step> nrm= err= next= isp=
+   with ISTNRM's TA bits and ISTERR cleared after they are read, so that each step shows
+   what it raised. Vertex words carry markers (word i of parameter n: 0x3F00nnii, a float
+   near 0.5, so tile 0) to show in the dumps which words were stored where. */
+static void step(const char *what) {
+    go();
+    uint32_t n = ISTNRM & TA_ENDS, e = ISTERR & 0xFF;
+    LOG("M %s %s nrm=%06lx err=%02lx next=%06lx isp=%06lx\n", cur, what, (unsigned long)n, (unsigned long)e,
+        (unsigned long)(TA_NEXT_OPB << 2), (unsigned long)TA_ISP_CURRENT);
+    ISTNRM = n;
+    ISTERR = e;
+}
+
+/* A vertex parameter of `words` words with markers for parameter `n`. */
+static void mk(int n, int eos, int words) {
+    uint32_t w[16];
+    w[0] = 0xE0000000u | (uint32_t)eos << 28;
+    for(int i = 1; i < 16; i++) w[i] = 0x3F000000u | (uint32_t)n << 8 | (uint32_t)i;
+    emit(w, words);
+}
+
+static void hdr(uint32_t obj, int col) {
+    uint32_t h[8] = {pcw(0, obj, col), ISP_W, TSP_W, TCW_W, 0x11111111u, 0x22222222u, 0, 0};
+    emit(h, 8);
+}
+
+/* A whole triangle with markers (header and three vertices), then a step. */
+static void tri_steps(int n) {
+    hdr(GOUR, 0);
+    step("hdr");
+    for(int k = 0; k < 3; k++) {
+        mk(n + k, k == 2, 8);
+        step(k == 2 ? "v_eos" : "v");
+    }
+}
+
+static void input_state(void) {
+    static char name[32];
+    /* TA_LIST_CONT with a strip open, under four kinds of header: then three 32-byte
+       vertices and two End Of Lists. */
+    static const struct { const char *name; uint32_t obj; int col; } H[] = {
+        {"cont_pack", GOUR, 0}, {"cont_tex", TEX | GOUR, 0}, {"cont_float", GOUR, 1}, {"cont_tex_off", TEX | OFFS | GOUR, 0}};
+    for(int h = 0; h < 4; h++) {
+        begin(H[h].name, 0x1);
+        hdr(H[h].obj, H[h].col);
+        step("hdr");
+        int w = (H[h].obj & TEX) && H[h].col == 1 ? 16 : 8;
+        mk(1, 0, w);
+        step("v1");
+        mk(2, 0, w);
+        step("v2");
+        TA_LIST_CONT = 0x80000000u;
+        (void)TA_LIST_CONT;
+        step("cont");
+        mk(3, 0, 8);
+        step("v3");
+        mk(4, 0, 8);
+        step("v4");
+        mk(5, 1, 8);
+        step("v5_eos");
+        eol();
+        step("eol");
+        eol();
+        step("eol2");
+        finish();
+    }
+    /* After TA_LIST_CONT with no strip open: a vertex with no header. */
+    begin("cont_then_vertex", 0x1);
+    tri_steps(1);
+    TA_LIST_CONT = 0x80000000u;
+    (void)TA_LIST_CONT;
+    mk(4, 0, 8);
+    step("v4");
+    mk(5, 1, 8);
+    step("v5_eos");
+    eol();
+    step("eol");
+    finish();
+
+    /* An illegal parameter (a set, a user clip) mid-strip; then the strip's vertices, a
+       triangle, End Of Lists, a triangle. */
+    for(int k = 0; k < 2; k++) {
+        begin(k ? "st_clip" : "st_set", 0x1);
+        hdr(GOUR, 0);
+        step("hdr");
+        mk(1, 0, 8);
+        step("v1");
+        mk(2, 0, 8);
+        step("v2");
+        if(k) user_clip(0, 0, 3, 1);
+        else ols(0, 0x80000005u, 0, 0, 0, 0, 0);
+        step("illegal");
+        mk(3, 1, 8);
+        step("v3_eos");
+        tri_steps(10);
+        eol();
+        step("eol");
+        eol();
+        step("eol2");
+        tri_steps(20);
+        eol();
+        step("eol3");
+        finish();
+    }
+    /* The same, then straight to a header; and straight to an End Of List. */
+    begin("st_set_hdr", 0x1);
+    hdr(GOUR, 0);
+    mk(1, 0, 8);
+    mk(2, 0, 8);
+    ols(0, 0x80000005u, 0, 0, 0, 0, 0);
+    step("illegal");
+    tri_steps(10);
+    eol();
+    step("eol");
+    finish();
+    begin("st_set_eol", 0x1);
+    hdr(GOUR, 0);
+    mk(1, 0, 8);
+    mk(2, 0, 8);
+    ols(0, 0x80000005u, 0, 0, 0, 0, 0);
+    step("illegal");
+    eol();
+    step("eol");
+    tri_steps(10);
+    eol();
+    step("eol2");
+    finish();
+
+    /* Vertices with no header since the init (after a SOFTRESET); then a triangle. */
+    begin("st_vfirst", 0x1);
+    mk(1, 1, 8);
+    step("v1_eos");
+    mk(2, 0, 8);
+    step("v2");
+    mk(3, 1, 8);
+    step("v3_eos");
+    tri_steps(10);
+    eol();
+    step("eol");
+    eol();
+    step("eol2");
+    finish();
+
+    /* Reserved parameter types 3 and 6, before any list and after a triangle. */
+    static const uint32_t RES[] = {0x60000000u, 0xC0000000u};
+    for(int r = 0; r < 2; r++) {
+        for(int after = 0; after < 2; after++) {
+            snprintf(name, sizeof name, "st_type%d%s", r ? 6 : 3, after ? "_after" : "");
+            begin(name, 0x1);
+            if(after) tri_steps(1);
+            uint32_t w[8] = {RES[r], 0x3F000501u, 0x3F000502u, 0x3F000503u, 4, 5, 6, 7};
+            emit(w, 8);
+            step("reserved");
+            mk(6, 1, 8);
+            step("v6_eos");
+            tri_steps(10);
+            eol();
+            step("eol");
+            eol();
+            step("eol2");
+            tri_steps(20);
+            eol();
+            step("eol3");
+            finish();
+        }
+    }
+
+    /* Vertices of the wrong size: 64-byte where 32-byte are due (untextured floating colour
+       with two volumes), and 32-byte where 64-byte are due (textured). */
+    static const struct { const char *name; uint32_t obj; int words; } W[] = {
+        {"st_v64_for_32", SHADOW | VOL | GOUR, 16}, {"st_v32_for_64", SHADOW | VOL | TEX | OFFS | GOUR, 8}};
+    for(int k = 0; k < 2; k++) {
+        begin(W[k].name, 0x1);
+        hdr(W[k].obj, 1);
+        step("hdr");
+        mk(1, 0, W[k].words);
+        step("v1");
+        mk(2, 0, W[k].words);
+        step("v2");
+        mk(3, 1, W[k].words);
+        step("v3_eos");
+        tri_steps(10);
+        eol();
+        step("eol");
+        eol();
+        step("eol2");
+        finish();
+    }
+
+    /* Lists whose blocks are off: a set, and a triangle, into the opaque list when only the
+       opaque modifier volume list (0x10), only the translucent (0x100), or the translucent
+       and punch-through (0x10100) have blocks. */
+    static const uint32_t AL[] = {0x10, 0x100, 0x10100};
+    for(int a = 0; a < 3; a++) {
+        snprintf(name, sizeof name, "off_set_%lx", (unsigned long)AL[a]);
+        begin(name, AL[a]);
+        ols(0, 0x80000001u, 1, 0, 1, 0, 0);
+        step("set");
+        eol();
+        step("eol");
+        finish();
+        snprintf(name, sizeof name, "off_tri_%lx", (unsigned long)AL[a]);
+        begin(name, AL[a]);
+        tri_steps(1);
+        eol();
+        step("eol");
+        finish();
+    }
+}
+
+/* Sort-DMA stopped after 0 to 80 reads of SB_SDST; and what 20 reads take. */
+static void sort_dma_stops(void) {
+    static char name[32];
+    static const int NS[] = {0, 2, 5, 10, 20, 40, 80};
+    for(int k = 0; k < 7; k++) {
+        snprintf(name, sizeof name, "sd_stop_%d", NS[k]);
+        begin(name, 0x1);
+        for(int i = 0; i < 64; i++) {
+            int last = i == 63;
+            sd_tri(0x1000 + 0xA0u * i, i & 3, 0, 0xFF000000u + (uint32_t)i * 4, last ? 5 : 4, last ? 2 : 0x1000 + 0xA0u * (i + 1), 0, last);
+        }
+        R32(SD_TABLE) = 0x1000;
+        sd_run(1, 0, NS[k]);
+        finish();
+    }
+    uint32_t t0 = PMCTR1L;
+    for(int i = 0; i < 20; i++) (void)SDST;
+    uint32_t t1 = PMCTR1L;
+    LOG("S sd_reads20 t=%lu\n", (unsigned long)(t1 - t0));
+}
+
 int main(void) {
     pvr_init_defaults();
     pvr_wait_ready();
@@ -964,6 +1197,8 @@ int main(void) {
     continuation_more();
     errors();
     sort_dma();
+    input_state();
+    sort_dma_stops();
     SOFTRESET = 1;
     SOFTRESET = 0;
     for(int i = 0; i < 7; i++) PVR_REG(SAVE[i]) = saved[i];

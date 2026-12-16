@@ -226,22 +226,31 @@ const SB_SDDIV: u32 = 0x005F_6860;
 /// as §2.6.5.3 has it: `hil/tests/ta_features`, `sd_param_error`).
 const SORT_DMA_END: u32 = 20;
 const SORT_DMA_ERROR: u32 = 28;
-/// Sort-DMA's own times (cycles): from the `SB_SDST` write to its first table read; a
-/// table entry, 32-bit or 16-bit; the first polygon's data, once; finding a polygon's
-/// global parameter; each 32-byte line (the TA may take it later: [`TaClock`]); from its
-/// last step to its end. Fitted to `ta_features`' `sd_*` times on the console, three runs
-/// within 32 cycles of each other: no polygon 189 cycles, one 427-459, 8 linked
-/// 1,337-1,369, 64 8,679-8,719 (131 a polygon of four lines after the first; the TA alone
-/// would take about 67), the parameter error 345; the model 183, 438, 1,355, 8,691, 320.
-/// Three polygons by three table entries took 693 (32-bit) and 793-819 (16-bit), the model
-/// 740 and 854: two of the three follow on in memory, which may cost less (not measured).
-const SD_START: u64 = 96;
-const SD_TABLE: u64 = 10;
-const SD_TABLE16: u64 = 48;
-const SD_FIRST: u64 = 98;
-const SD_LINK: u64 = 51;
-const SD_LINE: u64 = 20;
-const SD_END: u64 = 40;
+/// Sort-DMA's times (cycles), as two clocks: its reads from RAM (fetch) run ahead of the
+/// lines' arrival at the TA (delivery). Fetch: from the `SB_SDST` write to a table read's
+/// start, the read (a 32-bit or 16-bit entry), finding a polygon's global parameter, each
+/// 32-byte line. Delivery: a line reaches the TA's FIFO `SD_LAT` after its fetch and
+/// `SD_LINE` after the line before at the soonest (later if the FIFO is full: [`TaClock`]).
+/// Ends: `SD_END` after the last line's delivery (or after an End Of DMA code's read when
+/// no line went), at the last delivery when stopped or on the parameter error, `SD_STOP`
+/// after the table read a stop cancelled. Fitted to `ta_features`' `sd_*` on the console
+/// (four runs within 32 cycles; times to a poll of `ISTNRM` or `SB_SDST`, about 40 cycles
+/// on): no polygon 185-189, one 423-459, 8 linked 1,337-1,369, 64 8,679-8,741 (132 a
+/// polygon of four lines, the delivery's pace; the TA alone would take about 67); three by
+/// three table entries 693-779 (32-bit) and 793-819 (16-bit); the parameter error 341-345;
+/// stopped after 0 to 80 reads of `SB_SDST` (20.1 cycles each) 160 to 2,366 with no table
+/// entry read after 0 and 2, then 1, 2, 4, 8 and 16 polygons sent: the fetch's 100 a polygon
+/// decides how many go. The model: 182, 458, 1,378, 8,784; 737 and 872; 345; 164 to 2,299,
+/// with the same entries read and polygons sent.
+const SD_START: u64 = 24;
+const SD_TABLE: u64 = 46;
+const SD_TABLE16: u64 = 84;
+const SD_LINK: u64 = 20;
+const SD_FETCH: u64 = 20;
+const SD_LAT: u64 = 77;
+const SD_LINE: u64 = 33;
+const SD_END: u64 = 76;
+const SD_STOP: u64 = 60;
 /// A link that is no link: the parameter error's last lines.
 const SD_ERROR: u32 = u32::MAX;
 
@@ -265,22 +274,24 @@ enum SdStep {
 /// (`hil/tests/ta_features`, `sd_*`: as the manual's §2.6.5.3 has it). At its end
 /// `SB_SDST` reads 0, `SB_SDDIV` holds the table entries read and `SB_SDSTAW` the table's
 /// 32-byte line after the last entry read (`sd_basic`, `sd_empty`: moved on 32 bytes after
-/// one entry and after three). `SB_SDST` = 0 stops it once the polygon it is sending is
-/// sent, with no interrupt (`sd_abort`: about four polygons had gone, not measured closer).
+/// one entry and after three). `SB_SDST` = 0 stops it: no table read or polygon whose fetch
+/// had not begun goes, what was fetched is delivered, and no interrupt (`sd_stop_*`); it
+/// reads 1 until then. Times: [`SD_START`].
 #[derive(serde::Serialize, serde::Deserialize, Clone, Debug)]
 struct SortDma {
-    /// The cycle of its next step.
+    /// The cycle of its next step: a table read's or a polygon's fetch beginning, a line's
+    /// delivery, the end.
     at: u64,
     step: SdStep,
+    /// The fetch clock, and the delivery's: when the last line went (0: none yet).
+    fetch: u64,
+    delivered: u64,
     /// The start link table's next entry, and the last read.
     table: u32,
     last: u32,
     reads: u32,
-    /// `SB_SDST` = 0 was written.
-    stop: bool,
-    /// No polygon's data has been sent yet ([`SD_FIRST`]).
-    #[serde(default)]
-    first: bool,
+    /// When `SB_SDST` = 0 was written.
+    stop_at: Option<u64>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -565,20 +576,27 @@ impl System {
     /// `SB_SDST` written: 1 starts Sort-DMA ([`SortDma`]), 0 stops it (it reads 1 until it
     /// has stopped).
     fn sort_dma_written(&mut self, v: u32) {
+        let now = self.dc.now();
         match (&mut self.sd, v & 1) {
             (None, 1) => {
                 let table = self.dc.holly32(SB_SDSTAW);
                 // 0 is taken as 0x0800_0000 (§8.4.1).
                 let table = if table == 0 { 0x0800_0000 } else { table & 0x07FF_FFE0 | 0x0800_0000 };
-                let at = self.dc.now() + SD_START;
-                self.sd = Some(SortDma { at, step: SdStep::Table, table, last: table, reads: 0, stop: false, first: true });
+                let fetch = now + SD_START;
+                let at = fetch + self.sd_table_read();
+                self.sd = Some(SortDma { at, step: SdStep::Table, fetch, delivered: 0, table, last: table, reads: 0, stop_at: None });
             }
             (Some(d), 0) => {
-                d.stop = true;
+                d.stop_at.get_or_insert(now);
                 self.dc.set_holly32(SB_SDST, 1);
             }
             _ => {}
         }
+    }
+
+    /// What reading a start link table entry takes ([`SD_TABLE`]).
+    fn sd_table_read(&self) -> u64 {
+        if self.dc.holly32(SB_SDWLT) & 1 != 0 { SD_TABLE } else { SD_TABLE16 }
     }
 
     /// Sort-DMA's steps due by `now`.
@@ -595,36 +613,35 @@ impl System {
                 };
                 base.wrapping_add(if s.dc.holly32(SB_SDLAS) & 1 != 0 { e << 5 } else { e })
             };
-            let after = |s: &Self, next: u32| match next {
-                1 => SdStep::Table,
-                2 => SdStep::End { error: false },
-                SD_ERROR => SdStep::End { error: true },
-                n => SdStep::Link(link(s, n)),
-            };
-            if d.stop && !matches!(d.step, SdStep::Lines { .. } | SdStep::End { .. }) {
-                d.step = SdStep::End { error: false };
-            }
+            let stopped = |d: &SortDma, t: u64| d.stop_at.is_some_and(|s| s <= t);
             match d.step {
                 SdStep::Table => {
+                    // (Its step comes when the read is done: a stop before then cancels it.)
                     let wide = self.dc.holly32(SB_SDWLT) & 1 != 0;
-                    let e = if wide { self.dc.read32(d.table) } else { self.dc.read16(d.table) as u32 };
-                    d.last = d.table;
-                    d.table += if wide { 4 } else { 2 };
-                    d.reads += 1;
-                    d.at += if wide { SD_TABLE } else { SD_TABLE16 };
-                    d.step = match e {
-                        1 => SdStep::Table,
-                        2 => SdStep::End { error: false },
-                        e => SdStep::Link(link(self, e)),
-                    };
+                    let done = d.at;
+                    if stopped(&d, done) {
+                        d.step = SdStep::End { error: false };
+                        d.at = if d.delivered != 0 { d.delivered } else { done + SD_STOP };
+                    } else {
+                        let e = if wide { self.dc.read32(d.table) } else { self.dc.read16(d.table) as u32 };
+                        (d.last, d.reads, d.fetch) = (d.table, d.reads + 1, done);
+                        d.table += if wide { 4 } else { 2 };
+                        (d.step, d.at) = match e {
+                            1 => (SdStep::Table, d.fetch + self.sd_table_read()),
+                            2 if d.delivered == 0 => (SdStep::End { error: false }, d.fetch + SD_END),
+                            2 => (SdStep::End { error: false }, d.delivered + SD_END),
+                            e => (SdStep::Link(link(self, e)), d.fetch),
+                        };
+                    }
+                }
+                SdStep::Link(_) if stopped(&d, d.fetch) => {
+                    d.step = SdStep::End { error: false };
+                    d.at = d.delivered.max(d.fetch);
                 }
                 SdStep::Link(a) => {
-                    d.at += SD_LINK;
+                    d.fetch += SD_LINK;
                     d.step = match (0..4u32).find(|k| matches!(self.dc.read32(a + 32 * k) >> 29, 4 | 5)) {
                         Some(k) => {
-                            if std::mem::take(&mut d.first) {
-                                d.at += SD_FIRST;
-                            }
                             let g = a + 32 * k;
                             let size = self.dc.read32(g + 24) & 0xFF;
                             SdStep::Lines { at: a, left: if size == 0 { 256 } else { size }, next: self.dc.read32(g + 28) }
@@ -633,20 +650,31 @@ impl System {
                         // sent (the console's TA had some of them).
                         None => SdStep::Lines { at: a, left: 4, next: SD_ERROR },
                     };
+                    d.at = (d.fetch + SD_FETCH + SD_LAT).max(d.delivered + SD_LINE);
                 }
                 SdStep::Lines { at, left, next } => {
+                    d.fetch += SD_FETCH;
                     let s = self.ta_clock.ready(d.at);
                     let line = self.dc.read_line(at);
                     self.bus_s = Some(s);
                     self.write_line(0x1000_0000, &line);
-                    d.at = s + SD_LINE;
-                    d.step = if left > 1 { SdStep::Lines { at: at + 32, left: left - 1, next } } else { after(self, next) };
+                    d.delivered = s;
+                    (d.step, d.at) = if left > 1 {
+                        (SdStep::Lines { at: at + 32, left: left - 1, next }, (d.fetch + SD_FETCH + SD_LAT).max(s + SD_LINE))
+                    } else {
+                        match next {
+                            1 => (SdStep::Table, d.fetch + self.sd_table_read()),
+                            2 => (SdStep::End { error: false }, s + SD_END),
+                            SD_ERROR => (SdStep::End { error: true }, s),
+                            n => (SdStep::Link(link(self, n)), d.fetch),
+                        }
+                    };
                 }
                 SdStep::End { error } => {
                     self.dc.set_holly32(SB_SDST, 0);
                     self.dc.set_holly32(SB_SDDIV, d.reads);
                     self.dc.set_holly32(SB_SDSTAW, (d.last & !31) + 32);
-                    if d.stop {
+                    if d.stop_at.is_some() {
                     } else if error {
                         self.dc.intc.raise_error(SORT_DMA_ERROR);
                     } else {
@@ -654,9 +682,6 @@ impl System {
                     }
                     continue;
                 }
-            }
-            if matches!(d.step, SdStep::End { .. }) {
-                d.at += SD_END;
             }
             self.sd = Some(d);
         }
@@ -687,6 +712,9 @@ impl System {
             let w0 = words[at];
             let n = ta.param_words(w0);
             if words.len() - at < n {
+                if words.len() - at >= 8 {
+                    ta.vertex_half(w0);
+                }
                 break;
             }
             let c = &mut self.ta_clock;
@@ -1450,8 +1478,8 @@ mod tests {
         for wide in [true, false] {
             let Some(mut s) = sort_dma_system(8, wide) else { return };
             s.write32(SB_SDST, 1);
-            assert!(s.next_event().is_some_and(|t| t <= SD_START), "its first step is an event");
-            let end = if wide { 1_312 } else { 1_350 };
+            assert!(s.next_event().is_some_and(|t| t <= SD_START + SD_TABLE16), "its first step is an event");
+            let end = if wide { 1_319 } else { 1_357 };
             s.advance(end - 1);
             assert_eq!((s.read32(SB_SDST), s.read32(0x005F_6900) >> SORT_DMA_END & 1), (1, 0), "under way");
             s.advance(end);
@@ -1469,10 +1497,10 @@ mod tests {
         let Some(mut s) = sort_dma_system(1, true) else { return };
         s.write32(0x0CD0_0018, 0);
         s.write32(SB_SDST, 1);
-        // Start, table entry, first data, the global parameter, 256 lines (the zeros after
-        // the triangle are End Of List parameters to the TA, whose FIFO holds the rest
-        // back: later still), the end.
-        s.advance(96 + 10 + 98 + 51 + 256 * 20 + 40 - 1);
+        // Start and table entry, the global parameter, the first line's way to the TA, 256
+        // lines at the delivery's pace (the zeros after the triangle are End Of List
+        // parameters to the TA, whose FIFO holds the rest back: later still).
+        s.advance(SD_START + SD_TABLE + SD_LINK + SD_FETCH + SD_LAT + 256 * SD_LINE - 1);
         assert_eq!(s.read32(SB_SDST), 1);
         let mut t = 0;
         while s.read32(SB_SDST) != 0 {
@@ -1508,8 +1536,15 @@ mod tests {
         assert_eq!(s.read32(SB_SDST), 1, "not stopped yet");
         s.advance(10_000);
         assert_eq!((s.read32(SB_SDST), s.read32(0x005F_6900) >> SORT_DMA_END & 1), (0, 0));
-        let isp = s.read32(PVR_BASE + r::TA_ISP_CURRENT);
-        assert!(isp > 0 && isp < 8 * 60, "stopped part way: {isp}");
+        // The polygons whose fetch began before the stop: those from 70, 170 and 270.
+        assert_eq!(s.read32(PVR_BASE + r::TA_ISP_CURRENT), 3 * 60, "three polygons");
+        // A stop before the table read is done: no entry read, nothing sent.
+        let Some(mut s) = sort_dma_system(8, true) else { return };
+        s.write32(SB_SDST, 1);
+        s.advance(50);
+        s.write32(SB_SDST, 0);
+        s.advance(10_000);
+        assert_eq!((s.read32(SB_SDST), s.read32(SB_SDDIV), s.read32(PVR_BASE + r::TA_ISP_CURRENT)), (0, 0, 0));
     }
 
     #[test]

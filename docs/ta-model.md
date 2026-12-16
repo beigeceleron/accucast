@@ -29,9 +29,10 @@ the CPU (KOS) from the OPB layout formulas, not by the TA.
   registered in every tile of the union of all the volume's boxes.
 
 Floating-point and intensity colour are converted to packed ARGB (below), with two
-volumes too (see "Two volumes with intensity colour" at the end). Not yet: `TA_LIST_CONT`
-with a strip open, what follows an illegal parameter, an Object List Set into a list whose
-blocks are off (`ols_list_off`). Object List Set, the lists after their End Of List, the
+volumes too (see "Two volumes with intensity colour" at the end). Not yet: what a vertex with
+no header (after `SOFTRESET` or `TA_LIST_CONT`) is stored as, and the race that decides
+whether a set or a user clip in the middle of a strip is an illegal parameter (see "The
+TA's input, step by step" at the end). Object List Set, the lists after their End Of List, the
 tile entries held back and Sort-DMA are modelled as "The less used inputs on the console"
 has them (`crates/accucast-hil/tests/ta_features.rs` holds the model to the console's
 records case by case); HOLLY1 does not apply to the console's HOLLY2. Modelled
@@ -936,3 +937,42 @@ each other; how far it goes once stopped is not)
 - Times (CPU cycles from `SB_SDST` = 1 to bit 20): one 128-byte polygon 459, 8 linked
   1,369, 64 linked 8,679: about 130 a polygon and 330 to start, with the TA's own time
   in it.
+
+## The TA's input, step by step (`hil/tests/ta_features`, 2026-12-16)
+
+The `st_*`, `cont_*`, `off_*` and `sd_stop_*` cases send each parameter by itself and
+read the end-of-list bits and `ISTERR` after each (cleared as read), with markers in every
+vertex word (`hil/hw/ta_features.txt`, run 9; run 6 kept as `ta_features_run6.txt`).
+
+Modelled (`ta.rs`'s `Input`, `Ta::illegal`, `Ta::vertex_half`, `Ta::block_words`):
+- A reserved parameter type (3, 6) stops the TA: nothing after it is taken, End Of Lists
+  neither, until the next list init.
+- After an illegal parameter (a set or a user clip in the middle of a strip) the TA takes
+  only End Of Lists, each ending the opaque list, until the next list init; a set's error
+  ends the open list at once, a clip's does not (`st_set_eol`, `st_set_hdr`,
+  `st_v64_for_32`: a 64-byte vertex where 32-byte ones are due has its second half read as
+  a parameter of its own, here a User Tile Clip).
+- A strip that ends with fewer than three vertices is an illegal parameter, and only that
+  (`st_v32_for_64`: 32-byte vertices where 64-byte ones are due pair up into strips of two);
+  with 64-byte vertices it is raised when the first 32 bytes of the strip's last are in.
+- A list whose blocks are off (`TA_ALLOC_CTRL` 0) takes parameters as any other, in blocks
+  of 8 words where its blocks would start, over the next list's (`off_*`, `ols_list_off`).
+- Sort-DMA's reads from RAM run ahead of the lines' arrival at the TA (100 cycles a
+  polygon of four lines against 132); `SB_SDST` = 0 stops what has not begun to be read,
+  so after 0 or 2 reads of `SB_SDST` no table entry is read, after 5 to 80 reads 1, 2, 4, 8
+  and 16 polygons go (`sd_stop_*`; `system::SD_START` and on).
+
+Not modelled:
+- The race. Sent right behind its strip's vertices (in one DMA), a set or a user clip in
+  the middle of the strip is an illegal parameter; sent by itself 300 us later it is none:
+  a clip changes nothing, a set is lost and the vertex before it is stored twice (`st_set`,
+  `st_clip`). The model always takes it as illegal.
+- A vertex with no header: after `SOFTRESET`, and after `TA_LIST_CONT` (which resets the
+  header state as `SOFTRESET` does, its only effect seen), the console stores vertices in
+  a form that looks like its internal buffers: control words as data, one word repeated
+  four to thirteen times, bit 21 (the cache bypass bit of a record's first word) set in
+  another, and two End Of Lists needed to end the list (`st_vfirst`, `cont_*`). The model
+  drops such vertices.
+- What the TA stores once it takes input again after an illegal parameter and an End Of
+  List sent with it in one DMA (`err_mid_strip`: one old vertex eight times), and an End
+  Of List there that ended the opaque modifier volume list (`ols_mid_strip`).

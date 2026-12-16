@@ -59,9 +59,12 @@
 //!   in the middle of a strip as an illegal parameter (`ISTERR` bit 4, [`Ta::illegal`]);
 //! - object list words held back until the End Of List or too many ([`HOLD`]).
 //!
-//! Not yet: `TA_LIST_CONT`
-//! with a strip open (it resets the parameter decoding then, `lc_strip_open`); what the TA
-//! does after an illegal parameter (`ISTERR` bit 4). The console's chip is HOLLY2, so the
+//! - what the TA takes of its input after a reserved parameter type or an illegal parameter
+//!   ([`Input`]), strips of fewer than three vertices, lists whose blocks are off.
+//!
+//! Not yet (docs/ta-model.md, "The TA's input, step by step"): what a vertex with no header
+//! (after `SOFTRESET` or `TA_LIST_CONT`) is stored as; the race that decides whether a set
+//! or a user clip in the middle of a strip is an illegal parameter. The console's chip is HOLLY2, so the
 //! manual's HOLLY1 OPB mode does not apply; Sort-DMA is not the TA's but the system's.
 //! The YUV converter is not the TA's here but the system's (`system::Yuv`).
 
@@ -560,6 +563,27 @@ pub struct Ta {
     /// The object list writes held back ([`HOLD`]): address and word, oldest first.
     #[serde(default)]
     held: std::collections::VecDeque<(u32, u32)>,
+    /// What the TA still takes until the next list init (`hil/tests/ta_features`, `st_*`).
+    #[serde(default)]
+    input: Input,
+    /// The strip's end was found short from the first half of its last vertex
+    /// ([`Ta::vertex_half`]): its error is raised.
+    #[serde(default)]
+    short_seen: bool,
+}
+
+/// What the TA takes of its input ([`Ta::input`]).
+#[derive(serde::Serialize, serde::Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum Input {
+    /// Everything, as it should.
+    #[default]
+    All,
+    /// After an illegal parameter ([`Ta::illegal`]): End Of Lists only (`st_set_eol`,
+    /// `st_v64_for_32`: each one ends the opaque list, a triangle between them is dropped).
+    EndsOnly,
+    /// After a reserved parameter type (3, 6): nothing, End Of Lists neither
+    /// (`st_type3`, `st_type6_after`).
+    Nothing,
 }
 
 fn no_row() -> u32 {
@@ -698,6 +722,8 @@ impl Ta {
             started_before: 0,
             face: [[0.0; 4]; 2],
             held: Default::default(),
+            input: Input::All,
+            short_seen: false,
             pending: Vec::new(),
             ignored: 0,
             list_done: Vec::new(),
@@ -717,6 +743,7 @@ impl Ta {
             c.clear();
         }
         self.held.clear();
+        self.input = Input::All;
         self.isp_cur = self.cfg.isp_base;
         self.next_opb = self.cfg.next_opb_init;
         self.ol_warned = false;
@@ -815,7 +842,7 @@ impl Ta {
         }
         if !self.cur[list][ti].started {
             let first = self.opb_start(list, ti as u32);
-            let words = self.cfg.opb_words[list];
+            let words = self.block_words(list);
             let c = &mut self.cur[list][ti];
             (c.started, c.slot, c.last, c.out) = (true, first, first + 4 * words.max(1) - 4, false);
         }
@@ -849,12 +876,24 @@ impl Ta {
         }
     }
 
+    /// The words of list `l`'s blocks. A list whose blocks are off (`TA_ALLOC_CTRL` 0) takes
+    /// parameters all the same, in blocks of 8 words where its blocks would start, over the
+    /// next list's (`hil/tests/ta_features`, `off_*`: with the opaque list off, a triangle's
+    /// and a set's entries and the end words are 32 bytes a tile from `TA_OL_BASE`; the list
+    /// after it had blocks of 8, so its own size is not told apart).
+    fn block_words(&self, l: usize) -> u32 {
+        match self.cfg.opb_words[l] {
+            0 => 8,
+            w => w,
+        }
+    }
+
     /// Byte address of the first initial OPB of list `l` (what the region
     /// array points at for the tile at row-major index `t`).
     pub fn opb_start(&self, l: usize, t: u32) -> u32 {
         let tiles = self.cfg.tiles();
         let before: u32 = self.cfg.opb_words[..l].iter().sum();
-        self.cfg.ol_base + 4 * (before * tiles + self.cfg.opb_words[l] * t)
+        self.cfg.ol_base + 4 * (before * tiles + self.block_words(l) * t)
     }
 
     /// Whether the polygons' vertices are textured (the header in hand).
@@ -932,6 +971,17 @@ impl Ta {
     /// Register the tiles whose turn comes before cycle `t`.
     pub fn bin_to(&mut self, vram: &mut Vram, t: u64) {
         self.bin_until(vram, t * 20);
+    }
+
+    /// The first 32 bytes of a 64-byte parameter are in, starting `w0`: a polygon vertex
+    /// that ends a strip of fewer than three vertices is an illegal parameter then, not once
+    /// the rest comes (`hil/tests/ta_features`, `st_v32_for_64`, `tv_float_tex_v8`).
+    pub fn vertex_half(&mut self, w0: u32) {
+        let poly = self.hdr.kind == Kind::Poly && self.hdr.nwords != 0 && self.list.is_some();
+        if poly && self.input == Input::All && w0 >> 29 == 7 && w0 & 1 << 28 != 0 && self.vert_tiles.len() < 2 && !self.short_seen {
+            self.short_seen = true;
+            self.errors |= 1 << ERR_ILLEGAL;
+        }
     }
 
     /// Register all that is waiting.
@@ -1268,7 +1318,7 @@ impl Ta {
         match job.kind {
             JobKind::Array { entry, rec_words, .. } => {
                 let c = self.cur[list].get(ti as usize).copied().unwrap_or_default();
-                let block = self.cfg.opb_words[list] * 4;
+                let block = self.block_words(list) * 4;
                 // Previous entry in this block, if any (none in a tile with no block yet):
                 // read and, to merge, written back in its place (as `Vram::load32_32` and
                 // `write32_32` reach it). The block starts at `last + 4 - block`.
@@ -1314,9 +1364,16 @@ impl Ta {
 
     fn param(&mut self, vram: &mut Vram, p: &[u32]) {
         let w0 = p[0];
+        match (self.input, w0 >> 29) {
+            (Input::All, _) | (Input::EndsOnly, 0) => {}
+            _ => {
+                self.ignored += 1;
+                return;
+            }
+        }
         match w0 >> 29 {
             0 => self.end_of_list(vram),
-            1 if !self.verts.is_empty() => self.illegal(vram),
+            1 if !self.verts.is_empty() => self.illegal(vram, false),
             1 => {
                 self.clip_changes(vram);
                 self.user_rect = Rect {
@@ -1334,18 +1391,29 @@ impl Ta {
             }
             2 => self.object_list_set(vram, p),
             7 => self.vertex(vram, p),
-            _ => self.ignored += 1,
+            // Reserved (3, 6): the TA takes nothing more until the next list init.
+            _ => {
+                self.ignored += 1;
+                self.input = Input::Nothing;
+            }
         }
     }
 
-    /// An illegal parameter (`ISTERR` bit 4): the strip is dropped and the open list ends
-    /// there and then (`hil/tests/ta_features`, `err_mid_strip`, `err_clip_mid_strip`:
-    /// its `ISTNRM` bit before the End Of List is sent). What the console does with the
-    /// parameters after it is not modelled.
-    fn illegal(&mut self, vram: &mut Vram) {
+    /// An illegal parameter, an Object List Set or a User Tile Clip in the middle of a strip
+    /// (`ISTERR` bit 4): the strip is dropped, a set ends the open list there and then
+    /// (`hil/tests/ta_features`, `st_set_hdr`: its `ISTNRM` bit before the End Of List is
+    /// sent; a clip does not, `st_v64_for_32`), and from then on the TA takes only End Of
+    /// Lists ([`Input::EndsOnly`]). On the console it is so when the parameter comes right
+    /// behind the strip's vertices (in one DMA); sent by itself long after, it is no error
+    /// (`st_set`, `st_clip`; and the set is then lost and the vertex before it stored twice):
+    /// a race in the TA, not modelled.
+    fn illegal(&mut self, vram: &mut Vram, ends_list: bool) {
         self.errors |= 1 << ERR_ILLEGAL;
         self.drop_strip();
-        self.end_of_list(vram);
+        if ends_list {
+            self.end_of_list(vram);
+        }
+        self.input = Input::EndsOnly;
     }
 
     /// Object List Set (`hil/tests/ta_features`): `p[1]` stored as it is in each tile of the
@@ -1358,11 +1426,11 @@ impl Ta {
     /// a strip it is an illegal parameter.
     fn object_list_set(&mut self, vram: &mut Vram, p: &[u32]) {
         if !self.verts.is_empty() {
-            return self.illegal(vram);
+            return self.illegal(vram, true);
         }
         let list = ((p[0] >> 24) & 7) as usize;
         if self.list.is_none() {
-            if list > 4 || self.cfg.opb_words[list] == 0 {
+            if list > 4 {
                 self.ignored += 1;
                 return;
             }
@@ -1400,14 +1468,12 @@ impl Ta {
         // at the start of the block the registers of now give it; only the tiles of the
         // global clip (`ols_clip`: an Object List Set's blocks past them get none). The
         // list's next pass starts each tile afresh (`lc_reopen`).
-        if self.cfg.opb_words[l] != 0 {
-            for ti in 0..self.cfg.tiles() {
-                let at = match self.cur[l].get(ti as usize) {
-                    Some(c) if c.started => c.slot,
-                    _ => self.opb_start(l, ti),
-                };
-                vram.write32_32(at, 0xF000_0000);
-            }
+        for ti in 0..self.cfg.tiles() {
+            let at = match self.cur[l].get(ti as usize) {
+                Some(c) if c.started => c.slot,
+                _ => self.opb_start(l, ti),
+            };
+            vram.write32_32(at, 0xF000_0000);
         }
         self.cur[l].clear();
     }
@@ -1429,7 +1495,7 @@ impl Ta {
     fn global(&mut self, w0: u32, p: &[u32]) {
         let list = ((w0 >> 24) & 7) as usize;
         if self.list.is_none() {
-            if list > 4 || self.cfg.opb_words[list] == 0 {
+            if list > 4 {
                 self.ignored += 1;
                 return;
             }
@@ -1738,7 +1804,13 @@ impl Ta {
         let verts = std::mem::take(&mut self.verts);
         let tiles = std::mem::take(&mut self.vert_tiles);
         if tiles.len() < 3 {
+            // A strip of fewer than three vertices is an illegal parameter, and nothing more
+            // (`hil/tests/ta_features`, `st_v32_for_64`: 32-byte vertices where 64-byte are
+            // due make strips of two; the TA goes on with what follows).
             self.ignored += 1;
+            if !std::mem::take(&mut self.short_seen) {
+                self.errors |= 1 << ERR_ILLEGAL;
+            }
         } else {
             self.strip(vram, &verts, &tiles, tiles.len() - 2);
         }
@@ -1839,7 +1911,7 @@ impl Ta {
     /// TA_NEXT_OPB, if one is left, and put the entry there.
     #[inline(never)]
     fn push_linked(&mut self, vram: &mut Vram, list: usize, ti: u32, entry: u32) {
-        let size = self.cfg.opb_words[list] * 4;
+        let size = self.block_words(list) * 4;
         let full = self.cur[list][ti as usize];
         // Descending: the block ends at TA_NEXT_OPB (it starts there ascending).
         self.links += 1;
@@ -2395,5 +2467,101 @@ mod tests {
         t.list_init(&mut vram);
         t.feed(&mut vram, &[0; 8]);
         assert_eq!((vram.read32_32(0x8000), vram.read32_32(0x8004)), (0xF000_0000, 0));
+    }
+
+    #[test]
+    fn a_list_whose_blocks_are_off_takes_eight_word_blocks() {
+        // hil/tests/ta_features, off_tri_100: the opaque list off, the translucent list's
+        // blocks from TA_OL_BASE; a triangle in the opaque list goes to 32-byte blocks there.
+        let mut vram = Vram::new();
+        let mut c = cfg().with_regs(0x0001_0001, 0x0000_0100);
+        c.next_opb_init = c.ol_base + 0x200;
+        let mut t = Ta::new(c);
+        t.list_init(&mut vram);
+        let mut p = tri(0, 0, [(4.0, 4.0), (20.0, 4.0), (4.0, 20.0)]);
+        p.extend([0; 8]);
+        t.feed(&mut vram, &p);
+        assert_eq!(t.list_done, [0]);
+        assert_eq!((vram.read32_32(0x8000), vram.read32_32(0x8004)), (0x8020_0400, 0xF000_0000));
+        assert_eq!((vram.read32_32(0x8020), vram.read32_32(0x8060)), (0xF000_0000, 0xF000_0000));
+    }
+
+    #[test]
+    fn a_reserved_parameter_type_stops_the_ta_until_the_list_init() {
+        // hil/tests/ta_features, st_type3, st_type6_after: nothing after it, End Of Lists
+        // neither.
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        let tri0 = tri(0, 0, [(4.0, 4.0), (20.0, 4.0), (4.0, 20.0)]);
+        let mut p = vec![3 << 29, 1, 2, 3, 4, 5, 6, 7];
+        p.extend(&tri0);
+        p.extend([0; 8]);
+        t.feed(&mut vram, &p);
+        assert_eq!((t.isp_cur, t.list_done.len(), t.errors), (0x1000, 0, 0));
+        t.list_init(&mut vram);
+        t.feed(&mut vram, &tri0);
+        assert_eq!(t.isp_cur, 0x1000 + 60, "taken again after the list init");
+    }
+
+    #[test]
+    fn after_an_illegal_parameter_only_end_of_lists_are_taken() {
+        // hil/tests/ta_features, st_v64_for_32 (a user clip in a strip: the list stays
+        // open), st_set_eol (a triangle between two End Of Lists dropped).
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        let tri0 = tri(0, 0, [(4.0, 4.0), (20.0, 4.0), (4.0, 20.0)]);
+        let mut p = tri0[..24].to_vec();
+        p.extend([1 << 29, 0, 0, 0, 0, 0, 1, 1]);
+        t.feed(&mut vram, &p);
+        assert_eq!((t.errors, t.list_done.len()), (1 << ERR_ILLEGAL, 0), "the list stays open");
+        let mut p = tri0.clone();
+        p.extend([0; 8]);
+        p.extend(&tri0);
+        p.extend([0; 8]);
+        t.feed(&mut vram, &p);
+        assert_eq!((t.isp_cur, &t.list_done[..]), (0x1000, &[0, 0][..]));
+    }
+
+    #[test]
+    fn a_strip_of_two_vertices_is_an_illegal_parameter_and_no_more() {
+        // hil/tests/ta_features, st_v32_for_64: the TA goes on with what follows.
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        let tri0 = tri(0, 0, [(4.0, 4.0), (20.0, 4.0), (4.0, 20.0)]);
+        let mut p = tri0[..16].to_vec();
+        p.extend(&tri0[24..32]);
+        t.feed(&mut vram, &p);
+        assert_eq!((t.errors, t.isp_cur), (1 << ERR_ILLEGAL, 0x1000));
+        t.feed(&mut vram, &tri0);
+        assert_eq!(t.isp_cur, 0x1000 + 60);
+    }
+
+    #[test]
+    fn half_of_a_short_strips_last_vertex_raises_its_error() {
+        // hil/tests/ta_features, st_v32_for_64: with 64-byte vertices, the first 32 bytes of
+        // one that ends a strip of two raise it; the rest raises nothing more.
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        let mut p = two_volume_header(8 | 4, 2);
+        p.extend([7 << 29, 4f32.to_bits(), 4f32.to_bits(), 1f32.to_bits(), 0, 0, 0, 0]);
+        p.extend([0; 8]);
+        t.feed(&mut vram, &p);
+        assert_eq!(t.errors, 0);
+        t.vertex_half(7 << 29 | 1 << 28);
+        assert_eq!(t.errors, 1 << ERR_ILLEGAL);
+        t.errors = 0;
+        let mut v = vec![7 << 29 | 1 << 28, 4f32.to_bits(), 20f32.to_bits(), 1f32.to_bits(), 0, 0, 0, 0];
+        v.extend([0; 8]);
+        t.feed(&mut vram, &v);
+        assert_eq!(t.errors, 0, "raised once");
+        // Not for a vertex that does not end the strip, nor for the strip's third.
+        t.vertex_half(7 << 29);
+        assert_eq!(t.errors, 0);
+        let mut p = vec![7 << 29, 4f32.to_bits(), 4f32.to_bits(), 1f32.to_bits(), 0, 0, 0, 0];
+        p.extend([0; 8]);
+        p.extend(&p.clone());
+        t.feed(&mut vram, &p);
+        t.vertex_half(7 << 29 | 1 << 28);
+        assert_eq!(t.errors, 0, "a third vertex");
     }
 }

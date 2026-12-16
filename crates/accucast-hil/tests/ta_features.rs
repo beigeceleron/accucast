@@ -21,18 +21,16 @@ use std::path::Path;
 
 /// Cases the model does not do yet.
 const NOT_MODELLED: &[&str] = &[
-    // What the TA does after an illegal parameter (ISTERR bit 4), a vertex with no header,
-    // or a reserved parameter type: the parameters after it.
-    "ols_mid_strip", "err_mid_strip", "err_vertex_first", "err_type3", "err_type6", "tv_float_v16", "tv_float_tex_v8",
-    // TA_LIST_CONT with a strip open: it resets the parameter decoding.
-    "lc_strip_open",
-    // An Object List Set into a list whose blocks are off.
-    "ols_list_off",
-    // Sort-DMA: what its parameter error leaves the TA, and how far it goes once stopped.
-    "sd_param_error", "sd_abort",
-    // The console's ISTNRM also has bit 4 (V-blank out) here, in every run: where the
-    // probe is in the frame, which the emulator's run does not match; Sort-DMA is right.
-    "sd_basic",
+    // A vertex with no header since a SOFTRESET or a TA_LIST_CONT (which resets the header
+    // state as SOFTRESET does): the console stores what look like its internal buffers
+    // (control words as data, a word repeated, bit 21 set in one).
+    "st_vfirst", "err_vertex_first", "cont_pack", "cont_tex", "cont_float", "cont_tex_off", "cont_then_vertex",
+    "lc_strip_open", "sd_param_error",
+    // A race: a set or a user clip in the middle of a strip is an illegal parameter when it
+    // comes right behind the strip's vertices; long after, it is no error (and a set is
+    // lost, the vertex before it stored twice). And what the TA stores once it takes
+    // input again after the error and an End Of List sent with it in one DMA.
+    "st_set", "st_clip", "err_mid_strip", "ols_mid_strip",
 ];
 
 /// Cases whose result differs between the console's runs: the tile entries held back
