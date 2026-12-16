@@ -870,6 +870,15 @@ impl PhysMem for System {
             let now = self.dc.now();
             self.yuv_count(now);
         }
+        // The binner moves `TA_NEXT_OPB` as it links blocks: what it has done by now
+        // (`hil/tests/ta_features`, `cache_one_9`: a link taken by the last parameter).
+        if a & 0x1FFF_FFFF == PVR_BASE + r::TA_NEXT_OPB {
+            if let Some(ta) = self.ta.as_mut() {
+                let now = self.dc.now();
+                ta.bin_to(&mut self.dc.vram, now);
+                self.sync_ta_regs();
+            }
+        }
         self.dc.read32(a)
     }
     fn bus_ready(&mut self, p: u32, n: usize, write: bool, at: u64) -> u64 {

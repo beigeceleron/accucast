@@ -55,7 +55,11 @@
 //!   the object list registers of then ([`Cursor`], [`Ta::set_layout`]), with or without
 //!   `TA_LIST_CONT`; an End Of List with no list open ends the opaque list.
 //!
-//! Not yet: the Object List Set parameter (counted in [`Ta::ignored`]); `TA_LIST_CONT`
+//! - Object List Set ([`Ta::object_list_set`]); an Object List Set or a User Tile Clip
+//!   in the middle of a strip as an illegal parameter (`ISTERR` bit 4, [`Ta::illegal`]);
+//! - object list words held back until the End Of List or too many ([`HOLD`]).
+//!
+//! Not yet: `TA_LIST_CONT`
 //! with a strip open (it resets the parameter decoding then, `lc_strip_open`); what the TA
 //! does after an illegal parameter (`ISTERR` bit 4). The console's chip is HOLLY2, so the
 //! manual's HOLLY1 OPB mode does not apply; Sort-DMA is not the TA's but the system's.
@@ -193,6 +197,9 @@ enum JobKind {
     /// A strip partition: each triangle's box (those whose bit is in `on`, the first
     /// 0x20), the entry's other bits, and the words of its stored record ([`PARAM_WRITE`]).
     Strip { rects: [Rect; 6], on: u32, bits: u32, rec_words: u32 },
+    /// An Object List Set: `entry` as it is in each tile, never merged; the box's tiles
+    /// past the global clip too ([`Ta::object_list_set`]).
+    Set { entry: u32 },
 }
 
 /// What registering an object in a tile did to its entries ([`Ta::bin_tile`]).
@@ -411,6 +418,15 @@ fn write_queue() -> Vec<u64> {
 }
 
 
+/// The object list writes (entries and links) the TA holds back before they reach video
+/// memory: `hil/tests/ta_features`, with no End Of List, has none of 1 to 30 entries in
+/// distinct tiles written 300 us after the last, nor 9 in one tile (a link among them),
+/// nor 20 triangles' entries; with more the oldest are written, about 16 kept (31: 15
+/// written; past 32 it varies by a few between runs, which the model does not). The End
+/// Of List writes them all; a list init drops them (the next case's dumps show none).
+const HOLD: usize = 31;
+const HOLD_WRITE: usize = 15;
+
 /// Words a stored polygon vertex has at most: x, y, z and four per volume.
 const VERTEX_WORDS: usize = 11;
 
@@ -541,6 +557,9 @@ pub struct Ta {
     /// (`hil/tests/ta_features`, `tv_float_v8`), which `crate::system` sees to.
     #[serde(default)]
     pub face: [[f32; 4]; 2],
+    /// The object list writes held back ([`HOLD`]): address and word, oldest first.
+    #[serde(default)]
+    held: std::collections::VecDeque<(u32, u32)>,
 }
 
 fn no_row() -> u32 {
@@ -553,6 +572,10 @@ pub const ERR_ISP_FULL: u32 = 2;
 /// `ISTERR` bit 3: the object list memory ran out (KallistiOS's
 /// `ASIC_EVT_PVR_OPB_OUTOFMEM`).
 pub const ERR_OL_FULL: u32 = 3;
+
+/// `ISTERR` bit 4: an illegal parameter (KallistiOS's `ASIC_EVT_PVR_TA_INPUT_ERR`): an
+/// Object List Set or a User Tile Clip in the middle of a strip (`hil/tests/ta_features`).
+pub const ERR_ILLEGAL: u32 = 4;
 
 /// ISP/TSP instruction word bit 21: the TA sets it on a polygon that lands in
 /// exactly one tile, whose TSP parameters are then used once (manual: "Cache
@@ -674,6 +697,7 @@ impl Ta {
             started_id: 0,
             started_before: 0,
             face: [[0.0; 4]; 2],
+            held: Default::default(),
             pending: Vec::new(),
             ignored: 0,
             list_done: Vec::new(),
@@ -692,6 +716,7 @@ impl Ta {
         for c in &mut self.cur {
             c.clear();
         }
+        self.held.clear();
         self.isp_cur = self.cfg.isp_base;
         self.next_opb = self.cfg.next_opb_init;
         self.ol_warned = false;
@@ -797,6 +822,33 @@ impl Ta {
         self.cur[list][ti]
     }
 
+    /// An object list word for `a` ([`HOLD`]): held back, the oldest written once too many
+    /// are; a word held for the same address is replaced.
+    fn ol_put(&mut self, vram: &mut Vram, a: u32, w: u32) {
+        if let Some(h) = self.held.iter_mut().rev().find(|h| h.0 == a) {
+            h.1 = w;
+            return;
+        }
+        self.held.push_back((a, w));
+        if self.held.len() >= HOLD {
+            for (a, w) in self.held.drain(..HOLD_WRITE) {
+                vram.write32_32(a, w);
+            }
+        }
+    }
+
+    /// The object list word at `a`, as the TA has it (held back or in video memory).
+    fn ol_get(&self, vram: &Vram, a: u32) -> u32 {
+        self.held.iter().rev().find(|h| h.0 == a).map_or_else(|| vram.read32_32(a), |h| h.1)
+    }
+
+    /// Write out the object list words held back.
+    fn ol_flush(&mut self, vram: &mut Vram) {
+        for (a, w) in self.held.drain(..) {
+            vram.write32_32(a, w);
+        }
+    }
+
     /// Byte address of the first initial OPB of list `l` (what the region
     /// array points at for the tile at row-major index `t`).
     pub fn opb_start(&self, l: usize, t: u32) -> u32 {
@@ -875,6 +927,11 @@ impl Ta {
             self.param(vram, &words[i..i + n]);
             i += n;
         }
+    }
+
+    /// Register the tiles whose turn comes before cycle `t`.
+    pub fn bin_to(&mut self, vram: &mut Vram, t: u64) {
+        self.bin_until(vram, t * 20);
     }
 
     /// Register all that is waiting.
@@ -1083,7 +1140,7 @@ impl Ta {
                     JobKind::Array { slow: true, .. } if merged => BIN_SLOW_MERGE,
                     JobKind::Array { slow: true, .. } => BIN_SLOW,
                     JobKind::Array { .. } if merged || stale => BIN_MERGE,
-                    JobKind::Array { .. } => BIN_ARRAY,
+                    JobKind::Array { .. } | JobKind::Set { .. } => BIN_ARRAY,
                     JobKind::Strip { .. } => {
                         // The binner hands the entry to the write queue, waiting for room;
                         // what its write costs goes by where it is ([`OL_ROW`]): the
@@ -1217,15 +1274,14 @@ impl Ta {
                 // `write32_32` reach it). The block starts at `last + 4 - block`.
                 if c.started && c.slot + block > c.last + 4 {
                     let prev_addr = c.slot - 4;
-                    let word: &mut [u8; 4] = vram.at(map32(prev_addr & !3) as usize, 4).try_into().unwrap();
-                    let prev = u32::from_le_bytes(*word);
+                    let prev = self.ol_get(vram, prev_addr);
                     if prev >> 29 == entry >> 29 && (prev ^ entry) & 0x01E0_0000 == 0 {
                         let count = ((prev >> 25) & 0xF) + 1;
                         let pstart = (prev & 0x1F_FFFF) * 4 + self.cfg.param_base;
                         let nstart = (entry & 0x1F_FFFF) * 4 + self.cfg.param_base;
                         if pstart + count * rec_words * 4 == nstart {
                             if count < 16 {
-                                *word = (prev + (1 << 25)).to_le_bytes();
+                                self.ol_put(vram, prev_addr, prev + (1 << 25));
                                 return if count == 15 { Entry::Filled } else { Entry::Merged };
                             }
                             if !c.out {
@@ -1251,6 +1307,7 @@ impl Ta {
                     self.push_entry(vram, list, ti, mask << 25 | bits);
                 }
             }
+            JobKind::Set { entry } => self.push_entry(vram, list, ti, entry),
         }
         Entry::New
     }
@@ -1259,6 +1316,7 @@ impl Ta {
         let w0 = p[0];
         match w0 >> 29 {
             0 => self.end_of_list(vram),
+            1 if !self.verts.is_empty() => self.illegal(vram),
             1 => {
                 self.clip_changes(vram);
                 self.user_rect = Rect {
@@ -1274,8 +1332,58 @@ impl Ta {
                 }
                 self.global(w0, p)
             }
+            2 => self.object_list_set(vram, p),
             7 => self.vertex(vram, p),
             _ => self.ignored += 1,
+        }
+    }
+
+    /// An illegal parameter (`ISTERR` bit 4): the strip is dropped and the open list ends
+    /// there and then (`hil/tests/ta_features`, `err_mid_strip`, `err_clip_mid_strip`:
+    /// its `ISTNRM` bit before the End Of List is sent). What the console does with the
+    /// parameters after it is not modelled.
+    fn illegal(&mut self, vram: &mut Vram) {
+        self.errors |= 1 << ERR_ILLEGAL;
+        self.drop_strip();
+        self.end_of_list(vram);
+    }
+
+    /// Object List Set (`hil/tests/ta_features`): `p[1]` stored as it is in each tile of the
+    /// box `p[4..8]`. Its list type opens a list as a header's does; its own group control
+    /// bits set no user clip (`ols_user`: all tiles, user clip mode bits or not; whether a
+    /// header's user clip mode before it applies was not measured, and here it does, as to
+    /// the TA's other objects). The global clip does not apply: tile (x, y) goes to the block
+    /// of tile index y * (tiles across) + x, past the list's tiles too (`ols_clip`). A minimum past its maximum
+    /// wraps, x modulo 64 and y modulo 16 (`olsb_1_0_0_0`: x = 1 .. 63, 0). In the middle of
+    /// a strip it is an illegal parameter.
+    fn object_list_set(&mut self, vram: &mut Vram, p: &[u32]) {
+        if !self.verts.is_empty() {
+            return self.illegal(vram);
+        }
+        let list = ((p[0] >> 24) & 7) as usize;
+        if self.list.is_none() {
+            if list > 4 || self.cfg.opb_words[list] == 0 {
+                self.ignored += 1;
+                return;
+            }
+            self.open(list);
+        }
+        let list = self.list.unwrap();
+        let (x0, y0, x1, y1) = (p[4] & 0x3F, p[5] & 0xF, p[6] & 0x3F, p[7] & 0xF);
+        let kind = JobKind::Set { entry: p[1] };
+        if x0 <= x1 && y0 <= y1 {
+            self.visits += ((x1 - x0 + 1) * (y1 - y0 + 1)) as u64;
+            return self.bin(vram, list, Rect { x0, y0, x1, y1 }, kind);
+        }
+        // Row by row, each row's tiles in one run or, wrapped, two.
+        let rows = (y1.wrapping_sub(y0) & 0xF) + 1;
+        for k in 0..rows {
+            let y = (y0 + k) & 0xF;
+            let runs: &[(u32, u32)] = if x0 <= x1 { &[(x0, x1)] } else { &[(x0, 63), (0, x1)] };
+            for &(a, b) in runs {
+                self.visits += (b - a + 1) as u64;
+                self.bin(vram, list, Rect { x0: a, y0: y, x1: b, y1: y }, kind);
+            }
         }
     }
 
@@ -1287,6 +1395,7 @@ impl Ta {
         // list's End Of List, its end words written too).
         let l = self.list.take().unwrap_or(LIST_OP);
         self.list_done.push(l);
+        self.ol_flush(vram);
         // The end word goes after each tile's last entry, or, in a tile with none this pass,
         // at the start of the block the registers of now give it; only the tiles of the
         // global clip (`ols_clip`: an Object List Set's blocks past them get none). The
@@ -1722,7 +1831,7 @@ impl Ta {
             return self.push_linked(vram, list, ti, entry);
         }
         // Room in the block, the usual case.
-        vram.write32_32(c.slot, entry);
+        self.ol_put(vram, c.slot, entry);
         self.cur[list][ti as usize].slot = c.slot + 4;
     }
 
@@ -1735,7 +1844,7 @@ impl Ta {
         // Descending: the block ends at TA_NEXT_OPB (it starts there ascending).
         self.links += 1;
         let nb = if self.cfg.opb_down { self.next_opb.wrapping_sub(size) } else { self.next_opb };
-        vram.write32_32(full.slot, 0xE000_0000 | (nb & 0x00FF_FFFC));
+        self.ol_put(vram, full.slot, 0xE000_0000 | (nb & 0x00FF_FFFC));
         let left = if self.cfg.opb_down {
             self.next_opb.checked_sub(size).is_some_and(|start| start >= self.cfg.ol_limit)
         } else {
@@ -1759,7 +1868,7 @@ impl Ta {
             self.next_opb += size;
         }
         self.check_ol();
-        vram.write32_32(c.slot, entry);
+        self.ol_put(vram, c.slot, entry);
         c.slot += 4;
         self.cur[list][ti as usize] = c;
     }
@@ -1834,6 +1943,7 @@ mod tests {
         assert_eq!(vram.read32_32(0x1000), 0x1034_0000);
         assert_eq!(vram.read32_32(0x1000 + 12), 10f32.to_bits());
         assert_eq!(t.isp_cur, 0x1000 + 15 * 4);
+        t.ol_flush(&mut vram); // (held back until the End Of List)
         let entry = 0x8000_0000 | 1 << 21 | 0x1000 >> 2;
         for tile in 0..4 {
             assert_eq!(vram.read32_32(0x8000 + tile * 32), entry, "tile {tile}");
@@ -1879,6 +1989,7 @@ mod tests {
         for _ in 0..9 {
             t.feed(&mut vram, &one);
         }
+        t.ol_flush(&mut vram); // (held back until the End Of List)
         // Nine contiguous triangles in tile 0 are one array entry of count 9.
         assert_eq!(
             vram.read32_32(0x8000),
@@ -1896,6 +2007,7 @@ mod tests {
             );
             let _ = k;
         }
+        t.ol_flush(&mut vram); // (held back until the End Of List)
         assert_eq!(
             vram.read32_32(0x8000 + 7 * 4) >> 29,
             7,
@@ -1933,6 +2045,7 @@ mod tests {
         assert_eq!(t.errors, 0, "once per list init");
         assert_eq!(t.next_opb, init + 64, "TA_NEXT_OPB stays at the limit");
         assert_eq!(t.isp_cur, 0x1000 + 40 * 15 * 4, "the parameters are all stored");
+        t.ol_flush(&mut vram); // (held back until the End Of List)
         assert_eq!(vram.read32_32(0x8000 + 28), 0xE000_0000 | init);
         assert_eq!(vram.read32_32(0x8000 + 3 * 32 + 28), 0xE000_0000 | (init + 32));
         // Each tile's extra block is full, and links to the limit for the block it did not get.
@@ -1961,6 +2074,7 @@ mod tests {
             t.feed(&mut vram, &a);
             t.feed(&mut vram, &b);
         }
+        t.ol_flush(&mut vram); // (held back until the End Of List)
         assert_eq!(vram.read32_32(0x8000 + 28), 0xE000_0000 | (0x8000 - 32));
         assert_eq!(vram.read32_32(0x8000 + 3 * 32 + 28), 0xE000_0000 | (0x8000 - 64));
         assert_eq!(t.next_opb, 0x8000 - 64);
@@ -2014,6 +2128,7 @@ mod tests {
             ]);
         }
         t.feed(&mut vram, &s);
+        t.ol_flush(&mut vram); // (held back until the End Of List)
         assert_eq!(
             vram.read32_32(0x8000),
             0x30 << 25 | 1 << 21 | 0x1000 >> 2,
@@ -2026,6 +2141,7 @@ mod tests {
         let mut p = tri(0, 0, [(1.0, 1.0), (60.0, 1.0), (1.0, 60.0)]);
         p[0] |= 2 << 16;
         t.feed(&mut vram, &p);
+        t.ol_flush(&mut vram); // (held back until the End Of List)
         assert_eq!(vram.read32_32(0x8000 + 3 * 32) >> 29, 4);
         assert_eq!(vram.read32_32(0x8000), 0, "tile 0 untouched");
         t.feed(&mut vram, &[0; 8]);
@@ -2177,5 +2293,107 @@ mod tests {
         t.feed(&mut vram, &[0; 8]);
         assert_eq!(t.list_done, [0, 0]);
         assert_eq!(vram.read32_32(0x8000), 0xF000_0000);
+    }
+
+    /// An Object List Set (8 words) of `list`, storing `entry` in the box.
+    fn ols(list: u32, entry: u32, x0: u32, y0: u32, x1: u32, y1: u32) -> [u32; 8] {
+        [2 << 29 | list << 24, entry, 0, 0, x0, y0, x1, y1]
+    }
+
+    #[test]
+    fn an_object_list_set_stores_its_word_in_each_tile_of_its_box() {
+        // hil/tests/ta_features, ols_basic, ols_merge, ols_user: as it is, two arrays that
+        // follow on not merged; its own user clip mode bits set no user clip.
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        let mut p = vec![1 << 29, 0, 0, 0, 1, 1, 1, 1];
+        p.extend(ols(0, 0x8000_0000, 0, 0, 1, 0));
+        p.extend(ols(0, 0x8000_000F, 0, 0, 1, 0));
+        p[8] |= 1 << 23 | 2 << 16;
+        p.extend([0; 8]);
+        t.feed(&mut vram, &p);
+        for tile in 0..2 {
+            let w: Vec<u32> = (0..3).map(|i| vram.read32_32(0x8000 + 32 * tile + 4 * i)).collect();
+            assert_eq!(w, [0x8000_0000, 0x8000_000F, 0xF000_0000], "tile {tile}");
+        }
+        assert_eq!(vram.read32_32(0x8040), 0xF000_0000, "tile 2: none");
+        assert_eq!(t.list_done, [0]);
+    }
+
+    #[test]
+    fn an_object_list_sets_box_is_not_clipped_and_wraps() {
+        // hil/tests/ta_features, ols_clip and olsb_1_0_0_0: tile (5, 0) of a 2 x 2 clip
+        // goes to the block of tile index 5, which gets no end word; x from 63 wraps to 0.
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        let mut p = ols(0, 0x8000_0005, 5, 0, 5, 0).to_vec();
+        p.extend(ols(0, 0x8000_0006, 63, 1, 0, 1));
+        p.extend([0; 8]);
+        t.feed(&mut vram, &p);
+        assert_eq!((vram.read32_32(0x8000 + 5 * 32), vram.read32_32(0x8000 + 5 * 32 + 4)), (0x8000_0005, 0));
+        assert_eq!(vram.read32_32(0x8000 + (2 + 63) * 32), 0x8000_0006, "(63, 1)");
+        assert_eq!((vram.read32_32(0x8000 + 2 * 32), vram.read32_32(0x8000 + 2 * 32 + 4)), (0x8000_0006, 0xF000_0000), "(0, 1)");
+        assert_eq!(vram.read32_32(0x8000 + 3 * 32), 0xF000_0000, "(1, 1): not in the box");
+    }
+
+    #[test]
+    fn an_object_list_set_opens_its_list() {
+        // hil/tests/ta_features, ols_opens_tr: the translucent list's End Of List.
+        let mut vram = Vram::new();
+        let mut c = cfg().with_regs(0x0001_0001, 0x0000_0101);
+        c.next_opb_init = c.ol_base + 0x200;
+        let mut t = Ta::new(c);
+        t.list_init(&mut vram);
+        let mut p = ols(2, 0x8000_0001, 0, 0, 0, 0).to_vec();
+        p.extend([0; 8]);
+        t.feed(&mut vram, &p);
+        assert_eq!(t.list_done, [2]);
+        assert_eq!(vram.read32_32(0x8000 + 4 * 32), 0x8000_0001, "the translucent list's first tile");
+    }
+
+    #[test]
+    fn in_the_middle_of_a_strip_it_is_an_illegal_parameter() {
+        // hil/tests/ta_features, err_mid_strip: ISTERR bit 4, the strip dropped, the list
+        // ended then and there.
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        let s = tri(0, 0, [(4.0, 4.0), (20.0, 4.0), (4.0, 20.0)]);
+        let mut p = s[..24].to_vec();
+        p.extend(ols(0, 0x8000_0001, 0, 0, 0, 0));
+        t.feed(&mut vram, &p);
+        assert_eq!(t.errors, 1 << ERR_ILLEGAL);
+        assert_eq!(t.list_done, [0]);
+        assert_eq!(t.isp_cur, 0x1000, "nothing stored");
+        assert_eq!(vram.read32_32(0x8000), 0xF000_0000);
+    }
+
+    #[test]
+    fn tile_entries_are_held_back_until_the_end_of_list() {
+        // hil/tests/ta_features, cache_*: 30 entries in distinct tiles, none written; the
+        // 31st has the oldest 15 written; the End Of List writes the rest.
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        let at = |i: u32| 0x8000 + 32 * i;
+        for i in 0..30 {
+            t.feed(&mut vram, &ols(0, 0x8000_0100 | i, i, 0, i, 0));
+        }
+        assert!((0..30).all(|i| vram.read32_32(at(i)) == 0), "none written");
+        t.feed(&mut vram, &ols(0, 0x8000_011E, 30, 0, 30, 0));
+        assert!((0..15).all(|i| vram.read32_32(at(i)) == 0x8000_0100 | i), "the oldest 15");
+        assert!((15..31).all(|i| vram.read32_32(at(i)) == 0), "the rest held");
+        t.feed(&mut vram, &[0; 8]);
+        assert!((0..31).all(|i| vram.read32_32(at(i)) == 0x8000_0100 | i), "all at the End Of List");
+        // A merge changes the word held, it does not add one: 31 triangles that follow on
+        // in tile 0 are two entries (16 and 15), still held.
+        let mut vram = Vram::new();
+        let mut t = ta(&mut vram);
+        for _ in 0..31 {
+            t.feed(&mut vram, &tri(0, 0, [(1.0, 1.0), (9.0, 1.0), (1.0, 9.0)]));
+        }
+        assert_eq!((vram.read32_32(0x8000), vram.read32_32(0x8004)), (0, 0));
+        // A list init drops them.
+        t.list_init(&mut vram);
+        t.feed(&mut vram, &[0; 8]);
+        assert_eq!((vram.read32_32(0x8000), vram.read32_32(0x8004)), (0xF000_0000, 0));
     }
 }

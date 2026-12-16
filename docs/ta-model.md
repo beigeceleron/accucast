@@ -29,11 +29,11 @@ the CPU (KOS) from the OPB layout formulas, not by the TA.
   registered in every tile of the union of all the volume's boxes.
 
 Floating-point and intensity colour are converted to packed ARGB (below), with two
-volumes too (see "Two volumes with intensity colour" at the end). Not yet: Object List
-Set (counted in `Ta::ignored`; see "Object List Set" at the end), `TA_LIST_CONT` with a
-strip open, what follows an illegal parameter, Sort-DMA (the lists after their End Of List
-are modelled as "The less used inputs on the console" has them; HOLLY1 does not apply
-to the console's HOLLY2). Modelled
+volumes too (see "Two volumes with intensity colour" at the end). Not yet: `TA_LIST_CONT`
+with a strip open, what follows an illegal parameter, an Object List Set into a list whose
+blocks are off (`ols_list_off`), Sort-DMA. Object List Set, the lists after their End Of
+List and the tile entries held back are modelled as "The less used inputs on the console"
+has them; HOLLY1 does not apply to the console's HOLLY2. Modelled
 but not measured on the console: a `TA_OL_LIMIT` off a block boundary (taken as a block
 that would end past it) and the `TA_ALLOC_CTRL` down mode (taken as the mirror of the
 ascending one). Running out of parameter memory at `TA_ISP_LIMIT` is modelled as
@@ -172,7 +172,7 @@ FIFO behaviour, so `CacheBus<System>` is a CPU bus that renders:
   as the front end takes them; an object's tile entries are written as the binner
   reaches each tile. `TA_OL_BASE`, `TA_GLOB_TILE_CLIP` and `TA_ALLOC_CTRL` count as
   written (`Ta::set_layout`), not only at the list init; `TA_LIST_CONT` reads 0 and does
-  nothing more here. Object List Set is not handled.
+  nothing more here.
 - The YUV converter (`system::Yuv`, `TA_YUV_TEX_*`) takes YUV420 or YUV422 macroblocks
   from its FIFO (`0x10800000` or `0x12800000`), writes them to texture memory as YUV422
   texels and raises `ISTNRM` bit 6 after the last (`hil/tests/yuv_suite` on the console).
@@ -792,7 +792,7 @@ bit 3. From A to B the limit rises: nothing. In `opb_overflow` the comparison
 fires one block before the failure, and only once. The model compares at the
 list init, at limit writes and as `TA_NEXT_OPB` moves, at once.
 
-## Object List Set (not modelled; looked into 2026-12-15)
+## Object List Set (looked into 2026-12-15, modelled since)
 
 Control parameter type 2 (manual §3.7.4.1, §3.7.5.1): word 1 an object pointer, words
 4-7 a tile box (X 0-39 in bits 5-0, Y 0-14 in bits 3-0). The TA stores the pointer in
@@ -857,7 +857,8 @@ a second run in `ta_features_run4.txt`). The console's chip reads `ID` 0x17FD11D
 `REVISION` 0x0011: the HOLLY2 family (manual §1.4; HOLLY1 reads 0x0001), so the manual's
 HOLLY1 OPB mode does not apply to it. What the console showed, not yet in the model:
 
-Object List Set
+Object List Set (modelled: `Ta::object_list_set`; but `ols_list_off` and `ols_mid_strip`'s
+aftermath)
 - The word is stored as it is in every tile of the box, a link or end word too; one
   after another, or after a TA-made array they continue, are not merged.
 - Its list type opens the list (`ols_opens_tr`: translucent, `ISTNRM` bit 9 at the End
@@ -899,7 +900,8 @@ Lists after their End Of List, and `TA_LIST_CONT` (modelled but `lc_strip_open`)
 - An End Of List with no list open ends the opaque list (bit 7 and its end words) at any
   time, not only first after `TA_LIST_INIT` (`eol_eol`).
 
-The tile entries are held back
+The tile entries are held back (modelled: `ta::HOLD`, held to 30 and the 31st writing the
+oldest 15; past that the console's runs differ)
 - Object list entries (not parameters) reach video memory late: with no End Of List,
   one to 30 entries in distinct tiles, or nine in one tile, or 20 triangles' entries,
   are none of them in video memory 300 us after the last parameter. With more, the
