@@ -30,7 +30,7 @@ the CPU (KOS) from the OPB layout formulas, not by the TA.
 
 Floating-point and intensity colour are converted to packed ARGB (below),
 except with two volumes (counted in `Ta::ignored`). Not yet: Object List Set (also
-counted there), list continuation (`TA_LIST_CONT`), HOLLY1, Sort-DMA words. Modelled
+counted there; see "Object List Set" at the end), list continuation (`TA_LIST_CONT`), HOLLY1, Sort-DMA words. Modelled
 but not measured on the console: a `TA_OL_LIMIT` off a block boundary (taken as a block
 that would end past it) and the `TA_ALLOC_CTRL` down mode (taken as the mirror of the
 ascending one). Running out of parameter memory at `TA_ISP_LIMIT` is modelled as
@@ -786,3 +786,34 @@ So in `bruces_balls`, KallistiOS switching from buffer B (`0x700000`) to A
 bit 3. From A to B the limit rises: nothing. In `opb_overflow` the comparison
 fires one block before the failure, and only once. The model compares at the
 list init, at limit writes and as `TA_NEXT_OPB` moves, at once.
+
+## Object List Set (not modelled; looked into 2026-12-15)
+
+Control parameter type 2 (manual §3.7.4.1, §3.7.5.1): word 1 an object pointer, words
+4-7 a tile box (X 0-39 in bits 5-0, Y 0-14 in bits 3-0). The TA stores the pointer in
+the object list of every tile in the box and stores no parameters: the CPU has written
+them itself (polygons unchanged since the last frame, or ones the TA cannot make, such
+as a Gouraud-shaded quad). It may come only after `TA_LIST_INIT` or an End Of List, and
+its list type opens a list as a global parameter's does (the manual's cases (c) and (d)).
+
+`Ta::param` drops it (counted in `Ta::ignored`) and does not open its list either. Left
+at the bottom of the TA's missing features: no program we run sends one. Crazy Taxi,
+Dead or Alive 2, Jet Grind Radio and Sonic Adventure for 90 console seconds each (2,781
+to 5,070 frames) sent no type 2, 3 or 6 parameter; KallistiOS only names it
+(`PVR_HDR_OBJECT_LIST_SET`), SH4DER-PVR does not use it, and Flycast ignores it with a
+note naming one NAOMI game (Virtual On Oratorio Tangram).
+
+The renderer (`objlist.rs`) already reads every entry form from VRAM, so only the TA's
+side is missing: a binner job that writes the word into each tile of the box. A console
+probe (as `ta_ol_addr`, `ta_limits`) would need to settle:
+
+- whether the word is stored as it is, or merged into the tile's last triangle-array
+  entry as the TA's own arrays are; and a link or end word (`0xE…`, `0xF…`) given as
+  the pointer;
+- whether it opens its list, and that list's End Of List raises its `ISTNRM` bit;
+- clipping by `TA_GLOB_TILE_CLIP` and the user clip, X past 39, a box with its
+  minimum past its maximum;
+- a strip left open before it; running out of object list memory; the binner's time
+  per tile;
+- for the renderer: how the console shades a CPU-made Gouraud quad array, which the
+  TA (flat sprites only) never makes.
