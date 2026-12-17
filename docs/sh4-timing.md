@@ -418,6 +418,19 @@ Three buses, by address (`q_ld_*`, `q_st_*`):
     whether the access meets an instruction fetch in a given cycle, which the
     emulator's fetch model does not place exactly (the gap from the access to the next
     word fetch in that model separates fast from slow only 60/40).
+  - `hil/tests/fetch_map` (`hil/hw/fetch_map.txt`): what comes before the access varied
+    (single-issue ADDs, dual-issue NOP+ADD pairs, a load-use stall, a MUL.L/STS MACL
+    stall), entered by a call (a delayed branch) or by BT, at either half of a word.
+    Single-issue code follows the half-word rule; after the multiply's stall the first
+    access is the other way round, as after a branch. With pairs (two instructions a
+    cycle, a word a cycle from the fetch) it is the same for every count of pairs:
+    slow entered at a word's first half, and at its second half fast after a call but
+    slow after BT. A call and BT differ only where the fetch cannot get ahead of issue
+    (pairs, or the first two instructions after the entry), so the branch sets a fetch
+    phase that lasts until the queue fills. Tried against the emulator's issue cycles and
+    found not to fit: a 32-bit fetch whenever the queue has room (any size, any offset:
+    129 of 140, missing every pair case entered at a word's second half by a call), a
+    64-bit fetch every second cycle, and slow by issuing first or second of a pair.
   No rule found fits the loops and the straight code together; the model is the
   28-apart one above, which holds wherever there are 14 instructions between accesses
   and in loops of five cycles or more (what cache-flush and TLB set-up loops are).
