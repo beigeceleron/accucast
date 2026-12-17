@@ -309,6 +309,16 @@ between a load and the store waiting for the load's data). A taken branch throws
 what was read ahead and reads its target, even when that is the very word thrown away
 (32.26 a `BRA`).
 
+**A cold branch target after a stall** (`hil/tests/fill_after_stall`,
+`hil/hw/fill_after_stall.txt`, 2026-12-17; not modelled yet). When the instruction right
+before a branch waits for an operand (a load's use, MULL's STS MACL's use, TST of a
+loaded value before BRA), the target's fill is about 3 cycles later than the emulator
+has it: `MOV.L; ADD R3,R1; BT` to a line not in the cache is 36 cycles against 32 with
+no stall (warm, 14 against 13); the emulator has 33 for both, its fill not moved by the
+wait. One instruction between the wait and the branch, or no wait, and the two agree
+within a cycle. BT, BRA and BT/S alike. With a load at the target as well
+(`hil/tests/fetch_early` `C` lines) it is 6 to 8.
+
 ## More dependencies (rounds 6 to 9)
 
 - **A reader waits for every write under way**, not the latest issued: a slow result
@@ -431,6 +441,13 @@ Three buses, by address (`q_ld_*`, `q_st_*`):
     found not to fit: a 32-bit fetch whenever the queue has room (any size, any offset:
     129 of 140, missing every pair case entered at a word's second half by a call), a
     64-bit fetch every second cycle, and slow by issuing first or second of a pair.
+  - `hil/tests/fetch_phase` (`hil/hw/fetch_phase.txt`): BT, BT/S and BRA from a stub,
+    at either half of a word, all set the same phase; only the call from the timing
+    routine differs (into a word's second half the access follows the steady rule from
+    the first instruction, as if the fetch had a head start). `hil/tests/fetch_early`:
+    what the call has is the performance counter's read just before it: a read of MMUCR
+    (and its use) before BT does the same, a load-use or multiply stall does not. So the
+    instruction fetch and the P4 accesses share something.
   No rule found fits the loops and the straight code together; the model is the
   28-apart one above, which holds wherever there are 14 instructions between accesses
   and in loops of five cycles or more (what cache-flush and TLB set-up loops are).
