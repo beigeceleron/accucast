@@ -1034,6 +1034,50 @@ fn an_rte_with_bl_clear_runs_on_the_interpreter() {
     }
 }
 
+/// Blocks whose lines evict each other, chained: B at + 0x11C and C at + 0x2118 share an
+/// instruction-cache line, and B's delay slot, in the line after, takes the line after
+/// C's; so each time round the loop (B, A at + 0x1110, C, B again) the chain from A into
+/// C and the jump from C into B find the block's first line gone: generated code fills it
+/// on the way (`jit::fill_direct`) as the dispatcher would. A's BRA issues beside the use
+/// of a load, which makes C's target late (`TARGET_LATE`), and C's JMP is in its line's
+/// fourth-to-last word, so the fetch runs on from C's target into the next line.
+/// And the same with B at + 0x100, A at + 0x1100 and C at + 0x2100 (C's JMP early in
+/// its line), the line after C's left in the cache.
+#[test]
+fn chains_into_lines_that_evict_each_other() {
+    let program = |b: u32, b_code: [u16; 3], a: u32, a_code: [u16; 5], c: u32, c_code: [u16; 4]| {
+        let mut code = vec![0x0009u16; 0x2120 / 2];
+        let b_at = 0x8C01_0000 + b;
+        code[..6].copy_from_slice(&[
+            0xD701, // MOV.L @(4,PC),R7: B
+            0x472B, // JMP @R7
+            0x0009,
+            0x0009,
+            b_at as u16,
+            (b_at >> 16) as u16,
+        ]);
+        code[b as usize / 2..b as usize / 2 + 3].copy_from_slice(&b_code);
+        code[a as usize / 2..a as usize / 2 + 5].copy_from_slice(&a_code);
+        code[c as usize / 2..c as usize / 2 + 4].copy_from_slice(&c_code);
+        code
+    };
+    // B: ADD #1,R2; BRA A. A: NOP; MOV.L @R8,R4; ADD R4,R1; BRA C. C: ADD #1,R3; NOP;
+    // JMP @R7 (B).
+    let (b_add, a_head, c_code) = (0x7201, [0x0009, 0x6482, 0x314C], [0x7301, 0x0009, 0x472B, 0x0009]);
+    let programs = [
+        program(0x11C, [b_add, 0xA777, 0x0009], 0x1110, [a_head[0], a_head[1], a_head[2], 0xA7FF, 0x0009], 0x2118, c_code),
+        program(0x100, [b_add, 0xA7FE, 0x0009], 0x1100, [a_head[0], a_head[1], a_head[2], 0xA7FB, 0x0009], 0x2100, c_code),
+    ];
+    for (k, code) in programs.iter().enumerate() {
+        for seed in 1..=4 {
+            match lockstep(seed, 60_000, Some(code)) {
+                Err(e) => panic!("program {k}: {e}"),
+                Ok((_, st)) => assert!(st.chain_fills > 100 && (k == 1 || st.cuts > 100), "program {k} not run as meant: {st:?}"),
+            }
+        }
+    }
+}
+
 /// The same programs with their data in P0 (the same RAM by its other name), with the
 /// operand cache numbering its lines by address bit 25 (`CCR.OIX`), and with CCR writes
 /// that turn that and write-through for P0 (`CCR.WT`) on and off: what the generated
