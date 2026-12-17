@@ -405,6 +405,19 @@ Three buses, by address (`q_ld_*`, `q_st_*`):
     turn it round: a four-cycle loop is 10 a turn with the access first in its word, 23
     second; a load used two on, 3 and 22. So the access most likely holds the 32-bit
     instruction fetch, and what that costs depends on what the fetch still needs.
+  - `hil/tests/fetch_queue` (`hil/hw/fetch_queue.txt`): N single-cycle instructions,
+    the access, K more, the return, entered at either half of a word. In straight code
+    the access is slow exactly when it sits in a word's second half, the other way
+    round for the first instruction of the call (335 of 336 cases, K 2 or more); slow,
+    an on-chip register read after it waits until about 25 cycles from the access (cost
+    25 - K), and with 10 or more instructions between the cost levels at 10 to 18 (by
+    N). Fast, it is 3, and so is any access with 0 or 1 instructions after it. A taken
+    branch within 3 instructions after the access makes either 15. A stall or a load
+    right after the access can make a slow one fast (`mmu_detail` `use`, `then`), and in
+    loops the half that is slow depends on the body. So what decides is most likely
+    whether the access meets an instruction fetch in a given cycle, which the
+    emulator's fetch model does not place exactly (the gap from the access to the next
+    word fetch in that model separates fast from slow only 60/40).
   No rule found fits the loops and the straight code together; the model is the
   28-apart one above, which holds wherever there are 14 instructions between accesses
   and in loops of five cycles or more (what cache-flush and TLB set-up loops are).
