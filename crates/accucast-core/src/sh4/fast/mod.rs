@@ -1416,12 +1416,14 @@ impl FastCore {
             // An instruction-cache miss holds everything: the instruction issues where its
             // schedule has it, and the pipeline is held to the cycle after its word was in
             // (`Pipeline::issue`).
+            // A late target's data is in for the issue later ([`TARGET_LATE`]).
             let now = base + memo.first as u64 + self.held;
-            let late = (data + 1).saturating_sub(now);
+            let data_late = self.target_late(entry);
+            let late = (data + data_late + 1).saturating_sub(now);
             self.filled = Some(((bi, base), data, late, self.fetch_from, self.ifill_end));
             self.held += late;
             self.ifill_end = data + super::bsc::FILL_REST;
-            self.fetch_from = (data, pc & !3);
+            self.fetch_from = (data + data_late, pc & !3);
             self.stats.fills += 1;
         }
         // Holds the bus made that the first issue takes: an exception's (its access waited
@@ -1543,8 +1545,8 @@ impl FastCore {
         Ok((found, data))
     }
 
-    /// How much later than a cycle before it is due the fetch of the target state `carry`
-    /// has pending starts ([`super::timing::TARGET_LATE`]).
+    /// How much later than its word is in the target state `carry` has pending reaches
+    /// the issue, if it misses ([`super::timing::TARGET_LATE`]).
     pub(super) fn target_late(&self, carry: u32) -> u64 {
         if self.carries.all[carry as usize].target_late() { super::timing::TARGET_LATE } else { 0 }
     }
@@ -1648,7 +1650,7 @@ impl FastCore {
             // A branch's target is fetched the cycle before it can issue.
             Some(d) => {
                 let due = self.cyc + d as u64 + self.held;
-                (due.saturating_sub(1) + self.target_late(self.carry), due, true)
+                (due.saturating_sub(1), due, true)
             }
             // As early as the word could be reached from where the fetch started, and as
             // there was room: when the instruction five before this issued.

@@ -964,10 +964,14 @@ pub struct Pipeline {
     exc_ready: u64,
     replay: bool,
     /// The instruction that opened the last issue cycle waited for an operand, and the
-    /// pending redirect is a branch's that issued beside it: its target's fetch starts
-    /// [`TARGET_LATE`] cycles later (`hil/tests/fill_after_stall`).
+    /// pending redirect is a branch's that issued beside it: its target, if it misses,
+    /// reaches the issue [`TARGET_LATE`] cycles late (`hil/tests/fill_after_stall`).
     waited: bool,
     target_late: bool,
+    /// The fetch being made is a late target's ([`TARGET_LATE`]): its data reaches the
+    /// issue this much later than the fill brings it in (from `fetch` to `issue`).
+    #[serde(skip)]
+    data_late: u64,
     /// The address being fetched.
     fetching: u32,
     /// When the instruction-cache fill last made has its whole line in.
@@ -1032,6 +1036,7 @@ impl Pipeline {
             replay: false,
             waited: false,
             target_late: false,
+            data_late: 0,
             fetching: 0,
             ifill_end: 0,
             mem_at: 0,
@@ -1436,7 +1441,7 @@ pub struct Carry {
     /// A TRAPA or faulting access waits for `exc` either way ([`Timer::exception`]).
     replay: bool,
     /// The last issue cycle's first instruction waited for an operand; the pending
-    /// branch target's fetch starts [`TARGET_LATE`] cycles late.
+    /// branch target, if it misses, reaches the issue [`TARGET_LATE`] cycles late.
     waited: bool,
     target_late: bool,
 }
@@ -1480,11 +1485,14 @@ impl Carry {
 }
 
 /// A taken branch that issues as the second of a pair whose first waited for an operand
-/// (a load's use, `STS MACL`'s, `TST` of a loaded value): its target's fetch starts this
-/// many cycles later than a branch's otherwise does. Measured with the target not in
-/// the instruction cache (`hil/tests/fill_after_stall`: `MOV.L; ADD R3,R1; BT` 36 cycles
-/// against 32 with no wait; the warm path only the wait's one more).
-pub const TARGET_LATE: u64 = 3;
+/// (a load's use, `STS MACL`'s, `TST` of a loaded value), its target not in the
+/// instruction cache: the line is filled as any target's, but the target reaches the
+/// issue this many cycles after its word is in (two after the line is), and the fetch
+/// runs on from it then (`hil/tests/fill_after_stall`: `MOV.L; ADD R3,R1; BT` 36 cycles
+/// against 32 with no wait; `hil/tests/fill_target`: with the next line cold as well,
+/// the line after is filled as soon as with no wait, and a target late in its line
+/// costs no more than with none; `hil/tests/fetch_early`: a load at the target).
+pub const TARGET_LATE: u64 = 8;
 
 /// The cycle a pipeline restored from a [`Carry`] last issued in.
 pub const CARRY_BASE: u64 = 1 << 20;
@@ -1771,11 +1779,9 @@ impl Timer for Pipeline {
                     due = self.ifill_end + 4;
                     self.redirect = Some(due - self.held);
                 }
-                // (A late target's fill starts later; the fetch runs on from the target as
-                // any other's: `hil/tests/fill_target` `N` lines.)
-                let late = if std::mem::take(&mut self.target_late) { TARGET_LATE } else { 0 };
+                self.data_late = if std::mem::take(&mut self.target_late) { TARGET_LATE } else { 0 };
                 self.fetch_from = (due.saturating_sub(1), at & !3);
-                (due.saturating_sub(1) + late, due, true)
+                (due.saturating_sub(1), due, true)
             }
             _ => {
                 let due = if self.open.is_some() { self.cyc } else { self.next } + self.held;
@@ -1795,6 +1801,7 @@ impl Timer for Pipeline {
         let sh = self.shape(w, op, cpu.fpscr);
         // What the fetch waited for: the bus says when the instruction's word was in,
         // and it issues the cycle after at the earliest.
+        let data_late = std::mem::take(&mut self.data_late);
         match bus.take_fetched() {
             // Code with no cache comes a word at a time, and what is already in goes
             // on: an instruction cannot share a cycle with one that issued before it
@@ -1815,13 +1822,14 @@ impl Timer for Pipeline {
             // An instruction-cache miss holds everything.
             Some((data, false)) => {
                 self.place(&sh, at, true);
-                let late = (data + 1).saturating_sub(self.now());
+                let late = (data + 1 + data_late).saturating_sub(self.now());
                 self.held += late;
+                // (The line is in when the fill brings it, a late target or not.)
                 self.ifill_end = data + super::bsc::FILL_REST;
                 if let Some(s) = &mut self.shadow {
                     s.stats.fetch += late;
                 }
-                self.fetch_from = (data, at & !3);
+                self.fetch_from = (data + data_late, at & !3);
             }
             None => {
                 self.place(&sh, at, true);

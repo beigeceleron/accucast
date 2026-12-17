@@ -1,0 +1,90 @@
+E none off=0 add0 ram c=81,16,16
+E none off=0 add0 utlb c=59,38,38
+E none off=0 add1 ram c=82,17,17
+E none off=0 add1 utlb c=60,38,38
+E none off=0 add2 ram c=82,18,18
+E none off=0 add2 utlb c=61,21,21
+E none off=0 pairs3 ram c=112,19,19
+E none off=0 pairs3 utlb c=80,40,40
+C none off=0 c=43,32,32
+E none off=2 add0 ram c=82,17,17
+E none off=2 add0 utlb c=60,38,38
+E none off=2 add1 ram c=82,17,17
+E none off=2 add1 utlb c=60,38,38
+E none off=2 add2 ram c=82,18,18
+E none off=2 add2 utlb c=61,38,38
+E none off=2 pairs3 ram c=112,20,20
+E none off=2 pairs3 utlb c=80,40,40
+C none off=2 c=44,33,33
+E ldu off=0 add0 ram c=118,17,17
+E ldu off=0 add0 utlb c=114,38,38
+E ldu off=0 add1 ram c=118,18,18
+E ldu off=0 add1 utlb c=114,38,38
+E ldu off=0 add2 ram c=120,19,19
+E ldu off=0 add2 utlb c=98,22,22
+E ldu off=0 pairs3 ram c=150,20,20
+E ldu off=0 pairs3 utlb c=118,42,48
+C ldu off=0 c=50,39,39
+E ldu off=2 add0 ram c=118,18,18
+E ldu off=2 add0 utlb c=114,38,38
+E ldu off=2 add1 ram c=120,18,18
+E ldu off=2 add1 utlb c=116,40,40
+E ldu off=2 add2 ram c=120,19,19
+E ldu off=2 add2 utlb c=116,40,40
+E ldu off=2 pairs3 ram c=150,21,21
+E ldu off=2 pairs3 utlb c=118,42,42
+C ldu off=2 c=51,40,40
+E p4 off=0 add0 ram c=90,19,19
+E p4 off=0 add0 utlb c=86,40,40
+E p4 off=0 add1 ram c=90,20,20
+E p4 off=0 add1 utlb c=86,40,40
+E p4 off=0 add2 ram c=92,21,21
+E p4 off=0 add2 utlb c=70,24,24
+E p4 off=0 pairs3 ram c=122,22,22
+E p4 off=0 pairs3 utlb c=90,44,50
+C p4 off=0 c=50,41,41
+E p4 off=2 add0 ram c=90,19,19
+E p4 off=2 add0 utlb c=86,22,22
+E p4 off=2 add1 ram c=92,20,20
+E p4 off=2 add1 utlb c=88,23,23
+E p4 off=2 add2 ram c=92,21,21
+E p4 off=2 add2 utlb c=88,42,42
+E p4 off=2 pairs3 ram c=122,22,22
+E p4 off=2 pairs3 utlb c=90,25,25
+C p4 off=2 c=51,42,42
+E mul off=0 add0 ram c=82,23,23
+E mul off=0 add0 utlb c=75,44,44
+E mul off=0 add1 ram c=82,24,24
+E mul off=0 add1 utlb c=60,44,44
+E mul off=0 add2 ram c=82,25,25
+E mul off=0 add2 utlb c=61,28,28
+E mul off=0 pairs3 ram c=112,26,26
+E mul off=0 pairs3 utlb c=80,48,48
+C mul off=0 c=54,45,45
+E mul off=2 add0 ram c=82,24,24
+E mul off=2 add0 utlb c=60,44,44
+E mul off=2 add1 ram c=82,24,24
+E mul off=2 add1 utlb c=60,46,52
+E mul off=2 add2 ram c=82,25,25
+E mul off=2 add2 utlb c=61,46,46
+E mul off=2 pairs3 ram c=112,27,27
+E mul off=2 pairs3 utlb c=80,48,48
+C mul off=2 c=55,46,52
+E mul_nouse off=0 add0 ram c=82,21,21
+E mul_nouse off=0 add0 utlb c=59,42,42
+E mul_nouse off=0 add1 ram c=82,22,22
+E mul_nouse off=0 add1 utlb c=60,42,42
+E mul_nouse off=0 add2 ram c=82,23,23
+E mul_nouse off=0 add2 utlb c=61,26,26
+E mul_nouse off=0 pairs3 ram c=112,24,24
+E mul_nouse off=0 pairs3 utlb c=80,46,46
+C mul_nouse off=0 c=47,38,38
+E mul_nouse off=2 add0 ram c=106,22,22
+E mul_nouse off=2 add0 utlb c=60,42,42
+E mul_nouse off=2 add1 ram c=82,22,22
+E mul_nouse off=2 add1 utlb c=60,44,44
+E mul_nouse off=2 add2 ram c=82,23,23
+E mul_nouse off=2 add2 utlb c=61,44,44
+E mul_nouse off=2 pairs3 ram c=112,25,25
+E mul_nouse off=2 pairs3 utlb c=80,46,46
+C mul_nouse off=2 c=48,39,39

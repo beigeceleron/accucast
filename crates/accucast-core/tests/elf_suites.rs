@@ -518,10 +518,12 @@ fn user_mode_tlb_protection_is_timed_as_on_the_console() {
 /// `hil/tests/fill_after_stall`: a branch to a line not in the instruction cache, against
 /// what comes right before the branch. When the branch issues beside an instruction that
 /// waited for an operand (a load's use, `STS MACL`'s use, `TST` of a loaded value before
-/// a delayed branch), the target's fetch starts `TARGET_LATE` cycles later
-/// (`sh4::timing`); otherwise as before. Each line within a cycle of the range of four
-/// console runs (the emulator's fills come a cycle early in about half the cases, with
-/// or without the wait); on the interpreter and on the fast core.
+/// a delayed branch), the target reaches the issue `TARGET_LATE` cycles after its word is
+/// in (`sh4::timing`); otherwise as before. Each line within a cycle of the range of four
+/// console runs; on the interpreter and on the fast core. And `hil/tests/fetch_early`'s
+/// `C` lines (a stub right before the target's line; a load, a P4 read or MUL.L's
+/// `STS MACL` used before the BT, or not), within a cycle of its four runs too.
+/// (`fetch_early`'s off=2 with no wait is known 2 to 3 cycles quick: listed below.)
 #[test]
 fn a_cold_target_after_a_wait_is_filled_as_on_the_console() {
     let path = root().join("hil/tests/fill_after_stall/fill_after_stall.elf");
@@ -532,6 +534,12 @@ fn a_cold_target_after_a_wait_is_filled_as_on_the_console() {
     let elf = Elf::parse(&bytes).unwrap();
     let runs: Vec<_> = ["", "_2", "_3", "_4"].iter().map(|n| kernel_cycles(&hw(&format!("fill_after_stall{n}.txt")), "C")).collect();
     let warm: Vec<_> = ["", "_2", "_3", "_4"].iter().map(|n| kernel_cycles(&hw(&format!("fill_after_stall{n}.txt")), "W")).collect();
+    let early: Vec<_> = ["", "_2", "_3", "_4"].iter().map(|n| kernel_cycles(&hw(&format!("fetch_early{n}.txt")), "C")).collect();
+    let early_elf = std::fs::read(root().join("hil/tests/fetch_early/fetch_early.elf")).ok().map(|b| Elf::parse(&b).unwrap());
+    if early_elf.is_none() {
+        eprintln!("skipping fetch_early: not built (make -C hil/tests/fetch_early)");
+    }
+    const EARLY_KNOWN: &[&str] = &["C none off=2", "C mul_nouse off=2"];
     for fast in [false, true] {
         let mut m = Machine::new(Dreamcast::new());
         let (controller, _) = Controller::new();
@@ -557,6 +565,27 @@ fn a_cold_target_after_a_wait_is_filled_as_on_the_console() {
             }
         }
         assert!(bad.is_empty(), "fill_after_stall ({}):\n{}", if fast { "fast core" } else { "interpreter" }, bad.join("\n"));
+        let Some(elf) = &early_elf else { continue };
+        let mut m = Machine::new(Dreamcast::new());
+        let (controller, _) = Controller::new();
+        m.mem().maple.ports[0] = Some(Box::new(controller));
+        m.boot_dcload(elf);
+        if fast {
+            m.fast = Some(Box::new(accucast_core::sh4::fast::FastCore::new()));
+        }
+        assert_eq!(m.run(2_000_000_000), Stop::Exit, "fetch_early did not exit; pc {:08x}", m.cpu.pc);
+        let here = kernel_cycles(&String::from_utf8_lossy(&m.dcload.console), "C");
+        assert!(early.iter().all(|r| r.len() == here.len()) && here.len() == 10, "fetch_early C lines");
+        let mut bad = Vec::new();
+        for (k, h) in &here {
+            let e = *h.iter().min().unwrap();
+            let (lo, hi) = early.iter().flat_map(|r| r[k].iter().copied()).fold((u64::MAX, 0), |(lo, hi), x| (lo.min(x), hi.max(x)));
+            let out = e + 1 < lo || e > hi + 1;
+            if out != EARLY_KNOWN.contains(&k.0.as_str()) {
+                bad.push(format!("{}: {e} here, console {lo}-{hi}{}", k.0, if out { "" } else { " (listed as known: now right)" }));
+            }
+        }
+        assert!(bad.is_empty(), "fetch_early ({}):\n{}", if fast { "fast core" } else { "interpreter" }, bad.join("\n"));
     }
 }
 
@@ -565,11 +594,13 @@ fn a_cold_target_after_a_wait_is_filled_as_on_the_console() {
 /// branch beside a wait or not, the target an ADD or a load. What it holds: from a branch
 /// in a line's third-to-last word the fetch runs on into the next line, and fills it,
 /// when it has got there by the cycle after the branch (`ADD; ADD; RTS` at 16 does, `LD;
-/// ADD; RTS` there, a cycle sooner at the RTS, does not), cold or warm alike, and a late
-/// target's fill (`TARGET_LATE`) does not hold back how far the fetch runs. Every line
+/// ADD; RTS` there, a cycle sooner at the RTS, does not), cold or warm alike; and a late
+/// target (`TARGET_LATE`) has its line filled on time, the next line's fill after it
+/// too, while the target and the fetch from it come late (after a wait the next line
+/// is no later than with none when the target is near the line's end). Every line
 /// within 4 cycles of the range of four console runs (a missed or extra fill is ~20),
-/// and 355 of the 384 within a cycle (359 on 2026-12-17; the rest: a load used at a cold
-/// target, a cycle or three; after a wait, a target late in its line, 2 to 4).
+/// and 372 of the 384 within a cycle (376 on 2026-12-17; the rest: a load used at a
+/// cold target, 2 quick).
 #[test]
 fn the_fetch_runs_on_into_the_next_line_as_on_the_console() {
     let path = root().join("hil/tests/fill_target/fill_target.elf");
@@ -609,6 +640,6 @@ fn the_fetch_runs_on_into_the_next_line_as_on_the_console() {
         }
         let core = if fast { "fast core" } else { "interpreter" };
         assert!(bad.is_empty(), "fill_target ({core}):\n{}", bad.join("\n"));
-        assert!(close >= 355, "fill_target ({core}): {close} of {n} within a cycle");
+        assert!(close >= 372, "fill_target ({core}): {close} of {n} within a cycle");
     }
 }

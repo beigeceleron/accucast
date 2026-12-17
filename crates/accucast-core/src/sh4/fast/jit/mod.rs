@@ -345,7 +345,7 @@ pub(super) fn fill_direct<P: PhysMem>(ctx: *mut Ctx<P>, si_entry: u64, stub: usi
     let (began, when, target) = match due {
         Some(d) => {
             let when = now + d as u64;
-            (when.saturating_sub(1) + core.target_late(entry), when, true)
+            (when.saturating_sub(1), when, true)
         }
         None => {
             let when = now + core.carries.all[entry as usize].fetch_due() as u64;
@@ -362,7 +362,8 @@ pub(super) fn fill_direct<P: PhysMem>(ctx: *mut Ctx<P>, si_entry: u64, stub: usi
     // What `run_block` does then, if the block runs on in generated code: the same block
     // (its chain is good again), its last issue before the deadline, room in the history.
     let hold = bus.take_hold() as u64;
-    let late = (data + 1).saturating_sub(now + first as u64);
+    let data_late = if due.is_some() { core.target_late(entry) } else { 0 };
+    let late = (data + data_late + 1).saturating_sub(now + first as u64);
     let same = bus.ic_epoch == core.epoch && matches!(core.block_at(bus, pc, cpu.fpscr, bi as u32 + 1), Ok((b, false)) if b == bi);
     c.run.dl = bus.mem.next_event().unwrap_or(u64::MAX);
     c.run.held += late + hold;
@@ -386,7 +387,7 @@ pub(super) fn fill_direct<P: PhysMem>(ctx: *mut Ctx<P>, si_entry: u64, stub: usi
     }
     core.filled = Some(((bi, c.run.base), data, late, core.fetch_from, core.ifill_end));
     core.ifill_end = data + super::super::bsc::FILL_REST;
-    core.fetch_from = (data, pc & !3);
+    core.fetch_from = (data + data_late, pc & !3);
     core.stats.fills += 1;
     core.stats.chain_fills += 1;
     // (The block's fetches are counted as hits, its first among them: that one was the

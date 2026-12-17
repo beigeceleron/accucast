@@ -309,22 +309,23 @@ between a load and the store waiting for the load's data). A taken branch throws
 what was read ahead and reads its target, even when that is the very word thrown away
 (32.26 a `BRA`).
 
-**A cold branch target after a wait** (`hil/tests/fill_after_stall`, four console runs
-in `hil/hw/fill_after_stall*.txt`, 2026-12-17). When a taken branch issues as the second
-of a pair whose first instruction waited for an operand (a load's use, MUL.L's `STS
-MACL`'s use, two loads and the second's use, `CMP/EQ` or `TST` of a loaded value before
-BRA), its target's fetch starts 3 cycles later (`TARGET_LATE` in `timing.rs`): `MOV.L;
-ADD R3,R1; BT` to a line not in the instruction cache is 36 cycles against 32 with no
-wait, though the warm path is only the wait's one cycle longer. Not when the branch
-issues alone: after `STS MACL` (which waited) the BT is 38 = 37 + the wait's 1, and a
-branch that waits itself (`JMP @R3` straight after loading R3; `BT` waiting for `CMP/EQ`'s
-T) is not late either. BT, BRA and BT/S alike. Fills start on the bus's two-cycle steps,
-so 2 to 4 fit the probe alike; 3 is the console's own difference. With a load at the
-target too (`hil/tests/fetch_early` `C` lines) the console is 2 to 4 cycles later still:
-not modelled.
-Only the fill starts late: the fetch runs on from the target as from any other (a line
-past the target's, filled on its own, `N` lines in `hil/tests/fill_target`, is due when it
-would be with no wait).
+**A cold branch target after a wait** (`hil/tests/fill_after_stall`, `fill_target` and
+`fetch_early`, four console runs each in `hil/hw`, 2026-12-17). When a taken branch issues
+as the second of a pair whose first instruction waited for an operand (a load's use,
+MUL.L's `STS MACL`'s use, two loads and the second's use, `CMP/EQ` or `TST` of a loaded
+value before BRA), its target, if it misses, reaches the issue 8 cycles after its word
+is in, 2 after the whole line is (`TARGET_LATE` in `timing.rs`), and the fetch runs on
+from it then: `MOV.L; ADD R3,R1; BT` to a line not in the instruction cache is 36 cycles
+against 32 with no wait, though the warm path is only the wait's one cycle longer. The
+line itself is filled on time, and the line after it too: with both cold, a target near
+the line's end costs no more after the wait than with none (`fill_target`: 58 at 28-30,
+60 at 20-26, 62 at 16-18, against 58 throughout with no wait), and a load at the target
+waits for its data no longer (`fetch_early`). Not when the branch issues alone: after
+`STS MACL` (which waited) the BT is 38 = 37 + the wait's 1, and a branch that waits
+itself (`JMP @R3` straight after loading R3; `BT` waiting for `CMP/EQ`'s T) is not late
+either. BT, BRA and BT/S alike. (Modelled first, 73974c0, as the fill starting 3 cycles
+later: right for a target alone in its line, 2 to 4 cycles slow when the next line is
+cold too or a load is at the target.)
 
 **The fetch runs on into the next line from the third-to-last word too**
 (`hil/tests/fill_target`, four console runs in `hil/hw/fill_target*.txt`, 2026-12-17: a
@@ -335,9 +336,9 @@ word before, it does when it can be there by the cycle after the branch issues
 first instruction (the one `FETCH_QUEUE` before it issued; for a delay slot's branch, the
 slot). Straight after a fill the fetch outruns the issue: a target at 16 running `ADD;
 ADD; RTS; NOP` fills the next line (58 cycles against 34), `LD; ADD; RTS` at 18 (the RTS
-a cycle sooner) does not. 359 of the probe's 384 lines within a cycle of the console's;
-the rest are a load used at a cold target (1 to 3) and, after a wait, a target late in
-its line (2 to 4), not modelled. It moved the CPU's pace in the TA probes enough to put
+a cycle sooner) does not. 376 of the probe's 384 lines within a cycle of the console's
+(with the late target as above); the rest are a load used at a cold target, 2 cycles
+quick, not modelled. It moved the CPU's pace in the TA probes enough to put
 a few cases on or off the display's bursts (their tests' lists of unmodelled cases).
 
 ## More dependencies (rounds 6 to 9)
