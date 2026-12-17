@@ -706,6 +706,9 @@ const DATA_IN_P0: u32 = 1;
 const OIX_FIRST: u32 = 2;
 /// The program's CCR writes choose among more modes ([`Gen::ccr`]).
 const CACHE_MODES: u32 = 4;
+/// No interrupts (a program that keeps its own SPC and SSR: one taken would leave its
+/// return there).
+const NO_IRQS: u32 = 8;
 
 /// A machine with seed `seed`'s program, or `code` in its place (the rest from the seed).
 /// The seed's bits from 32 up choose a variant of the machine ([`DATA_IN_P0`],
@@ -768,7 +771,7 @@ fn setup(seed: u64, fast: bool, code: Option<&[u16]>) -> Sim {
     bus.write32(0xFF00_003C, 0x10);
     bus.bsc = accucast_core::sh4::bsc::Bsc::new();
     let mut irq_rng = Rng(seed.wrapping_mul(0x2545_F491_4F6C_DD1D) | 1);
-    let irq_at = 30 + irq_rng.below(3000) as u64;
+    let irq_at = if variant & NO_IRQS != 0 { u64::MAX } else { 30 + irq_rng.below(3000) as u64 };
     Sim { cpu, bus, pipe: Pipeline::new(), irq_at, irq_rng, irqs: 0, steps: 0, fast: fast.then(fast_core) }
 }
 
@@ -954,6 +957,7 @@ fn fast_core_matches_the_interpreter_on_random_programs() {
 fn fast_core() -> FastCore {
     let mut f = FastCore::new();
     f.jit = std::env::var("FAST_CORE").map_or(true, |v| v != "block");
+    f.trace = std::env::var_os("FAST_TRACE").is_some();
     // (Events counted with no counter running too: the totals are compared.)
     f.always_count = true;
     f
@@ -991,6 +995,41 @@ fn a_return_reached_in_both_register_banks() {
         match lockstep(seed, 60_000, Some(&code)) {
             Err(e) => panic!("{e}"),
             Ok((_, st)) => assert!(st.links > 10 && st.compiled_runs > 1000, "chains were not made: {st:?}"),
+        }
+    }
+}
+
+/// A loop in privileged mode whose second block ends with an RTE back to the first, SR.BL
+/// set every other time round (each time round flips it in SSR): with BL clear the RTE is
+/// followed by no wait or second access (`hil/tests/mmu_user`), with it set (as in a
+/// handler) it is, as the block's schedule has it. So the block runs from its schedule
+/// with BL set only (`run_block` looks at SR.BL), the interpreter running it otherwise.
+/// The first block starts with a load, which a handler's RTE would have made twice.
+#[test]
+fn an_rte_with_bl_clear_runs_on_the_interpreter() {
+    // (No interrupts: one taken would leave its own return in SPC and SSR.)
+    let code = [
+        0x0602, // STC SR,R6
+        0xE710, // MOV #0x10,R7
+        0x4728, // SHLL16 R7
+        0x4718, // SHLL8 R7: SR.BL
+        0x463E, // LDC R6,SSR
+        0xC701, // MOVA @(4,PC),R0: the loop's top
+        0x404E, // LDC R0,SPC
+        0x0009,
+        0x6482, // top: MOV.L @R8,R4
+        0x267A, // XOR R7,R6
+        0x463E, // LDC R6,SSR
+        0xA000, // BRA to the RTE's block
+        0x0009,
+        0x7201, // ADD #1,R2
+        0x002B, // RTE
+        0x0009,
+    ];
+    for seed in 1..=4 {
+        match lockstep((NO_IRQS as u64) << 32 | seed, 60_000, Some(&code)) {
+            Err(e) => panic!("{e}"),
+            Ok((_, st)) => assert!(st.compiled > 1 && st.compiled_runs > 1000 && st.why[7] > 1000 && st.blocks > 10_000, "not run as meant: {st:?}"),
         }
     }
 }

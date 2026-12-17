@@ -410,9 +410,12 @@ Three buses, by address (`q_ld_*`, `q_st_*`):
   handler) is not followed by the two cycles a TRAPA or faulting access waits out after
   a handler's RTE (`e_*`): on the console a TRAPA straight after one is 96 in user and
   privileged mode, translation on or off, where the emulator has 99, and a load straight
-  after it is 2 cheaper there. The likely rule: the wait is the BL bit clearing. Not
-  modelled yet (the block cores keep a block's schedule by its address and FPSCR mode,
-  not SR.BL); `mmu_user`'s test allows these lines 4 cycles.
+  after it is 2 cheaper there. The rule taken: the wait is the BL bit clearing, so an
+  RTE issued with BL clear has none (2026-12-17; the block cores run a block ending with
+  an RTE from its schedule only with BL set, the interpreter running it otherwise). Still a cycle more
+  than the console on those lines (a TRAPA 97 against 96), two for a refused data
+  access; an RTE returning a cycle sooner with BL clear would fit 11 of `mmu_user`'s 17
+  lines exactly but put a user jump into P1 a cycle short, so it is not taken.
 - **LDTLB** takes 3 cycles with nothing beside it (`ldtlb; add` loops: 3 + 1 + the loop).
 - **MMU registers** cost 2 cycles more than a cache hit, as the cache controller's, and
   a write to PTEH 3.

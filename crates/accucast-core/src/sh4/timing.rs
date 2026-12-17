@@ -968,6 +968,11 @@ pub struct Pipeline {
     /// reaches the issue [`TARGET_LATE`] cycles late (`hil/tests/fill_after_stall`).
     waited: bool,
     target_late: bool,
+    /// The RTE just issued was made with SR.BL set (in a handler): a TRAPA or faulting
+    /// access just after its return waits (`exc_ready`). One made with BL clear is not
+    /// followed by that wait (`hil/tests/mmu_user`). From `issue` to `taken`.
+    #[serde(skip)]
+    rte_bl: bool,
     /// The fetch being made is a late target's ([`TARGET_LATE`]): its data reaches the
     /// issue this much later than the fill brings it in (from `fetch` to `issue`).
     #[serde(skip)]
@@ -1037,6 +1042,7 @@ impl Pipeline {
             waited: false,
             target_late: false,
             data_late: 0,
+            rte_bl: true,
             fetching: 0,
             ifill_end: 0,
             mem_at: 0,
@@ -1812,6 +1818,9 @@ impl Timer for Pipeline {
 
     fn issue<B: Bus>(&mut self, cpu: &Cpu, bus: &mut B, w: u16, op: Op, at: u32) {
         let sh = self.shape(w, op, cpu.fpscr);
+        if op == Op::Rte {
+            self.rte_bl = cpu.sr & super::sr::BL != 0;
+        }
         // What the fetch waited for: the bus says when the instruction's word was in,
         // and it issues the cycle after at the earliest.
         let data_late = std::mem::take(&mut self.data_late);
@@ -1889,10 +1898,12 @@ impl Timer for Pipeline {
         }
         if self.last.kind == Kind::Rte {
             // RTE's five cycles count as two issues. A TRAPA or a faulting access
-            // within two cycles of the return waits them out.
+            // within two cycles of the return waits them out, after a handler's.
             self.events[mode::ISSUE] += 1;
-            self.exc_ready = self.cyc + self.last.redirect as u64 + 2;
-            self.replay = true;
+            if self.rte_bl {
+                self.exc_ready = self.cyc + self.last.redirect as u64 + 2;
+                self.replay = true;
+            }
         }
         self.redirect = Some(self.cyc + self.last.redirect as u64);
         self.slot = delayed;

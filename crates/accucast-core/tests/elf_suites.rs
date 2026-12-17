@@ -452,10 +452,10 @@ fn tlb_exceptions_and_arrays_are_timed_as_on_the_console() {
 /// addresses are the console's; a refused fetch (user mode, a privileged page) and the
 /// address error of a user jump into P1 take the console's cycles exactly, and an ITLB
 /// refill before a refused fetch or a TRAPA its 7. The other lines start with a TRAPA or
-/// an access straight after an RTE made with SR.BL already clear, where the emulator
-/// waits out two cycles after the RTE as it does after a handler's (BL set): 2 to 4 cycles
-/// more than the console, in user and privileged mode, with translation on or off (not
-/// the MMU's; docs/sh4-timing.md, "The MMU"). Held within 4.
+/// an access straight after an RTE made with SR.BL already clear, which is not followed
+/// by the wait a handler's RTE is (BL set): the emulator is still a cycle more than the
+/// console there (two for a refused data access), in user and privileged mode, with
+/// translation on or off (docs/sh4-timing.md, "The MMU"). Held within 2.
 #[test]
 fn user_mode_tlb_protection_is_timed_as_on_the_console() {
     let path = root().join("hil/tests/mmu_user/mmu_user.elf");
@@ -501,7 +501,7 @@ fn user_mode_tlb_protection_is_timed_as_on_the_console() {
             }
             let exact = name.starts_with("fetch_");
             let d = h.abs_diff(*c);
-            if exact && d != 0 || d > 4 {
+            if exact && d != 0 || d > 2 {
                 bad.push(format!("{name}: {h} here, {c} on the console run {n}"));
             }
         }

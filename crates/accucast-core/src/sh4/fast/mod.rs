@@ -234,6 +234,10 @@ struct Block {
     ahead: Option<u32>,
     /// Some of it is in the first 64 KB of RAM.
     low: bool,
+    /// It ends with an RTE: its schedule has it made in a handler, SR.BL set
+    /// ([`Pipeline`]'s `rte_bl`); entered with BL clear the interpreter runs it. (Such a
+    /// block has no code, `jit::branch_compiled`, so nothing chains into it.)
+    rte: bool,
     /// Instructions whose last access was to the CPU's own registers, which the pipeline
     /// counts as no operand access: the block is entered with the schedule that has them
     /// so ([`Sched::noacc`]), not timed anew after each.
@@ -411,7 +415,7 @@ fn ahead_line(at: u32, delayed: bool) -> Option<u32> {
 /// Decode the block at `pc` from what the instruction cache holds; `None` if its first
 /// line is not there (or it starts with something the interpreter must run).
 fn build<P: PhysMem>(bus: &CacheBus<P>, pc: u32, fpscr: u32) -> Option<Block> {
-    let mut b = Block { pc, fpscr: fpscr & KEY, words: Vec::new(), ops: Vec::new(), acc: 0, counted: 0, br: None, delayed: false, can_take: false, always: false, skip: None, lines: Vec::new(), ahead: None, low: false, memo: [Memo::NONE; 2], checks: Checks::NONE, older: None, p4: 0 };
+    let mut b = Block { pc, fpscr: fpscr & KEY, words: Vec::new(), ops: Vec::new(), acc: 0, counted: 0, br: None, delayed: false, can_take: false, always: false, skip: None, lines: Vec::new(), ahead: None, low: false, rte: false, memo: [Memo::NONE; 2], checks: Checks::NONE, older: None, p4: 0 };
     let word = |lines: &mut Vec<(u32, [u8; LINE])>, a: u32| -> Option<u16> {
         let l = a & !(LINE as u32 - 1);
         let data = match lines.iter().find(|x| x.0 == l) {
@@ -455,6 +459,7 @@ fn build<P: PhysMem>(bus: &CacheBus<P>, pc: u32, fpscr: u32) -> Option<Block> {
             b.can_take = true;
             b.always = !matches!(op, Op::BtS { .. } | Op::BfS { .. });
             b.ahead = ahead_line(a, true);
+            b.rte = op == Op::Rte;
             break;
         }
         if let Op::Bt { disp } | Op::Bf { disp } = op {
@@ -739,9 +744,10 @@ pub struct FastStats {
     /// Steps the interpreter ran, and why the fast core left each to it: not privileged
     /// (or faults off, or an odd PC), no block (its first line not in the cache, or a
     /// slot illegal instruction), the first 64 KB of RAM, a fetch running on into a line
-    /// not in the cache, a target waiting for a fill, a fetch's wait still to be taken.
+    /// not in the cache, a target waiting for a fill, a fetch's wait still to be taken, a
+    /// block ending with an RTE entered with SR.BL clear.
     pub steps_ref: u64,
-    pub why: [u64; 7],
+    pub why: [u64; 8],
     /// Blocks decoded, schedules worked out, pipeline states met.
     pub decoded: u64,
     pub schedules: u64,
@@ -1347,13 +1353,13 @@ impl FastCore {
                 let made = match pre {
                     // The fill is made: what `fill` does after it.
                     Some((_, data)) => match self.block_at(bus, pc, cpu.fpscr, hint) {
-                        Ok(found) if !(q.watch_low && self.blocks[found.0].low) => {
+                        Ok(found) if !self.refused(found.0, cpu.sr, q) => {
                             bus.bsc.fetched = None;
                             Ok((found, data))
                         }
                         _ => Err(6),
                     },
-                    None => self.fill(bus, pipe, pc, cpu.fpscr, q, hint),
+                    None => self.fill(bus, pipe, pc, cpu.fpscr, cpu.sr, q, hint),
                 };
                 match made {
                     Ok((found, data)) => {
@@ -1367,6 +1373,9 @@ impl FastCore {
         };
         if q.watch_low && self.blocks[bi].low {
             return Ran::Ref(2);
+        }
+        if self.refused(bi, cpu.sr, q) {
+            return Ran::Ref(7);
         }
         // A fetch that went to the bus and whose wait the next issue takes (the slot a
         // BT/S or BF/S that was not taken fetches all the same, filling its line).
@@ -1628,6 +1637,15 @@ impl FastCore {
         }
     }
 
+    /// Whether block `bi` must not run from its schedule with SR `sr`: code in the first
+    /// 64 KB of RAM while that is watched, or an RTE made with SR.BL clear (its schedule
+    /// has it made in a handler). (Nothing in a block changes SR before its last
+    /// instruction: LDC to SR ends one, an exception leaves it.)
+    fn refused(&self, bi: usize, sr: u32, q: &Quiet) -> bool {
+        let b = &self.blocks[bi];
+        (q.watch_low && b.low) || (b.rte && sr & sr::BL == 0)
+    }
+
     /// The block at `pc` has its first line missing from the instruction cache: make the
     /// fetch that fills it, as [`Pipeline::fetch`] times it and the interpreter makes it,
     /// and find the block. With it, the cycle the line's first data was in, for the hold
@@ -1636,7 +1654,7 @@ impl FastCore {
     /// target must wait for a fill still going in (4), or the fetch has been made and
     /// the block cannot run (6: the interpreter's step finds the line there, with the
     /// wait for it still to take).
-    fn fill<P: PhysMem>(&mut self, bus: &mut CacheBus<P>, pipe: &mut Pipeline, pc: u32, fpscr: u32, q: &Quiet, hint: u32) -> Result<((usize, bool), u64), usize> {
+    fn fill<P: PhysMem>(&mut self, bus: &mut CacheBus<P>, pipe: &mut Pipeline, pc: u32, fpscr: u32, sr: u32, q: &Quiet, hint: u32) -> Result<((usize, bool), u64), usize> {
         if !bus.ic_missing(pc) || bus.bsc.fetched.is_some() || (q.watch_low && (low(pc) || low(pc.wrapping_add(2 * MAX_INS as u32)))) {
             return Err(1);
         }
@@ -1666,7 +1684,7 @@ impl FastCore {
         bus.fetch(pc);
         let data = bus.bsc.fetched.expect("a fill says when its data was in");
         match self.block_at(bus, pc, fpscr, hint) {
-            Ok(found) if !(q.watch_low && self.blocks[found.0].low) => {
+            Ok(found) if !self.refused(found.0, sr, q) => {
                 bus.bsc.fetched = None;
                 Ok((found, data))
             }
