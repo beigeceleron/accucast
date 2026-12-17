@@ -1,0 +1,19 @@
+U trapa user_noat c=286,96,96 code=160 tea=00702000
+U trapa priv_noat c=148,96,96 code=160 tea=00702000
+S mapped mmucr=00dc0201 was=00e80201
+U trapa c=210,96,96 code=160 tea=00702000
+U load_ok c=149,97,97 code=160 tea=00702000
+U store_ok c=149,97,97 code=160 tea=00702000
+U load_kernel c=128,97,97 code=0a0 tea=00701000
+U store_kernel c=149,97,97 code=0c0 tea=00701000
+U store_ro c=149,97,97 code=0c0 tea=00702000
+U store_clean c=157,97,97 code=080 tea=00703000
+U fetch_kernel c=134,96,96 code=0a0 tea=00701000
+U fetch_kernel_itlb c=134,103,103 code=0a0 tea=00701000
+U trapa_itlb c=154,103,103 code=160 tea=00701000
+U fetch_p1 c=157,99,99 code=0e0 tea=8c010000
+U trapa priv_at c=148,96,96 code=160 tea=8c010000
+U trapa priv_at_itlb c=154,103,103 code=160 tea=8c010000
+U load_kernel priv_at c=181,97,97 code=160 tea=8c010000
+U store_ro priv c=149,97,97 code=0c0 tea=00702000
+S counts exc=51 miss=0 irq=0 mmucr=e0dc2601

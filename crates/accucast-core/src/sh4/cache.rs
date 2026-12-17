@@ -1554,12 +1554,14 @@ impl<M: PhysMem> Bus for CacheBus<M> {
     fn mmu_check(&mut self, a: u32, access: Access, md: bool) -> Result<(), Fault> {
         self.x_md = md;
         let r = match access {
-            Access::Fetch => self.mmu.fetch(a, md).map(|(p, refilled)| {
+            Access::Fetch => {
+                let mut refilled = false;
+                let r = self.mmu.fetch(a, md, &mut refilled);
                 if refilled {
                     self.bsc.itlb_refill();
                 }
-                p
-            }),
+                r
+            }
             Access::Read => self.mmu.data(a, false, md),
             Access::Write => self.mmu.data(a, true, md),
             Access::Probe => return self.mmu.data_page(a, md).map(|_| ()).ok_or(Fault::Miss),
@@ -1576,6 +1578,11 @@ impl<M: PhysMem> Bus for CacheBus<M> {
                 // (`hil/tests/mmu_detail` `X pv_write`, `X init_write`: 95 against 91).
                 if matches!(f, Fault::Protection | Fault::InitialWrite) && access != Access::Fetch {
                     self.bsc.tlb_refused();
+                }
+                // A fetch the ITLB refuses (user mode, a privileged page), 3
+                // (`hil/tests/mmu_user` `fetch_kernel`: 96 against 93).
+                if f == Fault::Protection && access == Access::Fetch {
+                    self.bsc.fetch_refused();
                 }
                 if f != Fault::Multiple {
                     self.mmu.fault_at(a);

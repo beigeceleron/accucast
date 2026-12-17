@@ -446,3 +446,71 @@ fn tlb_exceptions_and_arrays_are_timed_as_on_the_console() {
     assert!(out_of.is_empty(), "mmu_detail too far from the console:\n{}", out_of.join("\n"));
     assert!(inside >= 300, "mmu_detail: {inside} of the {held} lines held inside the console's range");
 }
+
+/// `hil/tests/mmu_user`: TLB protection with user-mode code (run from an RTE until its
+/// first exception, which a handler of its own takes back). The exception codes and
+/// addresses are the console's; a refused fetch (user mode, a privileged page) and the
+/// address error of a user jump into P1 take the console's cycles exactly, and an ITLB
+/// refill before a refused fetch or a TRAPA its 7. The other lines start with a TRAPA or
+/// an access straight after an RTE made with SR.BL already clear, where the emulator
+/// waits out two cycles after the RTE as it does after a handler's (BL set): 2 to 4 cycles
+/// more than the console, in user and privileged mode, with translation on or off (not
+/// the MMU's; docs/sh4-timing.md, "The MMU"). Held within 4.
+#[test]
+fn user_mode_tlb_protection_is_timed_as_on_the_console() {
+    let path = root().join("hil/tests/mmu_user/mmu_user.elf");
+    let Ok(bytes) = std::fs::read(&path) else {
+        eprintln!("skipping: {} not built (make -C hil/tests/mmu_user)", path.display());
+        return;
+    };
+    let elf = Elf::parse(&bytes).unwrap();
+    let mut m = Machine::new(Dreamcast::new());
+    let (controller, _) = Controller::new();
+    m.mem().maple.ports[0] = Some(Box::new(controller));
+    m.boot_dcload(&elf);
+    m.fast = Some(Box::new(accucast_core::sh4::fast::FastCore::new()));
+    let stop = m.run(2_000_000_000);
+    assert_eq!(stop, Stop::Exit, "mmu_user did not exit; pc {:08x}", m.cpu.pc);
+    let out = String::from_utf8_lossy(&m.dcload.console).into_owned();
+    // name -> (warm cycles, code, tea)
+    let parse = |s: &str| {
+        let mut d = std::collections::BTreeMap::new();
+        for l in s.lines().filter(|l| l.starts_with("U ")) {
+            let (name, rest) = l[2..].split_once(" c=").unwrap();
+            let mut f = rest.split(' ');
+            let c: Vec<u64> = f.next().unwrap().split(',').map(|x| x.parse().unwrap()).collect();
+            let code = f.next().unwrap().trim_start_matches("code=").to_string();
+            let tea = f.next().unwrap().trim_start_matches("tea=").to_string();
+            d.insert(name.to_string(), (c[1].min(c[2]), code, tea));
+        }
+        d
+    };
+    let here = parse(&out);
+    let state = |s: &str| s.lines().filter(|l| l.starts_with("S ")).map(str::to_string).collect::<Vec<_>>();
+    let mut bad = Vec::new();
+    for n in ["", "_2", "_3", "_4"] {
+        let text = hw(&format!("mmu_user{n}.txt"));
+        assert_eq!(state(&out), state(&text), "mmu_user state lines against console run {n}");
+        let console = parse(&text);
+        assert_eq!(here.len(), console.len(), "mmu_user lines");
+        for (name, (c, code, tea)) in &console {
+            let (h, hcode, htea) = &here[name];
+            // TRAPA leaves TEA as the program before left it.
+            if hcode != code || (code != "160" && htea != tea) {
+                bad.push(format!("{name}: code {hcode} tea {htea} here, {code} {tea} on the console"));
+            }
+            let exact = name.starts_with("fetch_");
+            let d = h.abs_diff(*c);
+            if exact && d != 0 || d > 4 {
+                bad.push(format!("{name}: {h} here, {c} on the console run {n}"));
+            }
+        }
+        for (with, without) in [("trapa_itlb", "trapa"), ("trapa priv_at_itlb", "trapa priv_at")] {
+            let refill = |d: &std::collections::BTreeMap<String, (u64, String, String)>| d[with].0 as i64 - d[without].0 as i64;
+            if refill(&here) != refill(&console) {
+                bad.push(format!("{with}: the refill adds {} here, {} on the console", refill(&here), refill(&console)));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "mmu_user against the console:\n{}", bad.join("\n"));
+}

@@ -128,6 +128,10 @@ pub const ITLB_REFILL: u64 = 7;
 /// A data access refused by the UTLB's protection or dirty bit raises its exception this
 /// much later than an address error (`hil/tests/mmu_detail`).
 pub const TLB_REFUSED: u64 = 4;
+/// A fetch refused by the ITLB's protection (user mode, a privileged page) raises its
+/// exception this much later than the model's other fetch faults would
+/// (`hil/tests/mmu_user` `fetch_kernel`).
+pub const FETCH_REFUSED: u64 = 3;
 /// An access to a TLB or cache array (`itlb_timing` `ld`/`st` lines): it starts no sooner
 /// than this many cycles after the one before it, and the pipeline waits until this
 /// many cycles after it started.
@@ -903,6 +907,11 @@ impl Bsc {
     /// A data access the UTLB refused: the exception comes [`TLB_REFUSED`] cycles later.
     pub fn tlb_refused(&mut self) {
         self.held(Side::Operand, TLB_REFUSED);
+    }
+
+    /// A fetch the ITLB refused: the exception comes [`FETCH_REFUSED`] cycles later.
+    pub fn fetch_refused(&mut self) {
+        self.held(Side::Instruction, FETCH_REFUSED);
     }
 
     /// An ITLB miss the UTLB answered: the fetch waits for the entry to be copied. When

@@ -365,7 +365,17 @@ Three buses, by address (`q_ld_*`, `q_st_*`):
 - **A data access the UTLB refuses** (a write to a read-only page: 0x0C0; a first write
   to a page whose dirty bit is clear: 0x080) raises its exception 4 cycles later than an
   address error does (`mmu_detail` `X` lines: 95 against 91 for the same handler; the
-  address error itself, 64, as modelled). Refused fetches (user mode) are not measured.
+  address error itself, 64, as modelled). A fetch the ITLB refuses (user mode, a page
+  for privileged mode only: 0x0A0) raises its exception 3 cycles later than the model's
+  other fetch faults, as late as a user jump into P1's address error; when the ITLB had
+  to be filled first, the refill's 7 come before it (`hil/tests/mmu_user`: 96 and 103).
+- **An RTE made with SR.BL already clear** (dropping to user mode, or any RTE outside a
+  handler) is not followed by the two cycles a TRAPA or faulting access waits out after
+  a handler's RTE (`e_*`): on the console a TRAPA straight after one is 96 in user and
+  privileged mode, translation on or off, where the emulator has 99, and a load straight
+  after it is 2 cheaper there. The likely rule: the wait is the BL bit clearing. Not
+  modelled yet (the block cores keep a block's schedule by its address and FPSCR mode,
+  not SR.BL); `mmu_user`'s test allows these lines 4 cycles.
 - **LDTLB** takes 3 cycles with nothing beside it (`ldtlb; add` loops: 3 + 1 + the loop).
 - **MMU registers** cost 2 cycles more than a cache hit, as the cache controller's, and
   a write to PTEH 3.

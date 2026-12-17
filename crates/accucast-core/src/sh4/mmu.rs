@@ -242,15 +242,16 @@ impl Mmu {
         self.find(&self.utlb, a, md).ok().flatten().map(|i| Self::page(&self.utlb[i]))
     }
 
-    /// A fetch from `a`: the page, and whether the ITLB missed and was filled from the
-    /// UTLB; or the exception. An ITLB miss the UTLB answers fills the ITLB entry LRUI
-    /// names.
-    pub fn fetch(&mut self, a: u32, md: bool) -> Result<(Page, bool), Fault> {
-        let mut refilled = false;
+    /// A fetch from `a`: the page, or the exception. An ITLB miss the UTLB answers fills
+    /// the ITLB entry LRUI names, and sets `refilled`, whether or not the entry then
+    /// allows the fetch (the console pays for the refill before a protection violation:
+    /// `hil/tests/mmu_user` `fetch_kernel_itlb`).
+    pub fn fetch(&mut self, a: u32, md: bool, refilled: &mut bool) -> Result<Page, Fault> {
+        *refilled = false;
         let i = match self.find(&self.itlb, a, md)? {
             Some(i) => i,
             None => {
-                refilled = true;
+                *refilled = true;
                 let u = self.find(&self.utlb, a, md)?.ok_or(Fault::Miss)?;
                 let lrui = self.mmucr >> mmucr::LRUI_SHIFT;
                 let i = if lrui & 0b111000 == 0b111000 {
@@ -278,7 +279,7 @@ impl Mmu {
         let (clear, set) = [(0b111000, 0), (0b000110, 0b100000), (0b000001, 0b010100), (0, 0b001011)][i];
         let lrui = (self.mmucr >> mmucr::LRUI_SHIFT) & !clear | set;
         self.mmucr = self.mmucr & !(63 << mmucr::LRUI_SHIFT) | lrui << mmucr::LRUI_SHIFT;
-        Ok((Self::page(&e), refilled))
+        Ok(Self::page(&e))
     }
 
     /// The page a fetch from `a` reads, with nothing changed.
@@ -507,20 +508,27 @@ mod tests {
         let lrui = |m: &Mmu| m.mmucr >> 26;
         // LRUI 0 has entry 3 the oldest, then 2, 1 and 0; then 3 again.
         for (k, entry) in [(0u32, 3usize), (1, 2), (2, 1), (3, 0), (4, 3)] {
-            let got = m.fetch(k << 12 | 0x10, true).map(|(p, refilled)| (p.phys(k << 12 | 0x10), refilled));
-            assert_eq!(got, Ok((0x0C00_0010 | k << 12, true)), "page {k}");
+            let mut refilled = false;
+            let got = m.fetch(k << 12 | 0x10, true, &mut refilled).map(|p| p.phys(k << 12 | 0x10));
+            assert_eq!((got, refilled), (Ok(0x0C00_0010 | k << 12), true), "page {k}");
             assert_eq!(m.itlb[entry].vpn, k << 12, "page {k} in entry {entry}, LRUI {:06b}", lrui(&m));
         }
         // A hit changes no entry, and is not a refill.
         let before = m.itlb;
-        assert_eq!(m.fetch(0x2000, true).map(|(_, refilled)| refilled), Ok(false));
+        let mut refilled = true;
+        assert!(m.fetch(0x2000, true, &mut refilled).is_ok());
+        assert!(!refilled);
         assert_eq!(m.itlb, before);
         assert_eq!(m.fetch_page(0x2000, true).map(|p| p.base), Some(0x0C00_2000));
         assert_eq!(m.fetch_page(0x0000, true), None);
         // User mode needs the upper protection bit; nothing mapped is a miss.
-        assert_eq!(m.fetch(0x5000, false), Err(Fault::Protection));
-        assert!(m.fetch(0x4000, false).is_ok());
-        assert_eq!(m.fetch(0x9000, true), Err(Fault::Miss));
+        // A refill that the entry's protection then refuses is still a refill.
+        assert_eq!(m.fetch(0x5000, false, &mut refilled), Err(Fault::Protection));
+        assert!(refilled);
+        assert_eq!(m.fetch(0x5000, false, &mut refilled), Err(Fault::Protection));
+        assert!(!refilled);
+        assert!(m.fetch(0x4000, false, &mut refilled).is_ok());
+        assert_eq!(m.fetch(0x9000, true, &mut refilled), Err(Fault::Miss));
         assert_eq!(m.read_array(0xF300_0000 | 3 << 8) & 0x25, 0);
         m.fault_at(0x1234_5678);
         assert_eq!(m.pteh, 0x1234_5400);
