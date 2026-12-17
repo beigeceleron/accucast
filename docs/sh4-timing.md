@@ -398,6 +398,13 @@ Three buses, by address (`q_ld_*`, `q_st_*`):
     free (15 for both); 12 to 20 apart, 30 to 27; from 22 apart, 24 to 27.
   - In loops `acc; x1; x2; dt; bf`: 28 cycles a turn when the loop is five cycles or
     more, 14 when it is four (x2 pairs with DT), 9 for a load used two instructions on.
+  - **It goes by where the access sits in its 32-bit word of code** (`hil/tests/
+    array_align`, `hil/hw/array_align.txt`: the same code at every 2-byte offset of a
+    line). In the word's second half, an access in straight code costs 3 cycles (6 for
+    two, 4 or 12 apart) whatever follows; in its first half, 17 to 30 as above. Loops
+    turn it round: a four-cycle loop is 10 a turn with the access first in its word, 23
+    second; a load used two on, 3 and 22. So the access most likely holds the 32-bit
+    instruction fetch, and what that costs depends on what the fetch still needs.
   No rule found fits the loops and the straight code together; the model is the
   28-apart one above, which holds wherever there are 14 instructions between accesses
   and in loops of five cycles or more (what cache-flush and TLB set-up loops are).
