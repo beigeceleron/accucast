@@ -34,6 +34,10 @@ const UNMODELLED: &[(&str, &str)] = &[
     ("mode six d=740", "where the display's bursts fall"),
     ("mode six d=780", "where the display's bursts fall"),
     ("in quad d=820", "where the display's bursts fall"),
+    // The same, since a cold branch target's fill after a stall starts later
+    // (`TARGET_LATE`, 2026-12-17): one repeat of each now meets a burst.
+    ("mode six d=800", "where the display's bursts fall"),
+    ("rect quad d=780", "where the display's bursts fall"),
 ];
 
 /// (case, d) -> the registrations of each repeat but the first.

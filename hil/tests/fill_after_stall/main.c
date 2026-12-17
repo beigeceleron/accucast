@@ -9,6 +9,9 @@
  * K ADDs, no wait left); ld_far (MOV.L @R6,R3; 3 ADDs; ADD R3,R1: no wait); mul (MUL.L;
  * STS MACL,R3; ADD R3,R1); mulk (MUL.L; STS MACL,R3); ld2 (two loads, the second used).
  * tst (MOV.L @R6,R3; TST R3,R3: T from the load; then BT/BF on it as real code does).
+ * jmp: MOV.L @(4,R6),R3 then JMP @R3 (the branch itself waits for its register; named
+ * bt in the lines); jmp_far: three ADDs between, no wait; cmp: MOV.L @R6,R3; CMP/EQ
+ * R3,R3 (waits), then the branch on T.
  * branch: bt (taken), bra (delayed, NOP slot), bts (BT/S, NOP slot).
  */
 #include <kos.h>
@@ -34,10 +37,11 @@ static uint32_t __attribute__((noinline)) timed(kern_t k, uint32_t a, uint32_t n
 enum {
     ADD1 = 0x7201, NOP = 0x0009, RTS = 0x000B, SETT = 0x0018, LD_R6_R3 = 0x6362, LD_R6_R2 = 0x6262,
     USE_R3 = 0x313C, MUL = 0x0227, STS_MACL = 0x031A, TST_R3 = 0x2338,
+    LD4_R6_R3 = 0x5361, JMP_R3 = 0x432B, CMPEQ_R3 = 0x3330,
 };
 static uint16_t *gp;
 static void put(uint16_t w) { *gp++ = w; }
-static const char *const SEQ[] = {"none", "ldu", "ldu_n1", "ldu_n2", "ldu_n4", "ld_far", "mul", "mulk", "ld2", "tst"};
+static const char *const SEQ[] = {"none", "ldu", "ldu_n1", "ldu_n2", "ldu_n4", "ld_far", "mul", "mulk", "ld2", "tst", "jmp", "jmp_far", "cmp"};
 static const char *const BR[] = {"bt", "bra", "bts"};
 static kern_t build(int seq, int br) {
     for(uint16_t *q = (uint16_t *)GEN; q < (uint16_t *)(GEN + 96); q++) *q = NOP;
@@ -52,10 +56,14 @@ static kern_t build(int seq, int br) {
     case 7: put(MUL); put(STS_MACL); break;
     case 8: put(LD_R6_R2); put(LD_R6_R3); put(USE_R3); break;
     case 9: put(LD_R6_R3); put(TST_R3); break; /* the word is nonzero: T = 0, so BF is taken */
+    case 10: put(LD4_R6_R3); break;                               /* JMP @R3 waits for the load */
+    case 11: put(LD4_R6_R3); put(ADD1); put(ADD1); put(ADD1); break; /* JMP @R3, no wait left */
+    case 12: put(LD_R6_R3); put(CMPEQ_R3); break;                 /* CMP/EQ waits, T = 1, BT */
     }
     uint32_t at = (uint32_t)gp;
     uint16_t disp = (uint16_t)((b - (at + 4)) / 2);
-    if(br == 0) put((seq == 9 ? 0x8B00 : 0x8900) | (disp & 0xFF));
+    if(seq == 10 || seq == 11) { put(JMP_R3); put(NOP); }
+    else if(br == 0) put((seq == 9 ? 0x8B00 : 0x8900) | (disp & 0xFF));
     else if(br == 1) { put(0xA000 | (disp & 0xFFF)); put(NOP); }
     else { put((seq == 9 ? 0x8F00 : 0x8D00) | (disp & 0xFF)); put(NOP); }
     gp = (uint16_t *)b;
@@ -73,8 +81,9 @@ int main(void) {
     *(volatile uint32_t *)(DATA + 64) = 0x12345678;
     (void)*(volatile uint32_t *)(DATA + 64);
     printf("T at fill\n");
-    for(int seq = 0; seq < 10; seq++)
-        for(int br = 0; br < 3; br++) {
+    for(int seq = 0; seq < 13; seq++)
+        for(int br = 0; br < ((seq == 10 || seq == 11) ? 1 : 3); br++) {
+            *(volatile uint32_t *)(DATA + 68) = GEN + 64;
             kern_t f = build(seq, br);
             uint32_t c[3], w[3];
             for(int r = 0; r < 3; r++) {

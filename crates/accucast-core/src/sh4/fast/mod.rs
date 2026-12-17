@@ -1408,7 +1408,7 @@ impl FastCore {
         let si = memo.si as usize;
         let base = self.cyc;
         if let Some(d) = due {
-            self.fetch_from = ((base + d as u64 + self.held).saturating_sub(1), pc & !3);
+            self.fetch_from = ((base + d as u64 + self.held).saturating_sub(1) + self.target_late(entry), pc & !3);
         }
         if let Some(data) = filled {
             // An instruction-cache miss holds everything: the instruction issues where its
@@ -1517,7 +1517,7 @@ impl FastCore {
         let due = issued + memo.4 as u64;
         // Where the fetch last started afresh: at the branch, if it is a target.
         let from = match self.carries.due[self.carry as usize] {
-            Some(d) => ((self.cyc + d as u64 + self.held).saturating_sub(1), pc & !3),
+            Some(d) => ((self.cyc + d as u64 + self.held).saturating_sub(1) + self.target_late(self.carry), pc & !3),
             None => self.fetch_from,
         };
         let words = (at.wrapping_sub(from.1) / 4) as u64;
@@ -1539,6 +1539,12 @@ impl FastCore {
         debug_assert_eq!(self.blocks[found.0].ops.len(), 2);
         self.stats.slot_fills += 1;
         Ok((found, data))
+    }
+
+    /// How much later than a cycle before it is due the fetch of the target state `carry`
+    /// has pending starts ([`super::timing::TARGET_LATE`]).
+    pub(super) fn target_late(&self, carry: u32) -> u64 {
+        if self.carries.all[carry as usize].target_late() { super::timing::TARGET_LATE } else { 0 }
     }
 
     /// A branch's target due while a line is going into the instruction cache is looked up
@@ -1621,7 +1627,7 @@ impl FastCore {
             // A branch's target is fetched the cycle before it can issue.
             Some(d) => {
                 let due = self.cyc + d as u64 + self.held;
-                (due.saturating_sub(1), due, true)
+                (due.saturating_sub(1) + self.target_late(self.carry), due, true)
             }
             // As early as the word could be reached from where the fetch started, and as
             // there was room: when the instruction five before this issued.
@@ -1926,9 +1932,10 @@ impl FastCore {
         // ([`Checks::of`]), and when the schedule's entry state has a target due.
         let lines: Vec<usize> = self.blocks[bi].lines.iter().map(|l| 2 * bus.ic_slot(l.0)).collect();
         let due = self.carries.due[self.scheds[si].entry as usize];
+        let late = self.target_late(self.scheds[si].entry) as u8;
         let code = self.code.as_mut()?;
         (code.events, code.hits) = (self.counting, self.hits);
-        let f = jit::compile::<P>(code, &self.blocks[bi], &self.scheds[si], si, &lines, due, ahead, jit::helper::<P> as *const () as usize, &mut self.sites)?;
+        let f = jit::compile::<P>(code, &self.blocks[bi], &self.scheds[si], si, &lines, due, late, ahead, jit::helper::<P> as *const () as usize, &mut self.sites)?;
         self.stats.uncompiled[2] -= 1;
         self.scheds[si].code = Some(f);
         for m in &mut self.blocks[bi].memo {
@@ -2037,7 +2044,8 @@ impl FastCore {
             && let Some(from) = self.scheds[from as usize].code
         {
             self.low_links |= self.blocks[bi].low;
-            if jit::link_wait::<P>(self.code.as_mut().expect("code"), &from, later, wait, &f, memo.last, self.blocks[bi].pc) {
+            let late = self.target_late(left) as u8;
+            if jit::link_wait::<P>(self.code.as_mut().expect("code"), &from, later, late, wait, &f, memo.last, self.blocks[bi].pc) {
                 self.stats.wait_links += 1;
             }
             self.stats.code_used = self.code.as_ref().map_or(0, |c| c.used() as u64);

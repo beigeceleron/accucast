@@ -514,3 +514,48 @@ fn user_mode_tlb_protection_is_timed_as_on_the_console() {
     }
     assert!(bad.is_empty(), "mmu_user against the console:\n{}", bad.join("\n"));
 }
+
+/// `hil/tests/fill_after_stall`: a branch to a line not in the instruction cache, against
+/// what comes right before the branch. When the branch issues beside an instruction that
+/// waited for an operand (a load's use, `STS MACL`'s use, `TST` of a loaded value before
+/// a delayed branch), the target's fetch starts `TARGET_LATE` cycles later
+/// (`sh4::timing`); otherwise as before. Each line within a cycle of the range of four
+/// console runs (the emulator's fills come a cycle early in about half the cases, with
+/// or without the wait); on the interpreter and on the fast core.
+#[test]
+fn a_cold_target_after_a_wait_is_filled_as_on_the_console() {
+    let path = root().join("hil/tests/fill_after_stall/fill_after_stall.elf");
+    let Ok(bytes) = std::fs::read(&path) else {
+        eprintln!("skipping: {} not built (make -C hil/tests/fill_after_stall)", path.display());
+        return;
+    };
+    let elf = Elf::parse(&bytes).unwrap();
+    let runs: Vec<_> = ["", "_2", "_3", "_4"].iter().map(|n| kernel_cycles(&hw(&format!("fill_after_stall{n}.txt")), "C")).collect();
+    let warm: Vec<_> = ["", "_2", "_3", "_4"].iter().map(|n| kernel_cycles(&hw(&format!("fill_after_stall{n}.txt")), "W")).collect();
+    for fast in [false, true] {
+        let mut m = Machine::new(Dreamcast::new());
+        let (controller, _) = Controller::new();
+        m.mem().maple.ports[0] = Some(Box::new(controller));
+        m.boot_dcload(&elf);
+        if fast {
+            m.fast = Some(Box::new(accucast_core::sh4::fast::FastCore::new()));
+        }
+        let stop = m.run(2_000_000_000);
+        assert_eq!(stop, Stop::Exit, "fill_after_stall did not exit; pc {:08x}", m.cpu.pc);
+        let out = String::from_utf8_lossy(&m.dcload.console).into_owned();
+        let mut bad = Vec::new();
+        for (prefix, console) in [("C", &runs), ("W", &warm)] {
+            let here = kernel_cycles(&out, prefix);
+            assert!(console.iter().all(|r| r.len() == here.len() && !here.is_empty()), "fill_after_stall {prefix} lines");
+            for (k, h) in &here {
+                let e = *h.iter().min().unwrap();
+                let all = console.iter().flat_map(|r| r[k].iter().copied());
+                let (lo, hi) = all.fold((u64::MAX, 0), |(lo, hi), x| (lo.min(x), hi.max(x)));
+                if e + 1 < lo || e > hi + 1 {
+                    bad.push(format!("{}: {e} here, console {lo}-{hi}", k.0));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "fill_after_stall ({}):\n{}", if fast { "fast core" } else { "interpreter" }, bad.join("\n"));
+    }
+}

@@ -963,6 +963,11 @@ pub struct Pipeline {
     /// twice, two cycles apart (`e_trapa_ld4` and its kin): `replay` until one has.
     exc_ready: u64,
     replay: bool,
+    /// The instruction that opened the last issue cycle waited for an operand, and the
+    /// pending redirect is a branch's that issued beside it: its target's fetch starts
+    /// [`TARGET_LATE`] cycles later (`hil/tests/fill_after_stall`).
+    waited: bool,
+    target_late: bool,
     /// The address being fetched.
     fetching: u32,
     /// When the instruction-cache fill last made has its whole line in.
@@ -1025,6 +1030,8 @@ impl Pipeline {
             static_held: 0,
             exc_ready: 0,
             replay: false,
+            waited: false,
+            target_late: false,
             fetching: 0,
             ifill_end: 0,
             mem_at: 0,
@@ -1057,7 +1064,7 @@ impl Pipeline {
     /// An empty pipeline whose next issue is in cycle `first`.
     fn clear(&mut self, first: u64) {
         (self.cyc, self.next, self.open, self.counted) = (first - 1, first, None, true);
-        (self.redirect, self.slot, self.second) = (None, false, false);
+        (self.redirect, self.slot, self.second, self.target_late) = (None, false, false, false);
         let live = std::mem::take(&mut self.live);
         for (table, m) in [&mut self.ready, &mut self.filed, &mut self.store, &mut self.write].into_iter().zip(live) {
             for r in Self::bits(m) {
@@ -1153,7 +1160,7 @@ impl Pipeline {
 
     /// Exception entry: the handler's first instruction issues in cycle `first`.
     fn enter(&mut self, first: u64) {
-        (self.redirect, self.slot) = (None, false);
+        (self.redirect, self.slot, self.target_late) = (None, false, false);
         self.cyc = first - 1;
         self.next = first;
         self.open = None;
@@ -1243,6 +1250,8 @@ impl Pipeline {
         };
         if target.is_some() {
             self.open = None;
+            // Its fetch, late or not, has been made.
+            self.target_late = false;
         }
         let (need, why) = if real { self.need(sh) } else { (0, Wait::Reg) };
         self.second = self.joins(sh, need);
@@ -1267,6 +1276,7 @@ impl Pipeline {
         self.events[if why == Wait::Reg { mode::WAIT_REG } else { mode::WAIT_FPU }] += c - from;
         self.cyc = c;
         self.next = c + sh.slots as u64;
+        self.waited = c > from;
         // A target at an address 2 modulo 4 issues alone.
         let alone = target.is_some() && at & 2 != 0;
         self.open = (sh.slots == 1 && sh.group != Group::CO && !alone).then_some((sh.group, at));
@@ -1422,6 +1432,10 @@ pub struct Carry {
     /// Whether an access before then is still to be made twice (no access since the RTE).
     /// A TRAPA or faulting access waits for `exc` either way ([`Timer::exception`]).
     replay: bool,
+    /// The last issue cycle's first instruction waited for an operand; the pending
+    /// branch target's fetch starts [`TARGET_LATE`] cycles late.
+    waited: bool,
+    target_late: bool,
 }
 
 impl Carry {
@@ -1451,10 +1465,23 @@ impl Carry {
 
     /// The same state with the target's fetch due later (the instruction cache was busy
     /// with a fill: [`Timer::fetch`]), `due` cycles after the last issue.
+    /// Whether the pending target's fetch starts [`TARGET_LATE`] cycles after
+    /// [`Carry::target_due`]'s cycle before.
+    pub fn target_late(&self) -> bool {
+        self.target_late
+    }
+
     pub fn with_target_due(&self, due: u8) -> Carry {
         Carry { redirect: Some(due), ..self.clone() }
     }
 }
+
+/// A taken branch that issues as the second of a pair whose first waited for an operand
+/// (a load's use, `STS MACL`'s, `TST` of a loaded value): its target's fetch starts this
+/// many cycles later than a branch's otherwise does. Measured with the target not in
+/// the instruction cache (`hil/tests/fill_after_stall`: `MOV.L; ADD R3,R1; BT` 36 cycles
+/// against 32 with no wait; the warm path only the wait's one more).
+pub const TARGET_LATE: u64 = 3;
 
 /// The cycle a pipeline restored from a [`Carry`] last issued in.
 pub const CARRY_BASE: u64 = 1 << 20;
@@ -1513,6 +1540,8 @@ impl Pipeline {
         k.mem_second = self.mem_second && recent;
         k.exc = (self.exc_ready > c).then(|| rel(self.exc_ready));
         k.replay = self.replay && self.exc_ready > c;
+        k.waited = self.waited && self.open.is_some();
+        k.target_late = self.target_late && self.redirect.is_some();
     }
 
     /// Put the pipeline in state `k`, its last issue in cycle [`Pipeline::cycle`]'s
@@ -1552,6 +1581,8 @@ impl Pipeline {
         self.mem_second = k.mem_second;
         self.replay = k.replay;
         self.exc_ready = c + k.exc.unwrap_or(0) as u64;
+        self.waited = k.waited;
+        self.target_late = k.target_late;
         self.static_held = 0;
     }
 
@@ -1664,6 +1695,7 @@ impl Pipeline {
         }
         self.redirect = Some(self.cyc + self.last.redirect as u64);
         self.slot = delayed;
+        self.target_late = self.second && self.waited;
     }
 
     /// The instruction after a BT or BF that skipped it ([`Timer::annul`]).
@@ -1736,8 +1768,9 @@ impl Timer for Pipeline {
                     due = self.ifill_end + 4;
                     self.redirect = Some(due - self.held);
                 }
-                self.fetch_from = (due.saturating_sub(1), at & !3);
-                (due.saturating_sub(1), due, true)
+                let began = due.saturating_sub(1) + if std::mem::take(&mut self.target_late) { TARGET_LATE } else { 0 };
+                self.fetch_from = (began, at & !3);
+                (began, due, true)
             }
             _ => {
                 let due = if self.open.is_some() { self.cyc } else { self.next } + self.held;
@@ -1837,6 +1870,7 @@ impl Timer for Pipeline {
         }
         self.redirect = Some(self.cyc + self.last.redirect as u64);
         self.slot = delayed;
+        self.target_late = self.second && self.waited;
     }
 
     fn ahead<B: Bus>(&mut self, bus: &mut B, at: u32, delayed: bool) {

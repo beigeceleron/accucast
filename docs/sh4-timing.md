@@ -309,15 +309,19 @@ between a load and the store waiting for the load's data). A taken branch throws
 what was read ahead and reads its target, even when that is the very word thrown away
 (32.26 a `BRA`).
 
-**A cold branch target after a stall** (`hil/tests/fill_after_stall`,
-`hil/hw/fill_after_stall.txt`, 2026-12-17; not modelled yet). When the instruction right
-before a branch waits for an operand (a load's use, MULL's STS MACL's use, TST of a
-loaded value before BRA), the target's fill is about 3 cycles later than the emulator
-has it: `MOV.L; ADD R3,R1; BT` to a line not in the cache is 36 cycles against 32 with
-no stall (warm, 14 against 13); the emulator has 33 for both, its fill not moved by the
-wait. One instruction between the wait and the branch, or no wait, and the two agree
-within a cycle. BT, BRA and BT/S alike. With a load at the target as well
-(`hil/tests/fetch_early` `C` lines) it is 6 to 8.
+**A cold branch target after a wait** (`hil/tests/fill_after_stall`, four console runs
+in `hil/hw/fill_after_stall*.txt`, 2026-12-17). When a taken branch issues as the second
+of a pair whose first instruction waited for an operand (a load's use, MUL.L's `STS
+MACL`'s use, two loads and the second's use, `CMP/EQ` or `TST` of a loaded value before
+BRA), its target's fetch starts 3 cycles later (`TARGET_LATE` in `timing.rs`): `MOV.L;
+ADD R3,R1; BT` to a line not in the instruction cache is 36 cycles against 32 with no
+wait, though the warm path is only the wait's one cycle longer. Not when the branch
+issues alone: after `STS MACL` (which waited) the BT is 38 = 37 + the wait's 1, and a
+branch that waits itself (`JMP @R3` straight after loading R3; `BT` waiting for `CMP/EQ`'s
+T) is not late either. BT, BRA and BT/S alike. Fills start on the bus's two-cycle steps,
+so 2 to 4 fit the probe alike; 3 is the console's own difference. With a load at the
+target too (`hil/tests/fetch_early` `C` lines) the console is 2 to 4 cycles later still:
+not modelled.
 
 ## More dependencies (rounds 6 to 9)
 

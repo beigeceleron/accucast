@@ -345,7 +345,7 @@ pub(super) fn fill_direct<P: PhysMem>(ctx: *mut Ctx<P>, si_entry: u64, stub: usi
     let (began, when, target) = match due {
         Some(d) => {
             let when = now + d as u64;
-            (when.saturating_sub(1), when, true)
+            (when.saturating_sub(1) + core.target_late(entry), when, true)
         }
         None => {
             let when = now + core.carries.all[entry as usize].fetch_due() as u64;
@@ -375,7 +375,7 @@ pub(super) fn fill_direct<P: PhysMem>(ctx: *mut Ctx<P>, si_entry: u64, stub: usi
         return 0;
     }
     if let Some(d) = due {
-        core.fetch_from = ((now + d as u64).saturating_sub(1), pc & !3);
+        core.fetch_from = ((now + d as u64).saturating_sub(1) + core.target_late(entry), pc & !3);
     }
     if let Some(wait) = waited {
         // The wait counted as the cache's, not the branch's (as `target_wait`).
