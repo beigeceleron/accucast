@@ -32,10 +32,10 @@ const UNMODELLED: &[(&str, &str)] = &[
     // changes (here strips' tile entries by their SDRAM rows, 2026-12-14), and these
     // then meet a burst the console's do not: 30-60 cycles quick.
     ("mode six d=740", "where the display's bursts fall"),
-    ("mode six d=780", "where the display's bursts fall"),
-    // The same, as the CPU's pace moved (a cold branch target's fill after a wait starts
-    // later, `TARGET_LATE`; the fetch runs on into the next line from a branch in a
-    // line's third-to-last word, 2026-12-17): one repeat of each now meets a burst.
+    // The same, as the CPU's pace moved (cold branch targets, the fetch running on into
+    // the next line, a target in the cache looked up again after a fill, 2026-12-17):
+    // one repeat of each now meets a burst.
+    ("in quad d=820", "where the display's bursts fall"),
     ("rect quad d=780", "where the display's bursts fall"),
     ("rect quad d=840", "where the display's bursts fall"),
 ];

@@ -292,7 +292,12 @@ base. All 19 repeat to the cycle.
   across rows and 24 within one (`j_chain`), and a target that is in the cache waits
   the same (`j_far2`). NOPs ahead of the jump run under the fill (each takes half a
   cycle off the cost), and a jump late enough to find the fill just over gets its own
-  two cycles sooner (`j_pre6`).
+  two cycles sooner (`j_pre6`). A target that is in the cache, due that same cycle
+  (three after the fill is all in), waits for the fill as one due sooner does
+  (`hil/tests/fetch_early`, 2026-12-17: an RTS from a body that was cold, a cycle later
+  with the body's target in a word's second half, returns later on the console, where the
+  emulator had it sooner; a lookup two cycles later fits as well; `target_due` in
+  `timing.rs`).
 - The next line in sequence starts its fill two cycles after the one before is in:
   22 cycles a line through cold code at two instructions a cycle.
 - **The fetch runs two words past a taken branch's own before the branch turns it.** If

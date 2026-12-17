@@ -1376,7 +1376,7 @@ impl FastCore {
         if !self.fast_valid {
             self.sync_from(pipe);
         }
-        if !self.target_wait(pipe) {
+        if !self.target_wait(pipe, filled.is_none()) {
             return Ran::Ref(4);
         }
         // A chain into this block that was left because the target has to wait for a fill
@@ -1501,7 +1501,7 @@ impl FastCore {
         if !self.fast_valid {
             self.sync_from(pipe);
         }
-        if !self.target_wait(pipe) {
+        if !self.target_wait(pipe, true) {
             return Err(4);
         }
         // The branch's issue from the state it is entered in, and when its slot is due
@@ -1556,16 +1556,16 @@ impl FastCore {
     /// becomes the one with the target due then, and the wait is counted as one for the
     /// cache, not for the branch. False if that state cannot be written (the wait is too
     /// long for it): the interpreter's.
-    fn target_wait(&mut self, pipe: &mut Pipeline) -> bool {
+    fn target_wait(&mut self, pipe: &mut Pipeline, hit: bool) -> bool {
         if !self.fast_valid {
             self.sync_from(pipe);
         }
         let Some(d) = self.carries.due[self.carry as usize] else { return true };
         let due = self.cyc + d as u64 + self.held;
-        if due >= self.ifill_end + 3 {
+        let wait = super::timing::target_due(due, self.ifill_end, hit) - due;
+        if wait == 0 {
             return true;
         }
-        let wait = self.ifill_end + 4 - due;
         let Ok(later) = u8::try_from(d as u64 + wait) else { return false };
         self.last_wait = Some((later, wait as u8));
         // The state with the target due later: the same for the same state and wait, so
@@ -1643,7 +1643,7 @@ impl FastCore {
         if !self.fast_valid {
             self.sync_from(pipe);
         }
-        if !self.target_wait(pipe) {
+        if !self.target_wait(pipe, false) {
             return Err(4);
         }
         let (began, due, target) = match self.carries.due[self.carry as usize] {

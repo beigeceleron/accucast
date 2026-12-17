@@ -309,10 +309,11 @@ pub(super) fn fill_direct<P: PhysMem>(ctx: *mut Ctx<P>, si_entry: u64, stub: usi
     // [`FastCore::target_wait`] has it: the block is then entered in the state with the
     // target due later, whose code (if it has any) the chain goes on in.
     let (mut first, mut last, mut body, mut waited) = (first, last, body, None);
+    // (The block's first line is not in the cache: a target that misses.)
     if let Some(d) = due
-        && now + (d as u64) < core.ifill_end + 3
+        && super::super::timing::target_due(now + d as u64, core.ifill_end, false) > now + d as u64
     {
-        let wait = core.ifill_end + 4 - (now + d as u64);
+        let wait = super::super::timing::target_due(now + d as u64, core.ifill_end, false) - (now + d as u64);
         let Ok(later) = u8::try_from(d as u64 + wait) else { return 0 };
         let slot = (entry as usize * 31 + later as usize) % super::WAITED;
         let m = core.waited[slot];

@@ -110,6 +110,11 @@ pub trait Bus {
     fn fetch_ahead(&mut self, _a: u32) -> Option<u64> {
         None
     }
+    /// Timing: whether a fetch from `a` finds its line in the instruction cache (or
+    /// fills none).
+    fn fetch_hits(&mut self, _a: u32) -> bool {
+        true
+    }
     /// Timing: if that fetch had to wait for the bus, the cycle its data was in, and
     /// whether the code is fetched with no cache.
     fn take_fetched(&mut self) -> Option<(u64, bool)> {

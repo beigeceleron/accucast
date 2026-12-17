@@ -1483,6 +1483,11 @@ impl<M: PhysMem> Bus for CacheBus<M> {
         self.bsc.perf.hold_oc += n as u64;
     }
 
+    fn fetch_hits(&mut self, a: u32) -> bool {
+        // (A fill already made for this fetch, its wait still to take: a miss. The fast
+        // core makes one so before it hands the step to the interpreter.)
+        !self.ic_missing(a) && self.bsc.fetched.is_none()
+    }
     fn fetch_ahead(&mut self, a: u32) -> Option<u64> {
         if self.at && Mmu::area(a) && !self.x_on {
             // (A line whose page is not in the ITLB is left alone.)

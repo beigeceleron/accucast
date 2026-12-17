@@ -1494,6 +1494,18 @@ impl Carry {
 /// costs no more than with none; `hil/tests/fetch_early`: a load at the target).
 pub const TARGET_LATE: u64 = 8;
 
+/// When a branch target due at `due` is fetched, with the last line the instruction cache
+/// filled all in by `ifill_end`: while a line is being filled the cache answers for no
+/// other, and the target is looked up again when it is in, hit or miss (`j_far2`), due
+/// four cycles after. A target due the cycle before that, its line to be filled, starts
+/// its fill then (`j_pre6`), while one that is in the cache (`hit`) waits all the same
+/// (`hil/tests/fetch_early`: an RTS a cycle later after a cold body returns later, not
+/// sooner; a lookup two cycles later fits as well).
+#[inline]
+pub fn target_due(due: u64, ifill_end: u64, hit: bool) -> u64 {
+    if due < ifill_end + 3 + hit as u64 { ifill_end + 4 } else { due }
+}
+
 /// The cycle a pipeline restored from a [`Carry`] last issued in.
 pub const CARRY_BASE: u64 = 1 << 20;
 
@@ -1771,12 +1783,13 @@ impl Timer for Pipeline {
                 let mut due = self.next.max(t) + self.held;
                 // While a line is being filled the cache answers for no other: the
                 // target is looked up again when it is in, hit or miss (`j_far2`).
-                if due < self.ifill_end + 3 {
+                let later = target_due(due, self.ifill_end, bus.fetch_hits(at));
+                if later > due {
                     // Counted as a wait for the instruction cache, not for the branch.
-                    let wait = self.ifill_end + 4 - due;
+                    let wait = later - due;
                     self.events[mode::HOLD_IC] += wait;
                     self.events[mode::WAIT_BRANCH] = self.events[mode::WAIT_BRANCH].wrapping_sub(wait);
-                    due = self.ifill_end + 4;
+                    due = later;
                     self.redirect = Some(due - self.held);
                 }
                 self.data_late = if std::mem::take(&mut self.target_late) { TARGET_LATE } else { 0 };

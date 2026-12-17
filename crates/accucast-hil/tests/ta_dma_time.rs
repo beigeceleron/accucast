@@ -31,10 +31,9 @@ const UNMODELLED: &[(&str, &str)] = &[
     ("ch2_ta row k=64 n=8256 d", "one-tile-high quads' writes and the display's bursts"),
     ("ch2_ta row k=64 n=8256 l", "one-tile-high quads' writes and the display's bursts"),
     ("sq_ta row k=64 n=8256 s", "one-tile-high quads' writes and the display's bursts"),
-    // An End Of List with 20x15 tiles after a long wait: the list's end ~4% quick since
-    // the CPU's pace moved (the fetch running on into the next line from a branch in a
-    // line's third-to-last word, 2026-12-17); where it meets the display's bursts.
-    ("eol tiles=20x15 wait=20000 l", "where the display's bursts fall"),
+    // Four by CH2-DMA, the list's end: ~8% slow at some paces of the CPU's (it moves on
+    // and off the display's bursts as the CPU's timing is refined, 2026-12-17).
+    ("ch2_ta row k=4 n=576 l", "where the display's bursts fall"),
     // Four full-screen quads: the sender is done 9% early (the last line goes into the
     // FIFO when the first quad's writes are done: 1,050 cycles in the model, 1,160 on the
     // console; sixteen and sixty-four are right).

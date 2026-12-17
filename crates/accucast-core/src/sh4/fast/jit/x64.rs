@@ -2480,7 +2480,9 @@ pub(crate) fn compile<P: PhysMem>(code: &mut Code, b: &Block, s: &Sched, si: usi
         a.lea(RAX, R14, d as i32);
         a.ld(true, RCX, R12, offset_of!(Ctx<P>, core) as i32);
         a.ld(true, RDX, RCX, offset_of!(FastCore, ifill_end) as i32);
-        a.alu_r(true, 0, RDX, 3);
+        // (Its line is in the cache, or the block would not run: a target that hits,
+        // [`target_due`](super::super::super::timing::target_due).)
+        a.alu_r(true, 0, RDX, 4);
         a.rr64(0x39, RAX, RDX);
         waiting = Some(a.jcc(CC_B));
         a.alu_r(true, 5, RAX, 1);
@@ -2505,12 +2507,12 @@ pub(crate) fn compile<P: PhysMem>(code: &mut Code, b: &Block, s: &Sched, si: usi
         let c = &mut cold.a;
         cold.marks.push((c.0.len(), "cold checks".to_string()));
         if let Some(j) = waiting {
-            // The target is due before the fill is over (rdx: three cycles after its
-            // end): after the wait it is due the cycle after that, so many cycles from
-            // the clock: lea rax, [rdx + 1]; sub rax, r14. Each wait met has its own state
-            // for the block to be entered in, and so its own code: the slots.
+            // The target is due before the fill is over (rdx: four cycles after its end):
+            // after the wait it is due then, so many cycles from the clock: mov rax, rdx;
+            // sub rax, r14. Each wait met has its own state for the block to be entered in,
+            // and so its own code: the slots.
             cold.into.push((j, c.0.len()));
-            c.b(&[0x48, 0x8D, 0x42, 0x01, 0x4C, 0x29, 0xF0]);
+            c.b(&[0x48, 0x89, 0xD0, 0x4C, 0x29, 0xF0]);
             waits = c.0.len();
             // (A slot not in use, and none for the wait: as a check that failed.)
             for _ in 0..WAIT_SLOTS {

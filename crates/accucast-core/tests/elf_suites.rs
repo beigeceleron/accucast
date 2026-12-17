@@ -522,8 +522,9 @@ fn user_mode_tlb_protection_is_timed_as_on_the_console() {
 /// in (`sh4::timing`); otherwise as before. Each line within a cycle of the range of four
 /// console runs; on the interpreter and on the fast core. And `hil/tests/fetch_early`'s
 /// `C` lines (a stub right before the target's line; a load, a P4 read or MUL.L's
-/// `STS MACL` used before the BT, or not), within a cycle of its four runs too.
-/// (`fetch_early`'s off=2 with no wait is known 2 to 3 cycles quick: listed below.)
+/// `STS MACL` used before the BT, or not), in the range of its four runs: with
+/// the target in a word's second half the kernel's RTS returns a cycle later, to a line
+/// in the cache just as the body's fill is over, and waits for the fill (`target_due`).
 #[test]
 fn a_cold_target_after_a_wait_is_filled_as_on_the_console() {
     let path = root().join("hil/tests/fill_after_stall/fill_after_stall.elf");
@@ -539,7 +540,8 @@ fn a_cold_target_after_a_wait_is_filled_as_on_the_console() {
     if early_elf.is_none() {
         eprintln!("skipping fetch_early: not built (make -C hil/tests/fetch_early)");
     }
-    const EARLY_KNOWN: &[&str] = &["C none off=2", "C mul_nouse off=2"];
+    // A cycle quick: MUL.L; STS MACL with MACL not used before the BT.
+    const EARLY_KNOWN: &[&str] = &["C mul_nouse off=0", "C mul_nouse off=2"];
     for fast in [false, true] {
         let mut m = Machine::new(Dreamcast::new());
         let (controller, _) = Controller::new();
@@ -580,8 +582,10 @@ fn a_cold_target_after_a_wait_is_filled_as_on_the_console() {
         for (k, h) in &here {
             let e = *h.iter().min().unwrap();
             let (lo, hi) = early.iter().flat_map(|r| r[k].iter().copied()).fold((u64::MAX, 0), |(lo, hi), x| (lo.min(x), hi.max(x)));
-            let out = e + 1 < lo || e > hi + 1;
-            if out != EARLY_KNOWN.contains(&k.0.as_str()) {
+            // (Exactly in the console's range: its four runs agree but for one repeat.)
+            let out = e < lo || e > hi;
+            let known = EARLY_KNOWN.contains(&k.0.as_str());
+            if out != known || e + 1 < lo || e > hi + 1 {
                 bad.push(format!("{}: {e} here, console {lo}-{hi}{}", k.0, if out { "" } else { " (listed as known: now right)" }));
             }
         }
@@ -642,4 +646,56 @@ fn the_fetch_runs_on_into_the_next_line_as_on_the_console() {
         assert!(bad.is_empty(), "fill_target ({core}):\n{}", bad.join("\n"));
         assert!(close >= 372, "fill_target ({core}): {close} of {n} within a cycle");
     }
+}
+
+/// `hil/tests/timing_suite`'s jump kernels (`j_*`: a jump to a line the instruction cache
+/// must fill, from each place in a line and after so many NOPs, lines that evict each
+/// other, a target in the cache behind a fill), run alone (its filter file), against the
+/// console's capture (`hil/hw/timing_suite.txt`): each kernel's cycles within 0.5%. A
+/// target due just as a fill is over (`target_due`) is 2-3% in `j_pre6`.
+#[test]
+fn jumps_to_lines_not_in_the_cache_take_the_consoles_time() {
+    let path = root().join("hil/tests/timing_suite/timing_suite.elf");
+    let Ok(bytes) = std::fs::read(&path) else {
+        eprintln!("skipping: {} not built (hil/timing_suite.sh builds it)", path.display());
+        return;
+    };
+    // Where the program writes: `/pc` and the folder its build named (KOS takes the
+    // `/pc` off), here under a folder of the test's own.
+    let text = String::from_utf8_lossy(&bytes);
+    let end = text.find("/timing_out.txt").expect("the output path in the program");
+    let start = text[..end].rfind("/pc/").expect("the output path in the program") + 4;
+    let dir = &text[start..end];
+    let host = std::env::temp_dir().join(format!("accucast-tsj-{}", std::process::id()));
+    let out = host.join(dir);
+    std::fs::create_dir_all(&out).unwrap();
+    std::fs::write(out.join("filter.txt"), "j_\n").unwrap();
+    let elf = Elf::parse(&bytes).unwrap();
+    // (No controller, as `accucast run` has it: KOS polling one lands in the kernels.)
+    let mut m = Machine::new(Dreamcast::new());
+    m.dcload.root = Some(host.clone());
+    m.boot_dcload(&elf);
+    m.fast = Some(Box::new(accucast_core::sh4::fast::FastCore::new()));
+    let stop = m.run(20_000_000_000);
+    let got = std::fs::read_to_string(out.join("timing_out.txt")).unwrap_or_default();
+    std::fs::remove_dir_all(&host).ok();
+    assert_eq!(stop, Stop::Exit, "timing_suite did not exit; pc {:08x}", m.cpu.pc);
+    let cycles = |s: &str| -> Vec<(String, u64)> {
+        s.lines()
+            .filter(|l| l.starts_with("TSJ "))
+            .map(|l| {
+                let (k, rest) = l.split_once(" e=").unwrap();
+                (k.to_string(), rest.split(' ').next().unwrap().parse().unwrap())
+            })
+            .collect()
+    };
+    let (here, console) = (cycles(&got), cycles(&hw("timing_suite.txt")));
+    assert!(here.len() == console.len() && here.len() == 76, "{} kernels here, {} on the console", here.len(), console.len());
+    let bad: Vec<_> = here
+        .iter()
+        .zip(&console)
+        .filter(|((_, e), (_, c))| (*e as f64 / *c as f64 - 1.0).abs() > 0.005)
+        .map(|((k, e), (_, c))| format!("{k}: {e} here, {c} on the console"))
+        .collect();
+    assert!(bad.is_empty(), "jump kernels:\n{}", bad.join("\n"));
 }

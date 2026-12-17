@@ -1178,8 +1178,10 @@ pub(crate) fn compile<P: PhysMem>(code: &mut Code, b: &Block, s: &Sched, si: usi
         a.add_imm(0, CLOCK, d as u64);
         a.ld64(1, CTX, offset_of!(Ctx<P>, core));
         a.ld64(2, 1, offset_of!(FastCore, ifill_end));
+        // (Its line is in the cache, or the block would not run: a target that hits,
+        // [`target_due`](super::super::super::timing::target_due).)
         a64!(a
-            ; add x2, x2, 3
+            ; add x2, x2, 4
             ; cmp x0, x2
             ; b.lo >waiting
             ; sub x0, x0, 1
@@ -1188,14 +1190,13 @@ pub(crate) fn compile<P: PhysMem>(code: &mut Code, b: &Block, s: &Sched, si: usi
         a.mov32(3, b.pc & !3);
         a.st32(1, offset_of!(FastCore, fetch_from) + offset_of!((u64, u32), 1), 3);
         a64!(a; b >fetched);
-        // The target is due before the fill is over (x2: three cycles after its end):
-        // after the wait it is due the cycle after that, so many cycles from the clock.
-        // Each wait met has its own state for the block to be entered in, and so its own
-        // code: the slots (in the pool, in pairs).
+        // The target is due before the fill is over (x2: four cycles after its end):
+        // after the wait it is due then, so many cycles from the clock. Each wait met has
+        // its own state for the block to be entered in, and so its own code: the slots
+        // (in the pool, in pairs).
         a64!(a
             ; waiting:
-            ; add x0, x2, 1
-            ; sub x0, x0, X(CLOCK)
+            ; sub x0, x2, X(CLOCK)
         );
         for k in 0..WAIT_SLOTS {
             let (due_at, to) = (a.word(true, Value::Const(u64::MAX)), a.word(true, Value::Here(fail)));
