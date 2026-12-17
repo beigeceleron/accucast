@@ -2413,7 +2413,7 @@ pub(crate) fn worth(b: &Block) -> bool {
 /// Generate `b`'s function for schedule `s`, its helper `helper`; its ways out that can be
 /// chained are added to `sites` (their index is the link's id).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn compile<P: PhysMem>(code: &mut Code, b: &Block, s: &Sched, si: usize, lines: &[usize], due: Option<u8>, late: u8, ahead: Option<(usize, u32)>, helper: usize, sites: &mut Vec<LinkSite>) -> Option<Compiled> {
+pub(crate) fn compile<P: PhysMem>(code: &mut Code, b: &Block, s: &Sched, si: usize, lines: &[usize], due: Option<u8>, ahead: Option<(usize, u32)>, helper: usize, sites: &mut Vec<LinkSite>) -> Option<Compiled> {
     if b.br.is_some() && !branch_compiled(b) {
         return None;
     }
@@ -2483,12 +2483,7 @@ pub(crate) fn compile<P: PhysMem>(code: &mut Code, b: &Block, s: &Sched, si: usi
         a.alu_r(true, 0, RDX, 3);
         a.rr64(0x39, RAX, RDX);
         waiting = Some(a.jcc(CC_B));
-        // A cycle before it is due ([`Pipeline`]'s `fetch`), later after a branch that
-        // issued beside an instruction that waited (`TARGET_LATE`).
         a.alu_r(true, 5, RAX, 1);
-        if late != 0 {
-            a.alu_r(true, 0, RAX, late as i32);
-        }
         a.st(true, RCX, (offset_of!(FastCore, fetch_from) + offset_of!((u64, u32), 0)) as i32, RAX);
         a.mov_mi(false, RCX, (offset_of!(FastCore, fetch_from) + offset_of!((u64, u32), 1)) as i32, (b.pc & !3) as i32);
     }
@@ -2692,7 +2687,7 @@ pub(crate) fn compile<P: PhysMem>(code: &mut Code, b: &Block, s: &Sched, si: usi
 /// branch's, the fetch afresh from the target; with the checks `to`'s own entry would
 /// make that `f`'s has not made (the lines' contents are the same block's). Whether
 /// there is such a chain now.
-pub(crate) fn link_wait<P: PhysMem>(code: &mut Code, f: &Compiled, later: u8, late_by: u8, wait: u8, to: &Compiled, last: u32, pc: u32) -> bool {
+pub(crate) fn link_wait<P: PhysMem>(code: &mut Code, f: &Compiled, later: u8, wait: u8, to: &Compiled, last: u32, pc: u32) -> bool {
     if f.waits == 0 {
         return false;
     }
@@ -2714,7 +2709,7 @@ pub(crate) fn link_wait<P: PhysMem>(code: &mut Code, f: &Compiled, later: u8, la
     let late = a.jcc(CC_AE);
     a.ins(true, &[0x3B], R13, Rm::M(R12, offset_of!(Ctx<P>, hist_limit) as i32), &[]);
     let full = a.jcc(CC_AE);
-    a.lea(RAX, R14, later as i32 - 1 + late_by as i32);
+    a.lea(RAX, R14, later as i32 - 1);
     a.ld(true, RCX, R12, offset_of!(Ctx<P>, core) as i32);
     a.st(true, RCX, (offset_of!(FastCore, fetch_from) + offset_of!((u64, u32), 0)) as i32, RAX);
     a.mov_mi(false, RCX, (offset_of!(FastCore, fetch_from) + offset_of!((u64, u32), 1)) as i32, (pc & !3) as i32);

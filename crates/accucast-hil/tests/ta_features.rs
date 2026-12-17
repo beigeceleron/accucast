@@ -32,6 +32,10 @@ const NOT_MODELLED: &[&str] = &[
     // lost, the vertex before it stored twice). And what the TA stores once it takes
     // input again after the error and an End Of List sent with it in one DMA.
     "st_set", "st_clip", "err_mid_strip", "ols_mid_strip",
+    // A race: Sort-DMA stopped after 20 reads of SB_SDST ends on the console just after
+    // the reads, here (since the fetch runs on into the next line from a branch in a
+    // line's third-to-last word, 2026-12-17) just before: its end-of-DMA bit set.
+    "sd_stop_20",
 ];
 
 /// Cases whose result differs between the console's runs: the tile entries held back

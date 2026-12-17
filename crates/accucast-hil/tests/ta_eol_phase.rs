@@ -37,11 +37,6 @@ const UNMODELLED: &[(&str, &str)] = &[
     // `ta_dma_time`'s short transfers, seen through the probe's polls).
     ("hdr dma 1x1 d", "a two-line DMA's end"),
     ("hdr dma 20x15 d", "a two-line DMA's end"),
-    // A header and End Of List by CH2-DMA with 20x15 tiles: at the lines where the
-    // display's bursts fall the model's list end meets one (1307 cycles against the
-    // console's ~1160), at 8 to 10 of the 175 lines as the CPU's pace moves it (10 since
-    // a cold branch target's fill after a stall starts later, `TARGET_LATE`, 2026-12-17).
-    ("hdr dma 20x15 l", "where the display's bursts fall"),
 ];
 
 /// (case, start line, time name) -> the times of each sweep.

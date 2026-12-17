@@ -322,6 +322,23 @@ T) is not late either. BT, BRA and BT/S alike. Fills start on the bus's two-cycl
 so 2 to 4 fit the probe alike; 3 is the console's own difference. With a load at the
 target too (`hil/tests/fetch_early` `C` lines) the console is 2 to 4 cycles later still:
 not modelled.
+Only the fill starts late: the fetch runs on from the target as from any other (a line
+past the target's, filled on its own, `N` lines in `hil/tests/fill_target`, is due when it
+would be with no wait).
+
+**The fetch runs on into the next line from the third-to-last word too**
+(`hil/tests/fill_target`, four console runs in `hil/hw/fill_target*.txt`, 2026-12-17: a
+BT to each place in a line, cold, warm, and with only the next line out). From a branch
+in a line's last two words the fetch always reaches the next line (above). From the
+word before, it does when it can be there by the cycle after the branch issues
+(`AHEAD_TURN`): the fetch has reached the line by then, and there is room for the line's
+first instruction (the one `FETCH_QUEUE` before it issued; for a delay slot's branch, the
+slot). Straight after a fill the fetch outruns the issue: a target at 16 running `ADD;
+ADD; RTS; NOP` fills the next line (58 cycles against 34), `LD; ADD; RTS` at 18 (the RTS
+a cycle sooner) does not. 359 of the probe's 384 lines within a cycle of the console's;
+the rest are a load used at a cold target (1 to 3) and, after a wait, a target late in
+its line (2 to 4), not modelled. It moved the CPU's pace in the TA probes enough to put
+a few cases on or off the display's bursts (their tests' lists of unmodelled cases).
 
 ## More dependencies (rounds 6 to 9)
 

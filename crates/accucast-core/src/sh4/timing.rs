@@ -1359,6 +1359,9 @@ const P4_HOLD: u64 = 2;
 /// less than the fill takes: 14 cycles at two instructions a cycle, 10 at one, none
 /// below one in three (the cold runs of the timing suite).
 pub const FETCH_QUEUE: usize = 5;
+/// A taken branch turns the fetch this many cycles after it issues: a word the fetch
+/// has reached by then is fetched ([`Timer::ahead`]; `hil/tests/fill_target`).
+pub const AHEAD_TURN: u64 = 1;
 
 impl Pipeline {
     /// What an instruction of shape `sh` issued in cycle `c` leaves for those behind it.
@@ -1768,9 +1771,11 @@ impl Timer for Pipeline {
                     due = self.ifill_end + 4;
                     self.redirect = Some(due - self.held);
                 }
-                let began = due.saturating_sub(1) + if std::mem::take(&mut self.target_late) { TARGET_LATE } else { 0 };
-                self.fetch_from = (began, at & !3);
-                (began, due, true)
+                // (A late target's fill starts later; the fetch runs on from the target as
+                // any other's: `hil/tests/fill_target` `N` lines.)
+                let late = if std::mem::take(&mut self.target_late) { TARGET_LATE } else { 0 };
+                self.fetch_from = (due.saturating_sub(1), at & !3);
+                (due.saturating_sub(1) + late, due, true)
             }
             _ => {
                 let due = if self.open.is_some() { self.cyc } else { self.next } + self.held;
@@ -1877,14 +1882,36 @@ impl Timer for Pipeline {
         // The fetch runs two words past the branch's own before the branch turns it.
         // If that is in the next line and the line is not in the cache, it is filled,
         // for nothing, and the target waits for it (`j_at24`, `j_pre12`). A delay slot
-        // in the next line fetches it in its own right.
-        if at & 0x1F < 24 || self.last.kind == Kind::Skip || (delayed && at & 0x1F == 30) {
+        // in the next line fetches it in its own right. From a word earlier it gets there
+        // when it can be that far ahead by the cycle after the branch issues: when the
+        // fetch has reached the line, and there is room for it, the instruction
+        // FETCH_QUEUE before the line's first having issued (`hil/tests/fill_target`:
+        // straight after a fill, with the fetch not held back by the issue).
+        if at & 0x1F < 20 || self.last.kind == Kind::Skip || (delayed && at & 0x1F == 30) {
             return;
         }
         let line = (at & !0x1F).wrapping_add(0x20);
         let words = (line.wrapping_sub(self.fetch_from.1) / 4) as u64;
         let reach = self.fetch_from.0 + words.min(1 << 20);
-        let room = self.recent[(self.recent_at + 8 - FETCH_QUEUE) % 8] + 1;
+        let room = if at & 0x1F >= 24 {
+            self.recent[(self.recent_at + 8 - FETCH_QUEUE) % 8] + 1
+        } else {
+            // The line's first instruction is m after the branch: room for it once the
+            // one FETCH_QUEUE before it has issued (one past a delay slot: by the turn).
+            // And the fetch must have got to the line by the cycle after the branch.
+            let m = (line.wrapping_sub(at) / 2) as usize;
+            let room = if m <= FETCH_QUEUE {
+                self.recent[(self.recent_at + 8 - 1 - (FETCH_QUEUE - m)) % 8] + 1
+            } else if delayed && m == FETCH_QUEUE + 1 {
+                self.now() + AHEAD_TURN
+            } else {
+                return;
+            };
+            if reach > self.now() + AHEAD_TURN {
+                return;
+            }
+            room
+        };
         bus.set_fetch(reach.max(room), 0, false);
         if let Some(data) = bus.fetch_ahead(line) {
             self.ifill_end = data + super::bsc::FILL_REST;

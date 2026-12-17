@@ -40,7 +40,7 @@
 
 use super::cache::{CacheBus, LINE, PhysMem};
 use super::decode::{FOp, Op, Sys, decode_cached};
-use super::timing::{CARRY_BASE, Carry, FETCH_QUEUE, FetchState, mode, PMCR1, PMCR2, PMCTR1H, PMCTR2L, Pipeline, Timed, Timer};
+use super::timing::{AHEAD_TURN, CARRY_BASE, Carry, FETCH_QUEUE, FetchState, mode, PMCR1, PMCR2, PMCTR1H, PMCTR2L, Pipeline, Timed, Timer};
 use super::{Bus, Cpu, expevt, fpscr, sr};
 use std::collections::HashMap;
 
@@ -400,7 +400,9 @@ fn mode_after(op: Op, f: u32) -> u32 {
 /// The line a taken branch at `at` has the fetch run on into, as [`Pipeline`]'s `ahead`
 /// works it out (none for a BT or BF over one instruction).
 fn ahead_line(at: u32, delayed: bool) -> Option<u32> {
-    if at & 0x1F < 24 || (delayed && at & 0x1F == 30) {
+    // (From 20 up: from 24 always, from 20 if the fetch gets there in time,
+    // [`FastCore::ahead_fill`].)
+    if at & 0x1F < 20 || (delayed && at & 0x1F == 30) {
         return None;
     }
     Some((at & !0x1F).wrapping_add(0x20))
@@ -1408,7 +1410,7 @@ impl FastCore {
         let si = memo.si as usize;
         let base = self.cyc;
         if let Some(d) = due {
-            self.fetch_from = ((base + d as u64 + self.held).saturating_sub(1) + self.target_late(entry), pc & !3);
+            self.fetch_from = ((base + d as u64 + self.held).saturating_sub(1), pc & !3);
         }
         if let Some(data) = filled {
             // An instruction-cache miss holds everything: the instruction issues where its
@@ -1517,7 +1519,7 @@ impl FastCore {
         let due = issued + memo.4 as u64;
         // Where the fetch last started afresh: at the branch, if it is a target.
         let from = match self.carries.due[self.carry as usize] {
-            Some(d) => ((self.cyc + d as u64 + self.held).saturating_sub(1) + self.target_late(self.carry), pc & !3),
+            Some(d) => ((self.cyc + d as u64 + self.held).saturating_sub(1), pc & !3),
             None => self.fetch_from,
         };
         let words = (at.wrapping_sub(from.1) / 4) as u64;
@@ -1597,7 +1599,26 @@ impl FastCore {
         }
         let words = (line.wrapping_sub(self.fetch_from.1) / 4) as u64;
         let reach = self.fetch_from.0 + words.min(1 << 20);
-        let room = self.recent[self.recent_at - FETCH_QUEUE] + 1;
+        let b = &self.blocks[r.bi];
+        let at = b.pc.wrapping_add(2 * b.br.expect("a block that branches") as u32);
+        let room = if at & 0x1F >= 24 {
+            self.recent[self.recent_at - FETCH_QUEUE] + 1
+        } else {
+            // As [`Pipeline`]'s `ahead`: room for the line's first instruction, and the
+            // fetch there by the cycle after the branch.
+            let m = (line.wrapping_sub(at) / 2) as usize;
+            let room = if m <= FETCH_QUEUE {
+                self.recent[self.recent_at - 1 - (FETCH_QUEUE - m)] + 1
+            } else if b.delayed && m == FETCH_QUEUE + 1 {
+                now + AHEAD_TURN
+            } else {
+                return;
+            };
+            if reach > now + AHEAD_TURN {
+                return;
+            }
+            room
+        };
         bus.set_fetch(reach.max(room), 0, false);
         if let Some(data) = bus.fetch_ahead(line) {
             self.ifill_end = data + super::bsc::FILL_REST;
@@ -1932,10 +1953,9 @@ impl FastCore {
         // ([`Checks::of`]), and when the schedule's entry state has a target due.
         let lines: Vec<usize> = self.blocks[bi].lines.iter().map(|l| 2 * bus.ic_slot(l.0)).collect();
         let due = self.carries.due[self.scheds[si].entry as usize];
-        let late = self.target_late(self.scheds[si].entry) as u8;
         let code = self.code.as_mut()?;
         (code.events, code.hits) = (self.counting, self.hits);
-        let f = jit::compile::<P>(code, &self.blocks[bi], &self.scheds[si], si, &lines, due, late, ahead, jit::helper::<P> as *const () as usize, &mut self.sites)?;
+        let f = jit::compile::<P>(code, &self.blocks[bi], &self.scheds[si], si, &lines, due, ahead, jit::helper::<P> as *const () as usize, &mut self.sites)?;
         self.stats.uncompiled[2] -= 1;
         self.scheds[si].code = Some(f);
         for m in &mut self.blocks[bi].memo {
@@ -2044,8 +2064,7 @@ impl FastCore {
             && let Some(from) = self.scheds[from as usize].code
         {
             self.low_links |= self.blocks[bi].low;
-            let late = self.target_late(left) as u8;
-            if jit::link_wait::<P>(self.code.as_mut().expect("code"), &from, later, late, wait, &f, memo.last, self.blocks[bi].pc) {
+            if jit::link_wait::<P>(self.code.as_mut().expect("code"), &from, later, wait, &f, memo.last, self.blocks[bi].pc) {
                 self.stats.wait_links += 1;
             }
             self.stats.code_used = self.code.as_ref().map_or(0, |c| c.used() as u64);

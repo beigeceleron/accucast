@@ -23,7 +23,12 @@ use std::path::Path;
 
 /// Known misses: (case and time, why), at some start lines or all; one is reported as
 /// now right when it misses at none.
-const UNMODELLED: &[(&str, &str)] = &[];
+const UNMODELLED: &[(&str, &str)] = &[
+    // One quad's strip across the full width: at the lines where the display's bursts fall
+    // the model's list end meets one (2481-2495 against the console's ~2380), 4% to 6%
+    // out, at 4 to 8 lines as the CPU's pace moves it (2026-12-17).
+    ("poly full k=1 l", "where the display's bursts fall"),
+];
 
 /// (case, start line, time name) -> the times of each sweep.
 type Times = BTreeMap<(String, u64, &'static str), Vec<u64>>;

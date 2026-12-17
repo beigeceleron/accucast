@@ -559,3 +559,56 @@ fn a_cold_target_after_a_wait_is_filled_as_on_the_console() {
         assert!(bad.is_empty(), "fill_after_stall ({}):\n{}", if fast { "fast core" } else { "interpreter" }, bad.join("\n"));
     }
 }
+
+/// `hil/tests/fill_target`: a branch to each place in a line, cold (`C`: the target's line
+/// and the next out of the cache), warm (`W`) and with only the next line out (`N`), the
+/// branch beside a wait or not, the target an ADD or a load. What it holds: from a branch
+/// in a line's third-to-last word the fetch runs on into the next line, and fills it,
+/// when it has got there by the cycle after the branch (`ADD; ADD; RTS` at 16 does, `LD;
+/// ADD; RTS` there, a cycle sooner at the RTS, does not), cold or warm alike, and a late
+/// target's fill (`TARGET_LATE`) does not hold back how far the fetch runs. Every line
+/// within 4 cycles of the range of four console runs (a missed or extra fill is ~20),
+/// and 355 of the 384 within a cycle (359 on 2026-12-17; the rest: a load used at a cold
+/// target, a cycle or three; after a wait, a target late in its line, 2 to 4).
+#[test]
+fn the_fetch_runs_on_into_the_next_line_as_on_the_console() {
+    let path = root().join("hil/tests/fill_target/fill_target.elf");
+    let Ok(bytes) = std::fs::read(&path) else {
+        eprintln!("skipping: {} not built (make -C hil/tests/fill_target)", path.display());
+        return;
+    };
+    let elf = Elf::parse(&bytes).unwrap();
+    let console: Vec<String> = ["", "_2", "_3", "_4"].iter().map(|n| hw(&format!("fill_target{n}.txt"))).collect();
+    for fast in [false, true] {
+        let mut m = Machine::new(Dreamcast::new());
+        let (controller, _) = Controller::new();
+        m.mem().maple.ports[0] = Some(Box::new(controller));
+        m.boot_dcload(&elf);
+        if fast {
+            m.fast = Some(Box::new(accucast_core::sh4::fast::FastCore::new()));
+        }
+        let stop = m.run(2_000_000_000);
+        assert_eq!(stop, Stop::Exit, "fill_target did not exit; pc {:08x}", m.cpu.pc);
+        let out = String::from_utf8_lossy(&m.dcload.console).into_owned();
+        let (mut close, mut n, mut bad) = (0, 0, Vec::new());
+        for prefix in ["C", "W", "N"] {
+            let here = kernel_cycles(&out, prefix);
+            let runs: Vec<_> = console.iter().map(|s| kernel_cycles(s, prefix)).collect();
+            assert!(runs.iter().all(|r| r.len() == here.len()) && here.len() == 128, "fill_target {prefix} lines");
+            for (k, h) in &here {
+                let e = *h.iter().min().unwrap();
+                let all = runs.iter().flat_map(|r| r[k].iter().copied());
+                let (lo, hi) = all.fold((u64::MAX, 0), |(lo, hi), x| (lo.min(x), hi.max(x)));
+                let d = if e < lo { lo - e } else { e.saturating_sub(hi) };
+                n += 1;
+                close += (d <= 1) as usize;
+                if d > 4 {
+                    bad.push(format!("{}: {e} here, console {lo}-{hi}", k.0));
+                }
+            }
+        }
+        let core = if fast { "fast core" } else { "interpreter" };
+        assert!(bad.is_empty(), "fill_target ({core}):\n{}", bad.join("\n"));
+        assert!(close >= 355, "fill_target ({core}): {close} of {n} within a cycle");
+    }
+}

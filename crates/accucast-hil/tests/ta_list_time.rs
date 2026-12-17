@@ -29,9 +29,6 @@ const UNMODELLED: &[(&str, &str)] = &[
     ("mod tm row k=64 vol=k n=4192 l10", "objects in a new tile row each"),
     ("mod om row k=16 vol=1 off n=1568 l8", "objects in a new tile row each"),
     ("mod om row k=16 vol=k off n=1120 l8", "objects in a new tile row each"),
-    // 64 sprites so, from line 100: the CPU's stores 5% slow while the list end is right
-    // (the console's front end further ahead of the binner there, as its quick list ends).
-    ("spr op row k=64 n=4160 s", "objects in a new tile row each"),
     // One volume of 64 modifier volume triangles each in another tile row: the CPU held 7-8%
     // longer than on the console (each its own volume: right).
     ("mod om row k=64 vol=k n=4192 s", "one volume over many rows"),

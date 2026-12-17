@@ -405,7 +405,7 @@ pub(crate) fn stub_id(stub: usize) -> u32 {
 /// the clock, the block at `pc`). What Rust does on that entry
 /// ([`FastCore::target_wait`], `run_block`), as the x86-64 backend's `link_wait`. Whether
 /// there is such a chain now.
-pub(crate) fn link_wait<P: PhysMem>(code: &mut Code, f: &Compiled, later: u8, late_by: u8, wait: u8, to: &Compiled, last: u32, pc: u32) -> bool {
+pub(crate) fn link_wait<P: PhysMem>(code: &mut Code, f: &Compiled, later: u8, wait: u8, to: &Compiled, last: u32, pc: u32) -> bool {
     if f.waits == 0 {
         return false;
     }
@@ -433,7 +433,7 @@ pub(crate) fn link_wait<P: PhysMem>(code: &mut Code, f: &Compiled, later: u8, la
         ; cmp X(RING), x1
         ; b.hs >fail
     );
-    a.add_imm(0, CLOCK, later as u64 - 1 + late_by as u64);
+    a.add_imm(0, CLOCK, later as u64 - 1);
     a.ld64(1, CTX, offset_of!(Ctx<P>, core));
     a.st64(1, offset_of!(FastCore, fetch_from) + offset_of!((u64, u32), 0), 0);
     a.mov32(3, pc & !3);
@@ -1104,7 +1104,7 @@ fn branch<P: PhysMem>(a: &mut Asm, b: &Block, s: &Sched, br: usize, ahead: Optio
 /// target's fetch `due`), the body, the stubs and the pool. Its ways out that can be
 /// chained are added to `sites` (their index is the link's id).
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn compile<P: PhysMem>(code: &mut Code, b: &Block, s: &Sched, si: usize, lines: &[usize], due: Option<u8>, late: u8, ahead: Option<(usize, u32)>, helper: usize, sites: &mut Vec<LinkSite>) -> Option<Compiled> {
+pub(crate) fn compile<P: PhysMem>(code: &mut Code, b: &Block, s: &Sched, si: usize, lines: &[usize], due: Option<u8>, ahead: Option<(usize, u32)>, helper: usize, sites: &mut Vec<LinkSite>) -> Option<Compiled> {
     if b.br.is_some() && !branch_compiled(b) {
         return None;
     }
@@ -1184,9 +1184,6 @@ pub(crate) fn compile<P: PhysMem>(code: &mut Code, b: &Block, s: &Sched, si: usi
             ; b.lo >waiting
             ; sub x0, x0, 1
         );
-        if late != 0 {
-            a.add_imm(0, 0, late as u64);
-        }
         a.st64(1, offset_of!(FastCore, fetch_from) + offset_of!((u64, u32), 0), 0);
         a.mov32(3, b.pc & !3);
         a.st32(1, offset_of!(FastCore, fetch_from) + offset_of!((u64, u32), 1), 3);
