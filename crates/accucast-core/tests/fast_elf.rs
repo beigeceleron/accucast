@@ -7,7 +7,8 @@
 //! The ELFs are build products and not committed: `DC_ELF_DIR` (default `hil/tests` of
 //! this repository) is where they are looked for; a missing one is skipped with a note.
 //! `FAST_ELF` picks suites (comma-separated), `FAST_ELF_STEPS` caps each run (default
-//! 60 million steps).
+//! 60 million steps), `FAST_ELF_FINE=<step>,<chunk>` compares every `chunk` steps from
+//! `step` on.
 
 use accucast_core::elf::Elf;
 use accucast_core::machine::{Machine, Stop};
@@ -124,9 +125,16 @@ fn compare(suite: &str, cap: u64) -> Option<Result<(Duration, Duration, u64, Str
     }
     let (mut a, mut b) = (machine(&elf, false), machine(&elf, true));
     let (mut ta, mut tb) = (Duration::ZERO, Duration::ZERO);
-    let chunk = 1_000_000;
+    // FAST_ELF_FINE=<step>,<chunk>: from that step on, compare every `chunk` steps (to
+    // find where a difference starts).
+    let fine: Option<(u64, u64)> = std::env::var("FAST_ELF_FINE").ok().and_then(|v| v.split_once(',').and_then(|(a, b)| Some((a.parse().ok()?, b.parse().ok()?))));
     let mut done = 0;
     loop {
+        let chunk = match fine {
+            Some((from, small)) if done >= from => small,
+            Some((from, _)) => (from - done).min(1_000_000),
+            None => 1_000_000,
+        };
         let t = Instant::now();
         let sa = a.run(chunk.min(cap - done));
         ta += t.elapsed();
@@ -152,6 +160,8 @@ fn fast_core_runs_the_console_programs_as_the_interpreter() {
     let all = [
         "exc_suite", "cache_suite", "dma_suite", "sq_suite", "clock_read", "pad_read", "cpu_id", "port_read", "insn_fuzz", "fp_sweep", "timing_suite", "tri_textured",
         "pvr_suite", "ta_limits", "vmu_rw", "reboot_time", "flash_dump", "gd_probe", "gd_dump", "bba_probe", "bba_link", "fpwork", "gamework",
+        // The TLB and cache arrays' accesses, which the fast core hands to the interpreter (`Bsc::array`).
+        "fetch_queue", "fetch_map", "fetch_phase", "array_align", "mmu_detail", "itlb_timing", "fill_target", "fetch_early", "fetch_hold",
     ];
     let chosen = std::env::var("FAST_ELF").ok();
     let cap = std::env::var("FAST_ELF_STEPS").ok().and_then(|s| s.parse().ok()).unwrap_or(60_000_000u64);

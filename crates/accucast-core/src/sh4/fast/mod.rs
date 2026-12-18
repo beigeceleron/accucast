@@ -1887,7 +1887,11 @@ impl FastCore {
             // here, and what follows is the interpreter's until the access is classed
             // and a slow one's window is over (`run_block`).
             let off = &self.scheds[r.si].off;
-            if i > 0 && !r.taken && off[i - 1] == off[i] {
+            // (The block's first issues second when it shares the cycle the block was
+            // entered in with the instruction before it.)
+            let entry = &self.carries.all[r.entry as usize];
+            let second = if i > 0 { !r.taken && off[i - 1] == off[i] } else { off[0] == 0 && entry.open() };
+            if second {
                 bus.array_class(at.wrapping_sub(2) & !3 == at & !3);
             } else {
                 pipe.array_first(at);

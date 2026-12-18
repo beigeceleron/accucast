@@ -1504,6 +1504,12 @@ pub struct Carry {
 }
 
 impl Carry {
+    /// Whether the last instruction issued has its cycle to itself and can take the next
+    /// one in memory as its partner.
+    pub fn open(&self) -> bool {
+        self.open.is_some() && self.redirect.is_none()
+    }
+
     /// This state with `other`'s last operand access: for a translator that counted an
     /// access the pipeline does not (one to the CPU's own registers, at 0xFF000000 and
     /// up), and has timed the block again without it.
