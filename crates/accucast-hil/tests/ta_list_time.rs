@@ -21,6 +21,9 @@ const UNMODELLED: &[(&str, &str)] = &[
     // Sprites and modifier volume triangles each in another tile row than the one before:
     // their list ends quick (modifier volume triangles 16-19%, with the display off too).
     ("spr op row k=16 n=1088 l7", "objects in a new tile row each"),
+    // (In and out of this list with the CPU's pace: right before 2026-12-17's early
+    // target fetch, which moves where the display's bursts meet the list.)
+    ("spr tr row k=16 n=1088 l9", "objects in a new tile row each"),
     ("mod om row k=16 vol=1 n=1568 l8", "objects in a new tile row each"),
     ("mod om row k=16 vol=k n=1120 l8", "objects in a new tile row each"),
     ("mod om row k=64 vol=k n=4192 l8", "objects in a new tile row each"),

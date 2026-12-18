@@ -1169,3 +1169,34 @@ fn fault_sites() {
         eprintln!("{spc:08x} {e:03x} x{n}: {}", w.join(" "));
     }
 }
+
+/// A read of MMUCR in a BRA's delay slot, and at the BRA's target another BRA: that one
+/// comes within `EARLY_WINDOW` after the held read, so its target, at 2 modulo 4, is
+/// fetched early and pairs with the instruction after it (`Pipeline::fetch`). The fast
+/// core leaves the second BRA and its target to the interpreter (`Ran::Ref(8)`), which a
+/// block run must hand on from a delay slot as from any other instruction, and a quiet
+/// run that ends between must hand on to the next.
+#[test]
+fn a_branch_after_a_slot_that_read_p4_fetches_early_on_both() {
+    let code = [
+        0xE9FF, // MOV #-1,R9
+        0x4928, // SHLL16 R9
+        0x4918, // SHLL8 R9
+        0x7910, // ADD #16,R9: MMUCR
+        0xA001, // top (+ 8): BRA + 14
+        0x6392, // MOV.L @R9,R3: MMUCR, in the slot
+        0x0009,
+        0xA000, // + 14: BRA + 18
+        0x0009,
+        0x7201, // + 18: ADD #1,R2, at 2 modulo 4
+        0x6323, // MOV R2,R3: pairs with it when it was fetched early
+        0xAFF7, // BRA top
+        0x0009,
+    ];
+    for seed in 1..=4 {
+        match lockstep((NO_IRQS as u64) << 32 | seed, 60_000, Some(&code)) {
+            Err(e) => panic!("{e}"),
+            Ok((_, st)) => assert!(st.why[8] > 1000 && st.blocks > 5_000, "not run as meant: {st:?}"),
+        }
+    }
+}

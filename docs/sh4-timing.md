@@ -165,6 +165,22 @@ Where a taken branch lands (`t_*`, `k_*`):
   the instruction after it. `BRA; NOP; (NOP;) NOP` is 3 cycles with the target at 2
   modulo 4 and 2 with it at 0 modulo 4, where the target pairs with the next `BRA`.
   From the instruction after the target on, pairing is greedy again.
+- **A branch within three instructions after an access that held the pipeline fetches
+  its target early**: it waited in the fetch queue while the pipeline was held, and a
+  target at 2 modulo 4 that hits then has the word after it in and pairs with it, a
+  cycle sooner (`hil/tests/fetch_hold`, four runs: SETT, the access, 0 to 8 ADDs, BT to
+  a body at either half of a word. After a read of MMUCR or a write of PTEH, with 0 to 2
+  ADDs between the target pairs, from 3 on it issues alone; it pairs too after a miss in
+  the operand cache, a store miss (even 8 ADDs on) or a load through P2; after nothing,
+  a hit, a load's use or the multiplier's wait it issues alone). Every probe's kernel is
+  called by a JSR right after the performance counter's read: entered at a word's second
+  half it is a cycle quicker than when BT or BRA from a stub enters it (`fetch_map`,
+  `fetch_queue`, `fetch_phase`, `fetch_early`, `ram` lines: all exact now, 46 were a
+  cycle over). Modelled for accesses to the CPU's own registers (P4 reads and writes,
+  the counters' included): `Pipeline::held_ago`, `EARLY_WINDOW`. Not modelled after
+  misses and P2 loads (generated code takes those holds inline); the timing suite does
+  not tell either way (every hold counted: 164 kernels nearer, 165 further). The block
+  cores leave the instructions in the window and the target to the interpreter.
 - A BT or BF taken over exactly one instruction is not a branch: `BF; ADD`, `BF; MOV.L`,
   `BF; FDIV` cost 1 cycle for the two with nothing counted as a branch or a wait, and
   `SETT; BT; ADD; CLRT` 2. BF/S and BRA over one instruction are ordinary (2).
@@ -478,6 +494,18 @@ Three buses, by address (`q_ld_*`, `q_st_*`):
     what the call has is the performance counter's read just before it: a read of MMUCR
     (and its use) before BT does the same, a load-use or multiply stall does not. So the
     instruction fetch and the P4 accesses share something.
+  - **With the early fetch (see the branch section) in the model, the rule in straight
+    code is found** (2026-12-17, the emulator's issue cycles against fetch_queue,
+    fetch_map and fetch_phase): an access is slow when it issues paired with the other
+    instruction of its own 32-bit word (360 of 361 cases), fast when its pair straddles
+    two words (287 of 291), and slow when it issues alone as a target at 2 modulo 4 (10
+    of 10). Every "flip" above (the call's first instruction, pairs, the multiply's
+    stall) is that rule once the target's pairing is right. Left: a taken branch within
+    3 instructions after (15); the loops (`array_align` `L`: at 0 modulo 4 `au`, with a
+    stall after the access, is fast, `an` 10 a turn, `aa` 22), which want the fetch
+    cycle by cycle. Slow costs the pipeline about 13 cycles more than fast, some 18
+    after the access, and a later P4 access cannot end before about 26 to 31 after it
+    (`mmu_detail` `pad`).
   No rule found fits the loops and the straight code together; the model is the
   28-apart one above, which holds wherever there are 14 instructions between accesses
   and in loops of five cycles or more (what cache-flush and TLB set-up loops are).

@@ -355,6 +355,14 @@ impl Block {
     }
 }
 
+/// Whether a branch may come within [`EARLY_WINDOW`](super::timing::EARLY_WINDOW) after
+/// instruction `i` of `b`: in the block, or in the next (a branch's delay slot is the
+/// block's last, its target the next block's first).
+fn near_branch(b: &Block, i: usize) -> bool {
+    let w = super::timing::EARLY_WINDOW as usize;
+    b.br.is_some_and(|br| br > i && br <= i + w) || i + w >= b.fall_len()
+}
+
 fn ends_block(op: Op) -> bool {
     matches!(
         op,
@@ -745,9 +753,11 @@ pub struct FastStats {
     /// (or faults off, or an odd PC), no block (its first line not in the cache, or a
     /// slot illegal instruction), the first 64 KB of RAM, a fetch running on into a line
     /// not in the cache, a target waiting for a fill, a fetch's wait still to be taken, a
-    /// block ending with an RTE entered with SR.BL clear.
+    /// block ending with an RTE entered with SR.BL clear, what comes within
+    /// `EARLY_WINDOW` after an access to a P4 register that held, or a target fetched
+    /// early.
     pub steps_ref: u64,
-    pub why: [u64; 8],
+    pub why: [u64; 9],
     /// Blocks decoded, schedules worked out, pipeline states met.
     pub decoded: u64,
     pub schedules: u64,
@@ -798,6 +808,9 @@ pub struct FastStats {
 }
 
 pub struct FastCore {
+    /// The last instruction run was held by its access to a P4 register, and a branch may come within
+    /// `EARLY_WINDOW`: what does is the interpreter's ([`Pipeline::held_by_access`]).
+    held_early: bool,
     blocks: Vec<Block>,
     by_pc: HashMap<(u32, u32), u32, Fx>,
     /// The blocks last found, by address: (PC, FPSCR's mode bits, block).
@@ -960,6 +973,7 @@ enum Ran {
 impl FastCore {
     pub fn new() -> Self {
         Self {
+            held_early: false,
             blocks: Vec::new(),
             by_pc: HashMap::default(),
             near: vec![(1, 0, 0); NEAR].try_into().unwrap(),
@@ -1123,6 +1137,8 @@ impl FastCore {
             }
         };
         self.materialize(pipe);
+        // (The pipeline has the hold already: `one`.)
+        self.held_early = false;
         if EACH {
             each(cpu, bus, pipe, n);
         }
@@ -1318,6 +1334,11 @@ impl FastCore {
         // by its address and by what the instruction cache holds, not by a page.)
         if cpu.sr & sr::MD == 0 || pc & 1 != 0 || !cpu.faults || (bus.mmu_on() && super::mmu::Mmu::area(pc)) {
             return Ran::Ref(0);
+        }
+        // A branch after an access to P4 that held, or its target: the interpreter's.
+        if pre.is_none() && (std::mem::take(&mut self.held_early) || (!self.fast_valid && pipe.early_pending())) {
+            self.materialize(pipe);
+            return Ran::Ref(8);
         }
         // (A first line that is not in the cache is seen at once: no block holds then,
         // and none need be looked at before the fill.)
@@ -1845,8 +1866,19 @@ impl FastCore {
             }
         };
         let (acc, fall, skip) = (b.acc >> i & 1 != 0, b.fall_len(), b.skip.is_some());
-        r.held += extra + bus.take_hold() as u64;
+        let hold = extra + bus.take_hold() as u64;
+        r.held += hold;
         (r.last_now, r.last_set) = (now, time_set);
+        if made_p4 && hold > 0 && near_branch(b, i) {
+            // A branch within `EARLY_WINDOW` after an access to one of the CPU's own
+            // registers that held fetches its target early (`Pipeline::fetch`): those instructions (here, or the next block's) and
+            // the target are the interpreter's ([`Pipeline::early_pending`]). The run
+            // stops (as below; no chain of generated code goes past it).
+            // (The machine's pipeline has it at once, whatever ends the run.)
+            r.ic = true;
+            self.held_early = true;
+            pipe.held_by_access();
+        }
         self.push_recent(now);
         // The pipeline counts no operand access to the CPU's own registers: an
         // instruction that made one where the schedule has an access, or the other way

@@ -973,6 +973,25 @@ pub struct Pipeline {
     /// followed by that wait (`hil/tests/mmu_user`). From `issue` to `taken`.
     #[serde(skip)]
     rte_bl: bool,
+    /// Instructions issued since the last whose access to one of the CPU's own registers
+    /// (P4) held the pipeline, up to 255. A branch issued within [`EARLY_WINDOW`] of it was
+    /// in the fetch queue while the pipeline was held, and has its target fetched early
+    /// enough that a target at 2 modulo 4 that hits has the word after it in, and pairs
+    /// (`fetch_early`; `hil/tests/fetch_hold`: after a read of MMUCR or a write of PTEH,
+    /// with 0 to 2 instructions between; after a hit or an operand's wait (a load's use,
+    /// the multiplier) the target issues alone; `fetch_map`, `fetch_queue`, `fetch_phase`:
+    /// every call right after the performance counter's read). The console does the same
+    /// after a miss in the operand cache or a load through P2 (`fetch_hold`); that is not
+    /// modelled (generated code takes those holds inline).
+    held_ago: u8,
+    /// The access being made is to one of the CPU's own registers (from `p4_read` or
+    /// `p4_write` to `done`).
+    #[serde(skip)]
+    p4_made: bool,
+    /// From `taken` to the target's fetch, and from that to its issue (`place`).
+    fetch_early: bool,
+    #[serde(skip)]
+    target_early: bool,
     /// The fetch being made is a late target's ([`TARGET_LATE`]): its data reaches the
     /// issue this much later than the fill brings it in (from `fetch` to `issue`).
     #[serde(skip)]
@@ -1043,6 +1062,10 @@ impl Pipeline {
             target_late: false,
             data_late: 0,
             rte_bl: true,
+            held_ago: u8::MAX,
+            p4_made: false,
+            fetch_early: false,
+            target_early: false,
             fetching: 0,
             ifill_end: 0,
             mem_at: 0,
@@ -1172,6 +1195,8 @@ impl Pipeline {
     /// Exception entry: the handler's first instruction issues in cycle `first`.
     fn enter(&mut self, first: u64) {
         (self.redirect, self.slot, self.target_late) = (None, false, false);
+        // (A handler's first instruction comes after no access: the entry refetched.)
+        (self.held_ago, self.fetch_early, self.p4_made) = (u8::MAX, false, false);
         self.cyc = first - 1;
         self.next = first;
         self.open = None;
@@ -1288,8 +1313,9 @@ impl Pipeline {
         self.cyc = c;
         self.next = c + sh.slots as u64;
         self.waited = c > from;
-        // A target at an address 2 modulo 4 issues alone.
-        let alone = target.is_some() && at & 2 != 0;
+        // A target at an address 2 modulo 4 issues alone: the word after it is not in yet,
+        // unless the target was fetched early.
+        let alone = target.is_some() && at & 2 != 0 && !std::mem::take(&mut self.target_early);
         self.open = (sh.slots == 1 && sh.group != Group::CO && !alone).then_some((sh.group, at));
         self.counted = real;
         if real {
@@ -1499,6 +1525,10 @@ impl Carry {
 /// the line after is filled as soon as with no wait, and a target late in its line
 /// costs no more than with none; `hil/tests/fetch_early`: a load at the target).
 pub const TARGET_LATE: u64 = 8;
+/// How many instructions after one whose access held the pipeline a branch has its target
+/// fetched early (`Pipeline::held_ago`; `hil/tests/fetch_hold`: with 0 to 2 instructions
+/// between, so the branch the third after at the latest).
+pub const EARLY_WINDOW: u8 = 3;
 
 /// When a branch target due at `due` is fetched, with the last line the instruction cache
 /// filled all in by `ifill_end`: while a line is being filled the cache answers for no
@@ -1633,6 +1663,19 @@ impl Pipeline {
     pub fn set_fetch_state(&mut self, f: &FetchState) {
         (self.recent, self.recent_at) = (f.recent, 0);
         (self.fetch_from, self.ifill_end) = (f.from, f.ifill_end);
+    }
+
+    /// A branch target's fetch is to be made early, or a branch may still come within
+    /// [`EARLY_WINDOW`] of an access that held: a block core leaves both to the
+    /// interpreter.
+    pub fn early_pending(&self) -> bool {
+        self.fetch_early || self.held_ago < EARLY_WINDOW
+    }
+
+    /// The instruction a block core ran last was held by its access: what comes within
+    /// [`EARLY_WINDOW`] is the interpreter's ([`Pipeline::early_pending`]).
+    pub fn held_by_access(&mut self) {
+        self.held_ago = 0;
     }
 
     /// Pipeline time: the cycle of the last issue, bus holds not counted.
@@ -1799,6 +1842,8 @@ impl Timer for Pipeline {
                     self.redirect = Some(due - self.held);
                 }
                 self.data_late = if std::mem::take(&mut self.target_late) { TARGET_LATE } else { 0 };
+                // (A target the cache misses has the word after it when the fill brings it.)
+                self.target_early = std::mem::take(&mut self.fetch_early) && bus.fetch_hits(at);
                 self.fetch_from = (due.saturating_sub(1), at & !3);
                 (due.saturating_sub(1), due, true)
             }
@@ -1824,6 +1869,7 @@ impl Timer for Pipeline {
         // What the fetch waited for: the bus says when the instruction's word was in,
         // and it issues the cycle after at the earliest.
         let data_late = std::mem::take(&mut self.data_late);
+        self.held_ago = self.held_ago.saturating_add(1);
         match bus.take_fetched() {
             // Code with no cache comes a word at a time, and what is already in goes
             // on: an instruction cannot share a cycle with one that issued before it
@@ -1868,7 +1914,11 @@ impl Timer for Pipeline {
     }
 
     fn done<B: Bus>(&mut self, bus: &mut B) {
-        self.held += bus.take_hold() as u64;
+        let h = bus.take_hold() as u64;
+        self.held += h;
+        if std::mem::take(&mut self.p4_made) && h > 0 {
+            self.held_ago = 0;
+        }
         // Its results, now that it has not raised an exception: one that does leaves
         // nothing behind it.
         let (sh, c) = (self.last, self.cyc);
@@ -1908,6 +1958,7 @@ impl Timer for Pipeline {
         self.redirect = Some(self.cyc + self.last.redirect as u64);
         self.slot = delayed;
         self.target_late = self.second && self.waited;
+        self.fetch_early = self.held_ago <= EARLY_WINDOW;
     }
 
     fn ahead<B: Bus>(&mut self, bus: &mut B, at: u32, delayed: bool) {
@@ -1998,10 +2049,12 @@ impl Timer for Pipeline {
     }
 
     fn p4_read<B: Bus>(&mut self, bus: &mut B, a: u32) -> Option<u32> {
+        self.p4_made = true;
         if matches!(a & !3, PMCR1 | PMCR2 | PMCTR1H..=PMCTR2L) {
             // (The counter is read three cycles before a wait for a line fill is over.)
             let wait = bus.index_wait(a).saturating_sub(3) + P4_HOLD;
             self.held += wait;
+            self.held_ago = 0;
             self.events[mode::HOLD_OC] += wait;
         }
         match a & !3 {
@@ -2016,10 +2069,12 @@ impl Timer for Pipeline {
     }
 
     fn p4_write<B: Bus>(&mut self, bus: &mut B, a: u32, n: u32, v: u32) -> bool {
+        self.p4_made = true;
         if matches!(a & !3, PMCR1 | PMCR2 | PMCTR1H..=PMCTR2L) {
             // (The counter is read three cycles before a wait for a line fill is over.)
             let wait = bus.index_wait(a).saturating_sub(3) + P4_HOLD;
             self.held += wait;
+            self.held_ago = 0;
             self.events[mode::HOLD_OC] += wait;
         }
         match a & !3 {
@@ -2042,3 +2097,4 @@ impl Timer for Pipeline {
         }
     }
 }
+
