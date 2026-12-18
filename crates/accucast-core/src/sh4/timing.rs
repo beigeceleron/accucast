@@ -992,6 +992,24 @@ pub struct Pipeline {
     fetch_early: bool,
     #[serde(skip)]
     target_early: bool,
+    /// The instruction issuing, for the class of an access it makes to a TLB or cache
+    /// array ([`Bsc::array`](super::bsc::Bsc::array)): its address, whether it issued
+    /// second in its cycle, the address of the one it issued with, and whether it is a
+    /// branch's target issued alone.
+    #[serde(skip)]
+    array_issue: (u32, bool, u32, bool),
+    /// An array access (at this address) issued first in its cycle: what issues next
+    /// says its class.
+    array_first: Option<u32>,
+    /// An array access issued in this issue cycle with the other half of its word: what
+    /// issues in the next cycle says its class (`array_seen`: one instruction has).
+    array_pair: Option<u64>,
+    array_seen: bool,
+    /// The instruction issuing does so in a slow array access's window, and the branch
+    /// taken last did: its target waits for the window's end.
+    #[serde(skip)]
+    array_in: bool,
+    array_waits: bool,
     /// The fetch being made is a late target's ([`TARGET_LATE`]): its data reaches the
     /// issue this much later than the fill brings it in (from `fetch` to `issue`).
     #[serde(skip)]
@@ -1066,6 +1084,12 @@ impl Pipeline {
             p4_made: false,
             fetch_early: false,
             target_early: false,
+            array_issue: (0, false, 0, false),
+            array_first: None,
+            array_pair: None,
+            array_seen: false,
+            array_in: false,
+            array_waits: false,
             fetching: 0,
             ifill_end: 0,
             mem_at: 0,
@@ -1197,6 +1221,7 @@ impl Pipeline {
         (self.redirect, self.slot, self.target_late) = (None, false, false);
         // (A handler's first instruction comes after no access: the entry refetched.)
         (self.held_ago, self.fetch_early, self.p4_made) = (u8::MAX, false, false);
+        self.array_waits = false;
         self.cyc = first - 1;
         self.next = first;
         self.open = None;
@@ -1479,6 +1504,12 @@ pub struct Carry {
 }
 
 impl Carry {
+    /// Whether the last instruction issued has its cycle to itself and can take the next
+    /// one in memory as its partner.
+    pub fn open(&self) -> bool {
+        self.open.is_some() && self.redirect.is_none()
+    }
+
     /// This state with `other`'s last operand access: for a translator that counted an
     /// access the pipeline does not (one to the CPU's own registers, at 0xFF000000 and
     /// up), and has timed the block again without it.
@@ -1670,6 +1701,12 @@ impl Pipeline {
     /// interpreter.
     pub fn early_pending(&self) -> bool {
         self.fetch_early || self.held_ago < EARLY_WINDOW
+    }
+
+    /// A block core ran an instruction at `at` that made an access to a TLB or cache
+    /// array and did not issue second in its cycle: the next issue says its class.
+    pub fn array_first(&mut self, at: u32) {
+        self.array_first = Some(at);
     }
 
     /// The instruction a block core ran last was held by its access: what comes within
@@ -1870,6 +1907,8 @@ impl Timer for Pipeline {
         // and it issues the cycle after at the earliest.
         let data_late = std::mem::take(&mut self.data_late);
         self.held_ago = self.held_ago.saturating_add(1);
+        self.held += bus.array_deferred(self.now());
+        let (with, was_target, early) = (self.open.map_or(0, |o| o.1), self.redirect.is_some() && !self.slot, self.target_early);
         match bus.take_fetched() {
             // Code with no cache comes a word at a time, and what is already in goes
             // on: an instruction cannot share a cycle with one that issued before it
@@ -1903,7 +1942,36 @@ impl Timer for Pipeline {
                 self.place(&sh, at, true);
             }
         }
+        // The target of a branch taken in a slow array access's window issues at the
+        // window's end (`Bsc::array`).
+        let waits = was_target && std::mem::take(&mut self.array_waits);
+        self.held += bus.array_target(self.now(), waits);
+        self.array_in = bus.array_branch(self.now());
         self.held += bus.take_hold() as u64;
+        // The class of an array access by how it issued (`fetch_queue`, `fetch_map`,
+        // `fetch_phase`, `array_align`, `mmu_detail`): slow alone in its cycle, or with
+        // the other half of its 32-bit word when the cycle after follows at once with no
+        // load or store in it; fast with an instruction of another word.
+        if let Some(pair) = self.array_pair.take() {
+            let (next, access) = (self.cyc == pair + 1, sh.group == Group::LS);
+            if std::mem::take(&mut self.array_seen) {
+                bus.array_class(!(next && self.second && access));
+            } else if !next || access {
+                bus.array_class(false);
+            } else {
+                (self.array_pair, self.array_seen) = (Some(pair), true);
+            }
+        }
+        if let Some(first) = self.array_first.take() {
+            if !self.second {
+                bus.array_class(true);
+            } else if at & !3 != first & !3 {
+                bus.array_class(false);
+            } else {
+                self.array_pair = Some(self.cyc);
+            }
+        }
+        self.array_issue = (at, self.second, with, was_target && at & 2 != 0 && !early);
         if let Some(s) = &mut self.shadow {
             s.feed(self.cyc, &sh, w, at);
         }
@@ -1918,6 +1986,16 @@ impl Timer for Pipeline {
         self.held += h;
         if std::mem::take(&mut self.p4_made) && h > 0 {
             self.held_ago = 0;
+        }
+        if bus.array_made() {
+            let (at, second, with, alone) = self.array_issue;
+            if second {
+                bus.array_class(at & !3 == with & !3);
+            } else if alone {
+                bus.array_class(true);
+            } else {
+                self.array_first = Some(at);
+            }
         }
         // Its results, now that it has not raised an exception: one that does leaves
         // nothing behind it.
@@ -1938,6 +2016,7 @@ impl Timer for Pipeline {
         if self.last.kind == Kind::Skip {
             return;
         }
+        self.array_waits = self.array_in;
         if let Some(s) = &mut self.shadow {
             s.pipe.redirect = Some(s.pipe.cyc + self.last.redirect as u64);
             s.pipe.slot = delayed;

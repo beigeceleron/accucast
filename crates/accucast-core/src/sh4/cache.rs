@@ -1477,6 +1477,24 @@ impl<M: PhysMem> Bus for CacheBus<M> {
     fn index_wait(&mut self, a: u32) -> u64 {
         self.bsc.index_wait(a)
     }
+    fn array_made(&mut self) -> bool {
+        self.bsc.array_made()
+    }
+    fn array_class(&mut self, slow: bool) {
+        self.bsc.array_class(slow)
+    }
+    fn array_deferred(&mut self, now: u64) -> u64 {
+        self.bsc.array_deferred(now)
+    }
+    fn array_branch(&self, now: u64) -> bool {
+        self.bsc.array_branch(now)
+    }
+    fn array_target(&mut self, now: u64, waits: bool) -> u64 {
+        self.bsc.array_target(now, waits)
+    }
+    fn array_busy(&self, now: u64) -> bool {
+        self.bsc.array_busy(now)
+    }
 
     fn delay(&mut self, n: u32) {
         self.bsc.hold += n;

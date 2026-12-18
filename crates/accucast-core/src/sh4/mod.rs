@@ -110,6 +110,31 @@ pub trait Bus {
     fn fetch_ahead(&mut self, _a: u32) -> Option<u64> {
         None
     }
+    /// Timing: whether the instruction just run made an access to a TLB or cache array
+    /// whose class is to be said ([`bsc::Bsc::array`]).
+    fn array_made(&mut self) -> bool {
+        false
+    }
+    /// Timing: the class of that access.
+    fn array_class(&mut self, _slow: bool) {}
+    /// Timing: the hold a slow array access makes on the instruction issuing at `now`.
+    fn array_deferred(&mut self, _now: u64) -> u64 {
+        0
+    }
+    /// Timing: whether the target of a branch issuing at `now` waits for a slow array
+    /// access's window.
+    fn array_branch(&self, _now: u64) -> bool {
+        false
+    }
+    /// Timing: an instruction issues at `now`, the target of such a branch if `waits`:
+    /// how long it is held.
+    fn array_target(&mut self, _now: u64, _waits: bool) -> u64 {
+        0
+    }
+    /// Timing: whether an array access is to be classed or a slow one's window is open.
+    fn array_busy(&self, _now: u64) -> bool {
+        false
+    }
     /// Timing: whether a fetch from `a` finds its line in the instruction cache (or
     /// fills none).
     fn fetch_hits(&mut self, _a: u32) -> bool {

@@ -226,7 +226,7 @@ With the bus controller as the boot ROM leaves it (`TSR` line: `BCR1 A3020008`,
 | Uncached RAM write | 10.08 |
 | On-chip register read (MMUCR) | 3 |
 | ITLB miss the UTLB answers | 7 more |
-| TLB or cache array access | 28 apart; see "The MMU" |
+| TLB or cache array access | 3 more than a load (fast); 13 to 14, and a 28-cycle window (slow); see "The MMU" |
 | Store-queue store | 1 |
 | Store-queue flush to RAM (PREF) | 12.09 |
 | Holly register read (PVR ID) | 76.4 |
@@ -436,79 +436,46 @@ Three buses, by address (`q_ld_*`, `q_st_*`):
 - **MMU registers** cost 2 cycles more than a cache hit, as the cache controller's, and
   a write to PTEH 3.
 - **The TLB and cache arrays** (`0xF0` to `0xF7`, all eight alike, read or write) are
-  slow: in loops of five instructions or more an access comes every 28 cycles, or the
-  loop and 13 when that is longer (a load's use one cycle after that). Modelled as
-  accesses 28 cycles apart that hold the pipeline to 13 after issue. In shorter loops
-  the console is faster, and not by a rule found: `ld; dt; bf` and `ld; add; dt; bf`
-  run two accesses in 28 cycles, and a load whose value is used one instruction on
-  (`ld; add #1; add r0; dt; bf`) one every 9. A single access timed by the performance
-  counter costs 3 to 22 cycles by what follows it. Not modelled.
-  `hil/tests/mmu_detail` looked closer, with code written for each case (`A` lines):
-  - The access is put off. With 14 or more single-cycle instructions after it, one
-    access costs 14. A register read (the performance counter, MMUCR) or RAM load 3 to
-    12 instructions after it waits until about 26 cycles after the access, while one 0
-    to 2 instructions after goes first and does not wait (the access then costs 3 by the
-    counter); a load from RAM, or a use of the value, exactly 2 instructions after it
-    makes the whole access cost 3.
-  - In straight code a second access 3 to 10 instructions after the first is all but
-    free (15 for both); 12 to 20 apart, 30 to 27; from 22 apart, 24 to 27.
-  - In loops `acc; x1; x2; dt; bf`: 28 cycles a turn when the loop is five cycles or
-    more, 14 when it is four (x2 pairs with DT), 9 for a load used two instructions on.
-  - **It goes by where the access sits in its 32-bit word of code** (`hil/tests/
-    array_align`, `hil/hw/array_align.txt`: the same code at every 2-byte offset of a
-    line). In the word's second half, an access in straight code costs 3 cycles (6 for
-    two, 4 or 12 apart) whatever follows; in its first half, 17 to 30 as above. Loops
-    turn it round: a four-cycle loop is 10 a turn with the access first in its word, 23
-    second; a load used two on, 3 and 22. So the access most likely holds the 32-bit
-    instruction fetch, and what that costs depends on what the fetch still needs.
-  - `hil/tests/fetch_queue` (`hil/hw/fetch_queue.txt`): N single-cycle instructions,
-    the access, K more, the return, entered at either half of a word. In straight code
-    the access is slow exactly when it sits in a word's second half, the other way
-    round for the first instruction of the call (335 of 336 cases, K 2 or more); slow,
-    an on-chip register read after it waits until about 25 cycles from the access (cost
-    25 - K), and with 10 or more instructions between the cost levels at 10 to 18 (by
-    N). Fast, it is 3, and so is any access with 0 or 1 instructions after it. A taken
-    branch within 3 instructions after the access makes either 15. A stall or a load
-    right after the access can make a slow one fast (`mmu_detail` `use`, `then`), and in
-    loops the half that is slow depends on the body. So what decides is most likely
-    whether the access meets an instruction fetch in a given cycle, which the
-    emulator's fetch model does not place exactly (the gap from the access to the next
-    word fetch in that model separates fast from slow only 60/40).
-  - `hil/tests/fetch_map` (`hil/hw/fetch_map.txt`): what comes before the access varied
-    (single-issue ADDs, dual-issue NOP+ADD pairs, a load-use stall, a MUL.L/STS MACL
-    stall), entered by a call (a delayed branch) or by BT, at either half of a word.
-    Single-issue code follows the half-word rule; after the multiply's stall the first
-    access is the other way round, as after a branch. With pairs (two instructions a
-    cycle, a word a cycle from the fetch) it is the same for every count of pairs:
-    slow entered at a word's first half, and at its second half fast after a call but
-    slow after BT. A call and BT differ only where the fetch cannot get ahead of issue
-    (pairs, or the first two instructions after the entry), so the branch sets a fetch
-    phase that lasts until the queue fills. Tried against the emulator's issue cycles and
-    found not to fit: a 32-bit fetch whenever the queue has room (any size, any offset:
-    129 of 140, missing every pair case entered at a word's second half by a call), a
-    64-bit fetch every second cycle, and slow by issuing first or second of a pair.
-  - `hil/tests/fetch_phase` (`hil/hw/fetch_phase.txt`): BT, BT/S and BRA from a stub,
-    at either half of a word, all set the same phase; only the call from the timing
-    routine differs (into a word's second half the access follows the steady rule from
-    the first instruction, as if the fetch had a head start). `hil/tests/fetch_early`:
-    what the call has is the performance counter's read just before it: a read of MMUCR
-    (and its use) before BT does the same, a load-use or multiply stall does not. So the
-    instruction fetch and the P4 accesses share something.
-  - **With the early fetch (see the branch section) in the model, the rule in straight
-    code is found** (2026-12-17, the emulator's issue cycles against fetch_queue,
-    fetch_map and fetch_phase): an access is slow when it issues paired with the other
-    instruction of its own 32-bit word (360 of 361 cases), fast when its pair straddles
-    two words (287 of 291), and slow when it issues alone as a target at 2 modulo 4 (10
-    of 10). Every "flip" above (the call's first instruction, pairs, the multiply's
-    stall) is that rule once the target's pairing is right. Left: a taken branch within
-    3 instructions after (15); the loops (`array_align` `L`: at 0 modulo 4 `au`, with a
-    stall after the access, is fast, `an` 10 a turn, `aa` 22), which want the fetch
-    cycle by cycle. Slow costs the pipeline about 13 cycles more than fast, some 18
-    after the access, and a later P4 access cannot end before about 26 to 31 after it
-    (`mmu_detail` `pad`).
-  No rule found fits the loops and the straight code together; the model is the
-  28-apart one above, which holds wherever there are 14 instructions between accesses
-  and in loops of five cycles or more (what cache-flush and TLB set-up loops are).
+  fast or slow by how the access issues (`Bsc::array`, `Pipeline::issue`; found
+  2026-12-17/18 from `hil/tests/fetch_queue`, `fetch_map`, `fetch_phase`, `array_align`,
+  `mmu_detail` and `itlb_timing`, code written for each case and timed by the
+  performance counter).
+  - **Which.** Slow: the access issues in a cycle of its own, or in one cycle with the
+    other instruction of its own 32-bit word, and the next cycle follows at once with no
+    load or store in it. Fast: it issues with an instruction of another word, or a stall
+    follows its cycle, or a load, a store or a register read issues in the cycle after.
+    (A branch's target at 2 modulo 4 issues alone, so is slow, unless the target was
+    fetched early: see the branch section. Every "flip" seen by half-word, by a call
+    against BT, by pairs, by a multiply's stall, is this rule once the pairing is right.)
+  - **Fast** costs 3 cycles more than a load from RAM, and that is all.
+  - **Slow** costs those 3, and then:
+    - the pipeline is held again from 8 cycles after the access for 10 cycles, to an
+      even cycle (13 or 14 in all with enough instructions after it);
+    - a window stays open until 28 cycles after the access (an even cycle). A branch
+      taken 6 cycles or more after the access has its target issue at the window's
+      end, the 10-cycle hold taken in if it is still to come: so a routine that returns
+      3 to 14 instructions after its access ends some 35 cycles after it whatever the
+      count, and a loop with one access a turn runs 28 cycles a turn (the access, as
+      the target, starts its own window where the last ended);
+    - another array access in the window is absorbed: it holds the pipeline 3 cycles
+      and has no window of its own (two accesses 0 to 10 instructions apart cost 15,
+      one more than one; `ld; x; nop; dt; bf`, whose branch issues before the sixth
+      cycle, runs two accesses in 28 cycles). One in the window's last 4 cycles waits
+      for its end and is classed anew;
+    - loads from RAM and reads of the CPU's registers do not wait.
+  - **The bus clock shows.** The hold and the window end on even cycles, so the second
+    and third repeats of a line differ by a cycle where a repeat is an odd number of
+    cycles long (34, 35 in turn), the same way in every console run. The tests score a
+    repeat at a time: 5,368 of 6,534 as on the console over those six probes with
+    `fill_target` and `fetch_early` (3,419 for the model before: accesses 28 apart, the
+    pipeline held 13).
+  - **Not modelled.** A second access 18 to 28 instructions after the first costs up to
+    4 cycles more or less than two apart (a pattern four cycles long: the peripheral
+    clock, most likely; aligning the hold or the window to it fits worse). A load whose
+    value is used two instructions on in a loop (9 cycles a turn on the console) and
+    `ld; dt; bf` (14) are right; the loops' totals are some 0.3% under the console's.
+    Two cold-fill lines of `fetch_early` are a cycle or two off: the window's end sets
+    the phase a fill's start on the bus meets, and the fill model was fitted before it.
 - From P2 (where the manual has array accesses made) the uncached fetch hides all of
   it.
 - KOS's `mmu_reset_itlb` steps through the ITLB address array by 0x10000, and the entry

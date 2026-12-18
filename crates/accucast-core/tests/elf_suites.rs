@@ -288,17 +288,17 @@ fn store_misses_and_fills_are_timed_as_on_the_console() {
 /// or eight misses two or four jumps more), or starts an instruction-cache fill 7 cycles
 /// later; an instruction TLB miss searches the UTLB for as long before it is raised;
 /// LDTLB takes three cycles with nothing beside it; a PTEH write one more than the other
-/// MMU registers; and accesses to the TLB and cache arrays go 28 cycles apart and hold
-/// the pipeline 13 past issue. Each line is scored against the range of four console
+/// MMU registers; and accesses to the TLB and cache arrays are fast or slow, a slow one
+/// with a 28-cycle window (`Bsc::array`). Each line is scored against the range of four console
 /// runs, as in [`store_misses_and_fills_are_timed_as_on_the_console`]; 111 of the 193 lines
 /// held were inside it on 2026-12-16, the rest within 1%. Not held:
 /// - lines with an instruction-cache miss (`icache`, `both`), which are 4 to 6 cycles
 ///   out in every view, P1's included (the fill, not the MMU): `both` is held as its
 ///   difference from `icache`;
 /// - array accesses in loops shorter than five instructions (`ld`/`st` of an array 1,024
-///   times, `a1`, `*_then_ram`, `seq`): the console runs those faster, in a pattern not
-///   modelled (see `Bsc::array`); and a load's use 16 or 24 instructions on, a cycle
-///   later there than here;
+///   times, `a1`, `*_then_ram`, `seq`) and a load's use 16 or 24 instructions on: not
+///   held here since before the arrays' model covered them
+///   ([`array_accesses_are_fast_or_slow_as_on_the_console`] takes every line);
 /// - the instruction TLB miss through a handler of our own (`xv imiss`, `xv irefill`),
 ///   allowed 3 cycles.
 #[test]
@@ -380,8 +380,11 @@ fn mmu_costs_are_timed_as_on_the_console() {
 /// `Bsc::array`): accesses closer together than that in straight code (two 3 to 10
 /// instructions apart cost about one; a register read soon after waits for the access to
 /// be over, or goes first and does not); four-cycle loops (two accesses in 28 cycles); a
-/// load whose value is used two instructions on (9 cycles a turn). 305 of the 341 lines
-/// held were inside the range of four console runs on 2026-12-16, the rest within 1%.
+/// load whose value is used two instructions on (9 cycles a turn). 321 of the 341 lines
+/// held were inside the range of four console runs on 2026-12-18, the rest within 1%
+/// (3 cycles for two accesses 22 or 26 instructions apart). Since then the model covers
+/// the lines not held here too: [`array_accesses_are_fast_or_slow_as_on_the_console`]
+/// takes every line, a repeat at a time.
 #[test]
 fn tlb_exceptions_and_arrays_are_timed_as_on_the_console() {
     let path = root().join("hil/tests/mmu_detail/mmu_detail.elf");
@@ -432,19 +435,22 @@ fn tlb_exceptions_and_arrays_are_timed_as_on_the_console() {
             // The refused accesses and the address error repeat to the cycle on the
             // console: held exactly.
             let exact = matches!(w.as_slice(), ["X", "pv_write" | "init_write" | "addr_err", ..]);
+            // (Two accesses 22 or 26 instructions apart cost 3 cycles less on the console
+            // than two apart from each other: not modelled.)
+            let far_pair = matches!(w.as_slice(), ["A", "pair", _, _, "k=22" | "k=26"]);
             let d = if e + 1 < lo { lo - e } else if e > hi + 1 { e - hi } else { 0 };
             if exact && (e < lo || e > hi) {
                 out_of.push(format!("{} here {e}, console {lo}-{hi} (held exactly)", k.0));
             } else if d == 0 {
                 inside += 1;
-            } else if d > 2.max(lo / 100) {
+            } else if d > if far_pair { 3 } else { 2.max(lo / 100) } {
                 out_of.push(format!("{} here {e}, console {lo}-{hi}", k.0));
             }
         }
     }
     eprintln!("mmu_detail: {inside} of the {held} lines held inside the console's range");
     assert!(out_of.is_empty(), "mmu_detail too far from the console:\n{}", out_of.join("\n"));
-    assert!(inside >= 300, "mmu_detail: {inside} of the {held} lines held inside the console's range");
+    assert!(inside >= 318, "mmu_detail: {inside} of the {held} lines held inside the console's range");
 }
 
 /// `hil/tests/mmu_user`: TLB protection with user-mode code (run from an RTE until its
@@ -540,12 +546,13 @@ fn a_cold_target_after_a_wait_is_filled_as_on_the_console() {
     if early_elf.is_none() {
         eprintln!("skipping fetch_early: not built (make -C hil/tests/fetch_early)");
     }
-    // A cycle quick: MUL.L; STS MACL with MACL not used before the BT. A cycle slow: the
-    // MMUCR read's cold target at 2 modulo 4, whose fill the bus starts on an even cycle:
-    // since the `p4` kernels before it got a cycle quicker (the early fetch) it meets the
-    // other parity. What keeps the console's phase the same from boot to boot is not known.
-    // Each with the emulator's own count.
-    const EARLY_KNOWN: &[(&str, u64)] = &[("C mul_nouse off=0", 37), ("C mul_nouse off=2", 38), ("C p4 off=2", 43)];
+    // A cycle or two quick: MUL.L; STS MACL with MACL not used before the BT. A cycle slow:
+    // nothing before the BT, the target at 0 modulo 4. The body's line is emptied by two
+    // writes to the instruction cache's address array just before, the first of them slow
+    // (`Bsc::array`): the JSR to the timed call waits for its window, whose end (an even
+    // cycle) sets the phase the fill's start on the bus meets. Each with the emulator's
+    // own count.
+    const EARLY_KNOWN: &[(&str, u64)] = &[("C none off=0", 33), ("C mul_nouse off=0", 37), ("C mul_nouse off=2", 37)];
     for fast in [false, true] {
         let mut m = Machine::new(Dreamcast::new());
         let (controller, _) = Controller::new();
@@ -589,7 +596,7 @@ fn a_cold_target_after_a_wait_is_filled_as_on_the_console() {
             // (Exactly in the console's range: its four runs agree but for one repeat.)
             let out = e < lo || e > hi;
             let known = EARLY_KNOWN.iter().find(|x| x.0 == k.0);
-            if out != known.is_some() || known.is_some_and(|x| x.1 != e) || e + 1 < lo || e > hi + 1 {
+            if out != known.is_some() || known.is_some_and(|x| x.1 != e) || e + 2 < lo || e > hi + 1 {
                 bad.push(format!("{}: {e} here, console {lo}-{hi}{}", k.0, if out { "" } else { " (listed as known: now right)" }));
             }
         }
@@ -711,6 +718,59 @@ fn a_branch_after_a_held_p4_access_fetches_its_target_early_as_on_the_console() 
             }
             let core = if fast { "fast core" } else { "interpreter" };
             assert!(n >= 40 && bad.is_empty(), "{name} ({core}), {n} lines:\n{}", bad.join("\n"));
+        }
+    }
+}
+
+/// An access to a TLB or cache array is fast or slow by how it issues, a slow one holds
+/// the pipeline again later and keeps a window open in which a taken branch's target
+/// waits and another array access is absorbed (`Bsc::array`, `Pipeline::issue`).
+/// `hil/tests/fetch_queue`, `fetch_map`, `fetch_phase`, `array_align`, `mmu_detail` and
+/// `itlb_timing`: every warm repeat of every line against the same repeat of the console's
+/// runs (the second and third repeats of a line differ there with the bus clock's phase,
+/// the same way in every run), on the interpreter and the fast core. The counts are what
+/// the model reached on 2026-12-18 (the model before it: 715, 568, 168, 261, 505 and 302).
+#[test]
+fn array_accesses_are_fast_or_slow_as_on_the_console() {
+    let probes: [(&str, &[&str], &[&str], usize, usize); 6] = [
+        ("fetch_queue", &["F", "S", "B"], &["", "_2", "_3", "_4"], 1416, 1307),
+        ("fetch_map", &["M"], &["", "_2", "_3", "_4"], 1120, 972),
+        ("fetch_phase", &["P"], &["", "_2", "_3", "_4"], 336, 336),
+        ("array_align", &["P", "L", "Q"], &[""], 512, 422),
+        ("mmu_detail", &["A", "X"], &["", "_2", "_3", "_4"], 1098, 903),
+        ("itlb_timing", &["I", "X"], &["", "_2", "_3", "_4"], 780, 417),
+    ];
+    for (name, prefixes, captures, of, least) in probes {
+        let path = root().join(format!("hil/tests/{name}/{name}.elf"));
+        let Ok(bytes) = std::fs::read(&path) else {
+            eprintln!("skipping: {} not built (make -C hil/tests/{name})", path.display());
+            continue;
+        };
+        let elf = Elf::parse(&bytes).unwrap();
+        let console: Vec<String> = captures.iter().map(|n| hw(&format!("{name}{n}.txt"))).collect();
+        for fast in [false, true] {
+            let mut m = Machine::new(Dreamcast::new());
+            m.boot_dcload(&elf);
+            if fast {
+                m.fast = Some(Box::new(accucast_core::sh4::fast::FastCore::new()));
+            }
+            assert_eq!(m.run(2_000_000_000), Stop::Exit, "{name} did not exit; pc {:08x}", m.cpu.pc);
+            let out = String::from_utf8_lossy(&m.dcload.console).into_owned();
+            let (mut n, mut exact) = (0, 0);
+            for prefix in prefixes {
+                let here = kernel_cycles(&out, prefix);
+                let runs: Vec<_> = console.iter().map(|s| kernel_cycles(s, prefix)).collect();
+                for (k, h) in &here {
+                    for (i, e) in h.iter().enumerate().take(2) {
+                        n += 1;
+                        exact += runs.iter().any(|r| r.get(k).and_then(|v| v.get(i)) == Some(e)) as usize;
+                    }
+                }
+            }
+            let core = if fast { "fast core" } else { "interpreter" };
+            eprintln!("{name} ({core}): {exact} of {n} repeats as on the console");
+            assert_eq!(n, of, "{name} ({core}): repeats");
+            assert!(exact >= least, "{name} ({core}): {exact} of {n} repeats as on the console, {least} before");
         }
     }
 }

@@ -653,6 +653,8 @@ struct FastTimer<'a> {
     replay_done: bool,
     made_access: bool,
     made_p4: bool,
+    /// It made an access to a TLB or cache array.
+    made_array: bool,
     /// Cycles the performance counters' registers held it for.
     extra_hold: u64,
     /// What the next fetches find may have changed (CCR, the instruction cache's arrays).
@@ -724,6 +726,7 @@ impl Timer for FastTimer<'_> {
         if (0xF000_0000..0xF200_0000).contains(&a) {
             self.stop = true;
         }
+        self.made_array |= (0xF000_0000..0xF800_0000).contains(&a);
     }
     fn p4_read<B: Bus>(&mut self, bus: &mut B, a: u32) -> Option<u32> {
         self.time(bus);
@@ -1335,8 +1338,11 @@ impl FastCore {
         if cpu.sr & sr::MD == 0 || pc & 1 != 0 || !cpu.faults || (bus.mmu_on() && super::mmu::Mmu::area(pc)) {
             return Ran::Ref(0);
         }
-        // A branch after an access to P4 that held, or its target: the interpreter's.
-        if pre.is_none() && (std::mem::take(&mut self.held_early) || (!self.fast_valid && pipe.early_pending())) {
+        // A branch after an access to P4 that held, or its target: the interpreter's. So
+        // is what follows an access to a TLB or cache array until it is classed and a
+        // slow one's window is over (`Bsc::array`).
+        let now = if self.pipe_valid { pipe.now() } else { self.cyc + self.held };
+        if pre.is_none() && (std::mem::take(&mut self.held_early) || (!self.fast_valid && pipe.early_pending()) || bus.array_busy(now)) {
             self.materialize(pipe);
             return Ran::Ref(8);
         }
@@ -1798,6 +1804,7 @@ impl FastCore {
             replay_done: false,
             made_access: false,
             made_p4: false,
+            made_array: false,
             extra_hold: 0,
             stop: false,
         };
@@ -1808,6 +1815,7 @@ impl FastCore {
         }
         let res = cpu.exec(&mut Timed { bus: &mut *bus, clk: &mut t }, op, at);
         let (time_set, made_access, made_p4, extra, t_stop) = (t.time_set, t.made_access, t.made_p4, t.extra_hold, t.stop);
+        let made_array = t.made_array;
         if time_set {
             r.dl = bus.mem.next_event().unwrap_or(u64::MAX);
         }
@@ -1869,6 +1877,26 @@ impl FastCore {
         let hold = extra + bus.take_hold() as u64;
         r.held += hold;
         (r.last_now, r.last_set) = (now, time_set);
+        if made_array {
+            r.ic = true;
+        }
+        if made_array && bus.array_made() {
+            // An access to a TLB or cache array is fast or slow by how it issued
+            // (`Pipeline::issue`): second in its cycle, with the other half of its word
+            // or not, the schedule says here; first, what issues next says. The run ends
+            // here, and what follows is the interpreter's until the access is classed
+            // and a slow one's window is over (`run_block`).
+            let off = &self.scheds[r.si].off;
+            // (The block's first issues second when it shares the cycle the block was
+            // entered in with the instruction before it.)
+            let entry = &self.carries.all[r.entry as usize];
+            let second = if i > 0 { !r.taken && off[i - 1] == off[i] } else { off[0] == 0 && entry.open() };
+            if second {
+                bus.array_class(at.wrapping_sub(2) & !3 == at & !3);
+            } else {
+                pipe.array_first(at);
+            }
+        }
         if made_p4 && hold > 0 && near_branch(b, i) {
             // A branch within `EARLY_WINDOW` after an access to one of the CPU's own
             // registers that held fetches its target early (`Pipeline::fetch`): those instructions (here, or the next block's) and
