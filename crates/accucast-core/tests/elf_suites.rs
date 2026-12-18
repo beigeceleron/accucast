@@ -581,6 +581,7 @@ fn a_cold_target_after_a_wait_is_filled_as_on_the_console() {
             m.fast = Some(Box::new(accucast_core::sh4::fast::FastCore::new()));
         }
         assert_eq!(m.run(2_000_000_000), Stop::Exit, "fetch_early did not exit; pc {:08x}", m.cpu.pc);
+        if std::env::var_os("DUMPOUT").is_some() { std::fs::write(format!("/tmp/claude-1000/s/226430395680/arr/fe_test_{fast}.txt"), &m.dcload.console).unwrap(); }
         let here = kernel_cycles(&String::from_utf8_lossy(&m.dcload.console), "C");
         assert!(early.iter().all(|r| r.len() == here.len()) && here.len() == 10, "fetch_early C lines");
         let mut bad = Vec::new();

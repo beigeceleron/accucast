@@ -121,6 +121,13 @@ pub trait Bus {
     fn array_deferred(&mut self, _now: u64) -> u64 {
         0
     }
+    fn array_target(&mut self, _waited: bool) {}
+    fn array_wait0(&mut self, _now: u64) -> u64 {
+        0
+    }
+    fn array_branch_wait(&mut self, _now: u64) -> u64 {
+        0
+    }
     fn array_wait(&mut self, _now: u64) -> u64 {
         0
     }

@@ -114,6 +114,8 @@ pub struct Bsc {
     #[serde(skip)]
     pub arr_new: bool,
     #[serde(skip)]
+    pub arr_tgt: bool,
+    #[serde(skip)]
     pub arr_at: u64,
     #[serde(skip)]
     pub arr_end: u64,
@@ -241,6 +243,14 @@ fn device(p: u32, n: usize) -> Option<Device> {
     }
 }
 
+fn snap(t: u64, mode: u64) -> u64 {
+    match mode {
+        1 => even(t),
+        2 => t | 1,
+        _ => t,
+    }
+}
+
 fn even(t: u64) -> u64 {
     t + (t & 1)
 }
@@ -282,6 +292,7 @@ impl Bsc {
             array_next: 0,
             arr_pending: None,
             arr_new: false,
+            arr_tgt: false,
             arr_at: 0,
             arr_end: 0,
             arr_hold: 0,
@@ -860,7 +871,7 @@ impl Bsc {
         self.held(Side::Operand, wait);
         // The cycle the instruction issued in, or the one it was held to.
         let mut t = self.at() - 2;
-        if anew() && t >= self.arr_at && t < self.arr_end {
+        if anew() && ap(10) != 1 && t >= self.arr_at && t < self.arr_end {
             self.hold_until(Side::Operand, self.arr_end);
             t = self.arr_end;
         }
@@ -920,6 +931,15 @@ impl Bsc {
         let t = self.at() - 2;
         if anew() {
             let mut s = if ap(5) == 3 { even(t) } else { t };
+            if ap(16) == 1 && t == self.arr_end + 1 || ap(16) == 2 && self.arr_tgt && t >= self.arr_end {
+                s = self.arr_end;
+            }
+            if ap(14) > 0 && (t >= self.arr_at || self.arr_hold > 0) && t + ap(14) < self.arr_end {
+                // In the shadow of a slow one: fast, whatever its place.
+                self.hold_until(Side::Operand, s + ap(1) - ap(18));
+                self.arr_end += ap(19);
+                return;
+            }
             if t >= self.arr_at && t < self.arr_end {
                 // (Its wait takes in the hold the one before still had to make.)
                 s = self.arr_end;
@@ -997,7 +1017,7 @@ pub fn anew() -> bool {
 pub fn ap(i: usize) -> u64 {
     static R: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
     R.get_or_init(|| {
-        let mut v = vec![0, 5, 6, 10, 26, 0, 0, 0];
+        let mut v = vec![0, 5, 6, 10, 26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         if let Ok(x) = std::env::var("AP") { for (i, p) in x.split(',').enumerate() { if let Ok(n) = p.parse() { v[i + 1] = n; } } }
         v
     })[i]
@@ -1006,12 +1026,18 @@ impl Bsc {
     pub fn array_class(&mut self, slow: bool) {
         if let Some(s) = self.arr_pending.take() {
             if slow {
-                (self.arr_at, self.arr_end, self.arr_hold) = (s + ap(2), if ap(5) == 1 { even(s + ap(4)) } else if ap(5) == 2 { (s + ap(4)) | 1 } else { s + ap(4) }, ap(3));
+                (self.arr_at, self.arr_end, self.arr_hold) = (snap(s + ap(2), ap(9)), if ap(5) == 1 { even(s + ap(4)) } else if ap(5) == 2 { (s + ap(4)) | 1 } else { s + ap(4) }, ap(3));
             }
         }
     }
     pub fn array_deferred(&mut self, now: u64) -> u64 {
-        if self.arr_hold > 0 && now >= self.arr_at { std::mem::take(&mut self.arr_hold) } else { 0 }
+        if self.arr_hold > 0 && now >= self.arr_at { snap(now + std::mem::take(&mut self.arr_hold), ap(8)) - now } else { 0 }
+    }
+    pub fn array_branch_wait(&self, now: u64) -> u64 {
+        if anew() && now + ap(15) >= self.arr_at + ap(17) && now < self.arr_end { self.arr_end - now } else { 0 }
+    }
+    pub fn array_wait0(&self, now: u64) -> u64 {
+        if anew() { self.arr_end.saturating_sub(now) } else { 0 }
     }
     pub fn array_wait(&self, now: u64) -> u64 {
         if anew() && now >= self.arr_at && now < self.arr_end { self.arr_end - now } else { 0 }

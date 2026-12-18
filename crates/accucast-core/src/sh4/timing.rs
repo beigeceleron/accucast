@@ -998,6 +998,12 @@ pub struct Pipeline {
     arr_undecided: Option<u32>,
     #[serde(skip)]
     arr_pair: Option<u64>,
+    #[serde(skip)]
+    arr_seen: bool,
+    #[serde(skip)]
+    arr_in: bool,
+    #[serde(skip)]
+    arr_tgt: bool,
     /// The fetch being made is a late target's ([`TARGET_LATE`]): its data reaches the
     /// issue this much later than the fill brings it in (from `fetch` to `issue`).
     #[serde(skip)]
@@ -1075,6 +1081,9 @@ impl Pipeline {
             arr_cur: (0, false, 0, false),
             arr_undecided: None,
             arr_pair: None,
+            arr_seen: false,
+            arr_in: false,
+            arr_tgt: false,
             fetching: 0,
             ifill_end: 0,
             mem_at: 0,
@@ -1887,8 +1896,14 @@ impl Timer for Pipeline {
         self.held_ago = self.held_ago.saturating_add(1);
         let d = bus.array_deferred(self.now());
         self.held += d;
+        if at == 0x8c0100e8 {
+            if let Ok(v) = std::env::var("FORCEPAR") {
+                if (self.now() & 1) != v.parse::<u64>().unwrap() { self.held += 1; }
+            }
+        }
         let prev_open = self.open;
         let was_target = self.redirect.is_some() && !self.slot;
+
         let te = self.target_early;
         match bus.take_fetched() {
             // Code with no cache comes a word at a time, and what is already in goes
@@ -1923,10 +1938,32 @@ impl Timer for Pipeline {
                 self.place(&sh, at, true);
             }
         }
+        if super::bsc::ap(13) >= 1 {
+            if was_target && (std::mem::take(&mut self.arr_tgt) || super::bsc::ap(13) == 2) {
+                let w = if super::bsc::ap(13) == 1 { bus.array_wait0(self.now()) } else { bus.array_branch_wait(self.now()) };
+                self.held += w;
+                bus.array_target(w > 0);
+            } else {
+                bus.array_target(false);
+            }
+            if matches!(sh.kind, Kind::Branch | Kind::Sub) {
+                self.arr_in = bus.array_branch_wait(self.now()) > 0;
+            }
+        }
         self.held += bus.take_hold() as u64;
         if let Some(pc) = self.arr_pair.take() {
-            // An aligned pair: slow unless the issue after it stalls.
-            bus.array_class(self.cyc == pc + 1 || std::env::var_os("ANOSTALL").is_some());
+            // An aligned pair: slow unless the issue after it stalls, or a memory access
+            // issues in the cycle after it.
+            let seen = std::mem::take(&mut self.arr_seen);
+            if super::bsc::ap(11) != 1 {
+                bus.array_class(self.cyc == pc + 1);
+            } else if seen {
+                bus.array_class(!(self.cyc == pc + 1 && self.second && sh.group == Group::LS));
+            } else if self.cyc != pc + 1 || sh.group == Group::LS {
+                bus.array_class(false);
+            } else {
+                (self.arr_pair, self.arr_seen) = (Some(pc), true);
+            }
         }
         if let Some(a_at) = self.arr_undecided.take() {
             if std::env::var_os("ARRFDBG").is_some() { eprintln!("UNDEC {:p} at {at:08x} a_at {a_at:08x} second {} cyc {}", self as *const Self, self.second, self.cyc); }
@@ -1959,7 +1996,9 @@ impl Timer for Pipeline {
         if bus.array_pending() {
             let (at, second, paddr, talone) = self.arr_cur;
             if std::env::var_os("ARRFDBG").is_some() { eprintln!("DONEARR {:p} at {at:08x} second {second} paddr {paddr:08x} talone {talone}", self as *const Self); }
-            if second {
+            if second && super::bsc::ap(12) == 1 && (at & !3) == (paddr & !3) {
+                (self.arr_pair, self.arr_seen) = (Some(self.cyc), false);
+            } else if second {
                 bus.array_class((at & !3) == (paddr & !3));
             } else if talone {
                 bus.array_class(true);
@@ -1986,6 +2025,7 @@ impl Timer for Pipeline {
         if self.last.kind == Kind::Skip {
             return;
         }
+        self.arr_tgt = self.arr_in;
         if let Some(s) = &mut self.shadow {
             s.pipe.redirect = Some(s.pipe.cyc + self.last.redirect as u64);
             s.pipe.slot = delayed;
@@ -2106,7 +2146,7 @@ impl Timer for Pipeline {
         self.p4_made = true;
         if matches!(a & !3, PMCR1 | PMCR2 | PMCTR1H..=PMCTR2L) {
             // (The counter is read three cycles before a wait for a line fill is over.)
-            let aw = bus.array_wait(self.now());
+            let aw = if super::bsc::ap(13) >= 1 { 0 } else { bus.array_wait(self.now()) };
             let wait = bus.index_wait(a).saturating_sub(3) + if super::bsc::ap(6) == 1 { P4_HOLD.max(aw) } else if super::bsc::ap(6) == 2 { P4_HOLD + aw.saturating_sub(1) } else { P4_HOLD + aw };
             self.held += wait;
             self.held_ago = 0;

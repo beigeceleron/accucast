@@ -1489,6 +1489,19 @@ impl<M: PhysMem> Bus for CacheBus<M> {
     fn array_deferred(&mut self, now: u64) -> u64 {
         self.bsc.array_deferred(now)
     }
+    fn array_target(&mut self, waited: bool) {
+        self.bsc.arr_tgt = waited;
+        if waited {
+            // (The wait takes in the hold still to come.)
+            self.bsc.arr_hold = 0;
+        }
+    }
+    fn array_wait0(&mut self, now: u64) -> u64 {
+        self.bsc.array_wait0(now)
+    }
+    fn array_branch_wait(&mut self, now: u64) -> u64 {
+        self.bsc.array_branch_wait(now)
+    }
     fn array_wait(&mut self, now: u64) -> u64 {
         self.bsc.array_wait(now)
     }
