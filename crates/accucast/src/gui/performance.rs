@@ -12,6 +12,12 @@
 //! minute. The emulation thread's time is shown as shares of the wall clock: waiting for
 //! the renderer, waiting for the sound thread, idle (ahead of real time, from the
 //! throttle's two speeds) and the rest, which is the CPU and the devices.
+//!
+//! What keeps a run from real time is said outright ([`Rates::verdict`]): the host time a
+//! console second takes, split by what it went on (a second or less of it is real time),
+//! and of those parts the ones to blame, each with the figure that shows it. The split is
+//! graphed over the last minute, and the stretches the run fell behind are listed with
+//! their causes ([`Dip`]).
 
 use crate::perf::{self, Counters};
 use imgui::{ProgressBar, TreeNodeFlags};
@@ -38,6 +44,13 @@ pub struct Rates {
     pub sound_wait: f64,
     pub idle: f64,
     pub cpu: f64,
+    /// Of the wall clock too: waiting for a render's count (apart from `render_wait`,
+    /// which is the waits for frames).
+    pub count_wait: f64,
+    /// The host seconds a console second took, by what they went on ([`PARTS`]): the CPU
+    /// and devices, waits for frames, waits for counts, waits for the sound thread. Real
+    /// time is their sum at one or less.
+    pub needed: [f64; 4],
     /// The CPU and devices' host time per console cycle.
     pub ns_per_cycle: f64,
     /// The render thread: its share of the wall clock, frames a host second, and
@@ -47,6 +60,11 @@ pub struct Rates {
     pub frame_ms: [f64; 5],
     /// Frames the console had to wait for, of those rendered.
     pub frames_waited: f64,
+    /// The GPU's own time: milliseconds a frame and its share of the wall clock; and the
+    /// share of frames whose work it was handed behind the frame before's.
+    pub gpu_own_ms: f64,
+    pub gpu_busy: f64,
+    pub behind: f64,
     /// The sound thread: its share of the wall clock, and messages a host second.
     pub sound_busy: f64,
     pub sound_msgs: f64,
@@ -110,7 +128,10 @@ impl Rates {
         let idle = if b.host_speed > 0.0 { (1.0 - speed / b.host_speed).clamp(0.0, 1.0) } else { 0.0 };
         let render_wait = (secs(r.snapshot, l.snapshot) + secs(r.wait, l.wait)) / wall;
         let sound_wait = (ns(b.aica.sync_ns, a.aica.sync_ns) + ns(b.aica.reply_ns, a.aica.reply_ns)) / wall;
-        let cpu = (1.0 - idle - render_wait - sound_wait).max(0.0);
+        let count_wait = secs(r.count_wait, l.count_wait) / wall;
+        let cpu = (1.0 - idle - render_wait - count_wait - sound_wait).max(0.0);
+        // (A share of the wall clock, as host seconds a console second.)
+        let needed = [cpu, render_wait, count_wait, sound_wait].map(|part| if speed > 0.0 { part / speed } else { 0.0 });
         let frames = (b.renders.saturating_sub(a.renders)) as f64;
         let ms = |n, was| secs(n, was) * 1e3 / frames.max(1.0);
         let insns = b.insns.saturating_sub(a.insns) as f64;
@@ -130,11 +151,16 @@ impl Rates {
             sound_wait,
             idle,
             cpu,
+            count_wait,
+            needed,
             ns_per_cycle: cpu * wall * 1e9 / cycles.max(1.0),
             render_busy: secs(r.busy, l.busy) / wall,
             frames: frames / wall,
             frame_ms: [ms(r.busy, l.busy), ms(r.prep, l.prep), ms(r.upload, l.upload), ms(r.gpu, l.gpu), ms(r.readback, l.readback)],
             frames_waited: share(r.waits.saturating_sub(l.waits) as f64, frames),
+            gpu_own_ms: ms(r.gpu_own, l.gpu_own),
+            gpu_busy: secs(r.gpu_own, l.gpu_own) / wall,
+            behind: share(r.behind.saturating_sub(l.behind) as f64, frames),
             sound_busy: ns(b.aica.busy_ns, a.aica.busy_ns) / wall,
             sound_msgs: per(b.aica.msgs, a.aica.msgs, wall),
             mips: insns / console.max(1e-9) / 1e6,
@@ -166,6 +192,142 @@ impl Rates {
     }
 }
 
+/// What [`Rates::needed`]'s parts are, and the colours they are drawn in.
+const PARTS: [(&str, [f32; 4]); 4] = [
+    ("CPU and devices", [0.36, 0.56, 0.90, 1.0]),
+    ("waiting for frames", [0.93, 0.56, 0.22, 1.0]),
+    ("waiting for render counts", [0.90, 0.80, 0.25, 1.0]),
+    ("waiting for the sound thread", [0.45, 0.78, 0.45, 1.0]),
+];
+
+/// The host time a console cycle may take with nothing else to wait for, in ns.
+const CYCLE_NS: f64 = 1e9 / accucast_core::spg::CPU_HZ as f64;
+
+/// What a run that is behind real time is waiting on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cause {
+    /// The GPU has no time to spare: frames wait for it.
+    Gpu,
+    /// Frames are waited for, and preparing them (the count, the lists) is the longest
+    /// part of the render threads' work.
+    Preparation,
+    /// Frames are waited for, with neither of those two standing out.
+    RenderThreads,
+    /// The console waits for a render's count, to know when the render ends.
+    Count,
+    /// The CPU and devices take more than real time allows.
+    Cpu,
+    /// The sound thread is waited for.
+    Sound,
+}
+
+/// Why a run is behind real time, if it is.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Verdict {
+    /// The host seconds a console second took (not the throttle's idle time).
+    pub needed: f64,
+    /// What to blame, the most first; none when real time is kept.
+    pub causes: Vec<Cause>,
+}
+
+/// A run counts as behind real time when a console second takes this many host seconds.
+const BEHIND: f64 = 1.03;
+/// A wait is named as a cause from this many host seconds a console second.
+const NAMED: f64 = 0.05;
+
+impl Rates {
+    /// Whether the run is behind real time, and what on: the CPU and devices when they
+    /// alone take more than real time, then the waits, the longest first, as far as the
+    /// run would still be behind without those before (and as they are long enough to
+    /// matter: [`NAMED`]).
+    pub fn verdict(&self) -> Verdict {
+        let needed: f64 = self.needed.iter().sum();
+        let mut causes = Vec::new();
+        if needed < BEHIND {
+            return Verdict { needed, causes };
+        }
+        let [cpu, frames, counts, sound] = self.needed;
+        if cpu >= 1.0 {
+            causes.push(Cause::Cpu);
+        }
+        let of_frames = if self.gpu_busy >= 0.8 {
+            Cause::Gpu
+        } else if self.frame_ms[1] >= self.frame_ms[3] {
+            Cause::Preparation
+        } else {
+            Cause::RenderThreads
+        };
+        let mut waits = [(frames, of_frames), (counts, Cause::Count), (sound, Cause::Sound)];
+        waits.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let mut left = needed;
+        for (wait, cause) in waits {
+            // (A wait under a twentieth of a second is not worth naming, unless nothing
+            // else is there to name.)
+            if left > 1.0 && (wait >= NAMED || causes.is_empty()) {
+                causes.push(cause);
+                left -= wait;
+            }
+        }
+        Verdict { needed, causes }
+    }
+
+    /// The host seconds a console second took that are `cause`'s.
+    pub fn cost(&self, cause: Cause) -> f64 {
+        match cause {
+            Cause::Cpu => self.needed[0],
+            Cause::Gpu | Cause::Preparation | Cause::RenderThreads => self.needed[1],
+            Cause::Count => self.needed[2],
+            Cause::Sound => self.needed[3],
+        }
+    }
+
+    /// `cause` in words, with the figures that show it.
+    pub fn describe(&self, cause: Cause) -> String {
+        let [_, prep, _, gpu, _] = self.frame_ms;
+        let asked = if self.fps > 0.0 { format!("a frame is asked for every {:.1} ms", 1e3 / self.fps) } else { "no frame is asked for".into() };
+        match cause {
+            Cause::Gpu => format!("the GPU: {:.1} ms a frame, {} busy; {asked}", self.gpu_own_ms, pc(self.gpu_busy)),
+            Cause::Preparation => format!("preparing frames for the GPU (the render-time count, the lists): {prep:.1} ms a frame; {asked}"),
+            Cause::RenderThreads => format!("the render threads: {prep:.1} ms to prepare a frame, {gpu:.1} ms on the GPU; {asked}"),
+            Cause::Count => format!("the render-time count: {prep:.1} ms a frame to make, and the console waits for it to know when a render ends"),
+            Cause::Cpu => format!("the CPU and devices: {:.2} ns a console cycle (real time: {CYCLE_NS:.2})", self.ns_per_cycle),
+            Cause::Sound => format!("the sound thread: waited for {} of the time", pc(self.sound_wait)),
+        }
+    }
+}
+
+impl Cause {
+    /// In a word or two.
+    pub fn name(self) -> &'static str {
+        match self {
+            Cause::Gpu => "the GPU",
+            Cause::Preparation => "preparing frames",
+            Cause::RenderThreads => "the render threads",
+            Cause::Count => "the render-time count",
+            Cause::Cpu => "the CPU and devices",
+            Cause::Sound => "the sound thread",
+        }
+    }
+}
+
+/// A stretch a run was behind real time.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dip {
+    /// The run's wall clock when it ended, and how long it was.
+    pub ended: f64,
+    pub secs: f64,
+    /// Its speed over all of it and at its lowest reading.
+    pub speed: f64,
+    pub low: f64,
+    /// What it was waiting on, the most to blame first, and that one in words.
+    pub causes: Vec<Cause>,
+    pub first: String,
+}
+
+/// Stretches shorter than this are not listed, and those listed are the last few.
+const DIP_SECS: f64 = 0.7;
+const DIPS: usize = 12;
+
 pub struct Performance {
     /// The run's readings, oldest first: enough for the graphs.
     readings: VecDeque<Counters>,
@@ -176,6 +338,10 @@ pub struct Performance {
     /// The program's memory, and when it was last asked for.
     memory: Option<Memory>,
     asked: Option<Instant>,
+    /// The stretches the run was behind real time, oldest first; and the one it is in:
+    /// the reading it began after, and its lowest speed.
+    dips: VecDeque<Dip>,
+    behind: Option<(Counters, f64)>,
 }
 
 /// The program's own memory on the host, in bytes: what is resident now, and the most
@@ -201,7 +367,7 @@ impl Memory {
 
 impl Default for Performance {
     fn default() -> Self {
-        Self { readings: VecDeque::new(), next: 0, fresh: Instant::now(), memory: None, asked: None }
+        Self { readings: VecDeque::new(), next: 0, fresh: Instant::now(), memory: None, asked: None, dips: VecDeque::new(), behind: None }
     }
 }
 
@@ -239,14 +405,11 @@ impl Performance {
     /// Take the readings published since the last frame. One of a new run (its counters
     /// start again) drops the old run's.
     pub fn read(&mut self) {
-        let (readings, fresh) = (&mut self.readings, &mut self.fresh);
-        self.next = perf::since(self.next, |c| {
-            if readings.back().is_some_and(|l| c.cycles < l.cycles || c.wall < l.wall) {
-                readings.clear();
-            }
-            readings.push_back(*c);
-            *fresh = Instant::now();
-        });
+        let mut new = Vec::new();
+        self.next = perf::since(self.next, |c| new.push(*c));
+        for c in new {
+            self.take(c);
+        }
         while self.readings.len() > GRAPH + 1 {
             self.readings.pop_front();
         }
@@ -255,6 +418,45 @@ impl Performance {
             self.asked = Some(Instant::now());
             self.memory = Memory::now();
         }
+    }
+
+    /// A reading, the next of the run's or the first of a new run's.
+    fn take(&mut self, c: Counters) {
+        if self.readings.back().is_some_and(|l| c.cycles < l.cycles || c.wall < l.wall) {
+            self.readings.clear();
+            self.dips.clear();
+            self.behind = None;
+        }
+        // Behind real time since the reading before? A stretch of that begins, goes on or
+        // has ended with that reading.
+        if let Some(last) = self.readings.back().copied() {
+            let low = Rates::between(&last, &c).filter(|r| !r.verdict().causes.is_empty()).map(|r| r.speed);
+            match (low, self.behind) {
+                (Some(low), None) => self.behind = Some((last, low)),
+                (Some(low), Some((from, was))) => self.behind = Some((from, was.min(low))),
+                (None, Some((from, low))) => {
+                    self.behind = None;
+                    if let Some(dip) = Self::dip(&from, &last, low) {
+                        self.dips.push_back(dip);
+                        if self.dips.len() > DIPS {
+                            self.dips.pop_front();
+                        }
+                    }
+                }
+                (None, None) => {}
+            }
+        }
+        self.readings.push_back(c);
+        self.fresh = Instant::now();
+    }
+
+    /// The stretch from `from` to `to`, whose lowest speed was `low`, if it is long enough
+    /// to list and behind real time as a whole.
+    fn dip(from: &Counters, to: &Counters, low: f64) -> Option<Dip> {
+        let r = Rates::between(from, to).filter(|r| r.wall >= DIP_SECS)?;
+        let causes = r.verdict().causes;
+        let first = r.describe(*causes.first()?);
+        Some(Dip { ended: to.wall, secs: r.wall, speed: r.speed, low, causes, first })
     }
 
     /// The last second or so.
@@ -295,13 +497,17 @@ impl Performance {
     /// How well this host emulates the console.
     pub fn show_host(&mut self, ui: &imgui::Ui) {
         let Some(r) = self.figures(ui) else { return };
+        if ui.collapsing_header("What limits the speed", TreeNodeFlags::DEFAULT_OPEN) {
+            self.show_limits(ui, &r);
+        }
         if ui.collapsing_header("Speed", TreeNodeFlags::DEFAULT_OPEN) {
             self.plot(ui, "real time kept", |r| r.speed * 100.0, format!("{:.0}%", r.speed * 100.0));
             self.plot(ui, "this host could run", |r| r.host_speed * 100.0, format!("{:.0}%", r.host_speed * 100.0));
         }
         if ui.collapsing_header("Emulation thread (share of the wall clock)", TreeNodeFlags::DEFAULT_OPEN) {
             bar(ui, r.cpu, format!("CPU and devices: {:.2} ns a console cycle", r.ns_per_cycle));
-            bar(ui, r.render_wait, "waiting for renders".into());
+            bar(ui, r.render_wait, "waiting for frames".into());
+            bar(ui, r.count_wait, "waiting for render counts".into());
             bar(ui, r.sound_wait, "waiting for the sound thread".into());
             bar(ui, r.idle, "idle, ahead of real time".into());
             self.plot(ui, "CPU and devices, ns a console cycle", |r| r.ns_per_cycle, format!("{:.2}", r.ns_per_cycle));
@@ -309,7 +515,8 @@ impl Performance {
         if ui.collapsing_header("Other threads", TreeNodeFlags::DEFAULT_OPEN) {
             let [all, prep, upload, gpu, readback] = r.frame_ms;
             bar(ui, r.render_busy, format!("render thread: {:.0} frames a second, {} of them waited for", r.frames, pc(r.frames_waited)));
-            ui.text(format!("a frame: {all:.2} ms = preparation {prep:.2} + upload {upload:.2} + GPU {gpu:.2} + readback {readback:.2}"));
+            ui.text(format!("a frame: preparation {prep:.2} ms, then upload {upload:.2} + GPU {gpu:.2} + readback {readback:.2} ms"));
+            bar(ui, r.gpu_busy, format!("GPU: {:.2} ms of its own time a frame; {} of frames handed to it behind the one before", r.gpu_own_ms, pc(r.behind)));
             self.plot(ui, "render thread, ms a frame", |r| r.frame_ms[0], format!("{all:.2}"));
             bar(ui, r.sound_busy, format!("sound thread: {} messages a second", count(r.sound_msgs)));
         }
@@ -336,6 +543,64 @@ impl Performance {
             row(ui, "resident", mb(m.resident));
             row(ui, "the most it has been", mb(m.peak));
             row(ui, "of it, generated code", format!("{:.1} MB", code as f64 / 1048576.0));
+        }
+    }
+
+    /// What keeps the run from real time: the verdict, the host time a console second
+    /// takes by its parts (now, and over the last minute), and the stretches it fell behind.
+    fn show_limits(&self, ui: &imgui::Ui, r: &Rates) {
+        const WARN: [f32; 4] = [1.0, 0.62, 0.25, 1.0];
+        const FINE: [f32; 4] = [0.55, 0.85, 0.55, 1.0];
+        let v = r.verdict();
+        if v.causes.is_empty() {
+            let room = if v.needed > 0.0 { format!(" (room for {:.0}% more)", (1.0 / v.needed - 1.0) * 100.0) } else { String::new() };
+            ui.text_colored(FINE, format!("Real time is kept: a console second takes {:.2} s of this host{room}.", v.needed));
+        } else {
+            ui.text_colored(WARN, format!("Behind real time, at {:.0}%: a console second takes {:.2} s of this host. What it waits on:", r.speed * 100.0, v.needed));
+            for (k, c) in v.causes.iter().enumerate() {
+                ui.text_wrapped(format!("  {}. {:.2} s  {}", k + 1, r.cost(*c), r.describe(*c)));
+            }
+        }
+        for ((name, colour), needed) in PARTS.iter().zip(r.needed) {
+            ui.text_colored(*colour, format!("{needed:5.2} s  {name}"));
+        }
+        // The last minute: a bar a reading, the parts one on another, against the line
+        // that is real time.
+        let values: Vec<[f64; 4]> = self.readings.iter().zip(self.readings.iter().skip(1)).filter_map(|(a, b)| Rates::between(a, b)).map(|r| r.needed).collect();
+        let (width, height) = (ui.content_region_avail()[0], 96.0);
+        let corner = ui.cursor_screen_pos();
+        ui.dummy([width, height]);
+        let draw = ui.get_window_draw_list();
+        draw.add_rect(corner, [corner[0] + width, corner[1] + height], [0.12, 0.12, 0.14, 1.0]).filled(true).build();
+        let top = values.iter().map(|v| v.iter().sum::<f64>()).fold(1.25, f64::max).min(4.0) * 1.1;
+        let y = |secs: f64| corner[1] + height - (secs / top).min(1.0) as f32 * height;
+        let step = width / GRAPH as f32;
+        for (k, parts) in values.iter().enumerate() {
+            // (The newest at the right edge.)
+            let x = corner[0] + width - (values.len() - k) as f32 * step;
+            let mut sum = 0.0;
+            for (part, (_, colour)) in parts.iter().zip(PARTS) {
+                if *part > 0.0 {
+                    draw.add_rect([x, y(sum + part)], [x + step, y(sum)], colour).filled(true).build();
+                }
+                sum += part;
+            }
+        }
+        draw.add_line([corner[0], y(1.0)], [corner[0] + width, y(1.0)], [1.0, 1.0, 1.0, 0.9]).build();
+        draw.add_text([corner[0] + 4.0, y(1.0) - ui.text_line_height() - 1.0], [1.0, 1.0, 1.0, 0.9], "1.00 s: real time (host seconds a console second, the last minute)");
+        // The stretches behind real time, the newest first.
+        let wall = self.readings.back().map_or(0.0, |c| c.wall);
+        if let Some((from, low)) = &self.behind {
+            ui.text_colored(WARN, format!("Behind for the last {:.1} s (as low as {:.0}%).", wall - from.wall, low * 100.0));
+        }
+        if self.dips.is_empty() {
+            ui.text_disabled("No stretch behind real time in this run yet.");
+        }
+        for d in self.dips.iter().rev() {
+            let ago = (wall - d.ended).max(0.0);
+            let ago = if ago >= 60.0 { format!("{:.0} min {:02.0} s ago", (ago / 60.0).floor(), ago % 60.0) } else { format!("{ago:.0} s ago") };
+            let more: String = d.causes[1..].iter().map(|c| format!("; also {}", c.name())).collect();
+            ui.text_wrapped(format!("{ago}: {:.1} s at {:.0}% (as low as {:.0}%): {}{more}", d.secs, d.speed * 100.0, d.low * 100.0, d.first));
         }
     }
 
@@ -429,6 +694,107 @@ mod tests {
         // Nothing between a reading and itself, or across a restart.
         assert_eq!(Rates::between(&a, &a), None);
         assert_eq!(Rates::between(&b, &Counters { wall: 12.0, ..Default::default() }), None);
+    }
+
+    /// A host second in which the console ran `speed` seconds, with the emulation thread
+    /// waiting `frames`, `counts` and `sound` seconds for those, `fps` frames a console
+    /// second rendered, each `prep` and `gpu` ms of the render threads' and `own` of the
+    /// GPU's time; from wall clock `at`.
+    #[allow(clippy::too_many_arguments)]
+    fn stretch(at: f64, from: &Counters, speed: f64, [frames, counts, sound]: [f64; 3], fps: f64, [prep, gpu, own]: [f64; 3]) -> Counters {
+        let mut c = *from;
+        let n = (fps * speed).round();
+        c.wall = at + 1.0;
+        c.cycles += (speed * accucast_core::spg::CPU_HZ as f64) as u64;
+        c.renders += n as u32;
+        c.render.wait += Duration::from_secs_f64(frames);
+        c.render.count_wait += Duration::from_secs_f64(counts);
+        c.aica.sync_ns += (sound * 1e9) as u64;
+        c.render.prep += Duration::from_secs_f64(prep * n / 1e3);
+        c.render.gpu += Duration::from_secs_f64(gpu * n / 1e3);
+        c.render.gpu_own += Duration::from_secs_f64(own * n / 1e3);
+        c
+    }
+
+    /// What a run waits on is told from the host time a console second takes and its
+    /// parts: nothing at real time, the waits before the CPU, the CPU when it alone is
+    /// too slow, and for frames the GPU when it has no time to spare.
+    #[test]
+    fn what_a_run_behind_real_time_waits_on() {
+        let a = Counters { wall: 10.0, ..Default::default() };
+        let near = |x: f64, y: f64| (x - y).abs() < 1e-6;
+        let of = |speed: f64, waits: [f64; 3], frame: [f64; 3]| Rates::between(&a, &stretch(10.0, &a, speed, waits, 60.0, frame)).unwrap();
+        // Real time, the throttle's idle time not asked about here (no host speed given):
+        // a console second took one host second, 0.2 s of it waiting for frames.
+        let r = of(1.0, [0.2, 0.0, 0.0], [5.0, 10.0, 8.0]);
+        assert!(near(r.needed[0], 0.8) && near(r.needed[1], 0.2) && r.verdict().causes.is_empty());
+        assert!(near(r.verdict().needed, 1.0));
+        // At 80%: 1.25 s a console second. The GPU, busy 0.8 * 60 * 18 ms of the second.
+        let r = of(0.8, [0.4, 0.0, 0.0], [5.0, 20.0, 18.0]);
+        assert!(near(r.needed.iter().sum::<f64>(), 1.25) && near(r.needed[1], 0.5) && near(r.gpu_busy, 0.864));
+        assert_eq!(r.verdict().causes, [Cause::Gpu]);
+        assert!(r.describe(Cause::Gpu).contains("18.0 ms") && r.describe(Cause::Gpu).contains("every 16.7 ms"), "{}", r.describe(Cause::Gpu));
+        assert!(near(r.cost(Cause::Gpu), 0.5) && near(r.cost(Cause::Cpu), 0.75) && r.cost(Cause::Count) == 0.0);
+        // The same waits with the GPU half idle: the preparation, when that is the longer.
+        assert_eq!(of(0.8, [0.4, 0.0, 0.0], [20.0, 9.0, 8.0]).verdict().causes, [Cause::Preparation]);
+        assert_eq!(of(0.8, [0.4, 0.0, 0.0], [8.0, 12.0, 8.0]).verdict().causes, [Cause::RenderThreads]);
+        // Waits for the count, the longest; then those for frames, as the run would still
+        // be behind without the first (1.25 - 0.375 = 0.875: not the sound's 0.0625 too).
+        let r = of(0.8, [0.15, 0.3, 0.05], [20.0, 9.0, 8.0]);
+        assert!(near(r.count_wait, 0.3) && near(r.needed[2], 0.375) && near(r.cpu, 0.5));
+        assert_eq!(r.verdict().causes, [Cause::Count]);
+        // (At half speed, 2 s a console second: without the count's 0.6 and the frames'
+        // 0.5 it would be 0.9, so the sound's 0.1 is not named.)
+        let r = of(0.5, [0.25, 0.3, 0.05], [20.0, 9.0, 8.0]);
+        assert_eq!(r.verdict().causes, [Cause::Count, Cause::Preparation]);
+        // Nothing waited for: the CPU and devices (a host second for 0.8 of the console's).
+        let r = of(0.8, [0.0; 3], [5.0, 5.0, 4.0]);
+        assert_eq!(r.verdict().causes, [Cause::Cpu]);
+        assert!(r.describe(Cause::Cpu).contains("6.27 ns") && r.describe(Cause::Cpu).contains("real time: 5.01"), "{}", r.describe(Cause::Cpu));
+        // Both: the CPU alone takes over a second (0.55 / 0.5), and the waits are named too.
+        assert_eq!(of(0.5, [0.45, 0.0, 0.0], [5.0, 30.0, 28.0]).verdict().causes, [Cause::Cpu, Cause::Gpu]);
+        // (And a wait of a twentieth of a second or more is, however small beside it; a
+        // shorter one only with nothing else to name.)
+        assert_eq!(of(0.9, [0.05, 0.0, 0.0], [5.0, 30.0, 28.0]).verdict().causes, [Cause::Cpu, Cause::Gpu]);
+        assert_eq!(of(0.9, [0.03, 0.0, 0.0], [5.0, 30.0, 28.0]).verdict().causes, [Cause::Cpu]);
+        assert_eq!(of(0.96, [0.03, 0.02, 0.0], [5.0, 30.0, 28.0]).verdict().causes, [Cause::Gpu]);
+        // Just short of real time is not behind.
+        assert!(of(0.98, [0.3, 0.0, 0.0], [5.0, 30.0, 28.0]).verdict().causes.is_empty());
+    }
+
+    /// Stretches behind real time are listed when they end, with how long they were,
+    /// their speed and what they waited on; short ones are not, and a new run starts the
+    /// list again.
+    #[test]
+    fn stretches_behind_real_time_are_listed() {
+        let mut p = Performance::default();
+        let mut c = Counters { wall: 5.0, ..Default::default() };
+        let mut go = |p: &mut Performance, speed: f64, waits: [f64; 3]| {
+            c = stretch(c.wall, &c, speed, waits, 60.0, [5.0, 24.0, 22.0]);
+            p.take(c);
+        };
+        p.take(Counters { wall: 5.0, ..Default::default() });
+        go(&mut p, 1.0, [0.1, 0.0, 0.0]);
+        assert!(p.behind.is_none() && p.dips.is_empty());
+        // Three seconds behind, the middle one the lowest: listed once real time is back.
+        go(&mut p, 0.8, [0.4, 0.0, 0.0]);
+        go(&mut p, 0.5, [0.7, 0.0, 0.0]);
+        go(&mut p, 0.8, [0.4, 0.0, 0.0]);
+        assert!(p.dips.is_empty() && p.behind.is_some_and(|(from, low)| from.wall == 6.0 && low == 0.5));
+        go(&mut p, 1.0, [0.1, 0.0, 0.0]);
+        assert!(p.behind.is_none());
+        let d = &p.dips[0];
+        assert!((d.ended, d.secs, d.low) == (9.0, 3.0, 0.5) && (d.speed - 0.7).abs() < 1e-6 && d.causes == [Cause::Gpu] && d.first.starts_with("the GPU"), "{d:?}");
+        // The tab draws them.
+        let (mut ui, _) = crate::gui::ui::Ui::new(None);
+        let mut drawn = |p: &mut Performance| ui.frame_of([900.0, 900.0], [1.0, 1.0], |ui| ui.window("w").size([900.0, 900.0], imgui::Condition::Always).build(|| p.show_host(ui)).unwrap_or(())).0.indices.len();
+        let with = drawn(&mut p);
+        let dips = std::mem::take(&mut p.dips);
+        assert!(with > drawn(&mut p));
+        p.dips = dips;
+        // A new run: none of the old one's.
+        p.take(Counters { wall: 0.5, ..Default::default() });
+        assert!(p.dips.is_empty() && p.readings.len() == 1);
     }
 
     #[test]

@@ -899,6 +899,7 @@ impl System {
         let t0 = std::time::Instant::now();
         let work = c.counted.take();
         let waited = t0.elapsed();
+        self.renderer.waited_for_count(waited);
         let spg = &self.dc.spg;
         // (Never before now: `earliest` is a bound, so this would be a fault of it.)
         let now = self.dc.now();

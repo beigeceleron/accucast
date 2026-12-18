@@ -76,16 +76,18 @@ impl Counters {
         let (snap, wait) = (d(r.snapshot, l.snapshot), d(r.wait, l.wait));
         let (a, b) = (&self.aica, &last.aica);
         let (sync, reply) = (s(a.sync_ns, b.sync_ns), s(a.reply_ns, b.reply_ns));
-        let rest = wall - snap - wait - sync - reply;
+        let count = d(r.count_wait, l.count_wait);
+        let rest = wall - snap - wait - count - sync - reply;
         say!(
-            "    {wall:8.3} s host for {:5.2} s console ({:4.1}x): render {:7.3} s ({} frames: copies {:.3}, waits {:.3} for {}; its thread {:.3} s: prep {:.3} upload {:.3} gpu {:.3} readback {:.3}; {} begun beside the frame before, {} redone, {} drawn behind it), AICA waits {:7.3} s (sync {:.3} s in {} of {}, replies {:.3} s in {}; the chip moved {} times), the rest {:7.3} s = {:.2} ns/cycle; {} quiet runs of {:.0} cycles, {} single steps, {:.2} cycles/instruction, FPSCR {:08x}; drive {} commands ({} reads of {} sectors), busy {:.0}%, {} register and {} data reads; {} blocks decoded, {} compiled",
+            "    {wall:8.3} s host for {:5.2} s console ({:4.1}x): render {:7.3} s ({} frames: copies {:.3}, waits {:.3} for {}, {:.3} for counts; its thread {:.3} s: prep {:.3} upload {:.3} gpu {:.3} readback {:.3}; {} begun beside the frame before, {} redone, {} drawn behind it), AICA waits {:7.3} s (sync {:.3} s in {} of {}, replies {:.3} s in {}; the chip moved {} times), the rest {:7.3} s = {:.2} ns/cycle; {} quiet runs of {:.0} cycles, {} single steps, {:.2} cycles/instruction, FPSCR {:08x}; drive {} commands ({} reads of {} sectors), busy {:.0}%, {} register and {} data reads; {} blocks decoded, {} compiled",
             cycles / accucast_core::spg::CPU_HZ as f64,
             wall * accucast_core::spg::CPU_HZ as f64 / cycles.max(1.0),
-            snap + wait,
+            snap + wait + count,
             self.renders - last.renders,
             snap,
             wait,
             r.waits - l.waits,
+            count,
             d(r.busy, l.busy),
             d(r.prep, l.prep),
             d(r.upload, l.upload),

@@ -37,6 +37,9 @@ pub struct Time {
     pub wait: Duration,
     /// Frames that had to be waited for.
     pub waits: u32,
+    /// On the console's thread: waiting for a render's count, where the console had to
+    /// know when the render ends before the count was made.
+    pub count_wait: Duration,
     /// On the GPU's thread: all of it, then its upload, GPU and readback parts; and the
     /// preparation, on the thread before it.
     pub busy: Duration,
@@ -44,6 +47,9 @@ pub struct Time {
     pub upload: Duration,
     pub gpu: Duration,
     pub readback: Duration,
+    /// The GPU's own time over the frames' work (its timestamps): `gpu` is the wall
+    /// clock's, from when the work was the GPU's to do.
+    pub gpu_own: Duration,
     /// Frames started with the one before still on its way, and those of them whose
     /// count or preparation read that frame's bytes and was made again.
     pub overlapped: u32,
@@ -317,6 +323,7 @@ impl Worker {
                     t.upload += st.upload;
                     t.gpu += st.gpu;
                     t.readback += st.readback;
+                    t.gpu_own += st.gpu_busy;
                     t.overlapped += overlapped as u32;
                     t.redone += redone as u32;
                     t.behind += behind as u32;
@@ -502,6 +509,11 @@ impl Worker {
             vram.settle();
         }
         counted
+    }
+
+    /// The console's thread waited `d` for a render's count.
+    pub fn waited_for_count(&self, d: Duration) {
+        self.shared.time.lock().unwrap().count_wait += d;
     }
 
     pub fn time(&self) -> Time {

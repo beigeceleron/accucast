@@ -52,7 +52,13 @@ where the host's time goes) the window also shows in a window of its own: "Tools
 in the View menu (`gui/side.rs`, `gui/tools.rs`), whose Output tab is that text. Two tabs
 draw figures as they change (`perf.rs`, `gui/performance.rs`). Host performance is how
 well this host emulates the console: the host-time figures above, the fast core, the
-program's memory. Dreamcast performance is the console's own, in console time, the same
+program's memory. It says first what limits the speed: the host seconds a console second
+takes (one or less is real time), split into the CPU and devices and the waits for frames,
+for render counts and for the sound thread; when the run is behind real time, which of
+those to blame, with the figure that shows it (the GPU's own time a frame against how
+often a frame is asked for, the CPU's ns a console cycle against real time's 5.01); the
+split over the last minute as a graph; and the stretches the run fell behind, with their
+causes. Dreamcast performance is the console's own, in console time, the same
 on any host and at any speed: frames rendered a second against the video mode's fields,
 the share of time the SH-4 is not asleep, its instructions a second and cache misses, how
 long the PowerVR takes over a render (STARTRENDER to its end, as the render-time model
