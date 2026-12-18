@@ -1200,3 +1200,28 @@ fn a_branch_after_a_slot_that_read_p4_fetches_early_on_both() {
         }
     }
 }
+
+/// A loop reading the UTLB address array, with 16 instructions after the access: each
+/// access is slow (it issues paired with the other half of its word, and the issue after
+/// does not stall), so the pipeline is held after it and the next turn's access waits
+/// for the last one's end (`Bsc::array`). The fast core leaves what follows an array
+/// access to the interpreter until that is over.
+#[test]
+fn an_array_loop_runs_as_on_the_interpreter() {
+    let mut code = vec![
+        0xE4F6, // MOV #-10,R4
+        0x4428, // SHLL16 R4
+        0x4418, // SHLL8 R4: 0xF6000000, the UTLB address array
+        0x0009,
+        0x6042, // top: MOV.L @R4,R0
+    ];
+    code.extend(std::iter::repeat_n(0x7201u16, 16)); // ADD #1,R2
+    code.push(0x8BED); // BF top (T clear: always)
+    code.push(0x0009);
+    for seed in 1..=4 {
+        match lockstep((NO_IRQS as u64) << 32 | seed, 30_000, Some(&code)) {
+            Err(e) => panic!("{e}"),
+            Ok((_, st)) => assert!(st.blocks > 100, "not run as meant: {st:?}"),
+        }
+    }
+}

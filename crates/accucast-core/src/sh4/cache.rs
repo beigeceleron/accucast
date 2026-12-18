@@ -1477,8 +1477,11 @@ impl<M: PhysMem> Bus for CacheBus<M> {
     fn index_wait(&mut self, a: u32) -> u64 {
         self.bsc.index_wait(a)
     }
+    fn array_busy(&self, now: u64) -> bool {
+        super::bsc::anew() && (self.bsc.arr_pending.is_some() || self.bsc.arr_hold > 0 || now < self.bsc.arr_end)
+    }
     fn array_pending(&mut self) -> bool {
-        self.bsc.arr_pending.is_some()
+        std::mem::take(&mut self.bsc.arr_new)
     }
     fn array_class(&mut self, slow: bool) {
         self.bsc.array_class(slow)

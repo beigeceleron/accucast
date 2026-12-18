@@ -112,6 +112,8 @@ pub struct Bsc {
     #[serde(skip)]
     pub arr_pending: Option<u64>,
     #[serde(skip)]
+    pub arr_new: bool,
+    #[serde(skip)]
     pub arr_at: u64,
     #[serde(skip)]
     pub arr_end: u64,
@@ -279,6 +281,7 @@ impl Bsc {
             fetch_target: false,
             array_next: 0,
             arr_pending: None,
+            arr_new: false,
             arr_at: 0,
             arr_end: 0,
             arr_hold: 0,
@@ -916,12 +919,15 @@ impl Bsc {
     pub fn array(&mut self) {
         let t = self.at() - 2;
         if anew() {
-            let mut s = t;
+            let mut s = if ap(5) == 3 { even(t) } else { t };
             if t >= self.arr_at && t < self.arr_end {
+                // (Its wait takes in the hold the one before still had to make.)
                 s = self.arr_end;
+                self.arr_hold = 0;
             }
             self.hold_until(Side::Operand, s + ap(1));
             self.arr_pending = Some(s);
+            self.arr_new = true;
             return;
         }
         let s = t.max(self.array_next);
@@ -991,7 +997,7 @@ pub fn anew() -> bool {
 pub fn ap(i: usize) -> u64 {
     static R: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
     R.get_or_init(|| {
-        let mut v = vec![0, 5, 6, 10, 26, 0];
+        let mut v = vec![0, 5, 6, 10, 26, 0, 0, 0];
         if let Ok(x) = std::env::var("AP") { for (i, p) in x.split(',').enumerate() { if let Ok(n) = p.parse() { v[i + 1] = n; } } }
         v
     })[i]

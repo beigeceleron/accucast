@@ -115,6 +115,9 @@ pub trait Bus {
         false
     }
     fn array_class(&mut self, _slow: bool) {}
+    fn array_busy(&self, _now: u64) -> bool {
+        false
+    }
     fn array_deferred(&mut self, _now: u64) -> u64 {
         0
     }

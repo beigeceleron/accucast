@@ -1681,6 +1681,11 @@ impl Pipeline {
         self.fetch_early || self.held_ago < EARLY_WINDOW
     }
 
+    /// Prototype: a block core made an array access at `at` that did not issue second.
+    pub fn array_undecided(&mut self, at: u32) {
+        self.arr_undecided = Some(at);
+    }
+
     /// The instruction a block core ran last was held by its access: what comes within
     /// [`EARLY_WINDOW`] is the interpreter's ([`Pipeline::early_pending`]).
     pub fn held_by_access(&mut self) {
@@ -1924,6 +1929,7 @@ impl Timer for Pipeline {
             bus.array_class(self.cyc == pc + 1 || std::env::var_os("ANOSTALL").is_some());
         }
         if let Some(a_at) = self.arr_undecided.take() {
+            if std::env::var_os("ARRFDBG").is_some() { eprintln!("UNDEC {:p} at {at:08x} a_at {a_at:08x} second {} cyc {}", self as *const Self, self.second, self.cyc); }
             if !self.second {
                 // Alone.
                 bus.array_class(std::env::var_os("AALONEFAST").is_none());
@@ -1952,6 +1958,7 @@ impl Timer for Pipeline {
         }
         if bus.array_pending() {
             let (at, second, paddr, talone) = self.arr_cur;
+            if std::env::var_os("ARRFDBG").is_some() { eprintln!("DONEARR {:p} at {at:08x} second {second} paddr {paddr:08x} talone {talone}", self as *const Self); }
             if second {
                 bus.array_class((at & !3) == (paddr & !3));
             } else if talone {
@@ -2078,7 +2085,13 @@ impl Timer for Pipeline {
         self.enter(start + entry);
     }
 
-    fn access<B: Bus>(&mut self, bus: &mut B, counted: bool, _: u32) {
+    fn access<B: Bus>(&mut self, bus: &mut B, counted: bool, a: u32) {
+        if a < 0xF000_0000 && super::bsc::ap(7) == 1 {
+            let w = bus.array_wait(self.now());
+            if w > 0 {
+                bus.delay(w as u32);
+            }
+        }
         (self.mem_at, self.mem_second) = (self.cyc, self.open.is_none() && self.last.slots == 1 && self.second);
         if self.replay {
             self.replay = false;
@@ -2093,7 +2106,8 @@ impl Timer for Pipeline {
         self.p4_made = true;
         if matches!(a & !3, PMCR1 | PMCR2 | PMCTR1H..=PMCTR2L) {
             // (The counter is read three cycles before a wait for a line fill is over.)
-            let wait = bus.index_wait(a).saturating_sub(3) + P4_HOLD + bus.array_wait(self.now());
+            let aw = bus.array_wait(self.now());
+            let wait = bus.index_wait(a).saturating_sub(3) + if super::bsc::ap(6) == 1 { P4_HOLD.max(aw) } else if super::bsc::ap(6) == 2 { P4_HOLD + aw.saturating_sub(1) } else { P4_HOLD + aw };
             self.held += wait;
             self.held_ago = 0;
             self.events[mode::HOLD_OC] += wait;
