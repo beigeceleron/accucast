@@ -992,18 +992,24 @@ pub struct Pipeline {
     fetch_early: bool,
     #[serde(skip)]
     target_early: bool,
+    /// The instruction issuing, for the class of an access it makes to a TLB or cache
+    /// array ([`Bsc::array`](super::bsc::Bsc::array)): its address, whether it issued
+    /// second in its cycle, the address of the one it issued with, and whether it is a
+    /// branch's target issued alone.
     #[serde(skip)]
-    arr_cur: (u32, bool, u32, bool),
+    array_issue: (u32, bool, u32, bool),
+    /// An array access (at this address) issued first in its cycle: what issues next
+    /// says its class.
+    array_first: Option<u32>,
+    /// An array access issued in this issue cycle with the other half of its word: what
+    /// issues in the next cycle says its class (`array_seen`: one instruction has).
+    array_pair: Option<u64>,
+    array_seen: bool,
+    /// The branch issuing does so in a slow array access's window, and the branch taken
+    /// last did: its target waits for the window's end.
     #[serde(skip)]
-    arr_undecided: Option<u32>,
-    #[serde(skip)]
-    arr_pair: Option<u64>,
-    #[serde(skip)]
-    arr_seen: bool,
-    #[serde(skip)]
-    arr_in: bool,
-    #[serde(skip)]
-    arr_tgt: bool,
+    array_in: bool,
+    array_waits: bool,
     /// The fetch being made is a late target's ([`TARGET_LATE`]): its data reaches the
     /// issue this much later than the fill brings it in (from `fetch` to `issue`).
     #[serde(skip)]
@@ -1078,12 +1084,12 @@ impl Pipeline {
             p4_made: false,
             fetch_early: false,
             target_early: false,
-            arr_cur: (0, false, 0, false),
-            arr_undecided: None,
-            arr_pair: None,
-            arr_seen: false,
-            arr_in: false,
-            arr_tgt: false,
+            array_issue: (0, false, 0, false),
+            array_first: None,
+            array_pair: None,
+            array_seen: false,
+            array_in: false,
+            array_waits: false,
             fetching: 0,
             ifill_end: 0,
             mem_at: 0,
@@ -1215,6 +1221,7 @@ impl Pipeline {
         (self.redirect, self.slot, self.target_late) = (None, false, false);
         // (A handler's first instruction comes after no access: the entry refetched.)
         (self.held_ago, self.fetch_early, self.p4_made) = (u8::MAX, false, false);
+        self.array_waits = false;
         self.cyc = first - 1;
         self.next = first;
         self.open = None;
@@ -1690,9 +1697,10 @@ impl Pipeline {
         self.fetch_early || self.held_ago < EARLY_WINDOW
     }
 
-    /// Prototype: a block core made an array access at `at` that did not issue second.
-    pub fn array_undecided(&mut self, at: u32) {
-        self.arr_undecided = Some(at);
+    /// A block core ran an instruction at `at` that made an access to a TLB or cache
+    /// array and did not issue second in its cycle: the next issue says its class.
+    pub fn array_first(&mut self, at: u32) {
+        self.array_first = Some(at);
     }
 
     /// The instruction a block core ran last was held by its access: what comes within
@@ -1881,7 +1889,6 @@ impl Timer for Pipeline {
             }
         };
         self.fetching = at;
-        if dbg_on(at) { eprintln!("DBG F {at:08x} {began} {due} {}", target as u8); }
         bus.set_fetch(began, due, target);
     }
 
@@ -1894,17 +1901,8 @@ impl Timer for Pipeline {
         // and it issues the cycle after at the earliest.
         let data_late = std::mem::take(&mut self.data_late);
         self.held_ago = self.held_ago.saturating_add(1);
-        let d = bus.array_deferred(self.now());
-        self.held += d;
-        if at == 0x8c0100e8 {
-            if let Ok(v) = std::env::var("FORCEPAR") {
-                if (self.now() & 1) != v.parse::<u64>().unwrap() { self.held += 1; }
-            }
-        }
-        let prev_open = self.open;
-        let was_target = self.redirect.is_some() && !self.slot;
-
-        let te = self.target_early;
+        self.held += bus.array_deferred(self.now());
+        let (with, was_target, early) = (self.open.map_or(0, |o| o.1), self.redirect.is_some() && !self.slot, self.target_early);
         match bus.take_fetched() {
             // Code with no cache comes a word at a time, and what is already in goes
             // on: an instruction cannot share a cycle with one that issued before it
@@ -1938,51 +1936,41 @@ impl Timer for Pipeline {
                 self.place(&sh, at, true);
             }
         }
-        if super::bsc::ap(13) >= 1 {
-            if was_target && (std::mem::take(&mut self.arr_tgt) || super::bsc::ap(13) == 2) {
-                let w = if super::bsc::ap(13) == 1 { bus.array_wait0(self.now()) } else { bus.array_branch_wait(self.now()) };
-                self.held += w;
-                bus.array_target(w > 0);
-            } else {
-                bus.array_target(false);
-            }
-            if matches!(sh.kind, Kind::Branch | Kind::Sub) {
-                self.arr_in = bus.array_branch_wait(self.now()) > 0;
-            }
-        }
+        // The target of a branch taken in a slow array access's window issues at the
+        // window's end (`Bsc::array`).
+        let waits = was_target && std::mem::take(&mut self.array_waits);
+        self.held += bus.array_target(self.now(), waits);
+        self.array_in = matches!(sh.kind, Kind::Branch | Kind::Sub) && bus.array_branch(self.now());
         self.held += bus.take_hold() as u64;
-        if let Some(pc) = self.arr_pair.take() {
-            // An aligned pair: slow unless the issue after it stalls, or a memory access
-            // issues in the cycle after it.
-            let seen = std::mem::take(&mut self.arr_seen);
-            if super::bsc::ap(11) != 1 {
-                bus.array_class(self.cyc == pc + 1);
-            } else if seen {
-                bus.array_class(!(self.cyc == pc + 1 && self.second && sh.group == Group::LS));
-            } else if self.cyc != pc + 1 || sh.group == Group::LS {
+        // The class of an array access by how it issued (`fetch_queue`, `fetch_map`,
+        // `fetch_phase`, `array_align`, `mmu_detail`): slow alone in its cycle, or with
+        // the other half of its 32-bit word when the cycle after follows at once with no
+        // load or store in it; fast with an instruction of another word.
+        if let Some(pair) = self.array_pair.take() {
+            let (next, access) = (self.cyc == pair + 1, sh.group == Group::LS);
+            if std::mem::take(&mut self.array_seen) {
+                bus.array_class(!(next && self.second && access));
+            } else if !next || access {
                 bus.array_class(false);
             } else {
-                (self.arr_pair, self.arr_seen) = (Some(pc), true);
+                (self.array_pair, self.array_seen) = (Some(pair), true);
             }
         }
-        if let Some(a_at) = self.arr_undecided.take() {
-            if std::env::var_os("ARRFDBG").is_some() { eprintln!("UNDEC {:p} at {at:08x} a_at {a_at:08x} second {} cyc {}", self as *const Self, self.second, self.cyc); }
+        if let Some(first) = self.array_first.take() {
             if !self.second {
-                // Alone.
-                bus.array_class(std::env::var_os("AALONEFAST").is_none());
-            } else if (at & !3) != (a_at & !3) {
+                bus.array_class(true);
+            } else if at & !3 != first & !3 {
                 bus.array_class(false);
             } else {
-                self.arr_pair = Some(self.cyc);
+                self.array_pair = Some(self.cyc);
             }
         }
-        self.arr_cur = (at, self.second, prev_open.map_or(0, |o| o.1), was_target && at & 2 != 0 && !te);
+        self.array_issue = (at, self.second, with, was_target && at & 2 != 0 && !early);
         if let Some(s) = &mut self.shadow {
             s.feed(self.cyc, &sh, w, at);
         }
         self.recent[self.recent_at] = self.now();
         self.recent_at = (self.recent_at + 1) % 8;
-        if dbg_on(at) { eprintln!("DBG I {at:08x} {:04x} {} {}", w, self.cyc, self.now()); }
         self.last = sh;
         bus.set_time(self.now());
     }
@@ -1993,17 +1981,14 @@ impl Timer for Pipeline {
         if std::mem::take(&mut self.p4_made) && h > 0 {
             self.held_ago = 0;
         }
-        if bus.array_pending() {
-            let (at, second, paddr, talone) = self.arr_cur;
-            if std::env::var_os("ARRFDBG").is_some() { eprintln!("DONEARR {:p} at {at:08x} second {second} paddr {paddr:08x} talone {talone}", self as *const Self); }
-            if second && super::bsc::ap(12) == 1 && (at & !3) == (paddr & !3) {
-                (self.arr_pair, self.arr_seen) = (Some(self.cyc), false);
-            } else if second {
-                bus.array_class((at & !3) == (paddr & !3));
-            } else if talone {
+        if bus.array_made() {
+            let (at, second, with, alone) = self.array_issue;
+            if second {
+                bus.array_class(at & !3 == with & !3);
+            } else if alone {
                 bus.array_class(true);
             } else {
-                self.arr_undecided = Some(at);
+                self.array_first = Some(at);
             }
         }
         // Its results, now that it has not raised an exception: one that does leaves
@@ -2025,7 +2010,7 @@ impl Timer for Pipeline {
         if self.last.kind == Kind::Skip {
             return;
         }
-        self.arr_tgt = self.arr_in;
+        self.array_waits = self.array_in;
         if let Some(s) = &mut self.shadow {
             s.pipe.redirect = Some(s.pipe.cyc + self.last.redirect as u64);
             s.pipe.slot = delayed;
@@ -2125,13 +2110,7 @@ impl Timer for Pipeline {
         self.enter(start + entry);
     }
 
-    fn access<B: Bus>(&mut self, bus: &mut B, counted: bool, a: u32) {
-        if a < 0xF000_0000 && super::bsc::ap(7) == 1 {
-            let w = bus.array_wait(self.now());
-            if w > 0 {
-                bus.delay(w as u32);
-            }
-        }
+    fn access<B: Bus>(&mut self, bus: &mut B, counted: bool, _: u32) {
         (self.mem_at, self.mem_second) = (self.cyc, self.open.is_none() && self.last.slots == 1 && self.second);
         if self.replay {
             self.replay = false;
@@ -2146,8 +2125,7 @@ impl Timer for Pipeline {
         self.p4_made = true;
         if matches!(a & !3, PMCR1 | PMCR2 | PMCTR1H..=PMCTR2L) {
             // (The counter is read three cycles before a wait for a line fill is over.)
-            let aw = if super::bsc::ap(13) >= 1 { 0 } else { bus.array_wait(self.now()) };
-            let wait = bus.index_wait(a).saturating_sub(3) + if super::bsc::ap(6) == 1 { P4_HOLD.max(aw) } else if super::bsc::ap(6) == 2 { P4_HOLD + aw.saturating_sub(1) } else { P4_HOLD + aw };
+            let wait = bus.index_wait(a).saturating_sub(3) + P4_HOLD;
             self.held += wait;
             self.held_ago = 0;
             self.events[mode::HOLD_OC] += wait;
@@ -2193,10 +2171,3 @@ impl Timer for Pipeline {
     }
 }
 
-
-pub fn dbg_on(at: u32) -> bool {
-    static R: std::sync::OnceLock<Vec<(u32, u32)>> = std::sync::OnceLock::new();
-    R.get_or_init(|| {
-        std::env::var("ARRDBG").map(|v| v.split(',').filter_map(|r| { let (a, b) = r.split_once('-')?; Some((u32::from_str_radix(a, 16).ok()?, u32::from_str_radix(b, 16).ok()?)) }).collect()).unwrap_or_default()
-    }).iter().any(|&(a, b)| at >= a && at < b)
-}

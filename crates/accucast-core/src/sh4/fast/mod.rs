@@ -653,6 +653,7 @@ struct FastTimer<'a> {
     replay_done: bool,
     made_access: bool,
     made_p4: bool,
+    /// It made an access to a TLB or cache array.
     made_array: bool,
     /// Cycles the performance counters' registers held it for.
     extra_hold: u64,
@@ -714,12 +715,6 @@ impl Timer for FastTimer<'_> {
     #[inline(always)]
     fn access<B: Bus>(&mut self, bus: &mut B, _: bool, a: u32) {
         self.time(bus);
-        if a < 0xF000_0000 && super::bsc::ap(7) == 1 {
-            let w = bus.array_wait(self.now + self.extra_hold);
-            if w > 0 {
-                bus.delay(w as u32);
-            }
-        }
         self.made_access = true;
         if !self.replay_done {
             self.replay_done = true;
@@ -1343,8 +1338,11 @@ impl FastCore {
         if cpu.sr & sr::MD == 0 || pc & 1 != 0 || !cpu.faults || (bus.mmu_on() && super::mmu::Mmu::area(pc)) {
             return Ran::Ref(0);
         }
-        // A branch after an access to P4 that held, or its target: the interpreter's.
-        if pre.is_none() && (std::mem::take(&mut self.held_early) || (!self.fast_valid && pipe.early_pending()) || bus.array_busy(if self.pipe_valid { pipe.now() } else { self.cyc + self.held })) {
+        // A branch after an access to P4 that held, or its target: the interpreter's. So
+        // is what follows an access to a TLB or cache array until it is classed and a
+        // slow one's window is over (`Bsc::array`).
+        let now = if self.pipe_valid { pipe.now() } else { self.cyc + self.held };
+        if pre.is_none() && (std::mem::take(&mut self.held_early) || (!self.fast_valid && pipe.early_pending()) || bus.array_busy(now)) {
             self.materialize(pipe);
             return Ran::Ref(8);
         }
@@ -1879,18 +1877,21 @@ impl FastCore {
         let hold = extra + bus.take_hold() as u64;
         r.held += hold;
         (r.last_now, r.last_set) = (now, time_set);
-        if made_array && super::bsc::anew() {
-            bus.bsc.arr_new = false;
-            // Its class by the schedule if it issued second; else the interpreter's next
-            // issue says. What follows is the interpreter's while the access holds on.
-            let off = &self.scheds[r.si].off;
-            if std::env::var_os("ARRFDBG").is_some() { eprintln!("FASTARR at {at:08x} i {i} off {:?} taken {}", &off[..off.len().min(8)], r.taken); }
-            if i > 0 && !r.taken && off[i - 1] == off[i] {
-                bus.array_class((at.wrapping_sub(2) & !3) == (at & !3));
-            } else {
-                pipe.array_undecided(at);
-            }
+        if made_array {
             r.ic = true;
+        }
+        if made_array && bus.array_made() {
+            // An access to a TLB or cache array is fast or slow by how it issued
+            // (`Pipeline::issue`): second in its cycle, with the other half of its word
+            // or not, the schedule says here; first, what issues next says. The run ends
+            // here, and what follows is the interpreter's until the access is classed
+            // and a slow one's window is over (`run_block`).
+            let off = &self.scheds[r.si].off;
+            if i > 0 && !r.taken && off[i - 1] == off[i] {
+                bus.array_class(at.wrapping_sub(2) & !3 == at & !3);
+            } else {
+                pipe.array_first(at);
+            }
         }
         if made_p4 && hold > 0 && near_branch(b, i) {
             // A branch within `EARLY_WINDOW` after an access to one of the CPU's own

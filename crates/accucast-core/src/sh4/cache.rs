@@ -1477,11 +1477,8 @@ impl<M: PhysMem> Bus for CacheBus<M> {
     fn index_wait(&mut self, a: u32) -> u64 {
         self.bsc.index_wait(a)
     }
-    fn array_busy(&self, now: u64) -> bool {
-        super::bsc::anew() && (self.bsc.arr_pending.is_some() || self.bsc.arr_hold > 0 || now < self.bsc.arr_end)
-    }
-    fn array_pending(&mut self) -> bool {
-        std::mem::take(&mut self.bsc.arr_new)
+    fn array_made(&mut self) -> bool {
+        self.bsc.array_made()
     }
     fn array_class(&mut self, slow: bool) {
         self.bsc.array_class(slow)
@@ -1489,21 +1486,14 @@ impl<M: PhysMem> Bus for CacheBus<M> {
     fn array_deferred(&mut self, now: u64) -> u64 {
         self.bsc.array_deferred(now)
     }
-    fn array_target(&mut self, waited: bool) {
-        self.bsc.arr_tgt = waited;
-        if waited {
-            // (The wait takes in the hold still to come.)
-            self.bsc.arr_hold = 0;
-        }
+    fn array_branch(&self, now: u64) -> bool {
+        self.bsc.array_branch(now)
     }
-    fn array_wait0(&mut self, now: u64) -> u64 {
-        self.bsc.array_wait0(now)
+    fn array_target(&mut self, now: u64, waits: bool) -> u64 {
+        self.bsc.array_target(now, waits)
     }
-    fn array_branch_wait(&mut self, now: u64) -> u64 {
-        self.bsc.array_branch_wait(now)
-    }
-    fn array_wait(&mut self, now: u64) -> u64 {
-        self.bsc.array_wait(now)
+    fn array_busy(&self, now: u64) -> bool {
+        self.bsc.array_busy(now)
     }
 
     fn delay(&mut self, n: u32) {

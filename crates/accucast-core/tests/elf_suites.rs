@@ -310,14 +310,13 @@ fn mmu_costs_are_timed_as_on_the_console() {
     };
     let elf = Elf::parse(&bytes).unwrap();
     let mut m = Machine::new(Dreamcast::new());
-    if std::env::var_os("NOPAD").is_none() { let (controller, _) = Controller::new();
-    m.mem().maple.ports[0] = Some(Box::new(controller)); }
+    let (controller, _) = Controller::new();
+    m.mem().maple.ports[0] = Some(Box::new(controller));
     m.boot_dcload(&elf);
     m.fast = Some(Box::new(accucast_core::sh4::fast::FastCore::new()));
     let stop = m.run(2_000_000_000);
     assert_eq!(stop, Stop::Exit, "itlb_timing did not exit; pc {:08x}", m.cpu.pc);
     let out = String::from_utf8_lossy(&m.dcload.console).into_owned();
-    if std::env::var_os("DUMPOUT").is_some() { std::fs::write("/tmp/claude-1000/s/226430395680/arr/itlb_test.txt", &out).unwrap(); }
     let console: Vec<String> = ["", "_2", "_3", "_4"].iter().map(|n| hw(&format!("itlb_timing{n}.txt"))).collect();
     // What the console read back (the ITLB after a ring, MMUCR) is the same in every run.
     let state = |s: &str| s.lines().filter(|l| l.starts_with("S ")).map(str::to_string).collect::<Vec<_>>();
@@ -574,14 +573,13 @@ fn a_cold_target_after_a_wait_is_filled_as_on_the_console() {
         assert!(bad.is_empty(), "fill_after_stall ({}):\n{}", if fast { "fast core" } else { "interpreter" }, bad.join("\n"));
         let Some(elf) = &early_elf else { continue };
         let mut m = Machine::new(Dreamcast::new());
-        if std::env::var_os("NOPAD").is_none() { let (controller, _) = Controller::new();
-        m.mem().maple.ports[0] = Some(Box::new(controller)); }
+        let (controller, _) = Controller::new();
+        m.mem().maple.ports[0] = Some(Box::new(controller));
         m.boot_dcload(elf);
         if fast {
             m.fast = Some(Box::new(accucast_core::sh4::fast::FastCore::new()));
         }
         assert_eq!(m.run(2_000_000_000), Stop::Exit, "fetch_early did not exit; pc {:08x}", m.cpu.pc);
-        if std::env::var_os("DUMPOUT").is_some() { std::fs::write(format!("/tmp/claude-1000/s/226430395680/arr/fe_test_{fast}.txt"), &m.dcload.console).unwrap(); }
         let here = kernel_cycles(&String::from_utf8_lossy(&m.dcload.console), "C");
         assert!(early.iter().all(|r| r.len() == here.len()) && here.len() == 10, "fetch_early C lines");
         let mut bad = Vec::new();

@@ -106,21 +106,21 @@ pub struct Bsc {
     ahead: [Option<u64>; 2],
     /// The fetch now being made is of a taken branch's target.
     pub fetch_target: bool,
-    /// The first cycle the next access to a TLB or cache array can start
-    /// ([`Bsc::array`]).
-    array_next: u64,
+    /// A TLB or cache array access whose class (fast or slow) the pipeline has yet to
+    /// say ([`Bsc::array_class`]): the cycle it started in.
+    array_pending: Option<u64>,
+    /// The instruction now running made the access in `array_pending`.
     #[serde(skip)]
-    pub arr_pending: Option<u64>,
+    array_new: bool,
+    /// The instruction now issuing is a branch's target that waited for the end of a
+    /// slow array access's window ([`Bsc::array_target`]).
     #[serde(skip)]
-    pub arr_new: bool,
-    #[serde(skip)]
-    pub arr_tgt: bool,
-    #[serde(skip)]
-    pub arr_at: u64,
-    #[serde(skip)]
-    pub arr_end: u64,
-    #[serde(skip)]
-    pub arr_hold: u64,
+    array_waited: bool,
+    /// The last slow array access: the cycle from which its hold is made, the end of
+    /// its window, and the hold still to make ([`Bsc::array`]).
+    array_at: u64,
+    array_end: u64,
+    array_hold: u64,
     /// The fetch now being made waited this long for an ITLB refill (0 or
     /// [`ITLB_REFILL`]): an instruction-cache fill for it starts that much later.
     #[serde(skip)]
@@ -144,11 +144,23 @@ pub const TLB_REFUSED: u64 = 4;
 /// exception this much later than the model's other fetch faults would
 /// (`hil/tests/mmu_user` `fetch_kernel`).
 pub const FETCH_REFUSED: u64 = 3;
-/// An access to a TLB or cache array (`itlb_timing` `ld`/`st` lines): it starts no sooner
-/// than this many cycles after the one before it, and the pipeline waits until this
-/// many cycles after it started.
-const ARRAY_SPACING: u64 = 28;
-const ARRAY_HOLD: u64 = 15;
+/// An access to a TLB or cache array ([`Bsc::array`]): the pipeline goes on this many
+/// cycles after it started (three more than a load from RAM).
+const ARRAY_FAST: u64 = 5;
+/// One made while a slow one's window is open holds the pipeline for this long only.
+const ARRAY_ABSORBED: u64 = 3;
+/// A slow one holds the pipeline again from this many cycles after it started, for
+/// [`ARRAY_SLOW`] cycles (to an even cycle), and its window ends [`ARRAY_WINDOW`] cycles
+/// after it started (on an even cycle).
+const ARRAY_DEFER: u64 = 8;
+const ARRAY_SLOW: u64 = 10;
+const ARRAY_WINDOW: u64 = 28;
+/// A branch taken this many cycles or more after a slow access started, in its window,
+/// has its target issue at the window's end.
+const ARRAY_BRANCH: u64 = 6;
+/// An access in the last cycles of a slow one's window is not absorbed: it waits for
+/// the window's end and is classed anew.
+const ARRAY_LAST: u64 = 4;
 
 /// Cycles between refreshes: RTCOR (0x5E) counts of CKIO / 16, two CPU cycles to a
 /// bus cycle.
@@ -243,14 +255,6 @@ fn device(p: u32, n: usize) -> Option<Device> {
     }
 }
 
-fn snap(t: u64, mode: u64) -> u64 {
-    match mode {
-        1 => even(t),
-        2 => t | 1,
-        _ => t,
-    }
-}
-
 fn even(t: u64) -> u64 {
     t + (t & 1)
 }
@@ -289,13 +293,12 @@ impl Bsc {
             fetch_second: false,
             ahead: [None; 2],
             fetch_target: false,
-            array_next: 0,
-            arr_pending: None,
-            arr_new: false,
-            arr_tgt: false,
-            arr_at: 0,
-            arr_end: 0,
-            arr_hold: 0,
+            array_pending: None,
+            array_new: false,
+            array_waited: false,
+            array_at: 0,
+            array_end: 0,
+            array_hold: 0,
             refill: 0,
         }
     }
@@ -870,11 +873,7 @@ impl Bsc {
         let wait = self.index_wait(a);
         self.held(Side::Operand, wait);
         // The cycle the instruction issued in, or the one it was held to.
-        let mut t = self.at() - 2;
-        if anew() && ap(10) != 1 && t >= self.arr_at && t < self.arr_end {
-            self.hold_until(Side::Operand, self.arr_end);
-            t = self.arr_end;
-        }
+        let t = self.at() - 2;
         let long = bytes == 4;
         match a >> 16 & 0xFF {
             0x80..=0xBF => {
@@ -921,38 +920,89 @@ impl Bsc {
     }
 
     /// A load from or store to a TLB array or a cache array (P4 `0xF000_0000` to
-    /// `0xF7FF_FFFF`). Such accesses go one at a time, `ARRAY_SPACING` cycles apart, and
-    /// the pipeline waits `ARRAY_HOLD` cycles from the start of its own. That is what the
-    /// console does in loops of five instructions or more (`hil/tests/itlb_timing`:
-    /// 28 cycles a turn for loops of 5 to 12, the loop and 13 past that). Shorter loops
-    /// run faster there (two accesses in 28 cycles; 9 a turn for a load whose value is
-    /// used one instruction on); that is not modelled.
+    /// `0xF7FF_FFFF`). On the console such an access is fast or slow by how it issues
+    /// ([`Pipeline`](super::timing::Pipeline) says which: `Bsc::array_class`):
+    /// - fast: the pipeline goes on [`ARRAY_FAST`] cycles after it started, and that is
+    ///   all;
+    /// - slow: the same, then the pipeline is held again from [`ARRAY_DEFER`] cycles
+    ///   after it started for [`ARRAY_SLOW`] cycles, to an even cycle (`array_deferred`),
+    ///   and until [`ARRAY_WINDOW`] cycles after it started (an even cycle: its window)
+    ///   - the target of a branch taken [`ARRAY_BRANCH`] cycles or more after it issues
+    ///     no sooner (`array_branch`, `array_target`), with the hold not yet made taken
+    ///     in; an array access that is such a target starts its own window there (28
+    ///     cycles a turn in loops, `hil/tests/itlb_timing`, `mmu_detail` `loop`);
+    ///   - another array access is absorbed: it holds the pipeline [`ARRAY_ABSORBED`]
+    ///     cycles and has no window of its own (`mmu_detail` `pair`; 14 cycles a turn in
+    ///     loops whose branch is taken early), unless it comes in the window's last
+    ///     [`ARRAY_LAST`] cycles: then it waits for the end and is classed anew.
+    ///   Loads from RAM and reads of the CPU's registers do not wait (`mmu_detail`
+    ///   `then ram`, `then mmucr`).
+    ///
+    /// From `hil/tests/fetch_queue`, `fetch_map`, `fetch_phase`, `array_align`,
+    /// `mmu_detail` and `itlb_timing`, a repeat at a time (the console's second and third
+    /// repeats of a line differ with the bus clock's phase). Not modelled: a second
+    /// access 18 to 28 instructions on costs up to 4 cycles more or less on the console.
     pub fn array(&mut self) {
         let t = self.at() - 2;
-        if anew() {
-            let mut s = if ap(5) == 3 { even(t) } else { t };
-            if ap(16) == 1 && t == self.arr_end + 1 || ap(16) == 2 && self.arr_tgt && t >= self.arr_end {
-                s = self.arr_end;
-            }
-            if ap(14) > 0 && (t >= self.arr_at || self.arr_hold > 0) && t + ap(14) < self.arr_end {
-                // In the shadow of a slow one: fast, whatever its place.
-                self.hold_until(Side::Operand, s + ap(1) - ap(18));
-                self.arr_end += ap(19);
-                return;
-            }
-            if t >= self.arr_at && t < self.arr_end {
-                // (Its wait takes in the hold the one before still had to make.)
-                s = self.arr_end;
-                self.arr_hold = 0;
-            }
-            self.hold_until(Side::Operand, s + ap(1));
-            self.arr_pending = Some(s);
-            self.arr_new = true;
+        let open = t < self.array_end;
+        if open && (t >= self.array_at || self.array_hold > 0) && t + ARRAY_LAST < self.array_end {
+            self.hold_until(Side::Operand, t + ARRAY_ABSORBED);
             return;
         }
-        let s = t.max(self.array_next);
-        self.array_next = s + ARRAY_SPACING;
-        self.hold_until(Side::Operand, s + ARRAY_HOLD);
+        // In the window's last cycles it starts at the window's end; so does one that is
+        // the target of a branch that waited for it.
+        let s = if open && t >= self.array_at || !open && self.array_waited { self.array_end } else { t };
+        if open && t >= self.array_at {
+            // (Its wait takes in the hold the one before still had to make.)
+            self.array_hold = 0;
+        }
+        self.hold_until(Side::Operand, s + ARRAY_FAST);
+        (self.array_pending, self.array_new) = (Some(s), true);
+    }
+
+    /// Whether the instruction just run made an array access whose class is to be said.
+    pub fn array_made(&mut self) -> bool {
+        std::mem::take(&mut self.array_new)
+    }
+
+    /// The class of the array access not yet classed.
+    pub fn array_class(&mut self, slow: bool) {
+        if let Some(s) = self.array_pending.take() {
+            if slow {
+                (self.array_at, self.array_end, self.array_hold) = (s + ARRAY_DEFER, even(s + ARRAY_WINDOW), ARRAY_SLOW);
+            }
+        }
+    }
+
+    /// The hold a slow array access makes on the instruction issuing at `now`.
+    pub fn array_deferred(&mut self, now: u64) -> u64 {
+        if self.array_hold > 0 && now >= self.array_at {
+            even(now + std::mem::take(&mut self.array_hold)) - now
+        } else {
+            0
+        }
+    }
+
+    /// Whether the target of a branch issuing at `now` waits for a slow access's window.
+    pub fn array_branch(&self, now: u64) -> bool {
+        now + (ARRAY_DEFER - ARRAY_BRANCH) >= self.array_at && now < self.array_end
+    }
+
+    /// An instruction issues at `now`, the target of a branch that waits for the window
+    /// if `waits`: how long it is held.
+    pub fn array_target(&mut self, now: u64, waits: bool) -> u64 {
+        let w = if waits { self.array_end.saturating_sub(now) } else { 0 };
+        self.array_waited = w > 0;
+        if w > 0 {
+            self.array_hold = 0;
+        }
+        w
+    }
+
+    /// Whether an array access is still to be classed or a slow one's window is open:
+    /// the pipeline's own model is needed until then.
+    pub fn array_busy(&self, now: u64) -> bool {
+        self.array_pending.is_some() || self.array_hold > 0 || now < self.array_end
     }
 
     /// A data access the UTLB refused: the exception comes [`TLB_REFUSED`] cycles later.
@@ -1006,40 +1056,5 @@ mod tests {
         assert_eq!(at(0x005F_7CF8), (57, 24));
         assert_eq!(at(0x005F_7418), (57, 12));
         assert_eq!((at(0x005F_6900), at(0x005F_7D00)), ((17, 12), (17, 12)));
-    }
-}
-
-pub fn anew() -> bool {
-    static R: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *R.get_or_init(|| std::env::var_os("ANEW").is_some())
-}
-/// prototype parameters: 1 fast hold, 2 X, 3 H, 4 E
-pub fn ap(i: usize) -> u64 {
-    static R: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
-    R.get_or_init(|| {
-        let mut v = vec![0, 5, 6, 10, 26, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
-        if let Ok(x) = std::env::var("AP") { for (i, p) in x.split(',').enumerate() { if let Ok(n) = p.parse() { v[i + 1] = n; } } }
-        v
-    })[i]
-}
-impl Bsc {
-    pub fn array_class(&mut self, slow: bool) {
-        if let Some(s) = self.arr_pending.take() {
-            if slow {
-                (self.arr_at, self.arr_end, self.arr_hold) = (snap(s + ap(2), ap(9)), if ap(5) == 1 { even(s + ap(4)) } else if ap(5) == 2 { (s + ap(4)) | 1 } else { s + ap(4) }, ap(3));
-            }
-        }
-    }
-    pub fn array_deferred(&mut self, now: u64) -> u64 {
-        if self.arr_hold > 0 && now >= self.arr_at { snap(now + std::mem::take(&mut self.arr_hold), ap(8)) - now } else { 0 }
-    }
-    pub fn array_branch_wait(&self, now: u64) -> u64 {
-        if anew() && now + ap(15) >= self.arr_at + ap(17) && now < self.arr_end { self.arr_end - now } else { 0 }
-    }
-    pub fn array_wait0(&self, now: u64) -> u64 {
-        if anew() { self.arr_end.saturating_sub(now) } else { 0 }
-    }
-    pub fn array_wait(&self, now: u64) -> u64 {
-        if anew() && now >= self.arr_at && now < self.arr_end { self.arr_end - now } else { 0 }
     }
 }
