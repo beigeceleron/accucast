@@ -36,8 +36,13 @@ fn render(r: &accucast_pvr::render::Renderer, fx: &Fixture) -> Vec<u8> {
     vram
 }
 
+/// A renderer with all its kernels built: so one that hands a frame's work to the GPU as
+/// one submission, where the frame allows it (the other way, step by step, is what
+/// `frames_begun_behind_the_one_before_are_the_same_frames` compares that with).
 fn renderer() -> accucast_pvr::render::Renderer {
-    accucast_pvr::render::Renderer::new().expect("the PVR renders through Vulkan: a usable device is needed")
+    let r = accucast_pvr::render::Renderer::new().expect("the PVR renders through Vulkan: a usable device is needed");
+    r.wait_soft().expect("the SOFT kernels build");
+    r
 }
 
 /// Fixtures the renderer reproduces bit-for-bit; these must not regress. Grow this
@@ -155,6 +160,104 @@ fn exact_fixtures_stay_exact() {
         }
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Frames handed to the GPU behind the frame before, that one still being drawn
+/// (`Renderer::begin` with a frame ahead), are the frames they are when each is drawn
+/// alone, step by step: the fixtures' renders as one run of frames, each from the VRAM
+/// the one before left where that one drew and from its own fixture's elsewhere.
+#[test]
+fn frames_begun_behind_the_one_before_are_the_same_frames() {
+    use accucast_core::vram::{Changed, Span, VRAM_SIZE, Vram};
+    use accucast_pvr::render::{Flight, fb_bytes};
+    use std::time::Duration;
+    const PAGE: usize = 4096;
+    let alone = renderer();
+    alone.one.set(false);
+    // (With the device's copy of VRAM compared with the image where a run of frames
+    // ends: the pages a frame brings behind another are all there.)
+    let r = renderer();
+    r.check.set(true);
+    // The frame on its way: its flight, its image, its fixture, and what it is to be.
+    let mut ahead: Option<(Flight, Vram, usize, Vec<u8>)> = None;
+    // VRAM as the last frame leaves it, and where it draws.
+    let mut left: Option<(Vec<u8>, Span)> = None;
+    // (Those that draw to the same place one after another.)
+    let mut fxs: Vec<Fixture> = fixtures();
+    fxs.sort_by_key(|f| fb_bytes(f.regs()).start);
+    let (mut behind, mut refused) = (0, 0);
+    let end = &|(f, mut image, k, want): (Flight, Vram, usize, Vec<u8>)| {
+        let fx: &Fixture = &fxs[k];
+        r.end(f, &mut image, fx.regs()).unwrap_or_else(|e| panic!("{}: {e}", fx.meta.name));
+        assert!(image.as_bytes() == &want[..], "{}: not the frame it is alone", fx.meta.name);
+    };
+    for (k, fx) in fxs.iter().enumerate() {
+        let span = fb_bytes(fx.regs());
+        // This frame's VRAM: the fixture's, but for the stretch the frame before could
+        // draw in, which is as that one leaves it.
+        let mut pre = fx.vram_pre.clone();
+        // (And a page that is each frame's own, for it to bring.)
+        pre[VRAM_SIZE - PAGE..].iter_mut().for_each(|b| *b ^= k as u8 + 1);
+        let mut changed: Changed = [u64::MAX; _];
+        // (A fixture with its parameters there is not one to follow that frame: the
+        // run begins again with it. One whose pages at the stretch's ends are not that
+        // frame's is drawn after it, not behind it.)
+        if let Some((_, hole)) = &left {
+            let mut probe = Vram::from_dump64(&pre).unwrap();
+            probe.set_hole(Some(Span::all(hole.start, hole.end)));
+            accucast_pvr::prep::recycle(accucast_pvr::prep::prepare(&probe, fx.regs()));
+            if probe.missed() {
+                ahead.take().map(end);
+                left = None;
+            }
+        }
+        if let Some((was, hole)) = &left {
+            pre[hole.start..hole.end].copy_from_slice(&was[hole.start..hole.end]);
+            for (p, c) in changed.iter_mut().enumerate() {
+                *c = (0..64).filter(|i| pre[(p * 64 + i) * PAGE..][..PAGE] != was[(p * 64 + i) * PAGE..][..PAGE]).fold(0, |c, i| c | 1 << i);
+            }
+        }
+        let mut want = pre.clone();
+        alone.render(&mut want, fx.regs()).unwrap_or_else(|e| panic!("{}: {e}", fx.meta.name));
+        // The image as the worker has it with the frame before on its way: without
+        // that frame's bytes (others, which nothing is to read, in their place).
+        let mut image = Vram::from_dump64(&pre).unwrap();
+        if let (Some((_, hole)), Some(_)) = (&left, &ahead) {
+            hole.copy(&vec![0xA5; VRAM_SIZE], image.as_bytes_mut());
+            image.set_hole(Some(*hole));
+        }
+        let mut p = accucast_pvr::prep::prepare(&image, fx.regs());
+        let follows = ahead.is_some() && !image.missed() && image.hole().is_some_and(|h| accucast_pvr::worker::clear_of(&h, &changed));
+        let mut flight = None;
+        if follows {
+            match r.begin(&image, fx.regs(), p, Duration::ZERO, Some(&changed), ahead.as_ref().map(|a| &a.0)).unwrap() {
+                Ok(f) => {
+                    behind += 1;
+                    flight = Some(f);
+                    p = Default::default();
+                }
+                Err(back) => {
+                    refused += 1;
+                    p = back;
+                }
+            }
+        }
+        ahead.take().map(end);
+        // (The hole is filled from what that frame read back.)
+        r.fill_hole(&mut image).unwrap();
+        assert!(image.hole().is_none() && image.as_bytes() == &pre[..], "{}: the image with its hole filled", fx.meta.name);
+        let flight = flight.unwrap_or_else(|| {
+            // (What was made of the image with its hole read is made again.)
+            let p = if follows { p } else { accucast_pvr::prep::prepare(&image, fx.regs()) };
+            let Ok(f) = r.begin(&image, fx.regs(), p, Duration::ZERO, Some(&changed), None).unwrap() else { unreachable!() };
+            f
+        });
+        left = Some((want.clone(), span));
+        ahead = Some((flight, image, k, want));
+    }
+    ahead.take().map(end);
+    // (Both ways were tried.)
+    assert!(behind > 20 && refused > 0, "{behind} frames behind the one before, {refused} that could not be");
 }
 
 /// Every pixel of the render is one the console produced in some run of the scene (the

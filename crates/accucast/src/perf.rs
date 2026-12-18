@@ -78,7 +78,7 @@ impl Counters {
         let (sync, reply) = (s(a.sync_ns, b.sync_ns), s(a.reply_ns, b.reply_ns));
         let rest = wall - snap - wait - sync - reply;
         say!(
-            "    {wall:8.3} s host for {:5.2} s console ({:4.1}x): render {:7.3} s ({} frames: copies {:.3}, waits {:.3} for {}; its thread {:.3} s: prep {:.3} upload {:.3} gpu {:.3} readback {:.3}; {} begun beside the frame before, {} redone), AICA waits {:7.3} s (sync {:.3} s in {} of {}, replies {:.3} s in {}; the chip moved {} times), the rest {:7.3} s = {:.2} ns/cycle; {} quiet runs of {:.0} cycles, {} single steps, {:.2} cycles/instruction, FPSCR {:08x}; drive {} commands ({} reads of {} sectors), busy {:.0}%, {} register and {} data reads; {} blocks decoded, {} compiled",
+            "    {wall:8.3} s host for {:5.2} s console ({:4.1}x): render {:7.3} s ({} frames: copies {:.3}, waits {:.3} for {}; its thread {:.3} s: prep {:.3} upload {:.3} gpu {:.3} readback {:.3}; {} begun beside the frame before, {} redone, {} drawn behind it), AICA waits {:7.3} s (sync {:.3} s in {} of {}, replies {:.3} s in {}; the chip moved {} times), the rest {:7.3} s = {:.2} ns/cycle; {} quiet runs of {:.0} cycles, {} single steps, {:.2} cycles/instruction, FPSCR {:08x}; drive {} commands ({} reads of {} sectors), busy {:.0}%, {} register and {} data reads; {} blocks decoded, {} compiled",
             cycles / accucast_core::spg::CPU_HZ as f64,
             wall * accucast_core::spg::CPU_HZ as f64 / cycles.max(1.0),
             snap + wait,
@@ -93,6 +93,7 @@ impl Counters {
             d(r.readback, l.readback),
             r.overlapped - l.overlapped,
             r.redone - l.redone,
+            r.behind - l.behind,
             sync + reply,
             sync,
             a.sync_waits - b.sync_waits,

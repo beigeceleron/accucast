@@ -329,10 +329,18 @@ x86-64-v3 build with the fast core, and give `--clock` so that runs repeat exact
 A frame goes through two render threads: the first counts and prepares it, the second has
 the GPU draw it, and a frame may start while the GPU is still on the one before (the line's
 "begun beside the frame before"; "redone" are those whose count or preparation read the
-frame before's bytes and had to be made again). What the console sees must not turn on
-that: `ACCUCAST_RENDER_OVERLAP=0` has each frame wait for the one before, and
-`ACCUCAST_RENDER_INLINE=1` draws each inside its `STARTRENDER`; a run with either set ends
-in the same state (`--save-state`, `accucast state-diff`). `renderbench` and `countbench`
+frame before's bytes and had to be made again). Where the GPU is what a program waits for,
+the second thread hands it a frame's work while it still draws the one before ("drawn
+behind it"), so that it goes from one to the next with no wait for the CPU: a frame's
+work is one submission (its pages of VRAM, the passes, the copy back), from a second set
+of buffers. Frames that run in sequence or through the Y scaler are not handed over that
+way, nor is one that brings pages where the frame before draws. What the console sees
+must not turn on any of that: `ACCUCAST_RENDER_OVERLAP=0` has each frame wait for the one
+before, `ACCUCAST_RENDER_AHEAD=0` has the GPU given one frame at a time, step by step, and
+`ACCUCAST_RENDER_INLINE=1` draws each inside its `STARTRENDER`; a run with any of them set
+ends in the same state (`--save-state`, `accucast state-diff`). `ACCUCAST_RENDER_CHECK=1`
+compares the device's copy of VRAM with the emulator's after every frame that has none
+behind it (the device is sent only the pages written since the frame before). `renderbench` and `countbench`
 (`accucast-hil` examples) time the renderer's and the count's parts on a captured frame
 (`ACCUCAST_FRAME_DUMP`).
 

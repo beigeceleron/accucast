@@ -205,10 +205,10 @@ impl KernelBuilder {
                 .create_compute_pipelines(vk::PipelineCache::null(), &[vk::ComputePipelineCreateInfo::default().stage(stage).layout(layout)], None)
                 .map_err(|(_, e)| e)?[0];
             d.destroy_shader_module(module, None);
-            let sizes = [vk::DescriptorPoolSize::default().ty(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(nbuf.max(1))];
-            let dpool = d.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes), None)?;
-            let set = d.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(dpool).set_layouts(&layouts))?[0];
-            Ok(Kernel { device: d.clone(), pipeline, layout, dsl, dpool, set, nbuf, push })
+            let sizes = [vk::DescriptorPoolSize::default().ty(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(nbuf.max(1) * SETS as u32)];
+            let dpool = d.create_descriptor_pool(&vk::DescriptorPoolCreateInfo::default().max_sets(SETS as u32).pool_sizes(&sizes), None)?;
+            let sets = d.allocate_descriptor_sets(&vk::DescriptorSetAllocateInfo::default().descriptor_pool(dpool).set_layouts(&[dsl; SETS]))?;
+            Ok(Kernel { device: d.clone(), pipeline, layout, dsl, dpool, sets: [sets[0], sets[1]], nbuf, push })
         }
     }
 }
@@ -226,23 +226,9 @@ impl Gpu {
 
     /// Copy `size` bytes from `src` at `from` to `dst` at `to`, and wait for it.
     pub fn copy_to(&self, src: &Buffer, dst: &Buffer, from: usize, to: usize, size: usize) -> Result<()> {
-        let d = &self.device;
-        unsafe {
-            let cb = d.allocate_command_buffers(
-                &vk::CommandBufferAllocateInfo::default().command_pool(self.pool).level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(1),
-            )?[0];
-            d.begin_command_buffer(cb, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))?;
-            d.cmd_copy_buffer(cb, src.buf, dst.buf, &[vk::BufferCopy::default().src_offset(from as u64).dst_offset(to as u64).size(size as u64)]);
-            d.end_command_buffer(cb)?;
-            let fence = d.create_fence(&vk::FenceCreateInfo::default(), None)?;
-            let cbs = [cb];
-            d.queue_submit(self.queue, &[vk::SubmitInfo::default().command_buffers(&cbs)], fence)?;
-            let r = d.wait_for_fences(&[fence], true, u64::MAX);
-            d.destroy_fence(fence, None);
-            d.free_command_buffers(self.pool, &cbs);
-            r?;
-        }
-        Ok(())
+        let mut b = self.batch()?;
+        b.copy(src, dst, &[(from, to, size)]);
+        self.finish(b.submit()?).map(|_| ())
     }
 
     /// Run `k` over `groups` workgroups with `bufs` bound in order, and wait for it.
@@ -253,68 +239,145 @@ impl Gpu {
     /// Several dispatches of `k` in one submission, in order (each sees the last's
     /// writes), and wait for them. Records their GPU time in `last_gpu_ns`.
     pub fn run_many(&self, k: &Kernel, bufs: &[&Buffer], dispatches: &[(Vec<u8>, [u32; 3])]) -> Result<()> {
+        self.bind(k, 0, bufs);
+        let mut b = self.batch()?;
+        b.run(k, 0, dispatches);
+        let ns = self.finish(b.submit()?)?;
+        self.last_gpu_ns.set(ns);
+        Ok(())
+    }
+
+    /// Bind `bufs` in order as `k`'s buffers in its set `slot` (of [`SETS`]): what its
+    /// dispatches with that slot use, from when they are recorded until they have run.
+    /// (So a slot is not bound again with work of it still on its way; the other may be.)
+    pub fn bind(&self, k: &Kernel, slot: usize, bufs: &[&Buffer]) {
         assert_eq!(bufs.len() as u32, k.nbuf);
+        let infos: Vec<[vk::DescriptorBufferInfo; 1]> = bufs.iter().map(|b| [vk::DescriptorBufferInfo::default().buffer(b.buf).range(vk::WHOLE_SIZE)]).collect();
+        let writes: Vec<_> = infos
+            .iter()
+            .enumerate()
+            .map(|(i, info)| {
+                vk::WriteDescriptorSet::default().dst_set(k.sets[slot]).dst_binding(i as u32).descriptor_type(vk::DescriptorType::STORAGE_BUFFER).buffer_info(info)
+            })
+            .collect();
+        unsafe { self.device.update_descriptor_sets(&writes, &[]) };
+    }
+
+    /// Work to hand to the GPU in one submission: copies and dispatches, run in the
+    /// order they are added, each seeing the writes of those before it and of every
+    /// submission before this one.
+    pub fn batch(&self) -> Result<Batch<'_>> {
         let d = &self.device;
         unsafe {
-            let infos: Vec<[vk::DescriptorBufferInfo; 1]> =
-                bufs.iter().map(|b| [vk::DescriptorBufferInfo::default().buffer(b.buf).range(vk::WHOLE_SIZE)]).collect();
-            let writes: Vec<_> = infos
-                .iter()
-                .enumerate()
-                .map(|(i, info)| {
-                    vk::WriteDescriptorSet::default()
-                        .dst_set(k.set)
-                        .dst_binding(i as u32)
-                        .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
-                        .buffer_info(info)
-                })
-                .collect();
-            d.update_descriptor_sets(&writes, &[]);
             let cb = d.allocate_command_buffers(
                 &vk::CommandBufferAllocateInfo::default().command_pool(self.pool).level(vk::CommandBufferLevel::PRIMARY).command_buffer_count(1),
             )?[0];
             d.begin_command_buffer(cb, &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT))?;
             let qp = d.create_query_pool(&vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(2), None)?;
             d.cmd_reset_query_pool(cb, qp, 0, 2);
-            d.cmd_bind_pipeline(cb, vk::PipelineBindPoint::COMPUTE, k.pipeline);
-            d.cmd_bind_descriptor_sets(cb, vk::PipelineBindPoint::COMPUTE, k.layout, 0, &[k.set], &[]);
             d.cmd_write_timestamp(cb, vk::PipelineStageFlags::TOP_OF_PIPE, qp, 0);
-            for (i, (push, groups)) in dispatches.iter().enumerate() {
-                assert!(push.len() as u32 <= k.push.max(4));
-                if i > 0 {
-                    let mb = [vk::MemoryBarrier::default()
-                        .src_access_mask(vk::AccessFlags::SHADER_WRITE)
-                        .dst_access_mask(vk::AccessFlags::SHADER_READ | vk::AccessFlags::SHADER_WRITE)];
-                    d.cmd_pipeline_barrier(
-                        cb,
-                        vk::PipelineStageFlags::COMPUTE_SHADER,
-                        vk::PipelineStageFlags::COMPUTE_SHADER,
-                        vk::DependencyFlags::empty(),
-                        &mb,
-                        &[],
-                        &[],
-                    );
-                }
-                if !push.is_empty() {
-                    d.cmd_push_constants(cb, k.layout, vk::ShaderStageFlags::COMPUTE, 0, push);
-                }
-                d.cmd_dispatch(cb, groups[0], groups[1], groups[2]);
-            }
-            d.cmd_write_timestamp(cb, vk::PipelineStageFlags::BOTTOM_OF_PIPE, qp, 1);
-            d.end_command_buffer(cb)?;
-            let fence = d.create_fence(&vk::FenceCreateInfo::default(), None)?;
-            let cbs = [cb];
-            d.queue_submit(self.queue, &[vk::SubmitInfo::default().command_buffers(&cbs)], fence)?;
-            let r = d.wait_for_fences(&[fence], true, u64::MAX);
-            d.destroy_fence(fence, None);
-            d.free_command_buffers(self.pool, &cbs);
-            r?;
-            let mut ts = [0u64; 2];
-            d.get_query_pool_results(qp, 0, &mut ts, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT)?;
-            d.destroy_query_pool(qp, None);
-            self.last_gpu_ns.set(ts[1].wrapping_sub(ts[0]) as f64 * self.ts_period);
+            Ok(Batch { gpu: self, cb, qp })
         }
-        Ok(())
+    }
+
+    /// Whether `f` has run to its end, waiting up to `timeout` for it.
+    pub fn wait(&self, f: &Flight, timeout: std::time::Duration) -> Result<bool> {
+        match unsafe { self.device.wait_for_fences(&[f.fence], true, timeout.as_nanos().min(u64::MAX as u128) as u64) } {
+            Ok(()) => Ok(true),
+            Err(vk::Result::TIMEOUT) => Ok(false),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Wait for `f` to run to its end: the GPU time it took (timestamps), in nanoseconds.
+    pub fn finish(&self, f: Flight) -> Result<f64> {
+        let d = &self.device;
+        unsafe {
+            let r = d.wait_for_fences(&[f.fence], true, u64::MAX);
+            d.destroy_fence(f.fence, None);
+            d.free_command_buffers(self.pool, &[f.cb]);
+            let mut ts = [0u64; 2];
+            let q = r.and_then(|()| d.get_query_pool_results(f.qp, 0, &mut ts, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT));
+            d.destroy_query_pool(f.qp, None);
+            q?;
+            Ok(ts[1].wrapping_sub(ts[0]) as f64 * self.ts_period)
+        }
+    }
+}
+
+/// How many sets of buffers a [`Kernel`] can have bound at once ([`Gpu::bind`]).
+pub const SETS: usize = 2;
+
+/// See [`Gpu::batch`].
+pub struct Batch<'a> {
+    gpu: &'a Gpu,
+    cb: vk::CommandBuffer,
+    qp: vk::QueryPool,
+}
+
+/// A submission on its way ([`Batch::submit`]), for [`Gpu::wait`] and [`Gpu::finish`].
+pub struct Flight {
+    cb: vk::CommandBuffer,
+    fence: vk::Fence,
+    qp: vk::QueryPool,
+}
+
+impl Batch<'_> {
+    /// What the next step reads and writes is what the steps before it, and the
+    /// submissions before this one, left.
+    fn sync(&self) {
+        let stages = vk::PipelineStageFlags::COMPUTE_SHADER | vk::PipelineStageFlags::TRANSFER;
+        let mb = [vk::MemoryBarrier::default()
+            .src_access_mask(vk::AccessFlags::SHADER_WRITE | vk::AccessFlags::TRANSFER_WRITE)
+            .dst_access_mask(vk::AccessFlags::SHADER_READ | vk::AccessFlags::SHADER_WRITE | vk::AccessFlags::TRANSFER_READ | vk::AccessFlags::TRANSFER_WRITE)];
+        unsafe { self.gpu.device.cmd_pipeline_barrier(self.cb, stages, stages, vk::DependencyFlags::empty(), &mb, &[], &[]) };
+    }
+
+    /// Copy from `src` to `dst`: each of `regions` is (from, to, bytes).
+    pub fn copy(&mut self, src: &Buffer, dst: &Buffer, regions: &[(usize, usize, usize)]) {
+        let regions: Vec<_> = regions
+            .iter()
+            .filter(|r| r.2 > 0)
+            .map(|&(from, to, size)| {
+                assert!(from + size <= src.size && to + size <= dst.size);
+                vk::BufferCopy::default().src_offset(from as u64).dst_offset(to as u64).size(size as u64)
+            })
+            .collect();
+        if regions.is_empty() {
+            return;
+        }
+        self.sync();
+        unsafe { self.gpu.device.cmd_copy_buffer(self.cb, src.buf, dst.buf, &regions) };
+    }
+
+    /// Dispatches of `k` with the buffers of its set `slot` ([`Gpu::bind`]), in order.
+    pub fn run(&mut self, k: &Kernel, slot: usize, dispatches: &[(Vec<u8>, [u32; 3])]) {
+        let d = &self.gpu.device;
+        unsafe {
+            d.cmd_bind_pipeline(self.cb, vk::PipelineBindPoint::COMPUTE, k.pipeline);
+            d.cmd_bind_descriptor_sets(self.cb, vk::PipelineBindPoint::COMPUTE, k.layout, 0, &[k.sets[slot]], &[]);
+            for (push, groups) in dispatches {
+                assert!(push.len() as u32 <= k.push.max(4));
+                self.sync();
+                if !push.is_empty() {
+                    d.cmd_push_constants(self.cb, k.layout, vk::ShaderStageFlags::COMPUTE, 0, push);
+                }
+                d.cmd_dispatch(self.cb, groups[0], groups[1], groups[2]);
+            }
+        }
+    }
+
+    /// Hand it to the GPU, behind whatever is on its way there.
+    pub fn submit(self) -> Result<Flight> {
+        let d = &self.gpu.device;
+        unsafe {
+            d.cmd_write_timestamp(self.cb, vk::PipelineStageFlags::BOTTOM_OF_PIPE, self.qp, 1);
+            d.end_command_buffer(self.cb)?;
+            let fence = d.create_fence(&vk::FenceCreateInfo::default(), None)?;
+            let cbs = [self.cb];
+            d.queue_submit(self.gpu.queue, &[vk::SubmitInfo::default().command_buffers(&cbs)], fence)?;
+            Ok(Flight { cb: self.cb, fence, qp: self.qp })
+        }
     }
 }
 
@@ -365,7 +428,7 @@ pub struct Kernel {
     layout: vk::PipelineLayout,
     dsl: vk::DescriptorSetLayout,
     dpool: vk::DescriptorPool,
-    set: vk::DescriptorSet,
+    sets: [vk::DescriptorSet; SETS],
     nbuf: u32,
     push: u32,
 }

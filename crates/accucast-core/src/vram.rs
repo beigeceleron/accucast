@@ -118,8 +118,11 @@ pub struct Vram {
     #[serde(skip)]
     missed: core::sync::atomic::AtomicBool,
     /// The pages that may have changed since [`take_changed`](Self::take_changed) was
-    /// last called (all of them, at first).
+    /// last called (all of them, at first), but for those where a late write landed
+    /// and nothing else was written: they are `landed`'s.
     changed: Changed,
+    #[serde(skip)]
+    landed: Changed,
 }
 
 /// A page of VRAM for [`Changed`]: 4 KB of the 64-bit layout.
@@ -157,13 +160,13 @@ impl Default for Vram {
 
 impl Vram {
     pub fn new() -> Self {
-        Self { data: vec![0u8; VRAM_SIZE].into_boxed_slice(), late: Vec::new(), hole: None, missed: Default::default(), changed: [u64::MAX; _] }
+        Self { data: vec![0u8; VRAM_SIZE].into_boxed_slice(), late: Vec::new(), hole: None, missed: Default::default(), changed: [u64::MAX; _], landed: [0; _] }
     }
 
     /// Build from a physical-layout (64-bit path) dump. Returns `None` if the
     /// slice is not exactly 8 MB.
     pub fn from_dump64(dump: &[u8]) -> Option<Self> {
-        (dump.len() == VRAM_SIZE).then(|| Self { data: dump.into(), late: Vec::new(), hole: None, missed: Default::default(), changed: [u64::MAX; _] })
+        (dump.len() == VRAM_SIZE).then(|| Self { data: dump.into(), late: Vec::new(), hole: None, missed: Default::default(), changed: [u64::MAX; _], landed: [0; _] })
     }
 
     /// `late` will write within `span` (and must write no other byte): it lands when
@@ -191,7 +194,7 @@ impl Vram {
             // (`mark`, with `self.late` borrowed.)
             if span.end > span.start {
                 for p in span.start >> PAGE..=(span.end - 1) >> PAGE {
-                    self.changed[p >> 6] |= 1 << (p & 63);
+                    self.landed[p >> 6] |= 1 << (p & 63);
                 }
             }
         }
@@ -244,7 +247,17 @@ impl Vram {
     /// one who keeps a copy and wants only what is new. A late write still on its way is
     /// not among them.
     pub fn take_changed(&mut self) -> Changed {
-        core::mem::replace(&mut self.changed, [0; _])
+        self.take_changes().1
+    }
+
+    /// [`take_changed`](Self::take_changed) in two: the pages written other than by a
+    /// late write landing, and all of them. (One whose copy has the late writes' bytes
+    /// already, as a renderer's has its own frames, lacks only the first.)
+    pub fn take_changes(&mut self) -> (Changed, Changed) {
+        let written = core::mem::replace(&mut self.changed, [0; _]);
+        let mut all = core::mem::replace(&mut self.landed, [0; _]);
+        all.iter_mut().zip(&written).for_each(|(a, w)| *a |= w);
+        (written, all)
     }
 
     /// Whether a late write is still on its way.
@@ -522,6 +535,18 @@ mod tests {
         assert_eq!(spans(&v.take_changed()).collect::<Vec<_>>(), [(0, 0x1000)]);
         v.as_bytes_mut();
         assert_eq!(spans(&v.take_changed()).collect::<Vec<_>>(), [(0, VRAM_SIZE)]);
+        // Apart: what a late write's landing marks is not among the pages written.
+        v.defer(Span::all(0x100, 0x200), Box::new(Fill(7)));
+        v.at(0x4000, 1)[0] = 1;
+        v.settle();
+        let (written, all) = v.take_changes();
+        assert_eq!(spans(&written).collect::<Vec<_>>(), [(0x4000, 0x5000)]);
+        assert_eq!(spans(&all).collect::<Vec<_>>(), [(0, 0x1000), (0x4000, 0x5000)]);
+        assert_eq!(v.take_changes(), ([0; _], [0; _]));
+        // (A write over where one landed is a write.)
+        v.defer(Span::all(0x100, 0x200), Box::new(Fill(7)));
+        v.at(0x1FF, 1)[0] = 1;
+        assert_eq!(spans(&v.take_changes().0).collect::<Vec<_>>(), [(0, 0x1000)]);
     }
 
     #[test]

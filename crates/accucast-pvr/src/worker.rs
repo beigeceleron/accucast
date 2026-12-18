@@ -48,6 +48,9 @@ pub struct Time {
     /// count or preparation read that frame's bytes and was made again.
     pub overlapped: u32,
     pub redone: u32,
+    /// Frames whose work went to the GPU behind the frame before's, that one still
+    /// being drawn.
+    pub behind: u32,
 }
 
 /// A render's work count (`crate::timing::work`), made on the render thread from its copy
@@ -97,8 +100,8 @@ struct Job {
     counted: Arc<Counted>,
     /// VRAM at the frame's `STARTRENDER`, but for its hole.
     image: Vram,
-    /// The pages of VRAM written since the `STARTRENDER` before this one: what the
-    /// device's copy, which has that frame in it, lacks.
+    /// The pages of VRAM written since the `STARTRENDER` before this one, other than by
+    /// frames landing: what the device's copy, which has its own frames in it, lacks.
     changed: Changed,
     regs: Box<[u8]>,
     out: Arc<Frame>,
@@ -125,8 +128,14 @@ pub(crate) trait Frames: 'static {
     fn drawer() -> Result<Self::Drawer>;
     /// [`Renderer::fill_hole`].
     fn fill_hole(d: &Self::Drawer, image: &mut Vram) -> Result<()>;
-    /// [`Renderer::render_prepared`].
-    fn draw(d: &Self::Drawer, image: &mut Vram, regs: RegDump<'_>, p: Self::Prepared, prep_time: Duration, changed: &Changed) -> Result<Stats>;
+    /// A frame between `begin` and `end`.
+    type Flight;
+    /// [`Renderer::begin`].
+    fn begin(d: &Self::Drawer, image: &Vram, regs: RegDump<'_>, p: Self::Prepared, prep_time: Duration, changed: &Changed, ahead: Option<&Self::Flight>) -> Result<Result<Self::Flight, Self::Prepared>>;
+    /// [`Renderer::wait`].
+    fn wait(d: &Self::Drawer, f: &Self::Flight, timeout: Duration) -> Result<bool>;
+    /// [`Renderer::end`].
+    fn end(d: &Self::Drawer, f: Self::Flight, image: &mut Vram, regs: RegDump<'_>) -> Result<Stats>;
 }
 
 struct Rendered;
@@ -149,8 +158,44 @@ impl Frames for Rendered {
     fn fill_hole(d: &Renderer, image: &mut Vram) -> Result<()> {
         d.fill_hole(image)
     }
-    fn draw(d: &Renderer, image: &mut Vram, regs: RegDump<'_>, p: Prepared, prep_time: Duration, changed: &Changed) -> Result<Stats> {
-        d.render_prepared(image, regs, p, prep_time, Some(changed))
+    type Flight = crate::render::Flight;
+    fn begin(d: &Renderer, image: &Vram, regs: RegDump<'_>, p: Prepared, prep_time: Duration, changed: &Changed, ahead: Option<&Self::Flight>) -> Result<Result<Self::Flight, Prepared>> {
+        d.begin(image, regs, p, prep_time, Some(changed), ahead)
+    }
+    fn wait(d: &Renderer, f: &Self::Flight, timeout: Duration) -> Result<bool> {
+        d.wait(f, timeout)
+    }
+    fn end(d: &Renderer, f: Self::Flight, image: &mut Vram, regs: RegDump<'_>) -> Result<Stats> {
+        d.end(f, image, regs)
+    }
+}
+
+/// A frame the second thread has taken.
+struct Taken {
+    job: Job,
+    at: Instant,
+    overlapped: bool,
+    redone: bool,
+    /// Begun behind the frame before it.
+    behind: bool,
+}
+
+/// Whether none of the pages `changed` marks reaches into `hole`'s stretch of VRAM:
+/// then a copy of those pages from an image with that hole takes nothing of the hole.
+pub fn clear_of(hole: &Span, changed: &Changed) -> bool {
+    spans(changed).all(|(from, to)| to <= hole.start || from >= hole.end)
+}
+
+/// How long the second thread waits for the GPU between looks for the next frame.
+const LOOK: Duration = Duration::from_micros(100);
+
+/// What a panic in `f` would be, as the error it is to the console: one let through
+/// would leave it waiting for the frame for good.
+fn guarded<T>(f: impl FnOnce() -> Result<T>) -> Result<T, String> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(Ok(t)) => Ok(t),
+        Ok(Err(e)) => Err(format!("{e:#}")),
+        Err(_) => Err("the render thread panicked".into()),
     }
 }
 
@@ -255,13 +300,39 @@ impl Worker {
                 }
             };
             let _ = up_tx.send(Ok(()));
-            for Readied { mut job, prepared, prep_time } in next_rx {
-                let t0 = Instant::now();
-                let overlapped = job.image.hole().is_some();
-                let redone = prepared.is_none();
-                // A panic in here would leave the console waiting for the frame for good.
-                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<Stats> {
-                    // The frame before this one is done: the image is made whole.
+            // A frame's end: to the console, with the time it took (from the end of the
+            // frame before, when it was begun behind that one).
+            let mut ended = Instant::now();
+            let mut hand = |t: Taken, r: Result<Stats, String>| {
+                let Taken { job, at, overlapped, redone, behind } = t;
+                // (Nor waiting for a count that a failure kept from being made.)
+                if !job.counted.made.load(Relaxed) {
+                    job.counted.put(Default::default());
+                }
+                let now = Instant::now();
+                if let Ok(st) = &r {
+                    let mut t = sh.time.lock().unwrap();
+                    t.busy += now - at.max(ended);
+                    t.prep += st.prep;
+                    t.upload += st.upload;
+                    t.gpu += st.gpu;
+                    t.readback += st.readback;
+                    t.overlapped += overlapped as u32;
+                    t.redone += redone as u32;
+                    t.behind += behind as u32;
+                }
+                ended = now;
+                *job.out.done.lock().unwrap() = Some((job.image, r));
+                job.out.ready.notify_all();
+            };
+            // A frame with none on its way ahead of it, begun: its image is made whole
+            // first (the frame before is done), and what was made of it with the hole
+            // read is made again.
+            let start = |r: Readied<F::Prepared>| -> (Taken, Result<F::Flight, String>) {
+                let Readied { mut job, prepared, prep_time } = r;
+                let at = Instant::now();
+                let (overlapped, redone) = (job.image.hole().is_some(), prepared.is_none());
+                let flight = guarded(|| {
                     F::fill_hole(&drawer, &mut job.image)?;
                     let regs = RegDump(&job.regs);
                     let (p, prep_time) = match prepared {
@@ -273,29 +344,78 @@ impl Worker {
                         }
                     };
                     let p = p.map_err(|_| anyhow::anyhow!("the preparation panicked"))?;
-                    F::draw(&drawer, &mut job.image, regs, p, prep_time, &job.changed)
-                }));
-                let r = match r {
-                    Ok(Ok(st)) => Ok(st),
-                    Ok(Err(e)) => Err(format!("{e:#}")),
-                    Err(_) => Err("the render thread panicked".into()),
+                    match F::begin(&drawer, &job.image, regs, p, prep_time, &job.changed, None)? {
+                        Ok(f) => Ok(f),
+                        Err(_) => anyhow::bail!("a frame behind no other was not begun"),
+                    }
+                });
+                (Taken { job, at, overlapped, redone, behind: false }, flight)
+            };
+            // A frame begun behind `ahead`, the one before it, which is still on its
+            // way: if it is ready for that (prepared, with nothing made of the hole),
+            // brings no page that reaches into the hole (the device's copy has the
+            // frame ahead there, the image does not yet), and the drawer takes it.
+            // Otherwise it comes back, to be begun when that frame has ended.
+            let follow = |r: Readied<F::Prepared>, ahead: &F::Flight| -> Result<(Taken, Result<F::Flight, String>), Readied<F::Prepared>> {
+                let clear = r.job.image.hole().is_some_and(|hole| clear_of(&hole, &r.job.changed));
+                let Readied { job, prepared: Some(Ok(p)), prep_time } = r else { return Err(r) };
+                if !clear {
+                    return Err(Readied { job, prepared: Some(Ok(p)), prep_time });
+                }
+                let at = Instant::now();
+                match guarded(|| F::begin(&drawer, &job.image, RegDump(&job.regs), p, prep_time, &job.changed, Some(ahead))) {
+                    Ok(Ok(f)) => Ok((Taken { job, at, overlapped: true, redone: false, behind: true }, Ok(f))),
+                    Ok(Err(p)) => Err(Readied { job, prepared: Some(Ok(p)), prep_time }),
+                    Err(e) => Ok((Taken { job, at, overlapped: true, redone: false, behind: true }, Err(e))),
+                }
+            };
+            // The frame on its way, if any; one that came and could not be begun behind
+            // it; and whether more may come.
+            let mut flying: Option<(Taken, F::Flight)> = None;
+            let mut held = None;
+            let mut more = true;
+            loop {
+                let Some((mut taken, flight)) = flying.take() else {
+                    let Some(r) = held.take().or_else(|| next_rx.recv().ok()) else { break };
+                    match start(r) {
+                        (t, Ok(f)) => flying = Some((t, f)),
+                        (t, Err(e)) => hand(t, Err(e)),
+                    }
+                    continue;
                 };
-                // (Nor waiting for a count that a failure kept from being made.)
-                if !job.counted.made.load(Relaxed) {
-                    job.counted.put(Default::default());
+                // Wait for it, looking for the next frame meanwhile: that one's work
+                // goes to the GPU behind this one's, so that it has no wait between them.
+                let mut next = None;
+                let waited = loop {
+                    let look = more && next.is_none() && held.is_none();
+                    match guarded(|| F::wait(&drawer, &flight, if look { LOOK } else { Duration::MAX })) {
+                        Ok(false) => {}
+                        other => break other.map(|_| ()),
+                    }
+                    match next_rx.try_recv() {
+                        Ok(r) => match follow(r, &flight) {
+                            Ok(n) => next = Some(n),
+                            Err(r) => held = Some(r),
+                        },
+                        Err(mpsc::TryRecvError::Empty) => {}
+                        Err(mpsc::TryRecvError::Disconnected) => more = false,
+                    }
+                };
+                let r = waited.and_then(|()| guarded(|| F::end(&drawer, flight, &mut taken.job.image, RegDump(&taken.job.regs))));
+                hand(taken, r);
+                match next {
+                    // The frame behind it is the one on its way now: its image is
+                    // made whole, as the drawer's `end` expects it.
+                    Some((mut t, Ok(f))) => match guarded(|| F::fill_hole(&drawer, &mut t.job.image)) {
+                        Ok(()) => flying = Some((t, f)),
+                        Err(e) => {
+                            let _ = guarded(|| F::end(&drawer, f, &mut t.job.image, RegDump(&t.job.regs)));
+                            hand(t, Err(e));
+                        }
+                    },
+                    Some((t, Err(e))) => hand(t, Err(e)),
+                    None => {}
                 }
-                if let Ok(st) = &r {
-                    let mut t = sh.time.lock().unwrap();
-                    t.busy += t0.elapsed();
-                    t.prep += st.prep;
-                    t.upload += st.upload;
-                    t.gpu += st.gpu;
-                    t.readback += st.readback;
-                    t.overlapped += overlapped as u32;
-                    t.redone += redone as u32;
-                }
-                *job.out.done.lock().unwrap() = Some((job.image, r));
-                job.out.ready.notify_all();
             }
         })?;
         match up_rx.recv() {
@@ -334,7 +454,7 @@ impl Worker {
         // frame in it, which has landed here too: only what was written since (the
         // frame's bytes among it) is copied. (All 8 MB a frame was a sixth of a 60 Hz
         // frame's time on the console's thread, and three times that to hand to the GPU.)
-        let changed = vram.take_changed();
+        let (written, changed) = vram.take_changes();
         con.frames += 1;
         let number = con.frames;
         con.log.push_back((number, changed));
@@ -373,7 +493,7 @@ impl Worker {
         image.set_hole(hole);
         let out = Arc::new(Frame { done: Mutex::new(None), ready: Condvar::new() });
         let counted = Arc::new(Counted::default());
-        let job = Job { counted: counted.clone(), image, changed, regs: regs.0.into(), out: out.clone() };
+        let job = Job { counted: counted.clone(), image, changed: written, regs: regs.0.into(), out: out.clone() };
         self.tx.as_ref().unwrap().send(job).expect("the render thread is gone");
         self.shared.time.lock().unwrap().snapshot += t0.elapsed();
         vram.defer(fb_bytes(regs), Box::new(Pending { out: out.clone(), span: fb_bytes(regs), number, shared: self.shared.clone() }));
@@ -447,15 +567,32 @@ mod tests {
         vram: std::cell::RefCell<Vec<u8>>,
         kept: std::cell::Cell<bool>,
         last: std::cell::Cell<Option<Span>>,
+        /// When what has been begun will have been drawn.
+        free: std::cell::Cell<Instant>,
+    }
+
+    /// A frame begun: its preparation, when it will have been drawn, whether its work
+    /// was all handed over at once (as another's can then be behind it), and the pages
+    /// it brought behind the frame before.
+    struct Flying {
+        p: [u32; 4],
+        until: Instant,
+        open: bool,
+        staged: Option<Vec<(usize, Vec<u8>)>>,
     }
 
     fn words(image: &Vram, regs: RegDump<'_>) -> [u32; 4] {
         std::array::from_fn(|k| image.read32_64(regs.get(r::PARAM_BASE) + 4 * k as u32))
     }
 
+    fn mix(h: &mut u64, x: u64) {
+        *h = (*h ^ x).wrapping_mul(0x100_0000_01B3);
+    }
+
     impl Frames for Fake {
         type Prepared = [u32; 4];
         type Drawer = Device;
+        type Flight = Flying;
         fn count(image: &Vram, regs: RegDump<'_>) -> crate::timing::Work {
             crate::timing::Work { display_line: words(image, regs)[3], ..Default::default() }
         }
@@ -464,7 +601,7 @@ mod tests {
         }
         fn discard(_: [u32; 4]) {}
         fn drawer() -> Result<Device> {
-            Ok(Device { vram: vec![0; VRAM_SIZE].into(), kept: false.into(), last: None.into() })
+            Ok(Device { vram: vec![0; VRAM_SIZE].into(), kept: false.into(), last: None.into(), free: Instant::now().into() })
         }
         fn fill_hole(d: &Device, image: &mut Vram) -> Result<()> {
             let Some(hole) = image.hole() else { return Ok(()) };
@@ -473,25 +610,54 @@ mod tests {
             image.set_hole(None);
             Ok(())
         }
-        fn draw(d: &Device, image: &mut Vram, regs: RegDump<'_>, p: [u32; 4], _: Duration, changed: &Changed) -> Result<Stats> {
+        fn begin(d: &Device, image: &Vram, regs: RegDump<'_>, p: [u32; 4], _: Duration, changed: &Changed, ahead: Option<&Flying>) -> Result<Result<Flying, [u32; 4]>> {
+            let mut h = 0xCBF2_9CE4_8422_2325u64;
+            p.into_iter().chain([regs.get(r::FB_W_SOF1), regs.get(r::FB_Y_CLIP)]).for_each(|w| mix(&mut h, w as u64));
+            // (Some frames' work is not all handed over at once: none is begun behind
+            // those, nor they behind any.)
+            let open = (h >> 20) % 4 != 0;
+            let bytes = image.bytes_but_late();
+            let staged = match ahead {
+                Some(a) if open && a.open => Some(spans(changed).map(|(a, b)| (a, bytes[a..b].to_vec())).collect()),
+                Some(_) => return Ok(Err(p)),
+                None => {
+                    anyhow::ensure!(image.hole().is_none(), "the image has a hole");
+                    let mut device = d.vram.borrow_mut();
+                    if d.kept.replace(false) {
+                        for (a, b) in spans(changed) {
+                            device[a..b].copy_from_slice(&bytes[a..b]);
+                        }
+                    } else {
+                        device.copy_from_slice(bytes);
+                    }
+                    None
+                }
+            };
+            // (Longer than the console's thread takes to its next step and than `end`
+            // takes over the frame before, some of the time; and after the frame ahead.)
+            let until = d.free.get().max(Instant::now()) + Duration::from_micros(h % 12000);
+            d.free.set(until);
+            Ok(Ok(Flying { p, until, open, staged }))
+        }
+        fn wait(_: &Device, f: &Flying, timeout: Duration) -> Result<bool> {
+            let left = f.until.saturating_duration_since(Instant::now());
+            std::thread::sleep(left.min(timeout));
+            Ok(left <= timeout)
+        }
+        fn end(d: &Device, f: Flying, image: &mut Vram, regs: RegDump<'_>) -> Result<Stats> {
             anyhow::ensure!(image.hole().is_none(), "the image has a hole");
+            anyhow::ensure!(Instant::now() >= f.until, "ended before it was drawn");
             let mut device = d.vram.borrow_mut();
             let image = image.as_bytes_mut();
-            if d.kept.replace(false) {
-                for (a, b) in spans(changed) {
-                    device[a..b].copy_from_slice(&image[a..b]);
-                }
-            } else {
-                device.copy_from_slice(image);
+            // (What it brought behind the frame before goes in after that frame.)
+            for (a, bytes) in f.staged.iter().flatten() {
+                device[*a..*a + bytes.len()].copy_from_slice(bytes);
             }
             // (The device's copy is the image: what it was told has changed is all that has.)
             anyhow::ensure!(*device == *image, "the device's copy of VRAM is not the image");
             let mut h = 0xCBF2_9CE4_8422_2325u64;
-            let mut mix = |x: u64| h = (h ^ x).wrapping_mul(0x100_0000_01B3);
-            device.chunks_exact(8).for_each(|c| mix(u64::from_le_bytes(c.try_into().unwrap())));
-            p.into_iter().chain([regs.get(r::FB_W_SOF1), regs.get(r::FB_Y_CLIP)]).for_each(|w| mix(w as u64));
-            // (Longer than the console's thread takes to its next step, some of the time.)
-            std::thread::sleep(Duration::from_micros(h % 3000));
+            device.chunks_exact(8).for_each(|c| mix(&mut h, u64::from_le_bytes(c.try_into().unwrap())));
+            f.p.into_iter().chain([regs.get(r::FB_W_SOF1), regs.get(r::FB_Y_CLIP)]).for_each(|w| mix(&mut h, w as u64));
             let span = fb_bytes(regs);
             for o in (span.start..span.end).step_by(4).filter(|&o| span.meets(o, 4)) {
                 device[o..o + 4].copy_from_slice(&((h >> 16) as u32 ^ o as u32).to_le_bytes());
@@ -552,7 +718,9 @@ mod tests {
             match op {
                 0..=3 => {
                     // The console writes.
-                    let (o, n, v) = (place(&mut next), 1 + next(48) as usize, next(256) as u8);
+                    // (Half of the writes within a word: one beside a frame on its way,
+                    // in the other bank's words, does not wait for it.)
+                    let (o, n, v) = if next(2) == 0 { (place(&mut next) & !3, 1 + next(4) as usize, next(256) as u8) } else { (place(&mut next), 1 + next(48) as usize, next(256) as u8) };
                     for (_, vram) in &mut sides {
                         vram.at(o, n).iter_mut().enumerate().for_each(|(i, b)| *b = v.wrapping_add(i as u8));
                     }
@@ -583,7 +751,7 @@ mod tests {
                 }
             }
         }
-        let (overlapped, redone) = (sides[1].0.time().overlapped, sides[1].0.time().redone);
+        let (overlapped, redone, behind) = (sides[1].0.time().overlapped, sides[1].0.time().redone, sides[1].0.time().behind);
         for (_, vram) in &mut sides {
             vram.settle();
         }
@@ -591,6 +759,8 @@ mod tests {
         // (Both ways were tried: frames begun beside the one before, some of them made
         // again; and none where frames are drawn inside their writes.)
         assert!(overlapped > 20 && redone > 0 && redone < overlapped, "{overlapped} beside the one before, {redone} made again");
+        // (And frames handed over behind the one before, though not all of them.)
+        assert!(behind > 10 && behind < overlapped, "{behind} of {overlapped} behind the one before");
         assert_eq!(sides[0].0.time().overlapped, 0);
     }
 }
