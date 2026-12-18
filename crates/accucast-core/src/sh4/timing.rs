@@ -992,6 +992,12 @@ pub struct Pipeline {
     fetch_early: bool,
     #[serde(skip)]
     target_early: bool,
+    #[serde(skip)]
+    arr_cur: (u32, bool, u32, bool),
+    #[serde(skip)]
+    arr_undecided: Option<u32>,
+    #[serde(skip)]
+    arr_pair: Option<u64>,
     /// The fetch being made is a late target's ([`TARGET_LATE`]): its data reaches the
     /// issue this much later than the fill brings it in (from `fetch` to `issue`).
     #[serde(skip)]
@@ -1066,6 +1072,9 @@ impl Pipeline {
             p4_made: false,
             fetch_early: false,
             target_early: false,
+            arr_cur: (0, false, 0, false),
+            arr_undecided: None,
+            arr_pair: None,
             fetching: 0,
             ifill_end: 0,
             mem_at: 0,
@@ -1858,6 +1867,7 @@ impl Timer for Pipeline {
             }
         };
         self.fetching = at;
+        if dbg_on(at) { eprintln!("DBG F {at:08x} {began} {due} {}", target as u8); }
         bus.set_fetch(began, due, target);
     }
 
@@ -1870,6 +1880,11 @@ impl Timer for Pipeline {
         // and it issues the cycle after at the earliest.
         let data_late = std::mem::take(&mut self.data_late);
         self.held_ago = self.held_ago.saturating_add(1);
+        let d = bus.array_deferred(self.now());
+        self.held += d;
+        let prev_open = self.open;
+        let was_target = self.redirect.is_some() && !self.slot;
+        let te = self.target_early;
         match bus.take_fetched() {
             // Code with no cache comes a word at a time, and what is already in goes
             // on: an instruction cannot share a cycle with one that issued before it
@@ -1904,11 +1919,27 @@ impl Timer for Pipeline {
             }
         }
         self.held += bus.take_hold() as u64;
+        if let Some(pc) = self.arr_pair.take() {
+            // An aligned pair: slow unless the issue after it stalls.
+            bus.array_class(self.cyc == pc + 1 || std::env::var_os("ANOSTALL").is_some());
+        }
+        if let Some(a_at) = self.arr_undecided.take() {
+            if !self.second {
+                // Alone.
+                bus.array_class(std::env::var_os("AALONEFAST").is_none());
+            } else if (at & !3) != (a_at & !3) {
+                bus.array_class(false);
+            } else {
+                self.arr_pair = Some(self.cyc);
+            }
+        }
+        self.arr_cur = (at, self.second, prev_open.map_or(0, |o| o.1), was_target && at & 2 != 0 && !te);
         if let Some(s) = &mut self.shadow {
             s.feed(self.cyc, &sh, w, at);
         }
         self.recent[self.recent_at] = self.now();
         self.recent_at = (self.recent_at + 1) % 8;
+        if dbg_on(at) { eprintln!("DBG I {at:08x} {:04x} {} {}", w, self.cyc, self.now()); }
         self.last = sh;
         bus.set_time(self.now());
     }
@@ -1918,6 +1949,16 @@ impl Timer for Pipeline {
         self.held += h;
         if std::mem::take(&mut self.p4_made) && h > 0 {
             self.held_ago = 0;
+        }
+        if bus.array_pending() {
+            let (at, second, paddr, talone) = self.arr_cur;
+            if second {
+                bus.array_class((at & !3) == (paddr & !3));
+            } else if talone {
+                bus.array_class(true);
+            } else {
+                self.arr_undecided = Some(at);
+            }
         }
         // Its results, now that it has not raised an exception: one that does leaves
         // nothing behind it.
@@ -2052,7 +2093,7 @@ impl Timer for Pipeline {
         self.p4_made = true;
         if matches!(a & !3, PMCR1 | PMCR2 | PMCTR1H..=PMCTR2L) {
             // (The counter is read three cycles before a wait for a line fill is over.)
-            let wait = bus.index_wait(a).saturating_sub(3) + P4_HOLD;
+            let wait = bus.index_wait(a).saturating_sub(3) + P4_HOLD + bus.array_wait(self.now());
             self.held += wait;
             self.held_ago = 0;
             self.events[mode::HOLD_OC] += wait;
@@ -2098,3 +2139,10 @@ impl Timer for Pipeline {
     }
 }
 
+
+pub fn dbg_on(at: u32) -> bool {
+    static R: std::sync::OnceLock<Vec<(u32, u32)>> = std::sync::OnceLock::new();
+    R.get_or_init(|| {
+        std::env::var("ARRDBG").map(|v| v.split(',').filter_map(|r| { let (a, b) = r.split_once('-')?; Some((u32::from_str_radix(a, 16).ok()?, u32::from_str_radix(b, 16).ok()?)) }).collect()).unwrap_or_default()
+    }).iter().any(|&(a, b)| at >= a && at < b)
+}

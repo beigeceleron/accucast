@@ -110,6 +110,17 @@ pub trait Bus {
     fn fetch_ahead(&mut self, _a: u32) -> Option<u64> {
         None
     }
+    /// Prototype: an array access was made and its class is not decided.
+    fn array_pending(&mut self) -> bool {
+        false
+    }
+    fn array_class(&mut self, _slow: bool) {}
+    fn array_deferred(&mut self, _now: u64) -> u64 {
+        0
+    }
+    fn array_wait(&mut self, _now: u64) -> u64 {
+        0
+    }
     /// Timing: whether a fetch from `a` finds its line in the instruction cache (or
     /// fills none).
     fn fetch_hits(&mut self, _a: u32) -> bool {

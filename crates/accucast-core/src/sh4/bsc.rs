@@ -109,6 +109,14 @@ pub struct Bsc {
     /// The first cycle the next access to a TLB or cache array can start
     /// ([`Bsc::array`]).
     array_next: u64,
+    #[serde(skip)]
+    pub arr_pending: Option<u64>,
+    #[serde(skip)]
+    pub arr_at: u64,
+    #[serde(skip)]
+    pub arr_end: u64,
+    #[serde(skip)]
+    pub arr_hold: u64,
     /// The fetch now being made waited this long for an ITLB refill (0 or
     /// [`ITLB_REFILL`]): an instruction-cache fill for it starts that much later.
     #[serde(skip)]
@@ -270,6 +278,10 @@ impl Bsc {
             ahead: [None; 2],
             fetch_target: false,
             array_next: 0,
+            arr_pending: None,
+            arr_at: 0,
+            arr_end: 0,
+            arr_hold: 0,
             refill: 0,
         }
     }
@@ -844,7 +856,11 @@ impl Bsc {
         let wait = self.index_wait(a);
         self.held(Side::Operand, wait);
         // The cycle the instruction issued in, or the one it was held to.
-        let t = self.at() - 2;
+        let mut t = self.at() - 2;
+        if anew() && t >= self.arr_at && t < self.arr_end {
+            self.hold_until(Side::Operand, self.arr_end);
+            t = self.arr_end;
+        }
         let long = bytes == 4;
         match a >> 16 & 0xFF {
             0x80..=0xBF => {
@@ -899,6 +915,15 @@ impl Bsc {
     /// used one instruction on); that is not modelled.
     pub fn array(&mut self) {
         let t = self.at() - 2;
+        if anew() {
+            let mut s = t;
+            if t >= self.arr_at && t < self.arr_end {
+                s = self.arr_end;
+            }
+            self.hold_until(Side::Operand, s + ap(1));
+            self.arr_pending = Some(s);
+            return;
+        }
         let s = t.max(self.array_next);
         self.array_next = s + ARRAY_SPACING;
         self.hold_until(Side::Operand, s + ARRAY_HOLD);
@@ -955,5 +980,34 @@ mod tests {
         assert_eq!(at(0x005F_7CF8), (57, 24));
         assert_eq!(at(0x005F_7418), (57, 12));
         assert_eq!((at(0x005F_6900), at(0x005F_7D00)), ((17, 12), (17, 12)));
+    }
+}
+
+pub fn anew() -> bool {
+    static R: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *R.get_or_init(|| std::env::var_os("ANEW").is_some())
+}
+/// prototype parameters: 1 fast hold, 2 X, 3 H, 4 E
+pub fn ap(i: usize) -> u64 {
+    static R: std::sync::OnceLock<Vec<u64>> = std::sync::OnceLock::new();
+    R.get_or_init(|| {
+        let mut v = vec![0, 5, 6, 10, 26, 0];
+        if let Ok(x) = std::env::var("AP") { for (i, p) in x.split(',').enumerate() { if let Ok(n) = p.parse() { v[i + 1] = n; } } }
+        v
+    })[i]
+}
+impl Bsc {
+    pub fn array_class(&mut self, slow: bool) {
+        if let Some(s) = self.arr_pending.take() {
+            if slow {
+                (self.arr_at, self.arr_end, self.arr_hold) = (s + ap(2), if ap(5) == 1 { even(s + ap(4)) } else if ap(5) == 2 { (s + ap(4)) | 1 } else { s + ap(4) }, ap(3));
+            }
+        }
+    }
+    pub fn array_deferred(&mut self, now: u64) -> u64 {
+        if self.arr_hold > 0 && now >= self.arr_at { std::mem::take(&mut self.arr_hold) } else { 0 }
+    }
+    pub fn array_wait(&self, now: u64) -> u64 {
+        if anew() && now >= self.arr_at && now < self.arr_end { self.arr_end - now } else { 0 }
     }
 }
