@@ -13,6 +13,7 @@ dependencies = [
  "clap",
  "directories",
  "imgui",
+ "libc",
  "sdl3",
  "serde",
  "toml",

@@ -51,6 +51,17 @@ pub struct Rates {
     /// and devices, waits for frames, waits for counts, waits for the sound thread. Real
     /// time is their sum at one or less.
     pub needed: [f64; 4],
+    /// Of the wall clock: the emulation thread on a core (zero where the host does not
+    /// say: [`perf::cpu_times`]), and of `cpu` what it was not, the host having given
+    /// its core to something else. And that as host seconds a console second, a part of
+    /// `needed`'s first. (The waits for the sound thread count as time on a core: they
+    /// spin.)
+    pub on_core: f64,
+    pub off_core: f64,
+    pub off_needed: f64,
+    /// The cores the program's threads had between them, and the host's.
+    pub cores_used: f64,
+    pub cores: u32,
     /// The CPU and devices' host time per console cycle.
     pub ns_per_cycle: f64,
     /// The render thread: its share of the wall clock, frames a host second, and
@@ -132,6 +143,8 @@ impl Rates {
         let cpu = (1.0 - idle - render_wait - count_wait - sound_wait).max(0.0);
         // (A share of the wall clock, as host seconds a console second.)
         let needed = [cpu, render_wait, count_wait, sound_wait].map(|part| if speed > 0.0 { part / speed } else { 0.0 });
+        let on_core = (b.thread_cpu - a.thread_cpu).max(0.0) / wall;
+        let off_core = if on_core > 0.0 { (cpu + sound_wait - on_core).clamp(0.0, cpu) } else { 0.0 };
         let frames = (b.renders.saturating_sub(a.renders)) as f64;
         let ms = |n, was| secs(n, was) * 1e3 / frames.max(1.0);
         let insns = b.insns.saturating_sub(a.insns) as f64;
@@ -153,6 +166,11 @@ impl Rates {
             cpu,
             count_wait,
             needed,
+            on_core,
+            off_core,
+            off_needed: if speed > 0.0 { off_core / speed } else { 0.0 },
+            cores_used: (b.process_cpu - a.process_cpu).max(0.0) / wall,
+            cores: b.cores,
             ns_per_cycle: cpu * wall * 1e9 / cycles.max(1.0),
             render_busy: secs(r.busy, l.busy) / wall,
             frames: frames / wall,
@@ -200,6 +218,9 @@ const PARTS: [(&str, [f32; 4]); 4] = [
     ("waiting for the sound thread", [0.45, 0.78, 0.45, 1.0]),
 ];
 
+/// The colour of the CPU and devices' time off a core.
+const OFF_CORE: [f32; 4] = [0.85, 0.36, 0.42, 1.0];
+
 /// The host time a console cycle may take with nothing else to wait for, in ns.
 const CYCLE_NS: f64 = 1e9 / accucast_core::spg::CPU_HZ as f64;
 
@@ -217,6 +238,9 @@ pub enum Cause {
     Count,
     /// The CPU and devices take more than real time allows.
     Cpu,
+    /// The emulation thread is kept off a core: the host has more to run than cores to
+    /// run it on (the program's other threads, or other programs).
+    Cores,
     /// The sound thread is waited for.
     Sound,
 }
@@ -248,7 +272,15 @@ impl Rates {
         }
         let [cpu, frames, counts, sound] = self.needed;
         if cpu >= 1.0 {
-            causes.push(Cause::Cpu);
+            // Its own work, unless it would keep real time were it never off a core; and
+            // the time off a core beside it when that is long enough to matter.
+            let off = self.off_needed >= NAMED;
+            if !off || cpu - self.off_needed >= 1.0 {
+                causes.push(Cause::Cpu);
+            }
+            if off {
+                causes.push(Cause::Cores);
+            }
         }
         let of_frames = if self.gpu_busy >= 0.8 {
             Cause::Gpu
@@ -274,7 +306,8 @@ impl Rates {
     /// The host seconds a console second took that are `cause`'s.
     pub fn cost(&self, cause: Cause) -> f64 {
         match cause {
-            Cause::Cpu => self.needed[0],
+            Cause::Cpu => self.needed[0] - self.off_needed,
+            Cause::Cores => self.off_needed,
             Cause::Gpu | Cause::Preparation | Cause::RenderThreads => self.needed[1],
             Cause::Count => self.needed[2],
             Cause::Sound => self.needed[3],
@@ -291,6 +324,12 @@ impl Rates {
             Cause::RenderThreads => format!("the render threads: {prep:.1} ms to prepare a frame, {gpu:.1} ms on the GPU; {asked}"),
             Cause::Count => format!("the render-time count: {prep:.1} ms a frame to make, and the console waits for it to know when a render ends"),
             Cause::Cpu => format!("the CPU and devices: {:.2} ns a console cycle (real time: {CYCLE_NS:.2})", self.ns_per_cycle),
+            Cause::Cores => format!(
+                "the host's cores: the emulation thread had work and no core for {} of the time; the program's threads use {:.1} of the host's {}",
+                pc(self.off_core),
+                self.cores_used,
+                self.cores
+            ),
             Cause::Sound => format!("the sound thread: waited for {} of the time", pc(self.sound_wait)),
         }
     }
@@ -305,6 +344,7 @@ impl Cause {
             Cause::RenderThreads => "the render threads",
             Cause::Count => "the render-time count",
             Cause::Cpu => "the CPU and devices",
+            Cause::Cores => "too few free cores",
             Cause::Sound => "the sound thread",
         }
     }
@@ -506,6 +546,9 @@ impl Performance {
         }
         if ui.collapsing_header("Emulation thread (share of the wall clock)", TreeNodeFlags::DEFAULT_OPEN) {
             bar(ui, r.cpu, format!("CPU and devices: {:.2} ns a console cycle", r.ns_per_cycle));
+            if r.on_core > 0.0 {
+                bar(ui, r.off_core, "of it with work to do and no core to do it on (the host had other threads on them)".into());
+            }
             bar(ui, r.render_wait, "waiting for frames".into());
             bar(ui, r.count_wait, "waiting for render counts".into());
             bar(ui, r.sound_wait, "waiting for the sound thread".into());
@@ -514,10 +557,13 @@ impl Performance {
         }
         if ui.collapsing_header("Other threads", TreeNodeFlags::DEFAULT_OPEN) {
             let [all, prep, upload, gpu, readback] = r.frame_ms;
-            bar(ui, r.render_busy, format!("render thread: {:.0} frames a second, {} of them waited for", r.frames, pc(r.frames_waited)));
+            bar(ui, r.render_busy, format!("render thread: {:.0} frames a host second, all the console drew ({:.1} a console second); {} of them waited for", r.frames, r.fps, pc(r.frames_waited)));
             ui.text(format!("a frame: preparation {prep:.2} ms, then upload {upload:.2} + GPU {gpu:.2} + readback {readback:.2} ms"));
             bar(ui, r.gpu_busy, format!("GPU: {:.2} ms of its own time a frame; {} of frames handed to it behind the one before", r.gpu_own_ms, pc(r.behind)));
             self.plot(ui, "render thread, ms a frame", |r| r.frame_ms[0], format!("{all:.2}"));
+            if r.cores_used > 0.0 {
+                ui.text(format!("all the program's threads: {:.1} of this host's {} cores in use", r.cores_used, r.cores));
+            }
             bar(ui, r.sound_busy, format!("sound thread: {} messages a second", count(r.sound_msgs)));
         }
         if ui.collapsing_header("Fast core (a host second)", TreeNodeFlags::DEFAULT_OPEN)
@@ -561,12 +607,23 @@ impl Performance {
                 ui.text_wrapped(format!("  {}. {:.2} s  {}", k + 1, r.cost(*c), r.describe(*c)));
             }
         }
-        for ((name, colour), needed) in PARTS.iter().zip(r.needed) {
+        for (k, ((name, colour), needed)) in PARTS.iter().zip(r.needed).enumerate() {
             ui.text_colored(*colour, format!("{needed:5.2} s  {name}"));
+            if k == 0 && r.on_core > 0.0 {
+                ui.text_colored(OFF_CORE, format!("{:5.2} s    of it with work to do and no core to do it on", r.off_needed));
+            }
         }
         // The last minute: a bar a reading, the parts one on another, against the line
         // that is real time.
-        let values: Vec<[f64; 4]> = self.readings.iter().zip(self.readings.iter().skip(1)).filter_map(|(a, b)| Rates::between(a, b)).map(|r| r.needed).collect();
+        // (The CPU and devices' time off a core is drawn apart, on top of the rest of it.)
+        let colours = [PARTS[0].1, OFF_CORE, PARTS[1].1, PARTS[2].1, PARTS[3].1];
+        let values: Vec<[f64; 5]> = self
+            .readings
+            .iter()
+            .zip(self.readings.iter().skip(1))
+            .filter_map(|(a, b)| Rates::between(a, b))
+            .map(|r| [r.needed[0] - r.off_needed, r.off_needed, r.needed[1], r.needed[2], r.needed[3]])
+            .collect();
         let (width, height) = (ui.content_region_avail()[0], 96.0);
         let corner = ui.cursor_screen_pos();
         ui.dummy([width, height]);
@@ -579,7 +636,7 @@ impl Performance {
             // (The newest at the right edge.)
             let x = corner[0] + width - (values.len() - k) as f32 * step;
             let mut sum = 0.0;
-            for (part, (_, colour)) in parts.iter().zip(PARTS) {
+            for (part, colour) in parts.iter().zip(colours) {
                 if *part > 0.0 {
                     draw.add_rect([x, y(sum + part)], [x + step, y(sum)], colour).filled(true).build();
                 }
@@ -760,6 +817,49 @@ mod tests {
         assert_eq!(of(0.96, [0.03, 0.02, 0.0], [5.0, 30.0, 28.0]).verdict().causes, [Cause::Gpu]);
         // Just short of real time is not behind.
         assert!(of(0.98, [0.3, 0.0, 0.0], [5.0, 30.0, 28.0]).verdict().causes.is_empty());
+    }
+
+    /// The CPU and devices' time is split by the emulation thread's own CPU time: what
+    /// it had work for and no core. Kept off a core is the cause where the thread would
+    /// keep real time on one, and named beside the CPU where it would not.
+    #[test]
+    fn a_thread_kept_off_a_core_is_told_from_slow_code() {
+        let a = Counters { wall: 10.0, thread_cpu: 3.0, process_cpu: 20.0, cores: 8, ..Default::default() };
+        let near = |x: f64, y: f64| (x - y).abs() < 1e-6;
+        // A host second at 80%, `on` of it on a core, `sound` waiting for the sound thread.
+        let of = |on: f64, sound: f64, used: f64| {
+            let mut b = stretch(10.0, &a, 0.8, [0.0, 0.0, sound], 60.0, [5.0, 5.0, 4.0]);
+            (b.thread_cpu, b.process_cpu) = (a.thread_cpu + on, a.process_cpu + used);
+            Rates::between(&a, &b).unwrap()
+        };
+        // On a core all the time: its own work.
+        let r = of(1.0, 0.0, 6.5);
+        assert!(near(r.on_core, 1.0) && r.off_core == 0.0 && near(r.cores_used, 6.5) && r.cores == 8);
+        assert_eq!(r.verdict().causes, [Cause::Cpu]);
+        assert!(near(r.cost(Cause::Cpu), 1.25));
+        // Off one for 0.3 of the second (0.375 s a console second): on one it would keep
+        // real time (1.25 - 0.375), so that alone is the cause.
+        let r = of(0.7, 0.0, 7.9);
+        assert!(near(r.off_core, 0.3) && near(r.off_needed, 0.375));
+        assert_eq!(r.verdict().causes, [Cause::Cores]);
+        assert!(near(r.cost(Cause::Cores), 0.375) && near(r.cost(Cause::Cpu), 0.875));
+        let said = r.describe(Cause::Cores);
+        assert!(said.contains("30.0% of the time") && said.contains("7.9 of the host's 8"), "{said}");
+        // Off one for 0.1: it would still be behind (1.125), so both, the CPU first.
+        let r = of(0.9, 0.0, 7.9);
+        assert_eq!(r.verdict().causes, [Cause::Cpu, Cause::Cores]);
+        // Off one too briefly to matter (0.025 s a console second): not named.
+        assert_eq!(of(0.98, 0.0, 7.9).verdict().causes, [Cause::Cpu]);
+        // Waits for the sound thread spin, so they are time on a core: 0.7 on one with 0.2
+        // of it waiting leaves 0.5 of the CPU and devices' 0.8 on one.
+        let r = of(0.7, 0.2, 7.9);
+        assert!(near(r.cpu, 0.8) && near(r.off_core, 0.3), "{r:?}");
+        // (Never more than the CPU and devices' own time, nor less than none.)
+        assert!(near(of(0.05, 0.2, 1.0).off_core, 0.8) && of(1.2, 0.0, 1.0).off_core == 0.0);
+        // A host that does not say: nothing is off a core.
+        let b = stretch(10.0, &a, 0.8, [0.0; 3], 60.0, [5.0, 5.0, 4.0]);
+        let r = Rates::between(&a, &b).unwrap();
+        assert!(r.on_core == 0.0 && r.off_core == 0.0 && r.verdict().causes == [Cause::Cpu]);
     }
 
     /// Stretches behind real time are listed when they end, with how long they were,

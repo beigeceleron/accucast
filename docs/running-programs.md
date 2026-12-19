@@ -56,7 +56,11 @@ program's memory. It says first what limits the speed: the host seconds a consol
 takes (one or less is real time), split into the CPU and devices and the waits for frames,
 for render counts and for the sound thread; when the run is behind real time, which of
 those to blame, with the figure that shows it (the GPU's own time a frame against how
-often a frame is asked for, the CPU's ns a console cycle against real time's 5.01); the
+often a frame is asked for, the CPU's ns a console cycle against real time's 5.01); of
+the CPU and devices' time, what the emulation thread spent with work to do and no core to
+do it on (its wall time less the CPU time the host says it had: the host's cores were
+taken by the program's other threads or by other programs), beside how many cores the
+program's threads use between them; the
 split over the last minute as a graph; and the stretches the run fell behind, with their
 causes. Dreamcast performance is the console's own, in console time, the same
 on any host and at any speed: frames rendered a second against the video mode's fields,

@@ -51,6 +51,51 @@ pub struct Counters {
     /// What the host could run just then, in a real-time run (`live::Throttle::host_speed`,
     /// 1.0 being real time); zero in a run that is not in real time.
     pub host_speed: f64,
+    /// The host CPU time the thread that reads them (the emulation thread) and the whole
+    /// program have had, in seconds, and the host's cores; zeros where the host is not
+    /// asked ([`cpu_times`]).
+    pub thread_cpu: f64,
+    pub process_cpu: f64,
+    pub cores: u32,
+}
+
+/// The CPU time this thread and this program have had from the host, in seconds: time on
+/// a core, so a thread that is waiting, or that the host has taken its core from, gets
+/// none. Zeros on a host that is not asked.
+pub fn cpu_times() -> (f64, f64) {
+    #[cfg(unix)]
+    {
+        let of = |clock| {
+            let mut t = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+            // SAFETY: `t` is a timespec to write to.
+            if unsafe { libc::clock_gettime(clock, &mut t) } != 0 {
+                return 0.0;
+            }
+            t.tv_sec as f64 + t.tv_nsec as f64 / 1e9
+        };
+        (of(libc::CLOCK_THREAD_CPUTIME_ID), of(libc::CLOCK_PROCESS_CPUTIME_ID))
+    }
+    #[cfg(windows)]
+    {
+        #[link(name = "kernel32")]
+        unsafe extern "system" {
+            fn GetCurrentThread() -> isize;
+            fn GetCurrentProcess() -> isize;
+            fn GetThreadTimes(thread: isize, created: *mut u64, exited: *mut u64, kernel: *mut u64, user: *mut u64) -> i32;
+            fn GetProcessTimes(process: isize, created: *mut u64, exited: *mut u64, kernel: *mut u64, user: *mut u64) -> i32;
+        }
+        // (FILETIMEs: two 32-bit halves, the low first, of a count of 100 ns; a u64 on a
+        // little-endian host.)
+        let of = |thread: bool| {
+            let (mut c, mut e, mut k, mut u) = (0u64, 0u64, 0u64, 0u64);
+            // SAFETY: four FILETIMEs to write to, and this thread's or process's own handle.
+            let ok = unsafe { if thread { GetThreadTimes(GetCurrentThread(), &mut c, &mut e, &mut k, &mut u) } else { GetProcessTimes(GetCurrentProcess(), &mut c, &mut e, &mut k, &mut u) } };
+            if ok == 0 { 0.0 } else { (k + u) as f64 / 1e7 }
+        };
+        (of(true), of(false))
+    }
+    #[cfg(not(any(unix, windows)))]
+    (0.0, 0.0)
 }
 
 impl Counters {
@@ -61,9 +106,10 @@ impl Counters {
         let fast = m.fast.as_ref().map(|f| f.stats).unwrap_or_default();
         let cache = m.bus.stats;
         let sys = m.mem();
+        let (thread_cpu, process_cpu) = cpu_times();
         let field_hz = accucast_core::display::field_rate(&|off| sys.reg(off));
         let (ta_words, render_cycles, render_tiles) = (sys.ta_words, sys.render_cycles, sys.render_tiles);
-        Counters { wall: t0.elapsed().as_secs_f64(), cycles, insns, render: sys.render_time(), renders: sys.renders, aica: sys.dc.aica.host_time(), quiet_runs, single_steps, fpscr, drive: sys.dc.gdrom.stats, fast, cache, slept, ta_words, render_cycles, render_tiles, field_hz, host_speed: 0.0 }
+        Counters { wall: t0.elapsed().as_secs_f64(), cycles, insns, render: sys.render_time(), renders: sys.renders, aica: sys.dc.aica.host_time(), quiet_runs, single_steps, fpscr, drive: sys.dc.gdrom.stats, fast, cache, slept, ta_words, render_cycles, render_tiles, field_hz, host_speed: 0.0, thread_cpu, process_cpu, cores: std::thread::available_parallelism().map_or(0, |n| n.get() as u32) }
     }
 
     /// One line (two with sound) on the time since `last`.
@@ -150,4 +196,33 @@ pub fn since(from: u64, mut each: impl FnMut(&Counters)) -> u64 {
         each(c);
     }
     k.next
+}
+
+#[cfg(test)]
+mod tests {
+    /// A thread's CPU time is its time at work: asleep it gets none, and another thread's
+    /// work is the program's and not its own.
+    #[test]
+    #[cfg(any(unix, windows))]
+    fn cpu_time_is_time_on_a_core() {
+        let work = |secs: f64| {
+            let t = std::time::Instant::now();
+            let mut x = 1u64;
+            while t.elapsed().as_secs_f64() < secs {
+                x = std::hint::black_box(x.wrapping_mul(6364136223846793005).wrapping_add(1));
+            }
+        };
+        let (t0, p0) = super::cpu_times();
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        let (t1, p1) = super::cpu_times();
+        assert!(t1 - t0 < 0.05, "asleep: {}", t1 - t0);
+        work(0.3);
+        let (t2, p2) = super::cpu_times();
+        // (Most of it, if the host is busy with other tests.)
+        assert!(t2 - t1 > 0.1 && t2 - t1 < 0.35, "at work: {}", t2 - t1);
+        assert!(p2 - p1 >= (t2 - t1) * 0.99 && p1 >= p0);
+        std::thread::spawn(move || work(0.3)).join().unwrap();
+        let (t3, p3) = super::cpu_times();
+        assert!(t3 - t2 < 0.05 && p3 - p2 > 0.1, "another's work: {} {}", t3 - t2, p3 - p2);
+    }
 }
