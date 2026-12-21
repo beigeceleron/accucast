@@ -219,19 +219,19 @@ impl Options {
                 c.push(name);
             }
         };
-        differ(self.disc != other.disc, "disc");
-        differ(self.bios != other.bios, "boot ROM");
-        differ(self.flash != other.flash, "flash");
-        differ(self.drive != other.drive, "drive");
-        differ(self.core != other.core, "CPU core");
-        differ(self.clock != other.clock, "clock");
-        differ(self.save_flash != other.save_flash, "save flash");
+        differ(self.disc != other.disc, tr!("changes.disc"));
+        differ(self.bios != other.bios, tr!("changes.bios"));
+        differ(self.flash != other.flash, tr!("changes.flash"));
+        differ(self.drive != other.drive, tr!("changes.drive"));
+        differ(self.core != other.core, tr!("changes.core"));
+        differ(self.clock != other.clock, tr!("changes.clock"));
+        differ(self.save_flash != other.save_flash, tr!("changes.save_flash"));
         let pads = |o: &Options| o.ports.clone().map(|p| p.pad);
         let vmus = |o: &Options| o.ports.clone().map(|p| p.plugged_vmu().clone());
-        differ(pads(self) != pads(other), "controllers");
-        differ(vmus(self) != vmus(other), "VMU");
-        differ(self.net != other.net, "network");
-        differ(self.video != other.video, "recording");
+        differ(pads(self) != pads(other), tr!("changes.controllers"));
+        differ(vmus(self) != vmus(other), tr!("changes.vmu"));
+        differ(self.net != other.net, tr!("changes.network"));
+        differ(self.video != other.video, tr!("changes.recording"));
         c
     }
 }

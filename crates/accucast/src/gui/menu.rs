@@ -101,24 +101,18 @@ impl Side {
     }
 
     /// Its line in the View menu.
-    pub fn label(self) -> &'static str {
+    pub fn label(self) -> String {
         match self {
-            Side::Tools => "Tools window",
-            Side::Vmu(0) => "VMU window (A1)",
-            Side::Vmu(1) => "VMU window (B1)",
-            Side::Vmu(2) => "VMU window (C1)",
-            Side::Vmu(_) => "VMU window (D1)",
+            Side::Tools => tr!("view.tools_window").to_string(),
+            Side::Vmu(port) => tr!("view.vmu_window", port = options::letter(port.min(3) as usize)),
         }
     }
 
     /// Its window's title and first size, in points.
-    pub fn window(self) -> (&'static str, (u32, u32)) {
+    pub fn window(self) -> (String, (u32, u32)) {
         match self {
-            Side::Tools => ("accucast: tools", (900, 640)),
-            Side::Vmu(0) => ("accucast: VMU A1", (432, 356)),
-            Side::Vmu(1) => ("accucast: VMU B1", (432, 356)),
-            Side::Vmu(2) => ("accucast: VMU C1", (432, 356)),
-            Side::Vmu(_) => ("accucast: VMU D1", (432, 356)),
+            Side::Tools => (tr!("window.tools").to_string(), (900, 640)),
+            Side::Vmu(port) => (tr!("window.vmu", port = options::letter(port.min(3) as usize)), (432, 356)),
         }
     }
 }
@@ -247,7 +241,7 @@ pub struct PortForm {
 pub const AUTO: &str = "auto";
 
 /// The form's VMU choices, by [`Form::vmu`].
-pub const VMUS: [&str; 3] = ["none", "blank card (thrown away)", "card image"];
+pub const VMUS: [fn() -> &'static str; 3] = [|| tr!("controllers.vmu_none"), || tr!("controllers.vmu_blank"), || tr!("controllers.vmu_card")];
 
 impl From<&Options> for Form {
     fn from(o: &Options) -> Self {
@@ -302,10 +296,10 @@ impl Form {
     /// The options the fields say, or what is wrong with them.
     pub fn options(&self) -> Result<Options, String> {
         let path = |s: &str| PathBuf::from(s.trim());
-        let needed = |s: &str, what: &str| if s.trim().is_empty() { Err(format!("{what}: no file given")) } else { Ok(path(s)) };
+        let needed = |s: &str, what: &str| if s.trim().is_empty() { Err(tr!("form.no_file", what = what)) } else { Ok(path(s)) };
         let clock = match self.fixed_clock {
             false => None,
-            true => Some(self.clock.trim().parse::<u64>().map_err(|_| format!("clock: {:?} is not a number of seconds", self.clock))?),
+            true => Some(self.clock.trim().parse::<u64>().map_err(|_| tr!("form.clock", value = format_args!("{:?}", self.clock)))?),
         };
         let mut ports: [options::Port; options::PORTS] = Default::default();
         for (i, (p, to)) in self.ports.iter().zip(&mut ports).enumerate() {
@@ -315,18 +309,18 @@ impl Form {
                 1 => Vmu::Blank,
                 // (Only a card that would be plugged in needs its file.)
                 _ if !p.pad && p.vmu_path.trim().is_empty() => Vmu::None,
-                _ => Vmu::Card(needed(&p.vmu_path, &format!("VMU card in {}1", options::letter(i)))?),
+                _ => Vmu::Card(needed(&p.vmu_path, &tr!("form.vmu_card", port = options::letter(i)))?),
             };
         }
         let net = match self.bba {
             false => None,
-            true => Some(self.net.trim().parse().map_err(|_| format!("network: {:?} is not an IPv4 address", self.net))?),
+            true => Some(self.net.trim().parse().map_err(|_| tr!("form.network", value = format_args!("{:?}", self.net)))?),
         };
         let video = match self.record {
             false => None,
             true => {
                 let size = if self.size.trim().is_empty() { None } else { Some(self.size.as_str()) };
-                let size = options::parse_size(size, self.border).map_err(|e| format!("recording size: {e:#}"))?;
+                let size = options::parse_size(size, self.border).map_err(|e| tr!("form.size", error = format_args!("{e:#}")))?;
                 let mode = match VIDEO_MODES.get(self.video_mode).copied() {
                     Some("lossless") => VideoMode::Lossless,
                     Some("direct") => {
@@ -342,12 +336,12 @@ impl Form {
                     _ => VideoMode::Standard,
                 };
                 let audio = self.sound.checked_sub(1).and_then(|i| AudioCodec::ALL.get(i).copied());
-                Some(Video { path: needed(&self.video, "recording")?, border: self.border, size, mode, audio })
+                Some(Video { path: needed(&self.video, tr!("changes.recording"))?, border: self.border, size, mode, audio })
             }
         };
         Ok(Options {
-            bios: needed(&self.bios, "boot ROM")?,
-            flash: needed(&self.flash, "flash")?,
+            bios: needed(&self.bios, tr!("changes.bios"))?,
+            flash: needed(&self.flash, tr!("changes.flash"))?,
             disc: (!self.disc.trim().is_empty()).then(|| path(&self.disc)),
             drive: DRIVES[self.drive.min(DRIVES.len() - 1)].into(),
             core: CORES[self.core.min(CORES.len() - 1)].into(),
@@ -436,7 +430,7 @@ mod tests {
         assert_eq!(Side::listed(Some(&o), &[Side::Tools]), [Side::Tools, Side::Vmu(0), Side::Vmu(2)]);
         assert_eq!(Side::listed(Some(&o), &[Side::Vmu(1)]), [Side::Tools, Side::Vmu(0), Side::Vmu(1), Side::Vmu(2)]);
         assert_eq!(Side::listed(None, &[Side::Vmu(3)]), [Side::Tools, Side::Vmu(3)]);
-        assert_eq!((Side::Vmu(2).label(), Side::Vmu(2).window().0), ("VMU window (C1)", "accucast: VMU C1"));
+        assert_eq!((Side::Vmu(2).label(), Side::Vmu(2).window().0), (tr!("view.vmu_window", port = 'C'), tr!("window.vmu", port = 'C')));
     }
 
     #[test]

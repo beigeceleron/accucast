@@ -55,7 +55,7 @@ impl SideWindow {
     /// Open `side`'s window, on the Vulkan instance the main window's surface is on.
     pub fn open(video: &sdl3::VideoSubsystem, vk: &Arc<vulkan::Instance>, side: Side) -> Result<Self> {
         let (title, size) = side.window();
-        let window = video.window(title, size.0, size.1).vulkan().resizable().high_pixel_density().build().with_context(|| format!("opening the {} window", title))?;
+        let window = video.window(&title, size.0, size.1).vulkan().resizable().high_pixel_density().build().with_context(|| format!("opening the {} window", title))?;
         let surface = unsafe { window.vulkan_create_surface(vk.instance.handle()) }.map_err(|e| anyhow!("making the window's Vulkan surface: {e}"))?;
         let (publisher, latest) = present::frames();
         let waker = latest.waker();

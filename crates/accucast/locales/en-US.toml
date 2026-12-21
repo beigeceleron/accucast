@@ -32,6 +32,8 @@ quit = "Quit"
 # Said in several windows.
 [common]
 no_console_yet = "No console is running in real time yet."
+not_plugged_in = "%{name}  (not plugged in)"
+file = "File..."
 
 # The tools window's tabs.
 [tools]
@@ -68,3 +70,155 @@ place = "Controller %{port}, slot 1"
 none = "%{place}: no VMU."
 beeper_on = "Beeper on (%{value})"
 beeper_off = "Beeper off"
+
+# The View menu.
+[view]
+menu = "View"
+fullscreen = "Fullscreen"
+window_size = "Window size"
+size_1 = "1x (640x480)"
+size_1_5 = "1.5x (960x720)"
+size_2 = "2x (1280x960)"
+size_3 = "3x (1920x1440)"
+hide_menu = "Hide menu"
+tools_window = "Tools window"
+vmu_window = "VMU window (%{port}1)"
+no_vmu = "(no VMU is plugged in)"
+
+# The titles of the windows beside the picture's.
+[window]
+tools = "accucast: tools"
+vmu = "accucast: VMU %{port}1"
+
+# The Controllers menu.
+[controllers_menu]
+menu = "Controllers"
+controllers = "Controllers..."
+mapping = "Key and gamepad mapping..."
+
+# The console's state, at the right of the menu bar.
+[status]
+idle = "no console running"
+paused = "paused"
+running = "%{host}% speed (host)   %{real}% of real time   Esc hides this menu"
+recording = "recording input   "
+ended = "the run has ended"
+failed = "the console stopped with an error"
+
+# The Key and gamepad mapping window.
+[mapping]
+title = "Key and gamepad mapping"
+for = "Mapping for"
+keyboard = "Keyboard"
+a_gamepad = "A gamepad"
+controller = "Controller"
+key = "Key"
+button_or_axis = "Button or axis"
+press_key = "press a key  (Esc: leave it)"
+press_button = "press or push it  (Esc: leave it)"
+nothing = "nothing"
+change = "Change"
+clear = "Clear"
+dead_zone = "Stick dead zone"
+plug_in = "Plug this gamepad in to change what its buttons do."
+set_all = "Set them all, one after another"
+default = "Back to the default mapping"
+own_keys = "The window's own keys: P pause, Esc menu, F5 and F8 quick save and load, F11 fullscreen."
+
+# The foot of the settings and Controllers windows: what would change, and the button
+# that boots with it.
+[boot]
+none_running = "No console is running."
+same = "Same as the console's."
+changed = "Changed: %{list}."
+restart = "Restart the console with these"
+boot = "Boot"
+revert = "Revert to the console's"
+
+# The settings that differ from the running console's, as "Changed:" lists them; some
+# also start a complaint about the form ("boot ROM: no file given").
+[changes]
+disc = "disc"
+bios = "boot ROM"
+flash = "flash"
+drive = "drive"
+core = "CPU core"
+clock = "clock"
+save_flash = "save flash"
+controllers = "controllers"
+vmu = "VMU"
+network = "network"
+recording = "recording"
+
+# What is wrong with the settings as typed.
+[form]
+no_file = "%{what}: no file given"
+clock = "clock: %{value} is not a number of seconds"
+vmu_card = "VMU card in %{port}1"
+network = "network: %{value} is not an IPv4 address"
+size = "recording size: %{error}"
+
+# The Controllers window.
+[controllers]
+title = "Controllers"
+port = "Port"
+controller = "Controller"
+driven_by = "Driven by"
+vmu_column = "VMU in its first slot"
+plugged_in = "plugged in"
+not_plugged = "none"
+keyboard = "Keyboard"
+any_free = "Any free gamepad"
+any_free_now = "Any free gamepad (now: %{name})"
+no_gamepad = "No gamepad"
+driving_port = "  (driving port %{port})"
+gamepad_chosen = "The gamepad chosen"
+moved = "%{name} was port %{from}'s: it drives port %{to} now, and port %{from} takes any free gamepad."
+mapping = "Mapping..."
+vmu_none = "none"
+vmu_blank = "blank card (thrown away)"
+vmu_card = "card image"
+card_hint = "the card's image file"
+new_card = "no such file yet: a new card, saved there"
+no_gamepads = "No gamepad is plugged in."
+when = "Who drives a controller changes at once. What is plugged in changes when the console boots again."
+background = "Gamepads work while another program has the focus"
+
+# The Console settings window.
+[settings]
+title = "Console settings"
+when = "These take effect when the console boots again (it restarts)."
+disc = "Disc"
+folder = "Folder..."
+no_disc = "No disc"
+no_disc_note = "      no disc: the boot ROM shows its own menu"
+bios = "Boot ROM"
+flash = "Flash"
+drive = "Drive timing"
+core = "CPU core"
+fixed_clock = "Fixed clock at power-on (Unix seconds)"
+save_flash = "Save flash changes (settings, date) to the flash file"
+controllers = "Controllers: %{list}"
+with_vmu = " (VMU)"
+no_controllers = "none"
+controllers_button = "Controllers..."
+bba = "Broadband Adapter, at host address"
+record = "Record from power-on"
+video = "Video"
+border = "with the border"
+size = "size (WxH, empty: default)"
+save_as = "Save as..."
+not_found = "(not found)"
+encoding = "Encoding"
+standard_note = "      H.264 in software at the canvas's size"
+lossless_note = "      every pixel kept, at the canvas's size: to edit or encode again"
+encoders_looking = "      looking for hardware encoders..."
+encoders_error = "no hardware encoders: %{error}"
+encoders_none = "no hardware encoder works here (accucast video-probe says why): record lossless instead"
+encoder = "Encoder"
+codec = "Codec"
+quality = "Quality"
+scale = "Scale (nearest neighbour)"
+scale_note = "      x3: 640x480 becomes 1920x1440, which video sites show at 60 frames a second"
+sound = "Sound"
+sound_of_mode = "the mode's (%{codec})"

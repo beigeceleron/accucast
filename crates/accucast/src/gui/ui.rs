@@ -319,18 +319,18 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
                 actions.push(Action::Quit);
             }
         });
-        ui.menu("View", || {
-            if ui.menu_item_config("Fullscreen").shortcut("F11").selected(view.fullscreen).build() {
+        ui.menu(tr!("view.menu"), || {
+            if ui.menu_item_config(tr!("view.fullscreen")).shortcut("F11").selected(view.fullscreen).build() {
                 actions.push(Action::Fullscreen(!view.fullscreen));
             }
-            ui.menu_with_enabled("Window size", !view.fullscreen, || {
-                for (label, s) in [("1x (640x480)", 1.0), ("1.5x (960x720)", 1.5), ("2x (1280x960)", 2.0), ("3x (1920x1440)", 3.0)] {
+            ui.menu_with_enabled(tr!("view.window_size"), !view.fullscreen, || {
+                for (label, s) in [(tr!("view.size_1"), 1.0), (tr!("view.size_1_5"), 1.5), (tr!("view.size_2"), 2.0), (tr!("view.size_3"), 3.0)] {
                     if ui.menu_item(label) {
                         actions.push(Action::Scale(s));
                     }
                 }
             });
-            if ui.menu_item_config("Hide menu").shortcut("Esc").enabled(running).build() {
+            if ui.menu_item_config(tr!("view.hide_menu")).shortcut("Esc").enabled(running).build() {
                 menu.toggle(running);
             }
             ui.separator();
@@ -341,24 +341,27 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
                 }
             }
             if !view.running.is_some_and(|o| o.ports.iter().any(|p| *p.plugged_vmu() != crate::options::Vmu::None)) {
-                ui.text_disabled("(no VMU is plugged in)");
+                ui.text_disabled(tr!("view.no_vmu"));
             }
         });
-        ui.menu("Controllers", || {
-            if ui.menu_item("Controllers...") {
+        ui.menu(tr!("controllers_menu.menu"), || {
+            if ui.menu_item(tr!("controllers_menu.controllers")) {
                 menu.controllers = true;
             }
-            if ui.menu_item("Key and gamepad mapping...") {
+            if ui.menu_item(tr!("controllers_menu.mapping")) {
                 menu.mapping = true;
             }
         });
         // The console's state at the right.
         let status = match view.state {
-            State::Idle => "no console running".to_string(),
-            State::Running { paused: true, .. } => "paused".to_string(),
-            State::Running { speed, host, .. } => format!("{}{:.0}% speed (host)   {:.0}% of real time   Esc hides this menu", if view.recording { "recording input   " } else { "" }, host * 100.0, speed * 100.0),
-            State::Ended => "the run has ended".to_string(),
-            State::Failed(_) => "the console stopped with an error".to_string(),
+            State::Idle => tr!("status.idle").to_string(),
+            State::Running { paused: true, .. } => tr!("status.paused").to_string(),
+            State::Running { speed, host, .. } => {
+                let running = tr!("status.running", host = format_args!("{:.0}", host * 100.0), real = format_args!("{:.0}", speed * 100.0));
+                if view.recording { format!("{}{running}", tr!("status.recording")) } else { running }
+            }
+            State::Ended => tr!("status.ended").to_string(),
+            State::Failed(_) => tr!("status.failed").to_string(),
         };
         let status = match &menu.note {
             Some(n) => format!("{n}   |   {status}"),
@@ -386,16 +389,16 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
 /// plugged in, each model with a mapping kept that is not, and the one it shows now
 /// whatever it is. By the model's GUID (`None`: the keyboard), with a label.
 pub fn map_sources(view: &View, now: &Option<String>) -> Vec<(Option<String>, String)> {
-    let mut sources = vec![(None, "Keyboard".to_string())];
+    let mut sources = vec![(None, tr!("mapping.keyboard").to_string())];
     for (id, name) in view.gamepads {
         if !sources.iter().any(|(g, _)| g.as_ref() == Some(&id.guid)) {
             sources.push((Some(id.guid.clone()), name.clone()));
         }
     }
-    let named = |guid: &str| view.maps.pads.get(guid).map(|p| p.1.as_str()).filter(|n| !n.is_empty()).unwrap_or("A gamepad").to_string();
+    let named = |guid: &str| view.maps.pads.get(guid).map(|p| p.1.as_str()).filter(|n| !n.is_empty()).unwrap_or(tr!("mapping.a_gamepad")).to_string();
     for guid in view.maps.pads.keys().chain(now) {
         if !sources.iter().any(|(g, _)| g.as_ref() == Some(guid)) {
-            sources.push((Some(guid.clone()), format!("{}  (not plugged in)", named(guid))));
+            sources.push((Some(guid.clone()), tr!("common.not_plugged_in", name = named(guid))));
         }
     }
     sources
@@ -416,11 +419,11 @@ fn mapping(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Actio
     use imgui::{TableColumnFlags, TableColumnSetup, TableFlags};
     let mut open = true;
     let Menu { map_source, capture, map_note, .. } = menu;
-    ui.window("Key and gamepad mapping").opened(&mut open).always_auto_resize(true).collapsible(false).position([60.0, 50.0], Condition::Appearing).build(|| {
+    ui.window(tr_id!("mapping.title")).opened(&mut open).always_auto_resize(true).collapsible(false).position([60.0, 50.0], Condition::Appearing).build(|| {
         let sources = map_sources(view, map_source);
         let now = sources.iter().position(|(g, _)| g == map_source).unwrap_or(0);
         ui.align_text_to_frame_padding();
-        ui.text("Mapping for");
+        ui.text(tr!("mapping.for"));
         ui.same_line();
         ui.set_next_item_width(330.0);
         if let Some(_c) = ui.begin_combo("##source", &sources[now].1) {
@@ -450,7 +453,7 @@ fn mapping(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Actio
             c.init_width_or_weight = width;
             c
         };
-        let columns = [column("Controller", 150.0), column(if map_source.is_none() { "Key" } else { "Button or axis" }, 230.0), column("", 130.0)];
+        let columns = [column(tr!("mapping.controller"), 150.0), column(if map_source.is_none() { tr!("mapping.key") } else { tr!("mapping.button_or_axis") }, 230.0), column("", 130.0)];
         if let Some(_t) = ui.begin_table_header_with_flags("controls", columns, TableFlags::ROW_BG | TableFlags::BORDERS_INNER_H | TableFlags::PAD_OUTER_X) {
             for c in Control::ALL {
                 let _id = ui.push_id_usize(c as usize);
@@ -462,19 +465,19 @@ fn mapping(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Actio
                 ui.align_text_to_frame_padding();
                 let input = bound(view.maps, map_source, c);
                 match (capture.is_some_and(|cap| cap.control == c), &input) {
-                    (true, _) => ui.text_colored(YELLOW, if map_source.is_none() { "press a key  (Esc: leave it)" } else { "press or push it  (Esc: leave it)" }),
+                    (true, _) => ui.text_colored(YELLOW, if map_source.is_none() { tr!("mapping.press_key") } else { tr!("mapping.press_button") }),
                     (false, Some(i)) => ui.text(i),
-                    (false, None) => ui.text_disabled("nothing"),
+                    (false, None) => ui.text_disabled(tr!("mapping.nothing")),
                 }
                 ui.table_next_column();
                 ui.disabled(!here, || {
-                    if ui.button("Change") {
+                    if ui.button(tr!("mapping.change")) {
                         (*capture, *map_note) = (Some(Capture { control: c, all: false }), None);
                     }
                 });
                 ui.same_line();
                 ui.disabled(input.is_none(), || {
-                    if ui.button("Clear") {
+                    if ui.button(tr!("mapping.clear")) {
                         (*capture, *map_note) = (None, None);
                         actions.push(changed(&|k, p| (k.0[c as usize], p.map[c as usize]) = if map_source.is_none() { (None, p.map[c as usize]) } else { (k.0[c as usize], None) }));
                     }
@@ -485,11 +488,11 @@ fn mapping(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Actio
             // The dead zone, as a share of the stick's travel.
             let mut zone = (view.maps.pad(g).dead_zone as f32 / 327.67).round() as i32;
             ui.set_next_item_width(200.0);
-            if ui.slider_config("Stick dead zone", 0, MAX_DEAD_ZONE * 100 / 32767).display_format("%d%%").build(&mut zone) {
+            if ui.slider_config(tr!("mapping.dead_zone"), 0, MAX_DEAD_ZONE * 100 / 32767).display_format("%d%%").build(&mut zone) {
                 actions.push(changed(&|_, p| p.dead_zone = (zone * 32767 / 100).clamp(0, MAX_DEAD_ZONE)));
             }
             if !here {
-                ui.text_disabled("Plug this gamepad in to change what its buttons do.");
+                ui.text_disabled(tr!("mapping.plug_in"));
             }
         }
         if let Some(n) = map_note.as_deref() {
@@ -497,16 +500,16 @@ fn mapping(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Actio
         }
         ui.separator();
         ui.disabled(!here, || {
-            if ui.button("Set them all, one after another") {
+            if ui.button(tr!("mapping.set_all")) {
                 (*capture, *map_note) = (Some(Capture { control: Control::ALL[0], all: true }), None);
             }
         });
         ui.same_line();
-        if ui.button("Back to the default mapping") {
+        if ui.button(tr!("mapping.default")) {
             (*capture, *map_note) = (None, None);
             actions.push(changed(&|k, p| if map_source.is_none() { *k = KeyMap::default() } else { *p = PadMap::default() }));
         }
-        ui.text_disabled("The window's own keys: P pause, Esc menu, F5 and F8 quick save and load, F11 fullscreen.");
+        ui.text_disabled(tr!("mapping.own_keys"));
     });
     menu.mapping = open;
     if !open {
@@ -520,11 +523,11 @@ fn boot_row(ui: &imgui::Ui, form: &mut Form, message: &mut Option<String>, view:
     let pending = form.pending(view.running);
     match &pending {
         Err(e) => ui.text_colored(RED, e),
-        Ok(_) if view.running.is_none() => ui.text_disabled("No console is running."),
-        Ok(c) if c.is_empty() => ui.text_disabled("Same as the console's."),
-        Ok(c) => ui.text(format!("Changed: {}.", c.join(", "))),
+        Ok(_) if view.running.is_none() => ui.text_disabled(tr!("boot.none_running")),
+        Ok(c) if c.is_empty() => ui.text_disabled(tr!("boot.same")),
+        Ok(c) => ui.text(tr!("boot.changed", list = c.join(", "))),
     }
-    let label = if view.running.is_some() { "Restart the console with these" } else { "Boot" };
+    let label = if view.running.is_some() { tr!("boot.restart") } else { tr!("boot.boot") };
     ui.disabled(pending.is_err(), || {
         if ui.button(label)
             && let Ok(o) = form.options()
@@ -535,7 +538,7 @@ fn boot_row(ui: &imgui::Ui, form: &mut Form, message: &mut Option<String>, view:
     });
     if let Some(r) = view.running {
         ui.same_line();
-        if ui.button("Revert to the console's") {
+        if ui.button(tr!("boot.revert")) {
             *form = Form::from(r);
         }
     }
@@ -543,8 +546,8 @@ fn boot_row(ui: &imgui::Ui, form: &mut Form, message: &mut Option<String>, view:
 
 /// What the form plugs into the ports, in a line: `A (VMU), C`, or `none`.
 pub fn plugged(form: &Form) -> String {
-    let ports: Vec<String> = form.ports.iter().enumerate().filter(|(_, p)| p.pad).map(|(i, p)| format!("{}{}", letter(i), if p.vmu != 0 { " (VMU)" } else { "" })).collect();
-    if ports.is_empty() { "none".into() } else { ports.join(", ") }
+    let ports: Vec<String> = form.ports.iter().enumerate().filter(|(_, p)| p.pad).map(|(i, p)| format!("{}{}", letter(i), if p.vmu != 0 { tr!("settings.with_vmu") } else { "" })).collect();
+    if ports.is_empty() { tr!("settings.no_controllers").into() } else { ports.join(", ") }
 }
 
 /// The choices of gamepad for `port`, each with its label: whichever is free (saying which
@@ -553,23 +556,23 @@ pub fn plugged(form: &Form) -> String {
 pub fn gamepad_choices(port: usize, view: &View) -> Vec<(String, Want, String)> {
     let name_of = |id: &PadId| view.gamepads.iter().find(|(p, _)| p == id).map(|(_, n)| n.as_str());
     let auto = match (&view.inputs.want[port], view.driving[port].as_ref().and_then(name_of)) {
-        (Want::Auto, Some(n)) => format!("Any free gamepad (now: {n})"),
-        _ => "Any free gamepad".to_string(),
+        (Want::Auto, Some(n)) => tr!("controllers.any_free_now", name = n),
+        _ => tr!("controllers.any_free").to_string(),
     };
-    let mut c = vec![(auto, Want::Auto, String::new()), ("No gamepad".to_string(), Want::None, String::new())];
+    let mut c = vec![(auto, Want::Auto, String::new()), (tr!("controllers.no_gamepad").to_string(), Want::None, String::new())];
     for (id, name) in view.gamepads {
         // Two of a model are told apart by their place.
         let twin = view.gamepads.iter().filter(|(p, _)| p.guid == id.guid).count() > 1;
         let nth = if twin { format!(" #{}", id.nth + 1) } else { String::new() };
         let other = (0..PORTS).find(|&p| p != port && view.driving[p].as_ref() == Some(id));
-        let whose = other.map(|p| format!("  (driving port {})", letter(p))).unwrap_or_default();
+        let whose = other.map(|p| tr!("controllers.driving_port", port = letter(p))).unwrap_or_default();
         c.push((format!("{name}{nth}{whose}"), Want::This(id.clone()), name.clone()));
     }
     if let Want::This(id) = &view.inputs.want[port]
         && name_of(id).is_none()
     {
-        let name = if view.inputs.names[port].is_empty() { "The gamepad chosen" } else { &view.inputs.names[port] };
-        c.push((format!("{name}  (not plugged in)"), Want::This(id.clone()), view.inputs.names[port].clone()));
+        let name = if view.inputs.names[port].is_empty() { tr!("controllers.gamepad_chosen") } else { &view.inputs.names[port] };
+        c.push((tr!("common.not_plugged_in", name = name), Want::This(id.clone()), view.inputs.names[port].clone()));
     }
     c
 }
@@ -582,14 +585,14 @@ fn controllers(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<A
     let mut open = true;
     let Menu { form, message, moved, mapping, map_source, .. } = menu;
     let size = ui.io().display_size;
-    ui.window("Controllers").opened(&mut open).always_auto_resize(true).collapsible(false).position([size[0] / 2.0, size[1] / 2.0], Condition::Appearing).position_pivot([0.5, 0.5]).build(|| {
+    ui.window(tr_id!("controllers.title")).opened(&mut open).always_auto_resize(true).collapsible(false).position([size[0] / 2.0, size[1] / 2.0], Condition::Appearing).position_pivot([0.5, 0.5]).build(|| {
         let column = |name: &'static str, width: f32| {
             let mut c = TableColumnSetup::new(name);
             c.flags = TableColumnFlags::WIDTH_FIXED;
             c.init_width_or_weight = width;
             c
         };
-        let columns = [column("Port", 44.0), column("Controller", 112.0), column("Driven by", 420.0), column("VMU in its first slot", 300.0)];
+        let columns = [column(tr!("controllers.port"), 44.0), column(tr!("controllers.controller"), 112.0), column(tr!("controllers.driven_by"), 420.0), column(tr!("controllers.vmu_column"), 300.0)];
         if let Some(_t) = ui.begin_table_header_with_flags("ports", columns, TableFlags::ROW_BG | TableFlags::BORDERS_INNER_H | TableFlags::PAD_OUTER_X) {
             for port in 0..PORTS {
                 let _id = ui.push_id_usize(port);
@@ -614,12 +617,12 @@ fn controllers(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<A
                 ui.table_next_column();
                 ui.checkbox("##pad", &mut p.pad);
                 ui.same_line();
-                ui.text_disabled(if p.pad { "plugged in" } else { "none" });
+                ui.text_disabled(if p.pad { tr!("controllers.plugged_in") } else { tr!("controllers.not_plugged") });
                 ui.table_next_column();
                 // (What drives the controller the form plugs in: with none, nothing to say.)
                 ui.disabled(!p.pad, || {
                     let mut keyboard = view.inputs.keyboard == Some(port);
-                    if ui.checkbox("Keyboard", &mut keyboard) {
+                    if ui.checkbox(tr!("controllers.keyboard"), &mut keyboard) {
                         let mut i = view.inputs.clone();
                         i.set_keyboard(port, keyboard);
                         actions.push(Action::Input(i));
@@ -632,14 +635,14 @@ fn controllers(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<A
                         for (n, (label, want, name)) in choices.iter().enumerate() {
                             if ui.selectable_config(format!("{label}##{n}")).selected(n == now).build() && n != now {
                                 let mut i = view.inputs.clone();
-                                *moved = i.choose(port, want.clone(), name).map(|from| format!("{name} was port {}'s: it drives port {} now, and port {} takes any free gamepad.", letter(from), letter(port), letter(from)));
+                                *moved = i.choose(port, want.clone(), name).map(|from| tr!("controllers.moved", name = name, from = letter(from), to = letter(port)));
                                 actions.push(Action::Input(i));
                             }
                         }
                     }
                     // Its mapping: the gamepad's that drives it, else the keyboard's.
                     ui.same_line();
-                    if ui.button("Mapping...") {
+                    if ui.button(tr!("controllers.mapping")) {
                         *mapping = true;
                         *map_source = view.driving[port].as_ref().map(|id| id.guid.clone());
                     }
@@ -647,17 +650,17 @@ fn controllers(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<A
                 ui.table_next_column();
                 ui.disabled(!p.pad, || {
                     ui.set_next_item_width(200.0);
-                    ui.combo_simple_string("##vmu", &mut p.vmu, &VMUS);
+                    ui.combo_simple_string("##vmu", &mut p.vmu, &VMUS.map(|vmu| vmu()));
                     if p.vmu == 2 {
                         ui.set_next_item_width(220.0);
-                        ui.input_text("##card", &mut p.vmu_path).hint("the card's image file").build();
+                        ui.input_text("##card", &mut p.vmu_path).hint(tr!("controllers.card_hint")).build();
                         ui.same_line();
-                        if ui.button("File...") {
+                        if ui.button(tr!("common.file")) {
                             actions.push(Action::Browse(Target::Vmu(port as u8)));
                         }
                         let path = p.vmu_path.trim();
                         if !path.is_empty() && !std::path::Path::new(path).exists() {
-                            ui.text_disabled("no such file yet: a new card, saved there");
+                            ui.text_disabled(tr!("controllers.new_card"));
                         }
                     }
                 });
@@ -667,11 +670,11 @@ fn controllers(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<A
             ui.text_wrapped(m);
         }
         if view.gamepads.is_empty() {
-            ui.text_disabled("No gamepad is plugged in.");
+            ui.text_disabled(tr!("controllers.no_gamepads"));
         }
-        ui.text_disabled("Who drives a controller changes at once. What is plugged in changes when the console boots again.");
+        ui.text_disabled(tr!("controllers.when"));
         let mut background = view.inputs.background;
-        if ui.checkbox("Gamepads work while another program has the focus", &mut background) {
+        if ui.checkbox(tr!("controllers.background"), &mut background) {
             let mut i = view.inputs.clone();
             i.background = background;
             actions.push(Action::Input(i));
@@ -689,54 +692,54 @@ fn controllers(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<A
 fn settings(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>) {
     let mut open = true;
     let Menu { form, message, controllers, .. } = menu;
-    ui.window("Console settings").opened(&mut open).always_auto_resize(true).collapsible(false).position([20.0, 40.0], Condition::Appearing).build(|| {
-        ui.text_disabled("These take effect when the console boots again (it restarts).");
+    ui.window(tr_id!("settings.title")).opened(&mut open).always_auto_resize(true).collapsible(false).position([20.0, 40.0], Condition::Appearing).build(|| {
+        ui.text_disabled(tr!("settings.when"));
         ui.separator();
-        file(ui, "Disc", &mut form.disc, Some(Target::Disc), actions);
+        file(ui, tr!("settings.disc"), &mut form.disc, Some(Target::Disc), actions);
         ui.same_line();
-        if ui.button("Folder...") {
+        if ui.button(tr!("settings.folder")) {
             actions.push(Action::Browse(Target::DiscFolder));
         }
         ui.same_line();
-        if ui.button("No disc") {
+        if ui.button(tr!("settings.no_disc")) {
             form.disc.clear();
         }
         if form.disc.trim().is_empty() {
-            ui.text_disabled("      no disc: the boot ROM shows its own menu");
+            ui.text_disabled(tr!("settings.no_disc_note"));
         }
-        file(ui, "Boot ROM", &mut form.bios, Some(Target::Bios), actions);
-        file(ui, "Flash", &mut form.flash, Some(Target::Flash), actions);
+        file(ui, tr!("settings.bios"), &mut form.bios, Some(Target::Bios), actions);
+        file(ui, tr!("settings.flash"), &mut form.flash, Some(Target::Flash), actions);
         ui.set_next_item_width(160.0);
-        ui.combo_simple_string("Drive timing", &mut form.drive, &DRIVES);
+        ui.combo_simple_string(tr!("settings.drive"), &mut form.drive, &DRIVES);
         ui.set_next_item_width(160.0);
-        ui.combo_simple_string("CPU core", &mut form.core, &CORES);
-        ui.checkbox("Fixed clock at power-on (Unix seconds)", &mut form.fixed_clock);
+        ui.combo_simple_string(tr!("settings.core"), &mut form.core, &CORES);
+        ui.checkbox(tr!("settings.fixed_clock"), &mut form.fixed_clock);
         if form.fixed_clock {
             ui.same_line();
             ui.set_next_item_width(140.0);
             ui.input_text("##clock", &mut form.clock).build();
         }
-        ui.checkbox("Save flash changes (settings, date) to the flash file", &mut form.save_flash);
+        ui.checkbox(tr!("settings.save_flash"), &mut form.save_flash);
         // What is plugged into the ports, in a line; the Controllers window changes it.
         ui.align_text_to_frame_padding();
-        ui.text(format!("Controllers: {}", plugged(form)));
+        ui.text(tr!("settings.controllers", list = plugged(form)));
         ui.same_line();
-        if ui.button("Controllers...") {
+        if ui.button(tr!("settings.controllers_button")) {
             *controllers = true;
         }
-        ui.checkbox("Broadband Adapter, at host address", &mut form.bba);
+        ui.checkbox(tr!("settings.bba"), &mut form.bba);
         if form.bba {
             ui.same_line();
             ui.set_next_item_width(140.0);
             ui.input_text("##net", &mut form.net).build();
         }
-        ui.checkbox("Record from power-on", &mut form.record);
+        ui.checkbox(tr!("settings.record"), &mut form.record);
         if form.record {
-            file(ui, "Video", &mut form.video, Some(Target::Video), actions);
-            ui.checkbox("with the border", &mut form.border);
+            file(ui, tr!("settings.video"), &mut form.video, Some(Target::Video), actions);
+            ui.checkbox(tr!("settings.border"), &mut form.border);
             ui.same_line();
             ui.set_next_item_width(100.0);
-            ui.input_text("size (WxH, empty: default)", &mut form.size).build();
+            ui.input_text(tr!("settings.size"), &mut form.size).build();
             recording(ui, form, view.encoders);
         }
         ui.separator();
@@ -756,14 +759,14 @@ fn settings(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Acti
 /// scale (only the encoders that work here), and the sound's codec.
 fn recording(ui: &imgui::Ui, form: &mut Form, encoders: Option<&Result<Vec<String>, String>>) {
     ui.set_next_item_width(160.0);
-    ui.combo_simple_string("Encoding", &mut form.video_mode, &VIDEO_MODES);
+    ui.combo_simple_string(tr!("settings.encoding"), &mut form.video_mode, &VIDEO_MODES);
     match form.video_mode {
-        0 => ui.text_disabled("      H.264 in software at the canvas's size"),
-        1 => ui.text_disabled("      every pixel kept, at the canvas's size: to edit or encode again"),
+        0 => ui.text_disabled(tr!("settings.standard_note")),
+        1 => ui.text_disabled(tr!("settings.lossless_note")),
         _ => match encoders {
-            None => ui.text_disabled("      looking for hardware encoders..."),
-            Some(Err(e)) => ui.text_colored(RED, format!("no hardware encoders: {e}")),
-            Some(Ok(list)) if list.is_empty() => ui.text_colored(RED, "no hardware encoder works here (accucast video-probe says why): record lossless instead"),
+            None => ui.text_disabled(tr!("settings.encoders_looking")),
+            Some(Err(e)) => ui.text_colored(RED, tr!("settings.encoders_error", error = e)),
+            Some(Ok(list)) if list.is_empty() => ui.text_colored(RED, tr!("settings.encoders_none")),
             Some(Ok(list)) => {
                 let mut choices = vec![AUTO.to_string()];
                 choices.extend(list.iter().cloned());
@@ -773,26 +776,26 @@ fn recording(ui: &imgui::Ui, form: &mut Form, encoders: Option<&Result<Vec<Strin
                 }
                 let mut at = choices.iter().position(|c| *c == form.encoder).unwrap_or(0);
                 ui.set_next_item_width(260.0);
-                if ui.combo_simple_string("Encoder", &mut at, &choices) {
+                if ui.combo_simple_string(tr!("settings.encoder"), &mut at, &choices) {
                     form.encoder = choices[at].clone();
                 }
                 if form.encoder == AUTO {
                     let codecs: Vec<&str> = Codec::ALL.iter().map(|c| c.name()).collect();
                     ui.set_next_item_width(160.0);
-                    ui.combo_simple_string("Codec", &mut form.codec, &codecs);
+                    ui.combo_simple_string(tr!("settings.codec"), &mut form.codec, &codecs);
                 }
                 ui.set_next_item_width(160.0);
-                ui.combo_simple_string("Quality", &mut form.quality, &Quality::ALL.map(|q| format!("{q:?}").to_lowercase()));
+                ui.combo_simple_string(tr!("settings.quality"), &mut form.quality, &Quality::ALL.map(|q| format!("{q:?}").to_lowercase()));
                 ui.set_next_item_width(160.0);
-                ui.slider("Scale (nearest neighbour)", 1, 4, &mut form.scale);
-                ui.text_disabled("      x3: 640x480 becomes 1920x1440, which video sites show at 60 frames a second");
+                ui.slider(tr!("settings.scale"), 1, 4, &mut form.scale);
+                ui.text_disabled(tr!("settings.scale_note"));
             }
         },
     }
-    let mut sounds = vec![format!("the mode's ({})", if form.video_mode == 1 { "flac" } else { "aac" })];
+    let mut sounds = vec![tr!("settings.sound_of_mode", codec = if form.video_mode == 1 { "flac" } else { "aac" })];
     sounds.extend(AudioCodec::ALL.map(|a| format!("{a:?}").to_lowercase()));
     ui.set_next_item_width(160.0);
-    ui.combo_simple_string("Sound", &mut form.sound, &sounds);
+    ui.combo_simple_string(tr!("settings.sound"), &mut form.sound, &sounds);
 }
 
 fn file(ui: &imgui::Ui, label: &str, path: &mut String, browse: Option<Target>, actions: &mut Vec<Action>) {
@@ -804,13 +807,13 @@ fn file(ui: &imgui::Ui, label: &str, path: &mut String, browse: Option<Target>, 
     ui.input_text("##path", path).build();
     if let Some(t) = browse {
         ui.same_line();
-        if ui.button(if t == Target::Video { "Save as..." } else { "File..." }) {
+        if ui.button(if t == Target::Video { tr!("settings.save_as") } else { tr!("common.file") }) {
             actions.push(Action::Browse(t));
         }
     }
     if browse != Some(Target::Video) && !path.trim().is_empty() && !std::path::Path::new(path.trim()).exists() {
         ui.same_line();
-        ui.text_colored(RED, "(not found)");
+        ui.text_colored(RED, tr!("settings.not_found"));
     }
 }
 
