@@ -75,6 +75,17 @@ fn take_output(m: &mut Machine<System>, all: bool) {
     }
 }
 
+/// How `program` ended, in a few words; `None` if it was not by itself.
+fn ending(program: &Elf, stop: Stop, exit_code: Option<u32>) -> Option<String> {
+    Some(match stop {
+        Stop::Limit => return None,
+        Stop::Exit => tr!("note.program_exited", code = exit_code.unwrap_or(0) as i32),
+        Stop::Returned => tr!("note.program_returned").into(),
+        Stop::DcloadException { expevt, spc, .. } => tr!("note.program_stopped", why = format_args!("exception {expevt:03x} at {}", crate::run::name(program, spc))),
+        s => tr!("note.program_stopped", why = format_args!("{s:x?}")),
+    })
+}
+
 /// The process's exit code for a run without the window that was started with `--elf`: the
 /// program's own (what a shell keeps of it), 0 if it went back to dcload or was stopped by a limit
 /// given, 1 if the console could not go on.
@@ -242,6 +253,12 @@ pub(crate) fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<S
     };
     let secs = t0.elapsed().as_secs_f64();
     take_output(&mut m, true);
+    // How the program ended, for the window (a run ended by its commands says nothing).
+    if let (Some(l), Some(elf)) = (&live, &program)
+        && let Some(note) = ending(elf, stop, m.dcload.exit_code)
+    {
+        l.status.say(live::Said { note, message: None });
+    }
     // Where a run the window shows stopped: its registers as it left them.
     if live.is_some() {
         regs::publish(regs::Registers::of(&mut m));
@@ -294,7 +311,7 @@ pub(crate) fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<S
         report_devices(&mut m);
     }
     if let Some((path, host)) = &m.dcload.lost {
-        say!("the program looked for {path}, and there is no folder {}: --pc-root DIR says which folder its /pc is", host.parent().unwrap_or(host).display());
+        say!("the program looked for /pc{path}, and there is no folder {}: --pc-root DIR says which folder its /pc is", host.parent().unwrap_or(host).display());
     }
     save_flash(m.mem(), o)?;
     save_vmu(&card, &o.ports)?;
@@ -329,6 +346,7 @@ fn run_for(
     let mut last = perf::Counters::now(m, t0);
     // When a real-time run last gave the window its counters.
     let mut published = t0;
+    let mut told_lost = false;
     let realtime = live.is_some();
     // A slice of `n` steps is one of about 4 cycles each, also when the CPU sleeps.
     let mut run = |m: &mut Machine<System>, n: u64| {
@@ -377,6 +395,11 @@ fn run_for(
         // What the program said (KOS's debug output).
         let done = stop != Stop::Limit || m.cycles >= end || interrupt::asked();
         take_output(m, done);
+        if let (Some(l), Some((path, host)), false) = (&live, &m.dcload.lost, told_lost) {
+            told_lost = true;
+            let folder = host.parent().unwrap_or(host).display();
+            l.status.say(live::Said { note: tr!("note.pc_lost").into(), message: Some(tr!("note.pc_lost_long", path = format_args!("/pc{path}"), folder = folder)) });
+        }
         if t >= next {
             say!("{t:6.1} s console, {:6.1} s here, {} renders", t0.elapsed().as_secs_f64(), m.mem().renders);
             let now = perf::Counters::now(m, t0);

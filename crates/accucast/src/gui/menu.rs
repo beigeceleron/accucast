@@ -55,6 +55,12 @@ pub fn route(scancode: u32, typing: bool) -> Key {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Target {
     Disc,
+    /// The program started in place of the disc's; the same, and the console booted with it
+    /// at once.
+    Program,
+    OpenProgram,
+    /// The folder that is the program's `/pc`.
+    PcRoot,
     /// A disc as a directory (`disc.txt` and its tracks).
     DiscFolder,
     Bios,
@@ -195,8 +201,12 @@ impl Menu {
 pub struct Form {
     /// Empty: no disc.
     pub disc: String,
-    /// The program booted in place of the disc's, as the command line gave it.
-    pub program: Option<options::Program>,
+    /// The program started in place of the disc's. Empty: none.
+    pub program: String,
+    /// Its `/pc`. Empty: the folder it is in.
+    pub pc_root: String,
+    /// It finds dcload.
+    pub dcload: bool,
     pub bios: String,
     pub flash: String,
     /// Index into [`DRIVES`] and [`CORES`].
@@ -255,7 +265,9 @@ impl From<&Options> for Form {
         };
         Self {
             disc: o.disc.as_ref().map(text).unwrap_or_default(),
-            program: o.program.clone(),
+            program: o.program.as_ref().map(|p| text(&p.elf)).unwrap_or_default(),
+            pc_root: o.program.as_ref().and_then(|p| p.pc_root.as_ref()).map(text).unwrap_or_default(),
+            dcload: o.program.as_ref().is_none_or(|p| p.dcload),
             bios: text(&o.bios),
             flash: text(&o.flash),
             drive: DRIVES.iter().position(|&d| d == o.drive).unwrap_or(0),
@@ -346,7 +358,11 @@ impl Form {
             bios: needed(&self.bios, tr!("changes.bios"))?,
             flash: needed(&self.flash, tr!("changes.flash"))?,
             disc: (!self.disc.trim().is_empty()).then(|| path(&self.disc)),
-            program: self.program.clone(),
+            program: (!self.program.trim().is_empty()).then(|| options::Program {
+                elf: path(&self.program),
+                pc_root: (!self.pc_root.trim().is_empty()).then(|| path(&self.pc_root)),
+                dcload: self.dcload,
+            }),
             drive: DRIVES[self.drive.min(DRIVES.len() - 1)].into(),
             core: CORES[self.core.min(CORES.len() - 1)].into(),
             clock,
@@ -358,15 +374,38 @@ impl Form {
         })
     }
 
+    /// A file dropped on the window, into its field, to be booted: a program, or a disc
+    /// (then with no program). False if it is neither.
+    pub fn dropped(&mut self, path: PathBuf) -> bool {
+        use std::io::Read;
+        let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();
+        let mut magic = [0u8; 4];
+        let elf = ext == "elf" || std::fs::File::open(&path).and_then(|mut f| f.read_exact(&mut magic)).is_ok() && magic == *b"\x7fELF";
+        if elf {
+            self.chosen(Target::Program, path);
+        } else if ext == "gdi" || ext == "cdi" {
+            self.chosen(Target::Disc, path);
+            self.program.clear();
+        } else {
+            return false;
+        }
+        true
+    }
+
     /// A file chosen in a dialog, into its field.
     pub fn chosen(&mut self, target: Target, path: PathBuf) {
         let text = path.display().to_string();
         match target {
-            // (A disc picked is to be booted, not the program.)
-            Target::Disc | Target::DiscFolder => {
-                self.disc = text;
-                self.program = None;
+            Target::Disc | Target::DiscFolder => self.disc = text,
+            // (Another program's folder is not this one's.)
+            Target::Program | Target::OpenProgram => {
+                if self.program != text {
+                    self.program = text;
+                    self.pc_root.clear();
+                    self.dcload = true;
+                }
             }
+            Target::PcRoot => self.pc_root = text,
             Target::Bios => self.bios = text,
             Target::Flash => self.flash = text,
             Target::Vmu(port) => {
@@ -413,6 +452,30 @@ mod tests {
             video: Some(Video { path: "/tmp/a.mp4".into(), border: true, size: (720, 480), mode: Default::default(), audio: None }),
             replay: None,
         }
+    }
+
+    #[test]
+    fn a_program_in_the_form() {
+        let mut f = Form::from(&options());
+        assert_eq!(f.options().unwrap().program, None);
+        f.chosen(Target::OpenProgram, "/k/a.elf".into());
+        f.chosen(Target::PcRoot, "/k/data".into());
+        f.dcload = false;
+        let program = |elf: &str, root: Option<&str>, dcload| Some(options::Program { elf: elf.into(), pc_root: root.map(Into::into), dcload });
+        let o = f.options().unwrap();
+        // The disc stays in the drive, for the program to read.
+        assert_eq!((&o.program, &o.disc), (&program("/k/a.elf", Some("/k/data"), false), &options().disc));
+        assert_eq!(Form::from(&o), f);
+        assert_eq!(f.pending(Some(&options())).unwrap(), [tr!("changes.program")]);
+        // The same again keeps its folder; another starts afresh.
+        assert!(f.dropped("/k/a.elf".into()));
+        assert_eq!(f.options().unwrap().program, o.program);
+        assert!(f.dropped("/k/b.ELF".into()));
+        assert_eq!(f.options().unwrap().program, program("/k/b.ELF", None, true));
+        // A disc dropped is what boots.
+        assert!(f.dropped("/d/g.cdi".into()) && !f.dropped("/d/readme.txt".into()));
+        let o = f.options().unwrap();
+        assert_eq!((o.program, o.disc), (None, Some("/d/g.cdi".into())));
     }
 
     #[test]

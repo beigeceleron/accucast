@@ -111,7 +111,7 @@ is on.
 A gamepad drives the controller whichever program has the focus (the Controller menu
 turns that off); the keyboard does while any of accucast's windows has it.
 
-The window keeps what its menu last booted (disc, boot ROM, flash, core, controllers, VMU,
+The window keeps what its menu last booted (disc, program, boot ROM, flash, core, controllers, VMU,
 network) in `~/.config/accucast/settings.toml` and starts from it next time. `--settings PATH`
 uses another file; `--no-settings` uses none. A run without the window reads only its flags.
 
@@ -135,6 +135,11 @@ make run
 - `-n` starts it as `dc-tool -n` does: output goes down the serial port and there is no
   `/pc`.
 - `--gdb PORT` waits for GDB at the program's entry.
+
+In the window, "Open program (.elf)..." in the Console menu starts one, and so does dropping
+the file on the window (a `.gdi` or `.cdi` dropped boots too). Settings has the program and
+its `/pc` folder, and "Restart" runs the ELF as last built. The menu bar says how the program
+ended; its output is in the Tools window.
 
 ### Loading programs with dcload-ip
 

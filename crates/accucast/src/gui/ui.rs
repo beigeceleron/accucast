@@ -259,6 +259,10 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
     let paused = matches!(view.state, State::Running { paused: true, .. });
     ui.main_menu_bar(|| {
         ui.menu(tr!("console.menu"), || {
+            if ui.menu_item(tr!("console.open_program")) {
+                actions.push(Action::Browse(Target::OpenProgram));
+            }
+            ui.separator();
             if ui.menu_item_config(tr!("console.pause")).shortcut("P").selected(paused).enabled(running).build() {
                 actions.push(Action::Pause(!paused));
             }
@@ -363,15 +367,19 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
             State::Ended => tr!("status.ended").to_string(),
             State::Failed(_) => tr!("status.failed").to_string(),
         };
-        let status = match &menu.note {
-            Some(n) => format!("{n}   |   {status}"),
-            None => status,
-        };
-        let w = ui.calc_text_size(&status)[0];
-        let x = ui.window_size()[0] - w - 12.0;
-        if x > ui.cursor_pos()[0] {
-            ui.set_cursor_pos([x, ui.cursor_pos()[1]]);
-            ui.text_disabled(&status);
+        // With the last note if both fit; else the note, else the state alone.
+        let mut lines = vec![status];
+        if let Some(n) = &menu.note {
+            lines.insert(0, n.clone());
+            lines.insert(0, format!("{n}   |   {}", lines[1]));
+        }
+        for line in lines {
+            let x = ui.window_size()[0] - ui.calc_text_size(&line)[0] - 12.0;
+            if x > ui.cursor_pos()[0] {
+                ui.set_cursor_pos([x, ui.cursor_pos()[1]]);
+                ui.text_disabled(&line);
+                break;
+            }
         }
     });
     if menu.settings {
@@ -707,6 +715,16 @@ fn settings(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Acti
         if form.disc.trim().is_empty() {
             ui.text_disabled(tr!("settings.no_disc_note"));
         }
+        file(ui, tr!("settings.program"), &mut form.program, Some(Target::Program), actions);
+        ui.same_line();
+        if ui.button(tr!("settings.no_program")) {
+            form.program.clear();
+        }
+        if !form.program.trim().is_empty() {
+            ui.text_disabled(tr!("settings.program_note"));
+            ui.disabled(!form.dcload, || file(ui, tr!("settings.pc_root"), &mut form.pc_root, Some(Target::PcRoot), actions));
+            ui.checkbox(tr!("settings.dcload"), &mut form.dcload);
+        }
         file(ui, tr!("settings.bios"), &mut form.bios, Some(Target::Bios), actions);
         file(ui, tr!("settings.flash"), &mut form.flash, Some(Target::Flash), actions);
         ui.set_next_item_width(160.0);
@@ -804,10 +822,16 @@ fn file(ui: &imgui::Ui, label: &str, path: &mut String, browse: Option<Target>, 
     ui.text(label);
     ui.same_line_with_pos(80.0);
     ui.set_next_item_width(420.0);
-    ui.input_text("##path", path).build();
+    let hint = if browse == Some(Target::PcRoot) { tr!("settings.pc_root_hint") } else { "" };
+    ui.input_text("##path", path).hint(hint).build();
     if let Some(t) = browse {
         ui.same_line();
-        if ui.button(if t == Target::Video { tr!("settings.save_as") } else { tr!("common.file") }) {
+        let label = match t {
+            Target::Video => tr!("settings.save_as"),
+            Target::PcRoot => tr!("settings.folder"),
+            _ => tr!("common.file"),
+        };
+        if ui.button(label) {
             actions.push(Action::Browse(t));
         }
     }
@@ -1034,11 +1058,11 @@ mod tests {
             ui.with(|c| c.io_mut().add_mouse_button_event(MouseButton::Left, down));
             ui.frame([960.0, 720.0], [1.0, 1.0], &mut menu, &v).1
         };
-        // "Console" is the bar's first item; "Pause" the first in its menu, a line below.
+        // "Console" is the bar's first item; "Pause" the second in its menu, past a separator.
         frame(&mut ui, Some([20.0, 8.0]), false);
         frame(&mut ui, None, true);
         frame(&mut ui, None, false);
-        frame(&mut ui, Some([30.0, 30.0]), false);
+        frame(&mut ui, Some([30.0, 53.0]), false);
         let mut got = frame(&mut ui, None, true);
         got.extend(frame(&mut ui, None, false));
         assert_eq!(got, [Action::Pause(true)]);

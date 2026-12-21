@@ -216,19 +216,44 @@ mod window {
         let at = if at.is_dir() { Some(at.to_path_buf()) } else { at.parent().filter(|p| p.is_dir()).map(|p| p.to_path_buf()) };
         let filters: Vec<DialogFileFilter> = match target {
             Target::Disc => vec![DialogFileFilter { name: tr!("dialog.discs"), pattern: "gdi;cdi" }, DialogFileFilter { name: tr!("dialog.all"), pattern: "*" }],
+            Target::Program | Target::OpenProgram => vec![DialogFileFilter { name: tr!("dialog.programs"), pattern: "elf" }, DialogFileFilter { name: tr!("dialog.all"), pattern: "*" }],
             Target::Bios | Target::Flash | Target::Vmu(_) | Target::VmuSave(_) | Target::VmuLoad(_) => vec![DialogFileFilter { name: tr!("dialog.images"), pattern: "bin" }, DialogFileFilter { name: tr!("dialog.all"), pattern: "*" }],
             Target::Video => vec![DialogFileFilter { name: tr!("dialog.videos"), pattern: "mp4;mkv;mov" }],
             Target::SaveState | Target::LoadState => vec![DialogFileFilter { name: tr!("dialog.states"), pattern: "state" }, DialogFileFilter { name: tr!("dialog.all"), pattern: "*" }],
             Target::InputRecord | Target::InputRecordRestart | Target::InputPlay => vec![DialogFileFilter { name: tr!("dialog.inputs"), pattern: "input" }, DialogFileFilter { name: tr!("dialog.all"), pattern: "*" }],
-            Target::DiscFolder => vec![],
+            Target::DiscFolder | Target::PcRoot => vec![],
         };
         let r = match target {
-            Target::DiscFolder => Ok(show_open_folder_dialog(at, false, window, answer)),
+            Target::DiscFolder | Target::PcRoot => Ok(show_open_folder_dialog(at, false, window, answer)),
             Target::Video | Target::SaveState | Target::VmuSave(_) | Target::InputRecord | Target::InputRecordRestart => show_save_file_dialog(&filters, at, window, answer),
             _ => show_open_file_dialog(&filters, at, false, window, answer),
         };
         if let Err(e) = r {
             let _ = answers.send(Err(tr!("dialog.none", error = e)));
+        }
+    }
+
+    /// Boot the console with `o` for the menu: what is running ends, `o` is kept for the
+    /// next run, and the settings close, or say why not.
+    fn boot(session: &mut Session<Machine<System>>, menu: &mut Menu, store: &crate::settings::Store, recording: &Arc<AtomicBool>, o: Result<Options, String>) -> bool {
+        match o.and_then(|o| session.boot(o.clone()).map(|()| o).map_err(|e| format!("{e:#}"))) {
+            Ok(o) => {
+                recording_of(session, recording);
+                // (Playing a recording again is not a change of settings.)
+                if o.replay.is_none() {
+                    store.save(&o);
+                }
+                menu.message = None;
+                menu.note = None;
+                menu.settings = false;
+                true
+            }
+            Err(e) => {
+                menu.message = Some(e);
+                menu.settings = true;
+                menu.shown = true;
+                false
+            }
         }
     }
 
@@ -589,6 +614,17 @@ mod window {
                         waker.wake();
                         touched = true;
                     }
+                    // A program or a disc dropped on the window is booted.
+                    Event::DropFile { filename, .. } => {
+                        if menu.form.dropped(PathBuf::from(&filename)) {
+                            let o = menu.form.options();
+                            from_cli &= !boot(&mut session, &mut menu, &store, &recording, o);
+                        } else {
+                            menu.shown = true;
+                            menu.note = Some(tr!("note.not_to_open", file = std::path::Path::new(&filename).file_name().unwrap_or_default().to_string_lossy()));
+                        }
+                        touched = true;
+                    }
                     Event::Window { win_event: WindowEvent::Exposed, .. } => {
                         shared.redraw.store(true, Ordering::Relaxed);
                         waker.wake();
@@ -705,6 +741,11 @@ mod window {
                     }
                     Ok((Target::VmuSave(p), path)) => vmu_save(&session, (p as usize).min(PORTS - 1), path, &notes_tx),
                     Ok((Target::VmuLoad(p), path)) => vmu_load(&session, (p as usize).min(PORTS - 1), path, &notes_tx),
+                    Ok((Target::OpenProgram, path)) => {
+                        menu.form.chosen(Target::OpenProgram, path);
+                        let o = menu.form.options();
+                        from_cli &= !boot(&mut session, &mut menu, &store, &recording, o);
+                    }
                     Ok((target, path)) => menu.form.chosen(target, path),
                     Err(e) => menu.message = Some(e),
                 }
@@ -713,6 +754,12 @@ mod window {
             while let Ok(n) = notes.try_recv() {
                 say!("window: {n}");
                 menu.note = Some(n);
+                touched = true;
+            }
+            for s in session.take_said() {
+                say!("window: {}", s.note);
+                menu.note = Some(s.note);
+                menu.message = s.message.or(menu.message.take());
                 touched = true;
             }
             if let Some(r) = session.poll(false) {
@@ -816,19 +863,7 @@ mod window {
             }
             for a in actions {
                 match a {
-                    Action::Boot(o) => match session.boot(o.clone()) {
-                        Ok(()) => {
-                            recording_of(&session, &recording);
-                            // (Playing a recording again is not a change of settings.)
-                            if o.replay.is_none() {
-                                store.save(&o);
-                            }
-                            from_cli = false;
-                            menu.message = None;
-                            menu.settings = false;
-                        }
-                        Err(e) => menu.message = Some(format!("{e:#}")),
-                    },
+                    Action::Boot(o) => from_cli &= !boot(&mut session, &mut menu, &store, &recording, Ok(o)),
                     Action::Side(side) => match sides.iter().position(|s| s.side == side) {
                         Some(i) => drop(sides.remove(i)),
                         None => match SideWindow::open(&video, &vk, side) {
@@ -865,6 +900,10 @@ mod window {
                         let slot = menu_quick(&session).map(|p| p.display().to_string()).unwrap_or_default();
                         let current = match t {
                             Target::Disc | Target::DiscFolder => &menu.form.disc,
+                            Target::Program | Target::OpenProgram => &menu.form.program,
+                            // (With none given, where the program is.)
+                            Target::PcRoot if menu.form.pc_root.trim().is_empty() => &menu.form.program,
+                            Target::PcRoot => &menu.form.pc_root,
                             Target::Bios => &menu.form.bios,
                             Target::Flash => &menu.form.flash,
                             Target::Vmu(p) | Target::VmuSave(p) | Target::VmuLoad(p) => &menu.form.ports[(p as usize).min(PORTS - 1)].vmu_path,

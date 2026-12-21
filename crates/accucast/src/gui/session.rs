@@ -128,6 +128,11 @@ impl<M: Cycles + 'static> Session<M> {
         }
     }
 
+    /// What the run has told the player since the last time ([`crate::live::Said`]).
+    pub fn take_said(&self) -> Vec<crate::live::Said> {
+        self.run.as_ref().map(|r| r.status.take_said()).unwrap_or_default()
+    }
+
     /// What the console was last booted with.
     pub fn options(&self) -> Option<&Options> {
         self.run.as_ref().map(|r| &r.options)

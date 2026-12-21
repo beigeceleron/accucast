@@ -12,6 +12,7 @@ _version = 1
 # The Console menu.
 [console]
 menu = "Console"
+open_program = "Open program (.elf)..."
 pause = "Pause"
 quick_save = "Quick save state"
 quick_load = "Quick load state"
@@ -196,6 +197,12 @@ disc = "Disc"
 folder = "Folder..."
 no_disc = "No disc"
 no_disc_note = "      no disc"
+program = "Program"
+no_program = "No program"
+program_note = "      starts in place of the disc"
+pc_root = "/pc folder"
+pc_root_hint = "the program's own folder"
+dcload = "dcload console and /pc"
 bios = "Boot ROM"
 flash = "Flash"
 drive = "Drive timing"
@@ -292,6 +299,7 @@ right_trigger_plus = "Right trigger"
 # The file dialogs' kinds of file, and what is said when the desktop has no dialog.
 [dialog]
 discs = "Disc images (.gdi, .cdi)"
+programs = "Programs (.elf)"
 images = "Images (.bin)"
 videos = "Videos (.mp4, .mkv)"
 states = "Save states (.state)"
@@ -318,6 +326,12 @@ vmu_save_failed = "saving the VMU card in %{port}1 failed: %{error}"
 vmu_loaded = "loaded the VMU card in %{port}1 from %{path}"
 vmu_load_failed = "loading the VMU card in %{port}1 failed: %{error}"
 stopped = "the console stopped: %{error}"
+program_exited = "the program exited with code %{code}"
+program_returned = "the program returned"
+program_stopped = "the program stopped: %{why}"
+pc_lost = "a /pc folder was not found (see Settings)"
+pc_lost_long = "The program looked for %{path}, but there is no folder %{folder}. If its files are elsewhere, set its /pc folder."
+not_to_open = "%{file} is not a program (.elf) or a disc image (.gdi, .cdi)"
 
 # The main window's title.
 [title]

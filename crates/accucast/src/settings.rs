@@ -36,6 +36,12 @@ pub struct Settings {
     pub flash: Option<PathBuf>,
     /// Empty: no disc.
     pub disc: Option<PathBuf>,
+    /// The program started in place of the disc's. Empty: none.
+    pub program: Option<PathBuf>,
+    /// Its `/pc`. Empty: the folder it is in.
+    pub pc_root: Option<PathBuf>,
+    /// It finds dcload (its console and `/pc`).
+    pub dcload: Option<bool>,
     pub drive: Option<String>,
     pub core: Option<String>,
     pub save_flash: Option<bool>,
@@ -163,6 +169,9 @@ impl Settings {
             bios: Some(absolute(&o.bios)),
             flash: Some(absolute(&o.flash)),
             disc: Some(o.disc.as_deref().map(absolute).unwrap_or_default()),
+            program: Some(o.program.as_ref().map(|p| absolute(&p.elf)).unwrap_or_default()),
+            pc_root: o.program.as_ref().map(|p| p.pc_root.as_deref().map(absolute).unwrap_or_default()),
+            dcload: o.program.as_ref().map(|p| p.dcload),
             drive: Some(o.drive.clone()),
             core: Some(o.core.clone()),
             save_flash: Some(o.save_flash),
@@ -200,6 +209,14 @@ impl Settings {
         }
         if let Some(p) = &self.disc {
             o.disc = (!p.as_os_str().is_empty()).then(|| p.clone());
+        }
+        if let Some(p) = &self.program {
+            let given = |p: &PathBuf| !p.as_os_str().is_empty();
+            o.program = given(p).then(|| crate::options::Program {
+                elf: p.clone(),
+                pc_root: self.pc_root.clone().filter(given),
+                dcload: self.dcload.unwrap_or(true),
+            });
         }
         match &self.drive {
             Some(d) if DRIVES.contains(&d.as_str()) => o.drive = d.clone(),
@@ -405,6 +422,17 @@ mod tests {
         let mut got = options();
         assert!(back.apply(&mut got).is_empty());
         assert_eq!(got, o);
+        // A program, with and without a /pc of its own; then none again.
+        for program in [
+            Some(crate::options::Program { elf: "/d/a.elf".into(), pc_root: None, dcload: true }),
+            Some(crate::options::Program { elf: "/d/a.elf".into(), pc_root: Some("/d/assets".into()), dcload: false }),
+            None,
+        ] {
+            o.program = program;
+            let text = toml::to_string(&Settings::from_options(&o)).unwrap();
+            toml::from_str::<Settings>(&text).unwrap().apply(&mut got);
+            assert_eq!(got, o);
+        }
     }
 
     #[test]

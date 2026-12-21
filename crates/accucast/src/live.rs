@@ -178,9 +178,27 @@ pub struct Status {
     pub paused: AtomicBool,
     /// The run has ended (its budget, a stop, or a quit).
     pub ended: AtomicBool,
+    /// What the run has to tell the player, until the window takes it.
+    said: std::sync::Mutex<Vec<Said>>,
+}
+
+/// Something a run tells the player.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Said {
+    /// In a few words, for the menu bar.
+    pub note: String,
+    /// At length, for the settings window, where something there would mend it.
+    pub message: Option<String>,
 }
 
 impl Status {
+    pub fn say(&self, said: Said) {
+        self.said.lock().unwrap_or_else(|e| e.into_inner()).push(said);
+    }
+    /// What was said since the last time.
+    pub fn take_said(&self) -> Vec<Said> {
+        std::mem::take(&mut self.said.lock().unwrap_or_else(|e| e.into_inner()))
+    }
     pub fn speed(&self) -> f64 {
         self.speed_permille.load(Ordering::Relaxed) as f64 / 1000.0
     }
