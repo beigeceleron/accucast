@@ -211,11 +211,11 @@ impl Rates {
 }
 
 /// What [`Rates::needed`]'s parts are, and the colours they are drawn in.
-const PARTS: [(&str, [f32; 4]); 4] = [
-    ("CPU and devices", [0.36, 0.56, 0.90, 1.0]),
-    ("waiting for frames", [0.93, 0.56, 0.22, 1.0]),
-    ("waiting for render counts", [0.90, 0.80, 0.25, 1.0]),
-    ("waiting for the sound thread", [0.45, 0.78, 0.45, 1.0]),
+const PARTS: [(fn() -> &'static str, [f32; 4]); 4] = [
+    (|| tr!("host.part_cpu"), [0.36, 0.56, 0.90, 1.0]),
+    (|| tr!("host.part_frames"), [0.93, 0.56, 0.22, 1.0]),
+    (|| tr!("host.part_counts"), [0.90, 0.80, 0.25, 1.0]),
+    (|| tr!("host.part_sound"), [0.45, 0.78, 0.45, 1.0]),
 ];
 
 /// The colour of the CPU and devices' time off a core.
@@ -317,20 +317,15 @@ impl Rates {
     /// `cause` in words, with the figures that show it.
     pub fn describe(&self, cause: Cause) -> String {
         let [_, prep, _, gpu, _] = self.frame_ms;
-        let asked = if self.fps > 0.0 { format!("a frame is asked for every {:.1} ms", 1e3 / self.fps) } else { "no frame is asked for".into() };
+        let asked = if self.fps > 0.0 { tr!("cause.asked", ms = format_args!("{:.1}", 1e3 / self.fps)) } else { tr!("cause.not_asked").into() };
         match cause {
-            Cause::Gpu => format!("the GPU: {:.1} ms a frame, {} busy; {asked}", self.gpu_own_ms, pc(self.gpu_busy)),
-            Cause::Preparation => format!("preparing frames for the GPU (the render-time count, the lists): {prep:.1} ms a frame; {asked}"),
-            Cause::RenderThreads => format!("the render threads: {prep:.1} ms to prepare a frame, {gpu:.1} ms on the GPU; {asked}"),
-            Cause::Count => format!("the render-time count: {prep:.1} ms a frame to make, and the console waits for it to know when a render ends"),
-            Cause::Cpu => format!("the CPU and devices: {:.2} ns a console cycle (real time: {CYCLE_NS:.2})", self.ns_per_cycle),
-            Cause::Cores => format!(
-                "the host's cores: the emulation thread had work and no core for {} of the time; the program's threads use {:.1} of the host's {}",
-                pc(self.off_core),
-                self.cores_used,
-                self.cores
-            ),
-            Cause::Sound => format!("the sound thread: waited for {} of the time", pc(self.sound_wait)),
+            Cause::Gpu => tr!("cause.gpu_long", ms = format_args!("{:.1}", self.gpu_own_ms), busy = pc(self.gpu_busy), asked = asked),
+            Cause::Preparation => tr!("cause.preparation_long", ms = format_args!("{prep:.1}"), asked = asked),
+            Cause::RenderThreads => tr!("cause.render_threads_long", prep = format_args!("{prep:.1}"), gpu = format_args!("{gpu:.1}"), asked = asked),
+            Cause::Count => tr!("cause.count_long", ms = format_args!("{prep:.1}")),
+            Cause::Cpu => tr!("cause.cpu_long", ns = format_args!("{:.2}", self.ns_per_cycle), real = format_args!("{CYCLE_NS:.2}")),
+            Cause::Cores => tr!("cause.cores_long", share = pc(self.off_core), used = format_args!("{:.1}", self.cores_used), cores = self.cores),
+            Cause::Sound => tr!("cause.sound_long", share = pc(self.sound_wait)),
         }
     }
 }
@@ -339,13 +334,13 @@ impl Cause {
     /// In a word or two.
     pub fn name(self) -> &'static str {
         match self {
-            Cause::Gpu => "the GPU",
-            Cause::Preparation => "preparing frames",
-            Cause::RenderThreads => "the render threads",
-            Cause::Count => "the render-time count",
-            Cause::Cpu => "the CPU and devices",
-            Cause::Cores => "too few free cores",
-            Cause::Sound => "the sound thread",
+            Cause::Gpu => tr!("cause.gpu"),
+            Cause::Preparation => tr!("cause.preparation"),
+            Cause::RenderThreads => tr!("cause.render_threads"),
+            Cause::Count => tr!("cause.count"),
+            Cause::Cpu => tr!("cause.cpu"),
+            Cause::Cores => tr!("cause.cores"),
+            Cause::Sound => tr!("cause.sound"),
         }
     }
 }
@@ -515,12 +510,12 @@ impl Performance {
     /// are old, if they are.
     fn figures(&self, ui: &imgui::Ui) -> Option<Rates> {
         let Some(r) = self.now() else {
-            ui.text_disabled("No console is running in real time yet.");
+            ui.text_disabled(tr!("common.no_console_yet"));
             return None;
         };
         let stale = self.fresh.elapsed().as_secs_f64();
         if stale > 1.0 {
-            ui.text_disabled(format!("No new figures for {stale:.0} s (the console is paused or has stopped): the last are shown."));
+            ui.text_disabled(tr!("host.stale", seconds = format_args!("{stale:.0}")));
         }
         Some(r)
     }
@@ -537,58 +532,58 @@ impl Performance {
     /// How well this host emulates the console.
     pub fn show_host(&mut self, ui: &imgui::Ui) {
         let Some(r) = self.figures(ui) else { return };
-        if ui.collapsing_header("What limits the speed", TreeNodeFlags::DEFAULT_OPEN) {
+        if ui.collapsing_header(tr_id!("host.limits"), TreeNodeFlags::DEFAULT_OPEN) {
             self.show_limits(ui, &r);
         }
-        if ui.collapsing_header("Speed", TreeNodeFlags::DEFAULT_OPEN) {
-            self.plot(ui, "real time kept", |r| r.speed * 100.0, format!("{:.0}%", r.speed * 100.0));
-            self.plot(ui, "this host could run", |r| r.host_speed * 100.0, format!("{:.0}%", r.host_speed * 100.0));
+        if ui.collapsing_header(tr_id!("host.speed"), TreeNodeFlags::DEFAULT_OPEN) {
+            self.plot(ui, tr!("host.real_time_kept"), |r| r.speed * 100.0, format!("{:.0}%", r.speed * 100.0));
+            self.plot(ui, tr!("host.could_run"), |r| r.host_speed * 100.0, format!("{:.0}%", r.host_speed * 100.0));
         }
-        if ui.collapsing_header("Emulation thread (share of the wall clock)", TreeNodeFlags::DEFAULT_OPEN) {
-            bar(ui, r.cpu, format!("CPU and devices: {:.2} ns a console cycle", r.ns_per_cycle));
+        if ui.collapsing_header(tr_id!("host.emulation"), TreeNodeFlags::DEFAULT_OPEN) {
+            bar(ui, r.cpu, tr!("host.cpu_bar", ns = format_args!("{:.2}", r.ns_per_cycle)));
             if r.on_core > 0.0 {
-                bar(ui, r.off_core, "of it with work to do and no core to do it on (the host had other threads on them)".into());
+                bar(ui, r.off_core, tr!("host.off_core_bar").into());
             }
-            bar(ui, r.render_wait, "waiting for frames".into());
-            bar(ui, r.count_wait, "waiting for render counts".into());
-            bar(ui, r.sound_wait, "waiting for the sound thread".into());
-            bar(ui, r.idle, "idle, ahead of real time".into());
-            self.plot(ui, "CPU and devices, ns a console cycle", |r| r.ns_per_cycle, format!("{:.2}", r.ns_per_cycle));
+            bar(ui, r.render_wait, tr!("host.part_frames").into());
+            bar(ui, r.count_wait, tr!("host.part_counts").into());
+            bar(ui, r.sound_wait, tr!("host.part_sound").into());
+            bar(ui, r.idle, tr!("host.idle").into());
+            self.plot(ui, tr!("host.cpu_plot"), |r| r.ns_per_cycle, format!("{:.2}", r.ns_per_cycle));
         }
-        if ui.collapsing_header("Other threads", TreeNodeFlags::DEFAULT_OPEN) {
+        if ui.collapsing_header(tr_id!("host.others"), TreeNodeFlags::DEFAULT_OPEN) {
             let [all, prep, upload, gpu, readback] = r.frame_ms;
-            bar(ui, r.render_busy, format!("render thread: {:.0} frames a host second, all the console drew ({:.1} a console second); {} of them waited for", r.frames, r.fps, pc(r.frames_waited)));
-            ui.text(format!("a frame: preparation {prep:.2} ms, then upload {upload:.2} + GPU {gpu:.2} + readback {readback:.2} ms"));
-            bar(ui, r.gpu_busy, format!("GPU: {:.2} ms of its own time a frame; {} of frames handed to it behind the one before", r.gpu_own_ms, pc(r.behind)));
-            self.plot(ui, "render thread, ms a frame", |r| r.frame_ms[0], format!("{all:.2}"));
+            bar(ui, r.render_busy, tr!("host.render_bar", frames = format_args!("{:.0}", r.frames), fps = format_args!("{:.1}", r.fps), waited = pc(r.frames_waited)));
+            ui.text(tr!("host.frame_line", prep = format_args!("{prep:.2}"), upload = format_args!("{upload:.2}"), gpu = format_args!("{gpu:.2}"), readback = format_args!("{readback:.2}")));
+            bar(ui, r.gpu_busy, tr!("host.gpu_bar", ms = format_args!("{:.2}", r.gpu_own_ms), behind = pc(r.behind)));
+            self.plot(ui, tr!("host.render_plot"), |r| r.frame_ms[0], format!("{all:.2}"));
             if r.cores_used > 0.0 {
-                ui.text(format!("all the program's threads: {:.1} of this host's {} cores in use", r.cores_used, r.cores));
+                ui.text(tr!("host.cores_line", used = format_args!("{:.1}", r.cores_used), cores = r.cores));
             }
-            bar(ui, r.sound_busy, format!("sound thread: {} messages a second", count(r.sound_msgs)));
+            bar(ui, r.sound_busy, tr!("host.sound_bar", messages = count(r.sound_msgs)));
         }
-        if ui.collapsing_header("Fast core (a host second)", TreeNodeFlags::DEFAULT_OPEN)
+        if ui.collapsing_header(tr_id!("host.fast"), TreeNodeFlags::DEFAULT_OPEN)
             && let Some(_t) = ui.begin_table("fast", 2)
         {
             let code = self.readings.back().map_or(0, |c| c.fast.code_used);
-            row(ui, "blocks decoded", count(r.decoded));
-            row(ui, "blocks compiled", count(r.compiled));
-            row(ui, "block runs entered in generated code", count(r.compiled_runs));
-            row(ui, "of them handed back to the block interpreter", count(r.handed_back));
-            row(ui, "instructions the block interpreter ran", pc(r.interpreted));
-            row(ui, "steps left to the interpreter", count(r.ref_steps));
-            row(ui, "generated code", format!("{:.1} MB", code as f64 / 1048576.0));
-            row(ui, "quiet runs a console second", format!("{}, of {:.0} cycles", count(r.quiet_runs), r.quiet_cycles));
-            row(ui, "single steps a console second", count(r.single_steps));
+            row(ui, tr!("host.decoded"), count(r.decoded));
+            row(ui, tr!("host.compiled"), count(r.compiled));
+            row(ui, tr!("host.compiled_runs"), count(r.compiled_runs));
+            row(ui, tr!("host.handed_back"), count(r.handed_back));
+            row(ui, tr!("host.interpreted"), pc(r.interpreted));
+            row(ui, tr!("host.ref_steps"), count(r.ref_steps));
+            row(ui, tr!("host.code"), tr!("host.mb", n = format_args!("{:.1}", code as f64 / 1048576.0)));
+            row(ui, tr!("host.quiet_runs"), tr!("host.quiet_value", runs = count(r.quiet_runs), cycles = format_args!("{:.0}", r.quiet_cycles)));
+            row(ui, tr!("host.single_steps"), count(r.single_steps));
         }
         if let Some(m) = self.memory
-            && ui.collapsing_header("Host memory (this program)", TreeNodeFlags::DEFAULT_OPEN)
+            && ui.collapsing_header(tr_id!("host.memory"), TreeNodeFlags::DEFAULT_OPEN)
             && let Some(_t) = ui.begin_table("memory", 2)
         {
-            let mb = |b: u64| format!("{:.0} MB", b as f64 / 1048576.0);
+            let mb = |b: u64| tr!("host.mb", n = format_args!("{:.0}", b as f64 / 1048576.0));
             let code = self.readings.back().map_or(0, |c| c.fast.code_used);
-            row(ui, "resident", mb(m.resident));
-            row(ui, "the most it has been", mb(m.peak));
-            row(ui, "of it, generated code", format!("{:.1} MB", code as f64 / 1048576.0));
+            row(ui, tr!("host.resident"), mb(m.resident));
+            row(ui, tr!("host.peak"), mb(m.peak));
+            row(ui, tr!("host.code_of_it"), tr!("host.mb", n = format_args!("{:.1}", code as f64 / 1048576.0)));
         }
     }
 
@@ -599,18 +594,18 @@ impl Performance {
         const FINE: [f32; 4] = [0.55, 0.85, 0.55, 1.0];
         let v = r.verdict();
         if v.causes.is_empty() {
-            let room = if v.needed > 0.0 { format!(" (room for {:.0}% more)", (1.0 / v.needed - 1.0) * 100.0) } else { String::new() };
-            ui.text_colored(FINE, format!("Real time is kept: a console second takes {:.2} s of this host{room}.", v.needed));
+            let room = if v.needed > 0.0 { tr!("host.room", percent = format_args!("{:.0}", (1.0 / v.needed - 1.0) * 100.0)) } else { String::new() };
+            ui.text_colored(FINE, tr!("host.kept", seconds = format_args!("{:.2}", v.needed), room = room));
         } else {
-            ui.text_colored(WARN, format!("Behind real time, at {:.0}%: a console second takes {:.2} s of this host. What it waits on:", r.speed * 100.0, v.needed));
+            ui.text_colored(WARN, tr!("host.behind", percent = format_args!("{:.0}", r.speed * 100.0), seconds = format_args!("{:.2}", v.needed)));
             for (k, c) in v.causes.iter().enumerate() {
-                ui.text_wrapped(format!("  {}. {:.2} s  {}", k + 1, r.cost(*c), r.describe(*c)));
+                ui.text_wrapped(tr!("host.cause_line", n = k + 1, seconds = format_args!("{:.2}", r.cost(*c)), cause = r.describe(*c)));
             }
         }
         for (k, ((name, colour), needed)) in PARTS.iter().zip(r.needed).enumerate() {
-            ui.text_colored(*colour, format!("{needed:5.2} s  {name}"));
+            ui.text_colored(*colour, tr!("host.part_line", seconds = format_args!("{needed:5.2}"), name = name()));
             if k == 0 && r.on_core > 0.0 {
-                ui.text_colored(OFF_CORE, format!("{:5.2} s    of it with work to do and no core to do it on", r.off_needed));
+                ui.text_colored(OFF_CORE, tr!("host.off_core_line", seconds = format_args!("{:5.2}", r.off_needed)));
             }
         }
         // The last minute: a bar a reading, the parts one on another, against the line
@@ -644,62 +639,62 @@ impl Performance {
             }
         }
         draw.add_line([corner[0], y(1.0)], [corner[0] + width, y(1.0)], [1.0, 1.0, 1.0, 0.9]).build();
-        draw.add_text([corner[0] + 4.0, y(1.0) - ui.text_line_height() - 1.0], [1.0, 1.0, 1.0, 0.9], "1.00 s: real time (host seconds a console second, the last minute)");
+        draw.add_text([corner[0] + 4.0, y(1.0) - ui.text_line_height() - 1.0], [1.0, 1.0, 1.0, 0.9], tr!("host.real_time_line"));
         // The stretches behind real time, the newest first.
         let wall = self.readings.back().map_or(0.0, |c| c.wall);
         if let Some((from, low)) = &self.behind {
-            ui.text_colored(WARN, format!("Behind for the last {:.1} s (as low as {:.0}%).", wall - from.wall, low * 100.0));
+            ui.text_colored(WARN, tr!("host.behind_now", seconds = format_args!("{:.1}", wall - from.wall), low = format_args!("{:.0}", low * 100.0)));
         }
         if self.dips.is_empty() {
-            ui.text_disabled("No stretch behind real time in this run yet.");
+            ui.text_disabled(tr!("host.no_dips"));
         }
         for d in self.dips.iter().rev() {
             let ago = (wall - d.ended).max(0.0);
-            let ago = if ago >= 60.0 { format!("{:.0} min {:02.0} s ago", (ago / 60.0).floor(), ago % 60.0) } else { format!("{ago:.0} s ago") };
-            let more: String = d.causes[1..].iter().map(|c| format!("; also {}", c.name())).collect();
-            ui.text_wrapped(format!("{ago}: {:.1} s at {:.0}% (as low as {:.0}%): {}{more}", d.secs, d.speed * 100.0, d.low * 100.0, d.first));
+            let ago = if ago >= 60.0 { tr!("host.minutes_ago", minutes = format_args!("{:.0}", (ago / 60.0).floor()), seconds = format_args!("{:02.0}", ago % 60.0)) } else { tr!("host.seconds_ago", seconds = format_args!("{ago:.0}")) };
+            let more: String = d.causes[1..].iter().map(|c| tr!("host.also", cause = c.name())).collect();
+            ui.text_wrapped(tr!("host.dip", ago = ago, seconds = format_args!("{:.1}", d.secs), percent = format_args!("{:.0}", d.speed * 100.0), low = format_args!("{:.0}", d.low * 100.0), cause = d.first, more = more));
         }
     }
 
     /// What the console is doing with the software it runs, in its own time.
     pub fn show_console(&mut self, ui: &imgui::Ui) {
         let Some(r) = self.figures(ui) else { return };
-        ui.text_disabled("The console's own figures, in console time: the same on any host, at any speed.");
-        if ui.collapsing_header("Picture", TreeNodeFlags::DEFAULT_OPEN) {
-            self.plot(ui, "frames rendered a second", |r| r.fps, format!("{:.1}", r.fps));
+        ui.text_disabled(tr!("dreamcast.own_figures"));
+        if ui.collapsing_header(tr_id!("dreamcast.picture"), TreeNodeFlags::DEFAULT_OPEN) {
+            self.plot(ui, tr!("dreamcast.fps_plot"), |r| r.fps, format!("{:.1}", r.fps));
             if let Some(_t) = ui.begin_table("picture", 2) {
-                row(ui, "video mode", format!("{:.2} fields a second", r.field_hz));
-                row(ui, "a frame every", if r.fps > 0.0 { format!("{:.2} fields ({:.2} ms)", r.field_hz / r.fps, 1e3 / r.fps) } else { "(none rendered)".into() });
+                row(ui, tr!("dreamcast.video_mode"), tr!("dreamcast.fields", n = format_args!("{:.2}", r.field_hz)));
+                row(ui, tr!("dreamcast.frame_every"), if r.fps > 0.0 { tr!("dreamcast.frame_every_value", fields = format_args!("{:.2}", r.field_hz / r.fps), ms = format_args!("{:.2}", 1e3 / r.fps)) } else { tr!("dreamcast.none_rendered").into() });
             }
         }
-        if ui.collapsing_header("CPU (SH-4)", TreeNodeFlags::DEFAULT_OPEN) {
-            bar(ui, r.cpu_load, "busy (the rest asleep, waiting for an interrupt)".into());
-            self.plot(ui, "CPU busy, %", |r| r.cpu_load * 100.0, format!("{:.1}", r.cpu_load * 100.0));
+        if ui.collapsing_header(tr_id!("dreamcast.cpu"), TreeNodeFlags::DEFAULT_OPEN) {
+            bar(ui, r.cpu_load, tr!("dreamcast.cpu_bar").into());
+            self.plot(ui, tr!("dreamcast.cpu_plot"), |r| r.cpu_load * 100.0, format!("{:.1}", r.cpu_load * 100.0));
             if let Some(_t) = ui.begin_table("cpu", 2) {
                 let fpscr = self.readings.back().map_or(0, |c| c.fpscr);
-                row(ui, "instructions a second", format!("{:.1} million", r.mips));
-                row(ui, "cycles an instruction", format!("{:.2}", r.cycles_per_insn));
+                row(ui, tr!("dreamcast.instructions"), tr!("dreamcast.million", n = format_args!("{:.1}", r.mips)));
+                row(ui, tr!("dreamcast.cycles_per_instruction"), format!("{:.2}", r.cycles_per_insn));
                 row(ui, "FPSCR", format!("{fpscr:08x}"));
-                row(ui, "instruction cache", format!("{} fetches a second, {} missed", count(r.ic), pc(r.ic_miss)));
-                row(ui, "operand cache", format!("{} accesses a second, {} missed", count(r.oc), pc(r.oc_miss)));
+                row(ui, tr!("dreamcast.icache"), tr!("dreamcast.icache_value", n = count(r.ic), missed = pc(r.ic_miss)));
+                row(ui, tr!("dreamcast.ocache"), tr!("dreamcast.ocache_value", n = count(r.oc), missed = pc(r.oc_miss)));
             }
         }
-        if ui.collapsing_header("Renderer (PowerVR)", TreeNodeFlags::DEFAULT_OPEN) {
-            bar(ui, r.render_load, "rendering (STARTRENDER to the end of the render)".into());
-            self.plot(ui, "render time, ms a frame", |r| r.render_ms, format!("{:.2}", r.render_ms));
+        if ui.collapsing_header(tr_id!("dreamcast.renderer"), TreeNodeFlags::DEFAULT_OPEN) {
+            bar(ui, r.render_load, tr!("dreamcast.render_bar").into());
+            self.plot(ui, tr!("dreamcast.render_plot"), |r| r.render_ms, format!("{:.2}", r.render_ms));
             if let Some(_t) = ui.begin_table("pvr", 2) {
                 let field = if r.field_hz > 0.0 { 1e3 / r.field_hz } else { 0.0 };
-                row(ui, "a render takes", format!("{:.2} ms, {} of a field ({field:.2} ms)", r.render_ms, pc(if field > 0.0 { r.render_ms / field } else { 0.0 })));
-                row(ui, "tiles a frame", format!("{:.0}", r.tiles));
-                row(ui, "tile accelerator input a frame", format!("{:.1} kB", r.ta_kb));
+                row(ui, tr!("dreamcast.render_takes"), tr!("dreamcast.render_takes_value", ms = format_args!("{:.2}", r.render_ms), share = pc(if field > 0.0 { r.render_ms / field } else { 0.0 }), field = format_args!("{field:.2}")));
+                row(ui, tr!("dreamcast.tiles"), format!("{:.0}", r.tiles));
+                row(ui, tr!("dreamcast.ta_input"), tr!("dreamcast.kb", n = format_args!("{:.1}", r.ta_kb)));
             }
         }
-        if ui.collapsing_header("GD-ROM drive", TreeNodeFlags::DEFAULT_OPEN)
+        if ui.collapsing_header(tr_id!("dreamcast.drive"), TreeNodeFlags::DEFAULT_OPEN)
             && let Some(_t) = ui.begin_table("drive", 2)
         {
-            row(ui, "commands a second", count(r.commands));
-            row(ui, "sectors a second", format!("{} ({:.0} kB)", count(r.sectors), r.sectors * 2048.0 / 1024.0));
-            row(ui, "busy", pc(r.drive_busy));
+            row(ui, tr!("dreamcast.commands"), count(r.commands));
+            row(ui, tr!("dreamcast.sectors"), tr!("dreamcast.sectors_value", n = count(r.sectors), kb = format_args!("{:.0}", r.sectors * 2048.0 / 1024.0)));
+            row(ui, tr!("dreamcast.drive_busy"), pc(r.drive_busy));
         }
     }
 }
