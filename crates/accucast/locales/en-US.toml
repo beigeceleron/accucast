@@ -185,6 +185,7 @@ new_card = "no such file yet: a new card, saved there"
 no_gamepads = "No gamepad is plugged in."
 when = "Who drives a controller changes at once. What is plugged in changes when the console boots again."
 background = "Gamepads work while another program has the focus"
+unnamed = "gamepad %{id}"
 
 # The Console settings window.
 [settings]

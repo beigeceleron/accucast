@@ -76,8 +76,11 @@ mod tests {
     fn values_fill_their_places() {
         assert_eq!(fill("Save (%{port}1) at %{pct}%", &[("pct", &format_args!("{:.0}", 49.6)), ("port", &'B')]), "Save (B1) at 50%");
         assert_eq!(fill("%{a}%{a} %{none} %{open", &[("a", &1)]), "11 %{none} %{open");
-        assert_eq!(tr!("console.pause"), "Pause");
-        assert_eq!(tr!("console.save_vmu_port", port = "C"), "Save VMU card (C1)...");
+        // What the file says, whatever that is.
+        let file = file();
+        assert_eq!(tr!("console.pause"), file["console.pause"]);
+        assert_eq!(tr!("console.save_vmu_port", port = "C"), file["console.save_vmu_port"].replace("%{port}", "C"));
+        assert_eq!(tr_id!("mapping.title"), format!("{}###mapping.title", file["mapping.title"]));
     }
 
     /// The file's texts by their keys (`console.pause`).
@@ -120,21 +123,36 @@ mod tests {
         for f in files {
             let source = std::fs::read_to_string(&f).expect("a source file");
             // (`tr_id!` is a `tr!` with no values.)
-            for (n, call) in source.replace("tr_id!(\"", "tr!(\"").split("tr!(\"").enumerate().skip(1) {
-                let (key, after) = call.split_once('"').expect("a key's closing quote");
-                // Its values, `name = value`, up to the call's closing bracket.
-                let mut depth = 1;
-                let end = after.find(|c| {
-                    depth += (c == '(') as i32 - (c == ')') as i32;
-                    depth == 0
-                });
-                let names = after[..end.expect("a tr! call's closing bracket")]
-                    .split(',')
-                    .filter_map(|a| a.split_once(" = "))
-                    .map(|(name, _)| name.trim().to_string())
-                    .filter(|name| name.chars().all(|c| c.is_alphanumeric() || c == '_'))
-                    .collect();
-                out.push((key.to_string(), names, format!("{}, tr! number {n}", f.display())));
+            let source = source.replace("tr_id!(\"", "tr!(\"");
+            for (n, (at, start)) in source.match_indices("tr!(\"").enumerate() {
+                let (key, after) = source[at + start.len()..].split_once('"').expect("a key's closing quote");
+                // Its values, `name = value`, between the commas of the call itself (not of
+                // a call or a string among the values), up to its closing bracket.
+                let (mut depth, mut quoted, mut escaped) = (1, false, false);
+                let (mut names, mut value) = (BTreeSet::new(), String::new());
+                for c in after.chars() {
+                    match c {
+                        _ if escaped => escaped = false,
+                        '\\' if quoted => escaped = true,
+                        '"' => quoted = !quoted,
+                        '(' | '[' | '{' if !quoted => depth += 1,
+                        ')' | ']' | '}' if !quoted => depth -= 1,
+                        _ => {}
+                    }
+                    if depth == 0 || (depth == 1 && !quoted && c == ',') {
+                        if let Some((name, _)) = value.split_once(" = ") {
+                            names.insert(name.trim().to_string());
+                        }
+                        value.clear();
+                    } else {
+                        value.push(c);
+                    }
+                    if depth == 0 {
+                        break;
+                    }
+                }
+                assert_eq!(depth, 0, "{}: the tr! of \"{key}\" does not close", f.display());
+                out.push((key.to_string(), names, format!("{}, tr! number {}", f.display(), n + 1)));
             }
         }
         out

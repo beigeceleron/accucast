@@ -571,7 +571,7 @@ mod tests {
         }
         let keys: std::collections::BTreeSet<_> = Control::ALL.iter().map(|c| c.key()).collect();
         assert_eq!(keys.len(), CONTROLS);
-        assert_eq!((Control::Up.label(), Control::Up.key(), Control::RTrig.key(), Control::RTrig.next()), ("D-pad up", "dpad_up", "right_trigger", None));
+        assert_eq!((Control::Up.label(), Control::Up.key(), Control::RTrig.key(), Control::RTrig.next()), (tr!("controls.dpad_up"), "dpad_up", "right_trigger", None));
     }
 
     #[test]
@@ -700,7 +700,7 @@ mod tests {
             assert!(i.label() != "?");
         }
         assert_eq!((PadInput::Button(0).text(), PadInput::Axis(1, false).text(), PadInput::Axis(5, true).text()), ("button:south".into(), "axis:left_y-".into(), "axis:right_trigger+".into()));
-        assert_eq!((PadInput::Axis(1, false).label(), PadInput::Axis(1, true).label(), PadInput::Button(6).label()), ("Left stick up", "Left stick down", "Start (Xbox Menu)"));
+        assert_eq!((PadInput::Axis(1, false).label(), PadInput::Axis(1, true).label(), PadInput::Button(6).label()), (tr!("axes.left_y_minus"), tr!("axes.left_y_plus"), tr!("buttons.start")));
         for odd in ["", "south", "button:", "button:fire", "axis:left_x", "axis:+", "axis:up+", "key:4"] {
             assert_eq!(PadInput::from_text(odd), None, "{odd:?}");
         }

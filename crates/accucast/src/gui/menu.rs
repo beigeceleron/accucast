@@ -495,20 +495,21 @@ mod tests {
     fn the_form_says_what_is_wrong() {
         let mut f = Form::from(&options());
         f.clock = "soon".into();
-        assert!(f.options().unwrap_err().starts_with("clock"));
+        assert_eq!(f.options().unwrap_err(), tr!("form.clock", value = "\"soon\""));
         f.fixed_clock = false;
         assert_eq!(f.options().unwrap().clock, None);
         f.bba = true;
         f.net = "localhost".into();
-        assert!(f.options().unwrap_err().starts_with("network"));
+        assert_eq!(f.options().unwrap_err(), tr!("form.network", value = "\"localhost\""));
         f.net = " 127.0.0.3 ".into();
         assert_eq!(f.options().unwrap().net, Some("127.0.0.3".parse().unwrap()));
         f.size = "641x480".into();
-        assert!(f.options().unwrap_err().starts_with("recording size"));
+        let wrong = options::parse_size(Some("641x480"), f.border).unwrap_err();
+        assert_eq!(f.options().unwrap_err(), tr!("form.size", error = format_args!("{wrong:#}")));
         f.size = String::new();
         assert_eq!(f.options().unwrap().video.unwrap().size, (720, 480));
         f.bios = " ".into();
-        assert_eq!(f.options().unwrap_err(), "boot ROM: no file given");
+        assert_eq!(f.options().unwrap_err(), tr!("form.no_file", what = tr!("changes.bios")));
     }
 
     #[test]
@@ -517,7 +518,7 @@ mod tests {
         let mut f = Form::from(&o);
         f.chosen(Target::Disc, "/discs/240pSuite.cdi".into());
         f.core = 0;
-        assert_eq!(f.pending(Some(&o)).unwrap(), ["disc", "CPU core"]);
+        assert_eq!(f.pending(Some(&o)).unwrap(), [tr!("changes.disc"), tr!("changes.core")]);
         f.ports[0].vmu = 0;
         f.chosen(Target::Vmu(0), "/d/other.bin".into());
         assert_eq!(f.options().unwrap().ports[0].vmu, Vmu::Card("/d/other.bin".into()));
@@ -528,7 +529,7 @@ mod tests {
         f.ports[1].vmu = 2;
         assert_eq!(f.options().unwrap().ports[1].vmu, Vmu::None);
         f.ports[1].pad = true;
-        assert_eq!(f.options().unwrap_err(), "VMU card in B1: no file given");
+        assert_eq!(f.options().unwrap_err(), tr!("form.no_file", what = tr!("form.vmu_card", port = 'B')));
         f.ports[1].vmu = 1;
         assert_eq!(f.options().unwrap().ports[1], options::Port { pad: true, vmu: Vmu::Blank });
         f.record = false;

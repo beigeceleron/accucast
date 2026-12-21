@@ -143,7 +143,7 @@ mod window {
                 match self.open.iter().position(|o| o.id == id) {
                     Some(i) => open.push(self.open.swap_remove(i)),
                     None => match sdl.open(id) {
-                        Ok(pad) => open.push(Open { id, guid: sdl.guid_for_id(id).string(), name: pad.name().unwrap_or_else(|| format!("gamepad {id}")), raw: gamepad::read(&pad), pad }),
+                        Ok(pad) => open.push(Open { id, guid: sdl.guid_for_id(id).string(), name: pad.name().unwrap_or_else(|| tr!("controllers.unnamed", id = id)), raw: gamepad::read(&pad), pad }),
                         Err(e) => say!("window: opening gamepad {id}: {e}"),
                     },
                 }
@@ -394,7 +394,7 @@ mod window {
             let sdl = sdl3::init().map_err(|e| anyhow!("starting SDL: {e}"))?;
             let video = sdl.video().map_err(|e| anyhow!("{e}"))?;
             let window = video
-                .window("accucast", SIZE.0, SIZE.1)
+                .window(tr!("title.idle"), SIZE.0, SIZE.1)
                 .vulkan()
                 .resizable()
                 .high_pixel_density()

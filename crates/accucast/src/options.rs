@@ -297,8 +297,9 @@ mod tests {
         b.disc = Some("game.gdi".into());
         b.core = "fast".into();
         b.net = None;
-        assert_eq!(a.changes(&b), ["disc", "CPU core", "network"]);
-        assert_eq!(b.changes(&a), ["disc", "CPU core", "network"]);
+        let changed = [tr!("changes.disc"), tr!("changes.core"), tr!("changes.network")];
+        assert_eq!(a.changes(&b), changed);
+        assert_eq!(b.changes(&a), changed);
     }
 
     #[test]
@@ -315,9 +316,9 @@ mod tests {
         assert_eq!(a.pads(), 1);
         let mut b = a.clone();
         b.ports[2].pad = true;
-        assert_eq!((b.pads(), a.changes(&b)), (2, vec!["controllers"]));
+        assert_eq!((b.pads(), a.changes(&b)), (2, vec![tr!("changes.controllers")]));
         b.ports[2].vmu = Vmu::Blank;
-        assert_eq!(a.changes(&b), ["controllers", "VMU"]);
+        assert_eq!(a.changes(&b), [tr!("changes.controllers"), tr!("changes.vmu")]);
         // One not plugged in is no change to the console.
         a.ports[3].vmu = Vmu::Blank;
         b.ports = a.ports.clone();

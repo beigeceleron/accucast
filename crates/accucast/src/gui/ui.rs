@@ -836,14 +836,15 @@ mod tests {
         let state = State::Running { paused: false, speed: 1.0, host: 1.0 };
         let mut drawn = |recording| {
             let v = View { recording, ..view(&state, Some(&o)) };
-            ui.frame([960.0, 720.0], [1.0, 1.0], &mut menu, &v);
-            let (overlay, actions) = ui.frame([960.0, 720.0], [1.0, 1.0], &mut menu, &v);
+            // (Wide, so that the bar has room for the words however long they are.)
+            ui.frame([2400.0, 720.0], [1.0, 1.0], &mut menu, &v);
+            let (overlay, actions) = ui.frame([2400.0, 720.0], [1.0, 1.0], &mut menu, &v);
             assert!(actions.is_empty());
             overlay.indices.len()
         };
         let (plain, recording) = (drawn(false), drawn(true));
-        // "recording input   ": 14 letters more, two triangles each.
-        assert_eq!(recording, plain + 14 * 6);
+        // The words saying so more: two triangles a letter.
+        assert_eq!(recording, plain + tr!("status.recording").replace(' ', "").len() * 6);
     }
 
     /// What is plugged in, in the settings window's line.
@@ -852,10 +853,10 @@ mod tests {
         let mut o = Options::no_disc("ref");
         o.ports = crate::options::first_ports(0, crate::options::Vmu::Blank);
         // (A's VMU with no controller is not plugged in.)
-        assert_eq!(plugged(&Form::from(&o)), "none");
+        assert_eq!(plugged(&Form::from(&o)), tr!("settings.no_controllers"));
         o.ports[0].pad = true;
         o.ports[2].pad = true;
-        assert_eq!(plugged(&Form::from(&o)), "A (VMU), C");
+        assert_eq!(plugged(&Form::from(&o)), format!("A{}, C", tr!("settings.with_vmu")));
     }
 
     /// A port's choices of gamepad say which is free, whose each one is, and keep a named
@@ -871,10 +872,11 @@ mod tests {
         inputs.choose(3, Want::This(pad("gone", 3)), "");
         let v = View { gamepads: &gamepads, inputs: &inputs, driving: [Some(pad("x", 0)), Some(pad("x", 1)), None, None], ..view(&state, None) };
         let labels = |port| gamepad_choices(port, &v).into_iter().map(|(l, ..)| l).collect::<Vec<_>>();
-        assert_eq!(labels(0), ["Any free gamepad (now: X Pad)", "No gamepad", "X Pad #1", "P Pad", "X Pad #2  (driving port B)"]);
-        assert_eq!(labels(1), ["Any free gamepad", "No gamepad", "X Pad #1  (driving port A)", "P Pad", "X Pad #2"]);
-        assert_eq!(labels(2)[5], "Old Pad  (not plugged in)");
-        assert_eq!(labels(3)[5], "The gamepad chosen  (not plugged in)");
+        let (none, driving) = (tr!("controllers.no_gamepad"), |port| tr!("controllers.driving_port", port = port));
+        assert_eq!(labels(0), [tr!("controllers.any_free_now", name = "X Pad").as_str(), none, "X Pad #1", "P Pad", &format!("X Pad #2{}", driving('B'))]);
+        assert_eq!(labels(1), [tr!("controllers.any_free"), none, &format!("X Pad #1{}", driving('A')), "P Pad", "X Pad #2"]);
+        assert_eq!(labels(2)[5], tr!("common.not_plugged_in", name = "Old Pad"));
+        assert_eq!(labels(3)[5], tr!("common.not_plugged_in", name = tr!("controllers.gamepad_chosen")));
         let c = gamepad_choices(1, &v);
         assert_eq!((&c[0].1, &c[1].1, &c[4].1, c[4].2.as_str()), (&Want::Auto, &Want::None, &Want::This(pad("x", 1)), "X Pad"));
         assert_eq!(gamepad_choices(2, &v)[5].1, Want::This(pad("gone", 0)));
@@ -922,14 +924,15 @@ mod tests {
         let v = View { gamepads: &gamepads, maps: &maps, ..view(&state, None) };
         let s = |now: Option<&str>| map_sources(&v, &now.map(String::from)).into_iter().map(|(g, l)| (g.unwrap_or_default(), l)).collect::<Vec<_>>();
         let t = |g: &str, l: &str| (g.to_string(), l.to_string());
-        assert_eq!(s(None), [t("", "Keyboard"), t("x", "X Pad"), t("p", "P Pad"), t("anon", "A gamepad  (not plugged in)"), t("old", "Old Pad  (not plugged in)")]);
+        let away = |name: &str| tr!("common.not_plugged_in", name = name);
+        assert_eq!(s(None), [t("", tr!("mapping.keyboard")), t("x", "X Pad"), t("p", "P Pad"), t("anon", &away(tr!("mapping.a_gamepad"))), t("old", &away("Old Pad"))]);
         assert_eq!(s(Some("x")).len(), 5);
-        assert_eq!(s(Some("new"))[5], t("new", "A gamepad  (not plugged in)"));
+        assert_eq!(s(Some("new"))[5], t("new", &away(tr!("mapping.a_gamepad"))));
         // What works a control, in words.
         assert_eq!(bound(&maps, &None, Control::B), Some("Space".into()));
         assert_eq!(bound(&maps, &None, Control::A), Some("Z".into()));
-        assert_eq!(bound(&maps, &Some("p".into()), Control::A), Some("Left shoulder".into()));
-        assert_eq!(bound(&maps, &Some("x".into()), Control::StickUp), Some("Left stick up".into()));
+        assert_eq!(bound(&maps, &Some("p".into()), Control::A), Some(tr!("buttons.left_shoulder").into()));
+        assert_eq!(bound(&maps, &Some("x".into()), Control::StickUp), Some(tr!("axes.left_y_minus").into()));
         maps.keyboard.0[Control::A as usize] = None;
         assert_eq!(bound(&maps, &None, Control::A), None);
     }
@@ -958,7 +961,7 @@ mod tests {
         assert_ne!(size(Some("x"), None, true), keyboard);
         // Waiting for a key for A: its line says so in place of "Z".
         let waiting = size(None, Some(Capture { control: Control::A, all: false }), true);
-        assert_eq!(waiting, keyboard + ("press a key  (Esc: leave it)".replace(' ', "").len() - 1) * 6);
+        assert_eq!(waiting, keyboard + (tr!("mapping.press_key").replace(' ', "").len() - 1) * 6);
         // Not plugged in: a line says to plug it in.
         assert!(size(Some("x"), None, false) > size(Some("x"), None, true));
     }
