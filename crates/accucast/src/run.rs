@@ -84,7 +84,7 @@ pub(crate) fn run(core: &str, a: RunArgs) -> Result<()> {
     // With a start step, the program runs there first (the same state `--max-steps` that
     // many would stop in, for `--snapshot`), then records, with every load from outside
     // RAM logged.
-    let mut max_steps = max_steps;
+    let mut max_steps = max_steps.unwrap_or(u64::MAX);
     // The clock at the start of the recording: interrupt times are written from it (a
     // replay's clock starts at 0 there).
     let mut irq_base = 0;

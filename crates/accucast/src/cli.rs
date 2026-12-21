@@ -215,9 +215,10 @@ pub(crate) struct RunArgs {
     /// Without it, opening `/pc` files fails.
     #[arg(long)]
     pub pc_root: Option<PathBuf>,
-    /// Stop after this many steps.
-    #[arg(long, default_value_t = 500_000_000)]
-    pub max_steps: u64,
+    /// For testing: stop after this many steps. Without it the program runs until it ends
+    /// (or Ctrl-C).
+    #[arg(long)]
+    pub max_steps: Option<u64>,
     /// On stop, print the last N program counters.
     #[arg(long, default_value_t = 32)]
     pub trace: usize,
@@ -255,9 +256,7 @@ pub(crate) struct RunArgs {
     pub input: Option<PathBuf>,
 }
 
-/// `boot`'s default `--max-steps`, which the window's boots run with too ([`Dev::window`]).
-const BOOT_MAX_STEPS: u64 = 50_000_000;
-/// `boot`'s default `--trace`, as [`BOOT_MAX_STEPS`].
+/// `boot`'s default `--trace`, which the window's boots run with too ([`Dev::window`]).
 const BOOT_TRACE: usize = 64;
 
 /// `boot`'s flags.
@@ -265,9 +264,11 @@ const BOOT_TRACE: usize = 64;
 pub(crate) struct BootArgs {
     #[command(flatten)]
     pub console: ConsoleArgs,
-    /// Stop after this many steps.
-    #[arg(long, default_value_t = BOOT_MAX_STEPS)]
-    pub max_steps: u64,
+    /// For testing: stop after this many steps (a run to `--seconds`, or in real time, does
+    /// not count them). Without it, and without `--seconds`, the console runs until it
+    /// stops by itself (or Ctrl-C).
+    #[arg(long)]
+    pub max_steps: Option<u64>,
     /// Stop once the console has run this long (its own time: CPU cycles at 199.5
     /// MHz), however many steps that takes; progress every 5 seconds of it.
     #[arg(long, conflicts_with = "gdb")]
@@ -431,7 +432,8 @@ impl VideoArgs {
 /// command line.
 #[derive(Clone)]
 pub(crate) struct Dev {
-    pub max_steps: u64,
+    /// Steps to stop after (`--max-steps`); `None`, no limit.
+    pub max_steps: Option<u64>,
     pub seconds: Option<f64>,
     pub trace: usize,
     pub dump_ram: Option<PathBuf>,
@@ -455,7 +457,7 @@ pub(crate) struct Dev {
 impl Dev {
     /// `boot`'s defaults: what the window's own boots run with.
     pub fn window() -> Dev {
-        Dev { max_steps: BOOT_MAX_STEPS, seconds: None, trace: BOOT_TRACE, dump_ram: None, audio: None, gdb: None, stop_at: None, input: None, record_input: None, phases: (0, 0), load_state: None, save_state: None }
+        Dev { max_steps: None, seconds: None, trace: BOOT_TRACE, dump_ram: None, audio: None, gdb: None, stop_at: None, input: None, record_input: None, phases: (0, 0), load_state: None, save_state: None }
     }
 }
 

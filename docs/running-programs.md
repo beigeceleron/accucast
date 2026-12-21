@@ -33,7 +33,8 @@ syscalls (KOS then waits on the GD-ROM drive, which is not modelled yet).
 
 When the run stops, the runner prints:
 - why it stopped (exit, return to dcload, an exception dcload would catch, the
-  CPU asleep with nothing to wake it, or the step limit);
+  CPU asleep with nothing to wake it, or `--max-steps`, which is for testing: without it
+  a program runs until it ends);
 - the last `--trace N` PCs, with symbols from the ELF;
 - the first exceptions and interrupts taken;
 - every on-chip register the program touched that has no behaviour yet;
@@ -44,7 +45,8 @@ When the run stops, the runner prints:
 `accucast boot` opens the window (`accucast/src/gui`), which runs the console in real
 time with the keyboard or a gamepad as port A's controller. `--cli` runs it in the
 terminal alone instead, as fast as the host goes (`--realtime`: at the console's speed),
-to its `--seconds`; so does a machine with no display to open the window on (it says
+to its `--seconds`, or without them until the console stops by itself or Ctrl-C
+(`--max-steps N`, for testing, stops it after N steps); so does a machine with no display to open the window on (it says
 so), and `--gdb`. What the console computes is the same either way. `accucast run` and
 the other subcommands never open a window. What `boot` prints in the terminal (a
 program's serial output as `serial <seconds> s: ...`, what was booted, saved and loaded,
@@ -82,7 +84,7 @@ LAN on the host (`accucast/src/net.rs`): a gateway, 10.0.2.2, answers ARP and DH
 same ports on a host address (`--net`, by default 127.0.0.2). So the real dc-tool
 drives the emulated console, and the HIL scripts work unchanged:
 
-    accucast boot --cli --max-steps 1000000000000 &
+    accucast boot --cli &
     dc-tool-ip -t 127.0.0.2 -x prog.elf
     DC_IP=127.0.0.2 hil/run_classified.sh prog.elf log 3000
 

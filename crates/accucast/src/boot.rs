@@ -125,13 +125,16 @@ pub(crate) fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<S
     if let Some(p) = record_input {
         say!("{}", record_input_to(&mut m, p, o)?);
     }
-    if !saves.is_empty() && seconds.is_none() && live.is_none() {
-        anyhow::bail!("the input's save lines need --seconds");
+    if !saves.is_empty() && seconds.is_none() && live.is_none() && (max_steps.is_some() || gdb.is_some()) {
+        anyhow::bail!("the input's save lines do not go with --max-steps or --gdb, unless with --seconds");
     }
     let mut jumps = Jumps::new(trace);
     let t0 = std::time::Instant::now();
     let observe = |c: &accucast_core::sh4::Cpu, steps: u64| jumps.observe(c, steps);
-    let seconds = seconds.or(live.as_ref().map(|_| f64::INFINITY));
+    // With no end given it goes on until the machine stops, a slice at a time, so that what
+    // the program says shows as it comes.
+    let seconds = seconds.or((live.is_some() || (max_steps.is_none() && gdb.is_none())).then_some(f64::INFINITY));
+    let max_steps = max_steps.unwrap_or(u64::MAX);
     m.cpu.watch_exc = stop_at;
     let stop = match seconds {
         None if stop_at.is_some() && gdb.is_some() => {
