@@ -50,21 +50,26 @@ impl RegistersTab {
 
     pub fn show(&mut self, ui: &imgui::Ui) {
         let Some(r) = &self.shown else {
-            ui.text_disabled("No console is running in real time yet.");
+            ui.text_disabled(tr!("common.no_console_yet"));
             return;
         };
         let hz = accucast_core::spg::CPU_HZ as f64;
         let stopped = self.moved.is_none_or(|t| t.elapsed().as_secs_f64() > 0.6);
-        ui.text(format!("Cycle {} ({:.4} s), step {}, line {}{}", r.cycles, r.cycles as f64 / hz, r.steps, r.line.0, if r.line.1 { " of the second field" } else { "" }));
-        if stopped {
-            ui.text_colored([0.5, 0.9, 0.5, 1.0], "The console is stopped here: these are its registers exactly.");
+        let seconds = format_args!("{:.4}", r.cycles as f64 / hz);
+        ui.text(if r.line.1 {
+            tr!("registers.at_second_field", cycle = r.cycles, seconds = seconds, step = r.steps, line = r.line.0)
         } else {
-            ui.text_disabled("The console is running: a sample, four times a second. Pause (P) for exact values.");
+            tr!("registers.at", cycle = r.cycles, seconds = seconds, step = r.steps, line = r.line.0)
+        });
+        if stopped {
+            ui.text_colored([0.5, 0.9, 0.5, 1.0], tr!("registers.stopped"));
+        } else {
+            ui.text_disabled(tr!("registers.running"));
         }
         let hex = |v: u32| format!("{v:08x}");
         let flag = |on: bool, name: &str| if on { name.to_uppercase() } else { name.to_lowercase() };
 
-        if ui.collapsing_header("CPU", imgui::TreeNodeFlags::DEFAULT_OPEN) {
+        if ui.collapsing_header(tr_id!("registers.cpu"), imgui::TreeNodeFlags::DEFAULT_OPEN) {
             let main = [("PC", r.pc), ("PR", r.pr), ("SR", r.sr), ("GBR", r.gbr), ("VBR", r.vbr), ("MACH", r.mach), ("MACL", r.macl), ("SSR", r.ssr), ("SPC", r.spc), ("SGR", r.sgr), ("DBR", r.dbr)];
             grid(ui, "main", 4, &main.map(|(n, v)| (n.to_string(), hex(v))));
             // SR's fields: a set flag in capitals.
@@ -79,24 +84,23 @@ impl RegistersTab {
                 flag(r.sr & sr::S != 0, "s"),
                 flag(r.sr & sr::T != 0, "t"),
                 (r.sr >> sr::IMASK_SHIFT) & 0xF,
-                if r.sleeping { "   (asleep: SLEEP, until an interrupt)" } else { "" },
+                if r.sleeping { tr!("registers.asleep") } else { "" },
             ));
             ui.spacing();
             grid(ui, "r", 4, &std::array::from_fn::<_, 16, _>(|i| (format!("R{i}"), hex(r.r[i]))));
             ui.spacing();
             grid(ui, "bank", 4, &std::array::from_fn::<_, 8, _>(|i| (format!("R{i}_BANK"), hex(r.r_bank[i]))));
         }
-        if ui.collapsing_header("FPU", imgui::TreeNodeFlags::DEFAULT_OPEN) {
-            ui.text(format!(
-                "FPSCR {}: {} {} {} {}  rounding {}    FPUL {}",
-                hex(r.fpscr),
+        if ui.collapsing_header(tr_id!("registers.fpu"), imgui::TreeNodeFlags::DEFAULT_OPEN) {
+            let flags = format!(
+                "{} {} {} {}",
                 flag(r.fpscr & fpscr::FR != 0, "fr"),
                 flag(r.fpscr & fpscr::SZ != 0, "sz"),
                 flag(r.fpscr & fpscr::PR != 0, "pr"),
                 flag(r.fpscr & fpscr::DN != 0, "dn"),
-                if r.fpscr & fpscr::RM != 0 { "to zero" } else { "to nearest" },
-                hex(r.fpul),
-            ));
+            );
+            let rounding = if r.fpscr & fpscr::RM != 0 { tr!("registers.to_zero") } else { tr!("registers.to_nearest") };
+            ui.text(tr!("registers.fpscr", value = hex(r.fpscr), flags = flags, rounding = rounding, fpul = hex(r.fpul)));
             // Each as its bits and as the single-precision number they are.
             let float = |v: u32| format!("{} {:<13e}", hex(v), f32::from_bits(v));
             grid(ui, "fr", 2, &std::array::from_fn::<_, 16, _>(|i| (format!("FR{i}"), float(r.fr[i]))));

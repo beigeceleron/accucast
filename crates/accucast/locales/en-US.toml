@@ -28,3 +28,43 @@ play_recording = "Play input recording..."
 restart = "Restart (same settings)"
 settings = "Settings..."
 quit = "Quit"
+
+# Said in several windows.
+[common]
+no_console_yet = "No console is running in real time yet."
+
+# The tools window's tabs.
+[tools]
+output = "Output"
+host = "Host performance"
+console = "Dreamcast performance"
+registers = "Registers"
+
+# The Output tab: what the program and the console's serial port say.
+[output]
+accucast = "accucast"
+serial = "Dreamcast serial port"
+lines = "%{count} lines"
+follow = "Follow"
+clear = "Clear"
+copy_all = "Copy all"
+
+# The Registers tab.
+[registers]
+at = "Cycle %{cycle} (%{seconds} s), step %{step}, line %{line}"
+at_second_field = "Cycle %{cycle} (%{seconds} s), step %{step}, line %{line} of the second field"
+stopped = "The console is stopped here: these are its registers exactly."
+running = "The console is running: a sample, four times a second. Pause (P) for exact values."
+cpu = "CPU"
+fpu = "FPU"
+asleep = "   (asleep: SLEEP, until an interrupt)"
+fpscr = "FPSCR %{value}: %{flags}  rounding %{rounding}    FPUL %{fpul}"
+to_zero = "to zero"
+to_nearest = "to nearest"
+
+# A VMU's window.
+[vmu]
+place = "Controller %{port}, slot 1"
+none = "%{place}: no VMU."
+beeper_on = "Beeper on (%{value})"
+beeper_off = "Beeper off"

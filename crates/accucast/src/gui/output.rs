@@ -55,9 +55,9 @@ impl Output {
         let flags = TableFlags::RESIZABLE | TableFlags::BORDERS_INNER_V | TableFlags::SIZING_STRETCH_SAME | TableFlags::NO_SAVED_SETTINGS;
         let Some(_t) = ui.begin_table_with_flags("output", 2, flags) else { return };
         ui.table_next_column();
-        ui.child_window("accucast").build(|| self.accucast.show(ui, "accucast"));
+        ui.child_window("accucast").build(|| self.accucast.show(ui, tr!("output.accucast")));
         ui.table_next_column();
-        ui.child_window("serial").build(|| self.serial.show(ui, "Dreamcast serial port"));
+        ui.child_window("serial").build(|| self.serial.show(ui, tr!("output.serial")));
     }
 }
 
@@ -66,14 +66,14 @@ impl Pane {
     fn show(&mut self, ui: &imgui::Ui, name: &str) {
         ui.text(name);
         ui.same_line();
-        ui.text_disabled(format!("{} lines", self.lines.len()));
-        ui.checkbox("Follow", &mut self.follow);
+        ui.text_disabled(tr!("output.lines", count = self.lines.len()));
+        ui.checkbox(tr!("output.follow"), &mut self.follow);
         ui.same_line();
-        if ui.button("Clear") {
+        if ui.button(tr!("output.clear")) {
             self.lines.clear();
         }
         ui.same_line();
-        if ui.button("Copy all") {
+        if ui.button(tr!("output.copy_all")) {
             ui.set_clipboard_text(self.lines.join("\n"));
         }
         ui.separator();

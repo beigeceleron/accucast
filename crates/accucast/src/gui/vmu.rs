@@ -57,10 +57,10 @@ impl VmuWindow {
     }
 
     pub fn show(&self, ui: &imgui::Ui) {
-        let place = format!("Controller {}, slot 1", vmu::letter(self.port));
+        let place = tr!("vmu.place", port = vmu::letter(self.port));
         let screen = match &self.shown {
-            None => return ui.text_disabled("No console is running in real time yet."),
-            Some(None) => return ui.text_disabled(format!("{place}: no VMU.")),
+            None => return ui.text_disabled(tr!("common.no_console_yet")),
+            Some(None) => return ui.text_disabled(tr!("vmu.none", place = place)),
             Some(Some(s)) => s,
         };
         // Where the VMU is and what card it has, then the beeper: a mark and what it was
@@ -77,9 +77,9 @@ impl VmuWindow {
         ui.get_window_draw_list().add_circle([at[0] + line / 2.0, at[1] + line / 2.0], line * 0.32, if on { BEEP_ON } else { BEEP_OFF }).filled(true).build();
         ui.set_cursor_screen_pos([at[0] + line * 1.2, at[1]]);
         if on {
-            ui.text_colored(BEEP_ON, format!("Beeper on ({:04x})", screen.beep & 0xFFFF));
+            ui.text_colored(BEEP_ON, tr!("vmu.beeper_on", value = format_args!("{:04x}", screen.beep & 0xFFFF)));
         } else {
-            ui.text_disabled("Beeper off");
+            ui.text_disabled(tr!("vmu.beeper_off"));
         }
 
         // The screen: as large as whole points a dot allow, in the middle of the room left.

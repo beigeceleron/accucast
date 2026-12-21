@@ -30,16 +30,16 @@ impl Panel for Tools {
         let flags = WindowFlags::NO_DECORATION | WindowFlags::NO_MOVE | WindowFlags::NO_SAVED_SETTINGS | WindowFlags::NO_BRING_TO_FRONT_ON_FOCUS;
         ui.window("tools").position([0.0, 0.0], Condition::Always).size(ui.io().display_size, Condition::Always).flags(flags).build(|| {
             let Some(_bar) = ui.tab_bar("tabs") else { return };
-            if let Some(_tab) = ui.tab_item("Output") {
+            if let Some(_tab) = ui.tab_item(tr_id!("tools.output")) {
                 self.output.show(ui);
             }
-            if let Some(_tab) = ui.tab_item("Host performance") {
+            if let Some(_tab) = ui.tab_item(tr_id!("tools.host")) {
                 ui.child_window("host").build(|| self.performance.show_host(ui));
             }
-            if let Some(_tab) = ui.tab_item("Dreamcast performance") {
+            if let Some(_tab) = ui.tab_item(tr_id!("tools.console")) {
                 ui.child_window("console").build(|| self.performance.show_console(ui));
             }
-            if let Some(_tab) = ui.tab_item("Registers") {
+            if let Some(_tab) = ui.tab_item(tr_id!("tools.registers")) {
                 ui.child_window("registers").build(|| self.registers.show(ui));
             }
         });

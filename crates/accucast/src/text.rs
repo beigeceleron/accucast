@@ -31,6 +31,15 @@ macro_rules! tr {
     };
 }
 
+/// A window's, header's or tab's title: its text, with its key as what Dear ImGui knows it
+/// by (`Output###tools.output`), so the widget is the same one whatever the text says.
+macro_rules! tr_id {
+    ($key:literal) => {{
+        static TEXT: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
+        *TEXT.get_or_init(|| format!("{}###{}", tr!($key), $key).leak())
+    }};
+}
+
 /// A text looked up, for the rest of the run.
 pub fn kept(text: Cow<'static, str>) -> &'static str {
     match text {
@@ -110,7 +119,8 @@ mod tests {
         let mut out = Vec::new();
         for f in files {
             let source = std::fs::read_to_string(&f).expect("a source file");
-            for (n, call) in source.split("tr!(\"").enumerate().skip(1) {
+            // (`tr_id!` is a `tr!` with no values.)
+            for (n, call) in source.replace("tr_id!(\"", "tr!(\"").split("tr!(\"").enumerate().skip(1) {
                 let (key, after) = call.split_once('"').expect("a key's closing quote");
                 // Its values, `name = value`, up to the call's closing bracket.
                 let mut depth = 1;
