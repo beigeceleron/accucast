@@ -208,27 +208,27 @@ mod window {
             let _ = match r {
                 Ok(mut paths) if !paths.is_empty() => tx.send(Ok((target, paths.remove(0)))),
                 Ok(_) | Err(DialogError::Canceled) => Ok(()),
-                Err(e) => tx.send(Err(format!("no file dialog ({e}): type the path into the field"))),
+                Err(e) => tx.send(Err(tr!("dialog.none_type", error = e))),
             };
         });
         // Start where the field points, if that is somewhere.
         let at = std::path::Path::new(current.trim());
         let at = if at.is_dir() { Some(at.to_path_buf()) } else { at.parent().filter(|p| p.is_dir()).map(|p| p.to_path_buf()) };
-        let filters: &[DialogFileFilter] = match target {
-            Target::Disc => &[DialogFileFilter { name: "Disc images (.gdi, .cdi)", pattern: "gdi;cdi" }, DialogFileFilter { name: "All files", pattern: "*" }],
-            Target::Bios | Target::Flash | Target::Vmu(_) | Target::VmuSave(_) | Target::VmuLoad(_) => &[DialogFileFilter { name: "Images (.bin)", pattern: "bin" }, DialogFileFilter { name: "All files", pattern: "*" }],
-            Target::Video => &[DialogFileFilter { name: "Videos (.mp4, .mkv)", pattern: "mp4;mkv;mov" }],
-            Target::SaveState | Target::LoadState => &[DialogFileFilter { name: "Save states (.state)", pattern: "state" }, DialogFileFilter { name: "All files", pattern: "*" }],
-            Target::InputRecord | Target::InputRecordRestart | Target::InputPlay => &[DialogFileFilter { name: "Input scripts (.input)", pattern: "input" }, DialogFileFilter { name: "All files", pattern: "*" }],
-            Target::DiscFolder => &[],
+        let filters: Vec<DialogFileFilter> = match target {
+            Target::Disc => vec![DialogFileFilter { name: tr!("dialog.discs"), pattern: "gdi;cdi" }, DialogFileFilter { name: tr!("dialog.all"), pattern: "*" }],
+            Target::Bios | Target::Flash | Target::Vmu(_) | Target::VmuSave(_) | Target::VmuLoad(_) => vec![DialogFileFilter { name: tr!("dialog.images"), pattern: "bin" }, DialogFileFilter { name: tr!("dialog.all"), pattern: "*" }],
+            Target::Video => vec![DialogFileFilter { name: tr!("dialog.videos"), pattern: "mp4;mkv;mov" }],
+            Target::SaveState | Target::LoadState => vec![DialogFileFilter { name: tr!("dialog.states"), pattern: "state" }, DialogFileFilter { name: tr!("dialog.all"), pattern: "*" }],
+            Target::InputRecord | Target::InputRecordRestart | Target::InputPlay => vec![DialogFileFilter { name: tr!("dialog.inputs"), pattern: "input" }, DialogFileFilter { name: tr!("dialog.all"), pattern: "*" }],
+            Target::DiscFolder => vec![],
         };
         let r = match target {
             Target::DiscFolder => Ok(show_open_folder_dialog(at, false, window, answer)),
-            Target::Video | Target::SaveState | Target::VmuSave(_) | Target::InputRecord | Target::InputRecordRestart => show_save_file_dialog(filters, at, window, answer),
-            _ => show_open_file_dialog(filters, at, false, window, answer),
+            Target::Video | Target::SaveState | Target::VmuSave(_) | Target::InputRecord | Target::InputRecordRestart => show_save_file_dialog(&filters, at, window, answer),
+            _ => show_open_file_dialog(&filters, at, false, window, answer),
         };
         if let Err(e) = r {
-            let _ = answers.send(Err(format!("no file dialog ({e})")));
+            let _ = answers.send(Err(tr!("dialog.none", error = e)));
         }
     }
 
@@ -247,8 +247,8 @@ mod window {
         session.with(move |m| {
             let r = path.parent().filter(|d| !d.as_os_str().is_empty()).map_or(Ok(()), std::fs::create_dir_all).map_err(anyhow::Error::from).and_then(|()| crate::console::write_state(m, &path));
             let _ = tx.send(match r {
-                Ok(()) => format!("saved the state to {}", path.display()),
-                Err(e) => format!("saving the state failed: {e:#}"),
+                Ok(()) => tr!("note.state_saved", path = path.display()),
+                Err(e) => tr!("note.state_save_failed", error = format_args!("{e:#}")),
             });
         });
     }
@@ -264,13 +264,13 @@ mod window {
             let now = m.mem().dc.maple.record.is_some();
             recording.store(now, Ordering::Relaxed);
             let _ = tx.send(match r {
-                Ok(()) if was && now => format!("loaded the state from {}: the input recording goes on from there", path.display()),
-                Ok(()) if was => format!("loaded the state from {}: not one saved during the input recording, which has ended", path.display()),
-                Ok(()) => format!("loaded the state from {}", path.display()),
+                Ok(()) if was && now => tr!("note.state_loaded_recording", path = path.display()),
+                Ok(()) if was => tr!("note.state_loaded_recording_ended", path = path.display()),
+                Ok(()) => tr!("note.state_loaded", path = path.display()),
                 // A state that does not fit the run is found before anything changes; one
                 // whose data is bad can fail after the console's parts were moved.
-                Err(e) if m.mem().dc.rom.is_empty() => format!("loading the state failed: {e:#}; the console is broken now: restart it"),
-                Err(e) => format!("loading the state failed (the console runs on as it was): {e:#}"),
+                Err(e) if m.mem().dc.rom.is_empty() => tr!("note.state_load_broke", error = format_args!("{e:#}")),
+                Err(e) => tr!("note.state_load_failed", error = format_args!("{e:#}")),
             });
         });
     }
@@ -283,7 +283,7 @@ mod window {
         session.with(move |m| {
             let r = crate::recording::record_input_to(m, &path, &o);
             recording.store(m.mem().dc.maple.record.is_some(), Ordering::Relaxed);
-            let _ = tx.send(r.unwrap_or_else(|e| format!("recording input failed: {e:#}")));
+            let _ = tx.send(r.unwrap_or_else(|e| tr!("note.record_failed", error = format_args!("{e:#}"))));
         });
     }
 
@@ -301,7 +301,7 @@ mod window {
         session.with(move |m| {
             let note = crate::recording::stop_input(m);
             recording.store(false, Ordering::Relaxed);
-            let _ = tx.send(note.unwrap_or_else(|| "no input was being recorded".into()));
+            let _ = tx.send(note.unwrap_or_else(|| tr!("note.not_recording").into()));
         });
     }
 
@@ -335,8 +335,8 @@ mod window {
                 Some(c) => std::fs::write(&path, &c.flash).map_err(anyhow::Error::from),
             };
             let _ = tx.send(match r {
-                Ok(()) => format!("saved the VMU card in {at}1 to {}", path.display()),
-                Err(e) => format!("saving the VMU card in {at}1 failed: {e:#}"),
+                Ok(()) => tr!("note.vmu_saved", port = at, path = path.display()),
+                Err(e) => tr!("note.vmu_save_failed", port = at, error = format_args!("{e:#}")),
             });
         });
     }
@@ -353,8 +353,8 @@ mod window {
                 swap_card(m.mem().dc.maple.slots[port][0].as_deref_mut().ok_or_else(|| anyhow!("no VMU in {at}1"))?, image)
             })();
             let _ = tx.send(match r {
-                Ok(()) => format!("loaded the VMU card in {at}1 from {}", path.display()),
-                Err(e) => format!("loading the VMU card in {at}1 failed: {e:#}"),
+                Ok(()) => tr!("note.vmu_loaded", port = at, path = path.display()),
+                Err(e) => tr!("note.vmu_load_failed", port = at, error = format_args!("{e:#}")),
             });
         });
     }
@@ -372,7 +372,7 @@ mod window {
         } else if p.exists() {
             load_state(session, p, notes, recording);
         } else {
-            let _ = notes.send(format!("no quick save yet ({})", p.display()));
+            let _ = notes.send(tr!("note.no_quick_save", path = p.display()));
         }
     }
 
@@ -549,7 +549,7 @@ mod window {
                                 menu.capture = None;
                                 None
                             } else if menu.map_source.is_none() && menu::route(key, false) != Key::Pad {
-                                menu.map_note = Some(format!("{} is one of the window's own keys.", super::keys::name(key)));
+                                menu.map_note = Some(tr!("mapping.own_key", key = super::keys::name(key)));
                                 None
                             } else {
                                 Some(bind::Seen::Key(key))
@@ -570,7 +570,7 @@ mod window {
                         if let Event::GamepadAxisMotion { which, axis, .. } = &e {
                             axis_held = Some((*which, *axis as i32 as u8));
                         }
-                        menu.map_note = from.map(|f| format!("That was {}'s: {} has no input now.", f.label(), f.label()));
+                        menu.map_note = from.map(|f| tr!("mapping.taken", control = f.label()));
                         menu.capture = cap.after();
                         keep(&inputs, &maps);
                         input(&keys, &pads, inputs.keyboard, &maps);
@@ -698,7 +698,7 @@ mod window {
                                 from_cli = false;
                                 menu.message = None;
                                 menu.settings = false;
-                                let _ = notes_tx.send(format!("playing the input recorded in {}", path.display()));
+                                let _ = notes_tx.send(tr!("note.playing", path = path.display()));
                             }
                             Err(e) => menu.message = Some(format!("{e:#}")),
                         }
@@ -724,7 +724,7 @@ mod window {
                 if let Err(e) = &r {
                     say!("window: the console stopped: {e:#}");
                 }
-                menu.ended(r.err().map(|e| format!("the console stopped: {e:#}")));
+                menu.ended(r.err().map(|e| tr!("note.stopped", error = format_args!("{e:#}"))));
                 touched = true;
             }
             if presenter.is_finished() {
@@ -746,12 +746,12 @@ mod window {
             }
             if titled.elapsed() >= Duration::from_millis(500) {
                 titled = Instant::now();
-                let hint = if menu.shown { "" } else { " (Esc: menu)" };
+                let hint = if menu.shown { "" } else { tr!("title.hint") };
                 let t = match &state {
-                    State::Idle => "accucast".to_string(),
-                    State::Ended | State::Failed(_) => "accucast (ended)".to_string(),
-                    State::Running { paused: true, .. } => format!("accucast (paused){hint}"),
-                    State::Running { host, .. } => format!("accucast {:.0}%{hint}", host * 100.0),
+                    State::Idle => tr!("title.idle").to_string(),
+                    State::Ended | State::Failed(_) => tr!("title.ended").to_string(),
+                    State::Running { paused: true, .. } => format!("{}{hint}", tr!("title.paused")),
+                    State::Running { host, .. } => format!("{}{hint}", tr!("title.running", host = format_args!("{:.0}", host * 100.0))),
                 };
                 if t != title {
                     let _ = window.set_title(&t);

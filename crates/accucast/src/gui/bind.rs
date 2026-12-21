@@ -64,26 +64,26 @@ impl Control {
     ];
 
     /// What the window calls it, and what the settings file does.
-    const NAMES: [(&'static str, &'static str); CONTROLS] = [
-        ("A", "a"),
-        ("B", "b"),
-        ("X", "x"),
-        ("Y", "y"),
-        ("Start", "start"),
-        ("D-pad up", "dpad_up"),
-        ("D-pad down", "dpad_down"),
-        ("D-pad left", "dpad_left"),
-        ("D-pad right", "dpad_right"),
-        ("Analog stick up", "stick_up"),
-        ("Analog stick down", "stick_down"),
-        ("Analog stick left", "stick_left"),
-        ("Analog stick right", "stick_right"),
-        ("Left trigger", "left_trigger"),
-        ("Right trigger", "right_trigger"),
+    const NAMES: [(fn() -> &'static str, &'static str); CONTROLS] = [
+        (|| tr!("controls.a"), "a"),
+        (|| tr!("controls.b"), "b"),
+        (|| tr!("controls.x"), "x"),
+        (|| tr!("controls.y"), "y"),
+        (|| tr!("controls.start"), "start"),
+        (|| tr!("controls.dpad_up"), "dpad_up"),
+        (|| tr!("controls.dpad_down"), "dpad_down"),
+        (|| tr!("controls.dpad_left"), "dpad_left"),
+        (|| tr!("controls.dpad_right"), "dpad_right"),
+        (|| tr!("controls.stick_up"), "stick_up"),
+        (|| tr!("controls.stick_down"), "stick_down"),
+        (|| tr!("controls.stick_left"), "stick_left"),
+        (|| tr!("controls.stick_right"), "stick_right"),
+        (|| tr!("controls.left_trigger"), "left_trigger"),
+        (|| tr!("controls.right_trigger"), "right_trigger"),
     ];
 
     pub fn label(self) -> &'static str {
-        Self::NAMES[self as usize].0
+        (Self::NAMES[self as usize].0)()
     }
 
     /// Its name in the settings file.
@@ -99,44 +99,44 @@ impl Control {
 
 /// SDL's gamepad buttons, by its numbers for them: the settings file's name and the
 /// window's (with the Xbox pad's label where it has another).
-pub const BUTTONS: [(&str, &str); 26] = [
-    ("south", "South button (Xbox A)"),
-    ("east", "East button (Xbox B)"),
-    ("west", "West button (Xbox X)"),
-    ("north", "North button (Xbox Y)"),
-    ("back", "Back (Xbox View)"),
-    ("guide", "Guide"),
-    ("start", "Start (Xbox Menu)"),
-    ("left_stick", "Left stick click"),
-    ("right_stick", "Right stick click"),
-    ("left_shoulder", "Left shoulder"),
-    ("right_shoulder", "Right shoulder"),
-    ("dpad_up", "D-pad up"),
-    ("dpad_down", "D-pad down"),
-    ("dpad_left", "D-pad left"),
-    ("dpad_right", "D-pad right"),
-    ("misc1", "Misc 1 (Share)"),
-    ("right_paddle1", "Right paddle 1"),
-    ("left_paddle1", "Left paddle 1"),
-    ("right_paddle2", "Right paddle 2"),
-    ("left_paddle2", "Left paddle 2"),
-    ("touchpad", "Touchpad click"),
-    ("misc2", "Misc 2"),
-    ("misc3", "Misc 3"),
-    ("misc4", "Misc 4"),
-    ("misc5", "Misc 5"),
-    ("misc6", "Misc 6"),
+pub const BUTTONS: [(&str, fn() -> &'static str); 26] = [
+    ("south", || tr!("buttons.south")),
+    ("east", || tr!("buttons.east")),
+    ("west", || tr!("buttons.west")),
+    ("north", || tr!("buttons.north")),
+    ("back", || tr!("buttons.back")),
+    ("guide", || tr!("buttons.guide")),
+    ("start", || tr!("buttons.start")),
+    ("left_stick", || tr!("buttons.left_stick")),
+    ("right_stick", || tr!("buttons.right_stick")),
+    ("left_shoulder", || tr!("buttons.left_shoulder")),
+    ("right_shoulder", || tr!("buttons.right_shoulder")),
+    ("dpad_up", || tr!("buttons.dpad_up")),
+    ("dpad_down", || tr!("buttons.dpad_down")),
+    ("dpad_left", || tr!("buttons.dpad_left")),
+    ("dpad_right", || tr!("buttons.dpad_right")),
+    ("misc1", || tr!("buttons.misc1")),
+    ("right_paddle1", || tr!("buttons.right_paddle1")),
+    ("left_paddle1", || tr!("buttons.left_paddle1")),
+    ("right_paddle2", || tr!("buttons.right_paddle2")),
+    ("left_paddle2", || tr!("buttons.left_paddle2")),
+    ("touchpad", || tr!("buttons.touchpad")),
+    ("misc2", || tr!("buttons.misc2")),
+    ("misc3", || tr!("buttons.misc3")),
+    ("misc4", || tr!("buttons.misc4")),
+    ("misc5", || tr!("buttons.misc5")),
+    ("misc6", || tr!("buttons.misc6")),
 ];
 
 /// SDL's gamepad axes, by its numbers: the settings file's name, and the window's for the
 /// negative way and the positive (a trigger has only the positive).
-pub const AXES: [(&str, &str, &str); 6] = [
-    ("left_x", "Left stick left", "Left stick right"),
-    ("left_y", "Left stick up", "Left stick down"),
-    ("right_x", "Right stick left", "Right stick right"),
-    ("right_y", "Right stick up", "Right stick down"),
-    ("left_trigger", "Left trigger", "Left trigger"),
-    ("right_trigger", "Right trigger", "Right trigger"),
+pub const AXES: [(&str, fn() -> &'static str, fn() -> &'static str); 6] = [
+    ("left_x", || tr!("axes.left_x_minus"), || tr!("axes.left_x_plus")),
+    ("left_y", || tr!("axes.left_y_minus"), || tr!("axes.left_y_plus")),
+    ("right_x", || tr!("axes.right_x_minus"), || tr!("axes.right_x_plus")),
+    ("right_y", || tr!("axes.right_y_minus"), || tr!("axes.right_y_plus")),
+    ("left_trigger", || tr!("axes.left_trigger_minus"), || tr!("axes.left_trigger_plus")),
+    ("right_trigger", || tr!("axes.right_trigger_minus"), || tr!("axes.right_trigger_plus")),
 ];
 
 /// SDL's numbers used by name here.
@@ -185,8 +185,8 @@ impl PadInput {
     /// What the window calls it.
     pub fn label(self) -> &'static str {
         match self {
-            PadInput::Button(b) => BUTTONS.get(b as usize).map_or("?", |n| n.1),
-            PadInput::Axis(a, positive) => AXES.get(a as usize).map_or("?", |n| if positive { n.2 } else { n.1 }),
+            PadInput::Button(b) => BUTTONS.get(b as usize).map_or("?", |n| (n.1)()),
+            PadInput::Axis(a, positive) => AXES.get(a as usize).map_or("?", |n| if positive { (n.2)() } else { (n.1)() }),
         }
     }
 }
