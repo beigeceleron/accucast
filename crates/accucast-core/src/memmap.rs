@@ -608,7 +608,8 @@ impl Dreamcast {
         self.reschedule();
     }
 
-    /// The end of a G2 DMA: the data moves (AICA RAM is the only G2 memory modelled), the
+    /// The end of a G2 DMA: the data moves (the G2 memory modelled is AICA RAM and the
+    /// Broadband Adapter's packet buffer, whose pace is not measured: the AICA's), the
     /// status clears, the enable too if the length's bit 31 asked, and the channel's end
     /// interrupt is raised (all as measured).
     fn g2_finish(&mut self, ch: u32) {
@@ -617,8 +618,26 @@ impl Dreamcast {
         let (g2a, sys) = (self.g2_reg(ch, g2::STAG) & 0x1FFF_FFE0, self.g2_reg(ch, g2::STAR) & 0x1FFF_FFE0);
         let to_g2 = self.g2_reg(ch, g2::DIR) & 1 == 0;
         let n = len & 0x7FFF_FFE0;
-        // Only sound RAM is modelled on the G2 side; the bytes outside it, or with no
-        // system RAM behind them, are skipped.
+        // KOS sends and receives long frames so.
+        if self.bba.is_some() && crate::bba::BUFFER.contains(&g2a) {
+            for i in (0..n).step_by(4) {
+                let a = g2a.wrapping_add(i);
+                let Loc::Ram(r) = self.locate(sys.wrapping_add(i)) else { continue };
+                if !crate::bba::BUFFER.contains(&a) {
+                    break;
+                }
+                if to_g2 {
+                    let v = u32::from_le_bytes(self.ram[r..r + 4].try_into().unwrap());
+                    self.bba_write(a - crate::bba::BASE, 4, v);
+                } else {
+                    let v = self.bba_read(a - crate::bba::BASE, 4);
+                    self.ram[r..r + 4].copy_from_slice(&v.to_le_bytes());
+                }
+            }
+            return self.g2_done(ch, len);
+        }
+        // Of the rest only sound RAM is modelled on the G2 side; the bytes outside it, or
+        // with no system RAM behind them, are skipped.
         let in_aica = |i: u32| (0x0080_0000..0x0100_0000).contains(&g2a.wrapping_add(i));
         let aica_off = |i: u32| ((g2a.wrapping_add(i) - 0x0080_0000) as usize & (AICA_RAM_SIZE - 1)) as u32;
         if to_g2 {
@@ -651,6 +670,11 @@ impl Dreamcast {
                 }
             }
         }
+        self.g2_done(ch, len);
+    }
+
+    /// The registers and the interrupt at the end of a G2 DMA of `len` (the register).
+    fn g2_done(&mut self, ch: u32, len: u32) {
         let base = SB_G2_BASE + ch * 0x20;
         self.set_holly32(base + g2::ST, 0);
         if len & 0x8000_0000 != 0 {
@@ -1661,4 +1685,29 @@ mod tests {
         assert_eq!(d.pd.copy.unwrap().ends(), end + slow::VRAM_READ[1].copy + slow::VRAM_WRITE[1].copy + slow::PVR_REG_READ[1].copy);
     }
 
+    /// G2 DMA reaches the Broadband Adapter's packet buffer both ways, as KOS sends and
+    /// receives long frames.
+    #[test]
+    fn g2_dma_to_and_from_the_broadband_adapter() {
+        let mut d = Dreamcast::new();
+        d.bba = Some(crate::bba::Bba::new([2, 0, 0, 0, 0, 1], None));
+        let dma = |d: &mut Dreamcast, sys: u32, dir: u32| {
+            let base = SB_G2_BASE + 0x20;
+            for (o, v) in [(g2::STAG, 0x0184_6000), (g2::STAR, sys), (g2::LEN, 0x8000_0040), (g2::DIR, dir), (g2::TSEL, 0), (g2::EN, 1), (g2::ST, 1)] {
+                d.write32(base + o, v);
+            }
+            d.advance(d.now + 100_000);
+            assert_eq!(d.read32(base + g2::ST), 0);
+        };
+        for i in 0..16 {
+            d.write32(0x0C01_0000 + 4 * i, 0x1111_1111 * i);
+        }
+        dma(&mut d, 0x0C01_0000, 0);
+        assert_eq!(d.read32(0x0184_6004), 0x1111_1111);
+        assert_eq!(d.bba.as_ref().unwrap().sram()[0x6000 + 60..][..4], 0xFFFF_FFFFu32.to_le_bytes());
+        dma(&mut d, 0x0C02_0000, 1);
+        for i in 0..16 {
+            assert_eq!(d.read32(0x0C02_0000 + 4 * i), 0x1111_1111 * i);
+        }
+    }
 }

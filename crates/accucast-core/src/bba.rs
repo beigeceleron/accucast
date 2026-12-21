@@ -33,6 +33,8 @@
 
 /// The first and last physical address the adapter answers (G2's expansion area).
 pub const BASE: u32 = 0x0100_0000;
+/// Its packet buffer, straight and through the window, on the G2 bus.
+pub const BUFFER: std::ops::Range<u32> = BASE + 0x84_0000..BASE + 0x85_0000;
 pub const END: u32 = 0x01FF_FFFF;
 
 /// The other end of the Ethernet cable.
