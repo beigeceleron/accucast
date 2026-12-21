@@ -73,6 +73,7 @@ The program is `target/release/accucast`.
 ```sh
 target/release/accucast                                   # opens the window and its menu
 target/release/accucast boot --disc game.gdi              # boot a disc in the window
+target/release/accucast boot --elf program.elf            # run a KallistiOS program
 target/release/accucast boot --disc game.gdi --cli --seconds 60 --video out.mp4
 target/release/accucast play run.input                    # play input recorded from the window's Console menu
 ```
@@ -113,6 +114,27 @@ turns that off); the keyboard does while any of accucast's windows has it.
 The window keeps what its menu last booted (disc, boot ROM, flash, core, controllers, VMU,
 network) in `~/.config/accucast/settings.toml` and starts from it next time. `--settings PATH`
 uses another file; `--no-settings` uses none. A run without the window reads only its flags.
+
+### Running programs (.elf)
+
+`accucast boot --elf program.elf` runs the boot ROM up to where it looks for a disc, then
+starts the program as dcload would. Its output goes to the terminal. In a KallistiOS
+project:
+
+```sh
+export DC_BIOS_DIR=~/dreamcast/bios
+export KOS_LOADER="accucast boot --elf"      # add --cli for no window
+make run
+```
+
+- `/pc` is the folder the ELF is in. `-m DIR` (or `--pc-root DIR`, or `-c DIR`) names
+  another; a program that opens whole host paths needs `-m /`.
+- The drive is empty unless `--disc` is given.
+- With `--cli`, accucast ends when the program does, with the program's exit code (KOS
+  programs built before KOS passed one on give an arbitrary number).
+- `-n` starts it as `dc-tool -n` does: output goes down the serial port and there is no
+  `/pc`.
+- `--gdb PORT` waits for GDB at the program's entry.
 
 ### Loading programs with dcload-ip
 

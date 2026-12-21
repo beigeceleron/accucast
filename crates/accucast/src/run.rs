@@ -15,7 +15,7 @@ use crate::console::{self, drive, drive_profile, new_machine, play_input, plug_m
 const ROM_STEPS: u64 = 200_000_000;
 
 /// `pc`, with the ELF's symbol it falls in and how far into it.
-fn name(elf: &Elf, pc: u32) -> String {
+pub(crate) fn name(elf: &Elf, pc: u32) -> String {
     match elf.symbolize(pc) {
         Some((s, off)) => format!("{pc:08x} {}+{off:#x}", s.name),
         None => format!("{pc:08x}"),
@@ -48,7 +48,7 @@ pub(crate) fn run(core: &str, a: RunArgs) -> Result<()> {
     m.dcload.root = pc_root;
     m.dcload.echo = true;
     if rom_boot {
-        m.mem().dc.gdrom = drive(&disc, profile)?;
+        m.mem().dc.gdrom = drive(&disc.unwrap_or_else(crate::options::default_disc), profile)?;
         m.mem().dc.load_flash(&read_flash(flash)?);
         // The boot ROM runs from reset until it looks for a disc; then the program starts
         // as dcload-ip would start it, with the ROM's own syscalls in RAM.

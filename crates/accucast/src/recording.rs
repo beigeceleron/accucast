@@ -150,6 +150,15 @@ pub(crate) fn record_input_to(m: &mut Machine<System>, path: &std::path::Path, o
     if let Some(d) = &o.disc {
         flags += &format!(" --disc {}", abs(d));
     }
+    if let Some(p) = &o.program {
+        flags += &format!(" --elf {}", abs(&p.elf));
+        if let Some(d) = &p.pc_root {
+            flags += &format!(" --pc-root {}", abs(d));
+        }
+        if !p.dcload {
+            flags += " --no-dcload";
+        }
+    }
     flags += &format!(" --drive {} {}", o.drive, pads_flag(o));
     if o.net.is_none() {
         flags += " --no-bba";

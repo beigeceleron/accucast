@@ -1,12 +1,24 @@
 # Running programs on the emulator
 
+`accucast boot --elf prog.elf` is the way to run a program: in the window or with `--cli`,
+with everything else `boot` has (recording, save states, scripted input, `--gdb`). The boot
+ROM runs from reset to its first GD-ROM call (0.48 s of console time), then
+`Machine::start_dcload` enters the program with the ROM's own syscalls in RAM and dcload's
+calls served in Rust. The program finds dcload-serial there, not dcload-ip
+(`dcload::Kind`): under dcload-ip KOS moves its console to the network once a program turns
+it on, and here no dc-tool would be at the other end. Its `/pc` is the ELF's folder or
+`--pc-root`. The ELF is read again at every boot. A save state from before the program was
+started says so (`Machine::stop_at_gdrom`), and the program is started after the load; one
+from later holds the program. What follows is `run`, the harness the tests and hardware
+comparisons use.
+
 `accucast run <elf>` (`cargo run --release -p accucast -- run <elf>`) starts a
 KOS program the way `dc-tool -x` does on the console. It needs the boot ROM
 image (`--bios`, by default `dc_boot.bin` in `bios/` in the current directory, then in
 `$DC_BIOS_DIR`; never committed) and stops without it. The ROM is mapped at `0x0000_0000`, but its
 code does not run here unless `--rom-boot` is given: then it runs from reset until
 its first GD-ROM call, and the program starts from there with the ROM's own
-syscalls (KOS then waits on the GD-ROM drive, which is not modelled yet).
+syscalls and the disc in the drive.
 `accucast boot` runs the ROM from reset on its own. Without `--rom-boot`:
 
 - `accucast_core::elf` loads the `PT_LOAD` segments at `vaddr & 0x1FFF_FFFF`.
@@ -15,7 +27,7 @@ syscalls (KOS then waits on the GD-ROM drive, which is not modelled yet).
   stdout. `/pc` files go under `--pc-root DIR` and fail without it; dc-tool
   maps `/pc` to `/`, and the HIL programs write to absolute `HIL_OUT_DIR`
   paths. The CPU starts in the state dcload-ip's `go` leaves (`go.s`), with
-  `CCR = 0x0909`.
+  `CCR = 0x0808` (caches off).
 - `accucast_core::bios` stands in for the boot ROM's six syscall vectors (the ROM
   itself puts its own there during boot)
   (`0x8C00_00B0`-`0x8C00_00E0`): system info, font, flash, GD-ROM (no disc),

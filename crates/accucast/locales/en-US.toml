@@ -141,6 +141,7 @@ revert = "Revert to the console's"
 # also start a complaint about the form ("boot ROM: no file given").
 [changes]
 disc = "disc"
+program = "program"
 bios = "boot ROM"
 flash = "flash"
 drive = "drive"

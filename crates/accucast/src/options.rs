@@ -146,6 +146,28 @@ pub struct Direct {
 /// The modes `--video-mode` takes.
 pub const VIDEO_MODES: [&str; 3] = ["standard", "lossless", "direct"];
 
+/// A program (a KOS ELF) started in place of what the disc holds: the boot ROM runs until it
+/// first looks for a disc, then the program is entered as dcload would (`--elf`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Program {
+    /// Read again at every boot, so a restart runs what was built last.
+    pub elf: PathBuf,
+    /// The host folder that is the program's `/pc` (`--pc-root`); `None`, the ELF's own.
+    pub pc_root: Option<PathBuf>,
+    /// Serve dcload's console and `/pc` (not `--no-dcload`).
+    pub dcload: bool,
+}
+
+impl Program {
+    /// The folder that is `/pc`.
+    pub fn pc_root(&self) -> PathBuf {
+        self.pc_root.clone().unwrap_or_else(|| {
+            let elf = std::path::absolute(&self.elf).unwrap_or_else(|_| self.elf.clone());
+            elf.parent().map(Into::into).unwrap_or_default()
+        })
+    }
+}
+
 /// Everything a boot is made of.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Options {
@@ -156,6 +178,8 @@ pub struct Options {
     /// The disc in the drive: a `.gdi`, a `.cdi`, or a directory with `disc.txt`; `None`,
     /// no disc (the boot ROM shows its own menu).
     pub disc: Option<PathBuf>,
+    /// The program started in place of the disc's; `None`, the console boots its disc.
+    pub program: Option<Program>,
     /// One of [`DRIVES`].
     pub drive: String,
     /// One of [`CORES`].
@@ -195,6 +219,7 @@ impl Options {
             bios: default_bios(),
             flash: default_flash(),
             disc: None,
+            program: None,
             drive: DRIVES[0].into(),
             core: core.into(),
             clock: None,
@@ -220,6 +245,7 @@ impl Options {
             }
         };
         differ(self.disc != other.disc, tr!("changes.disc"));
+        differ(self.program != other.program, tr!("changes.program"));
         differ(self.bios != other.bios, tr!("changes.bios"));
         differ(self.flash != other.flash, tr!("changes.flash"));
         differ(self.drive != other.drive, tr!("changes.drive"));
@@ -287,6 +313,15 @@ mod tests {
         assert_eq!(Vmu::from_flags(None, true), Vmu::Blank);
         assert_eq!(Vmu::from_flags(Some("a.bin".into()), false), Vmu::Card("a.bin".into()));
         assert_eq!(Vmu::from_flags(Some("a.bin".into()), true), Vmu::Card("a.bin".into()));
+    }
+
+    /// `/pc` is the ELF's own folder, however the ELF is named, unless another is given.
+    #[test]
+    fn a_programs_pc() {
+        let p = |elf: &str, root: Option<&str>| Program { elf: elf.into(), pc_root: root.map(Into::into), dcload: true }.pc_root();
+        assert_eq!(p("test.elf", None), std::env::current_dir().unwrap());
+        assert_eq!(p("build/test.elf", None), std::env::current_dir().unwrap().join("build"));
+        assert_eq!(p("test.elf", Some("assets")), PathBuf::from("assets"));
     }
 
     #[test]

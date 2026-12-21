@@ -104,9 +104,10 @@ pub(crate) struct ConsoleArgs {
     pub bios: PathBuf,
     /// The disc in the drive: a `.gdi` file (a GD-ROM), a DiscJuggler `.cdi` image (a CD-R,
     /// presented as a CD; `accucast_core::gdrom::cdi`), or a directory with `disc.txt` and
-    /// its tracks (`accucast_core::gdrom::Disc`).
-    #[arg(long, default_value_os_t = default_disc())]
-    pub disc: PathBuf,
+    /// its tracks (`accucast_core::gdrom::Disc`). The default is the dcload-ip disc,
+    /// `dcload-ip-cd` beside the boot ROM; with `boot --elf`, no disc.
+    #[arg(long)]
+    pub disc: Option<PathBuf>,
     /// Whose timing the GD-ROM drive has (`accucast_core::gdrom::Profile`): `gdemu`, the
     /// GDemu on the HIL console, as measured; `katana`, Sega's GD-M "Real Katana Speed"
     /// model, from its firmware (CAV speed by LBA, readahead), not measured on our
@@ -188,7 +189,9 @@ pub(crate) struct GdbArgs {
     /// run under the debugger has no window, as with `--cli`.
     #[arg(long)]
     pub gdb: Option<u16>,
-    /// With `--gdb`: run this many steps at full speed first, then wait for GDB.
+    /// With `--gdb`: run this many steps at full speed first, then wait for GDB. With
+    /// `boot --elf` they count from the program's entry, where GDB is waited for without
+    /// this.
     #[arg(long, default_value_t = 0)]
     pub gdb_from: u64,
 }
@@ -259,9 +262,41 @@ pub(crate) struct RunArgs {
 /// `boot`'s default `--trace`, which the window's boots run with too ([`Dev::window`]).
 const BOOT_TRACE: usize = 64;
 
+/// The program `boot` starts. `-m`, `-c` and `-n` are dc-tool's own letters, so that a
+/// Makefile written for it runs with `KOS_LOADER="accucast boot --elf"`.
+#[derive(Args)]
+pub(crate) struct ProgramArgs {
+    /// Start this program (a KOS ELF): the boot ROM runs until it first looks for a disc,
+    /// then the program is started as dc-tool would start it, its console output going to
+    /// the terminal and its `/pc` being a folder here. The drive is empty unless `--disc` is given.
+    /// With `--cli`, accucast's exit code is the program's.
+    #[arg(long, value_name = "FILE")]
+    elf: Option<PathBuf>,
+    /// The host folder that is the program's `/pc`. The default is the folder the ELF is
+    /// in; `/`, for a program that gives whole host paths (as dc-tool has it by default).
+    #[arg(short = 'm', short_alias = 'c', long, value_name = "DIR", requires = "elf")]
+    pc_root: Option<PathBuf>,
+    /// Start the program as `dc-tool -n` does: it finds no dcload, so its output goes down
+    /// the serial port and it has no `/pc`.
+    #[arg(short = 'n', long, requires = "elf", conflicts_with = "pc_root")]
+    no_dcload: bool,
+}
+
+impl ProgramArgs {
+    fn program(self) -> Result<Option<options::Program>> {
+        let ProgramArgs { elf, pc_root, no_dcload } = self;
+        if let Some(d) = &pc_root {
+            anyhow::ensure!(d.is_dir(), "--pc-root {}: no such folder", d.display());
+        }
+        Ok(elf.map(|elf| options::Program { elf, pc_root, dcload: !no_dcload }))
+    }
+}
+
 /// `boot`'s flags.
 #[derive(Args)]
 pub(crate) struct BootArgs {
+    #[command(flatten)]
+    pub program: ProgramArgs,
     #[command(flatten)]
     pub console: ConsoleArgs,
     /// For testing: stop after this many steps (a run to `--seconds`, or in real time, does
@@ -467,10 +502,12 @@ fn parse_hex(s: &str) -> Result<u32, std::num::ParseIntError> {
 
 /// `boot`'s flags as what to boot and how to run it, and whether `--realtime` is among them.
 pub(crate) fn boot_flags(a: BootArgs, core: String) -> Result<(Options, Dev, bool)> {
-    let BootArgs { console, max_steps, seconds, trace, dump_ram, audio, input, record_input, load_state, save_state, gdb, stop_at_exception, net, no_bba, clock, refresh_phase, aica_phase, save_flash, video, realtime } = a;
+    let BootArgs { program, console, max_steps, seconds, trace, dump_ram, audio, input, record_input, load_state, save_state, gdb, stop_at_exception, net, no_bba, clock, refresh_phase, aica_phase, save_flash, video, realtime } = a;
     let ports = console.ports()?;
     let ConsoleArgs { bios, disc, drive, flash, .. } = console;
-    let o = Options { bios, flash, disc: Some(disc), drive, core, clock, save_flash, ports, net: (!no_bba).then_some(net), video: video.video()?, replay: None };
+    let program = program.program()?;
+    let disc = disc.or_else(|| program.is_none().then(default_disc));
+    let o = Options { bios, flash, disc, program, drive, core, clock, save_flash, ports, net: (!no_bba).then_some(net), video: video.video()?, replay: None };
     let dev = Dev { max_steps, seconds, trace, dump_ram, audio, gdb: gdb.port(), stop_at: stop_at_exception, input, record_input, phases: (refresh_phase, aica_phase), load_state, save_state };
     Ok((o, dev, realtime))
 }
@@ -496,10 +533,33 @@ mod tests {
         let Some(Cmd::Run(r)) = parse(&["run", "a.elf"]) else { panic!("not run") };
         let Some(Cmd::Boot(b)) = parse(&["boot"]) else { panic!("not boot") };
         for c in [&r.console, &b.console] {
-            assert_eq!((c.bios.to_str(), c.disc.to_str(), c.drive.as_str(), c.flash.to_str(), c.pads), (Some("/b/rom.bin"), Some("/d/x.gdi"), "katana", Some("/b/f.bin"), 2));
+            assert_eq!((c.bios.to_str(), c.disc.as_ref().and_then(|d| d.to_str()), c.drive.as_str(), c.flash.to_str(), c.pads), (Some("/b/rom.bin"), Some("/d/x.gdi"), "katana", Some("/b/f.bin"), 2));
             assert_eq!(c.ports().unwrap(), options::first_ports(2, Vmu::Card("/v.vmu".into())));
         }
         assert_eq!((r.gdb.port(), b.gdb.port()), (Some((1234, 9)), Some((1234, 9))));
+    }
+
+    /// `--elf` takes dc-tool's letters after it, as KOS's Makefiles give them, and leaves the
+    /// drive empty unless a disc is named.
+    #[test]
+    fn a_program_to_boot() {
+        let boot = |flags: &[&str]| {
+            let Cmd::Boot(a) = Cli::try_parse_from(["accucast", "boot"].iter().chain(flags)).map_err(|e| e.to_string())?.cmd.unwrap() else { panic!("not boot") };
+            boot_flags(a, "ref".into()).map(|b| b.0).map_err(|e| e.to_string())
+        };
+        let program = |pc_root: Option<&str>, dcload| Some(options::Program { elf: "a.elf".into(), pc_root: pc_root.map(Into::into), dcload });
+        let o = boot(&["--elf", "a.elf"]).unwrap();
+        assert_eq!((o.program, o.disc), (program(None, true), None));
+        assert_eq!(boot(&["--elf", "a.elf", "--disc", "g.gdi"]).unwrap().disc, Some("g.gdi".into()));
+        for flags in [["--elf", "a.elf", "-m", "."], ["--elf", "a.elf", "-c", "."], ["--elf", "a.elf", "--pc-root", "."]] {
+            assert_eq!(boot(&flags).unwrap().program, program(Some("."), true));
+        }
+        assert_eq!(boot(&["--elf", "a.elf", "-n"]).unwrap().program, program(None, false));
+        // Without one the disc is what it always was.
+        let o = boot(&[]).unwrap();
+        assert_eq!((o.program, o.disc), (None, Some(default_disc())));
+        assert!(boot(&["-m", "."]).is_err());
+        assert!(boot(&["--elf", "a.elf", "-m", "/no/such/folder"]).is_err());
     }
 
     fn console(flags: &[&str]) -> Result<ConsoleArgs, clap::Error> {

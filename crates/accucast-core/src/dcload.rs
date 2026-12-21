@@ -44,6 +44,8 @@ use std::path::{Component, Path, PathBuf};
 
 pub const MAGIC_ADDR: u32 = 0x8C00_4004;
 pub const MAGIC: u32 = 0xDEAD_BEEF;
+/// What dcload has there instead for a program sent with `dc-tool -n`.
+pub const NO_CONSOLE: u32 = 0xFEED_FACE;
 pub const VECTOR_ADDR: u32 = 0x8C00_4008;
 /// Where the vector points: inside dcload's own image, which a loaded program
 /// never overwrites (programs link at `0x8C01_0000`).
@@ -112,6 +114,10 @@ pub enum Kind {
     /// dcload-serial: KOS gives it 64 KB of the heap to compress in, and does not start the
     /// serial port.
     Serial,
+    /// dcload with no dc-tool listening (`dc-tool -n`): a program finds [`NO_CONSOLE`] and
+    /// leaves the syscalls alone, so KOS's output goes down the serial port and there is
+    /// no `/pc`.
+    Unattended,
 }
 
 /// How much is kept of what a program wrote ([`Dcload::console`], in bytes) and of the
@@ -234,10 +240,10 @@ impl Dcload {
         }
     }
 
-    /// Write the magic word, the vector and the `RTS; NOP` at [`ENTRY`].
-    pub fn install(mem: &mut impl PhysMem) {
+    /// Write the magic word (as `kind` has it), the vector and the `RTS; NOP` at [`ENTRY`].
+    pub fn install(kind: Kind, mem: &mut impl PhysMem) {
         let p = |a: u32| a & 0x1FFF_FFFF;
-        mem.write32(p(MAGIC_ADDR), MAGIC);
+        mem.write32(p(MAGIC_ADDR), if kind == Kind::Unattended { NO_CONSOLE } else { MAGIC });
         mem.write32(p(VECTOR_ADDR), ENTRY);
         mem.write32(p(ENTRY), 0x0009_000B);
     }
@@ -404,7 +410,7 @@ impl Dcload {
             // -1 tells KOS this is dcload-ip.
             cmd::ASSIGNWRKMEM => match self.kind {
                 Kind::Ip => FAIL,
-                Kind::Serial => 0,
+                Kind::Serial | Kind::Unattended => 0,
             },
             // (Here 0 is the failure.)
             cmd::OPENDIR => self.open_dir(&read_str(bus, a)).unwrap_or(0),

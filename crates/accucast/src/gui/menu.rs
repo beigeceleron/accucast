@@ -195,6 +195,8 @@ impl Menu {
 pub struct Form {
     /// Empty: no disc.
     pub disc: String,
+    /// The program booted in place of the disc's, as the command line gave it.
+    pub program: Option<options::Program>,
     pub bios: String,
     pub flash: String,
     /// Index into [`DRIVES`] and [`CORES`].
@@ -253,6 +255,7 @@ impl From<&Options> for Form {
         };
         Self {
             disc: o.disc.as_ref().map(text).unwrap_or_default(),
+            program: o.program.clone(),
             bios: text(&o.bios),
             flash: text(&o.flash),
             drive: DRIVES.iter().position(|&d| d == o.drive).unwrap_or(0),
@@ -343,6 +346,7 @@ impl Form {
             bios: needed(&self.bios, tr!("changes.bios"))?,
             flash: needed(&self.flash, tr!("changes.flash"))?,
             disc: (!self.disc.trim().is_empty()).then(|| path(&self.disc)),
+            program: self.program.clone(),
             drive: DRIVES[self.drive.min(DRIVES.len() - 1)].into(),
             core: CORES[self.core.min(CORES.len() - 1)].into(),
             clock,
@@ -358,7 +362,11 @@ impl Form {
     pub fn chosen(&mut self, target: Target, path: PathBuf) {
         let text = path.display().to_string();
         match target {
-            Target::Disc | Target::DiscFolder => self.disc = text,
+            // (A disc picked is to be booted, not the program.)
+            Target::Disc | Target::DiscFolder => {
+                self.disc = text;
+                self.program = None;
+            }
             Target::Bios => self.bios = text,
             Target::Flash => self.flash = text,
             Target::Vmu(port) => {
@@ -391,6 +399,7 @@ mod tests {
             bios: "/d/bios/dc_boot.bin".into(),
             flash: "/d/bios/dc_flash.bin".into(),
             disc: Some("/discs/Jet Grind Radio (USA).gdi".into()),
+            program: None,
             drive: "katana".into(),
             core: "fast".into(),
             clock: Some(1796390000),

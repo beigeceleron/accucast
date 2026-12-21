@@ -325,10 +325,14 @@ fn key() -> Result<String> {
     Ok(format!("{path} | {version} | {}", devices().join(" ")))
 }
 
-/// An ffmpeg command run with the environment a recording gives it: libva's chatter off.
+/// An ffmpeg command run with the environment a recording gives it: libva's chatter off, and
+/// out of reach of the terminal's Ctrl-C, which would end it before accucast has given it
+/// the last frames ([`crate::interrupt`]).
 pub fn ffmpeg() -> Command {
     let mut c = Command::new("ffmpeg");
     c.env("LIBVA_MESSAGING_LEVEL", "0");
+    #[cfg(unix)]
+    std::os::unix::process::CommandExt::process_group(&mut c, 0);
     c
 }
 

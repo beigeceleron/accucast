@@ -1,6 +1,7 @@
 use anyhow::{Context, Result};
 use clap::Parser;
 use std::path::PathBuf;
+use std::process::ExitCode;
 
 // (First: its `say!` is for every module after it.)
 #[macro_use]
@@ -14,6 +15,7 @@ mod console;
 mod encoders;
 mod gdb;
 mod gui;
+mod interrupt;
 mod live;
 mod net;
 mod options;
@@ -34,7 +36,7 @@ use cli::{Cli, Cmd, Dev, boot_flags};
 use options::Options;
 use recording::{recording_end, replay_of};
 
-fn main() -> Result<()> {
+fn main() -> Result<ExitCode> {
     #[cfg(target_os = "macos")]
     macos_vulkan_env();
     let mut cli = Cli::parse();
@@ -52,11 +54,13 @@ fn main() -> Result<()> {
         };
         let dev = Dev::window();
         let defaults = cli.window_defaults(settings_path.as_deref());
-        return gui::run(screen, None, defaults, keep, move |o: &Options, live| boot(o, &dev, Some(live)));
+        gui::run(screen, None, defaults, keep, move |o: &Options, live| boot(o, &dev, Some(live)).map(drop))?;
+        return Ok(ExitCode::SUCCESS);
     };
     // The console in the window, or with none (`--cli`, nowhere to open one, or under the
     // debugger, which stops and steps the run): in real time or as fast as the host goes.
-    let launch = |o: Options, dev: Dev, realtime: bool| -> Result<()> {
+    // What the process is to exit with: with the window, always success.
+    let launch = |o: Options, dev: Dev, realtime: bool| -> Result<ExitCode> {
         let screen = screen(cli.cli || dev.gdb.is_some()).map_err(|why| {
             if let Some(w) = why {
                 say!("no window ({w}): running without one, as with --cli");
@@ -64,14 +68,21 @@ fn main() -> Result<()> {
         });
         if let Ok(screen) = screen {
             let defaults = cli.window_defaults(settings_path.as_deref());
-            gui::run(screen, Some(o), defaults, keep.clone(), move |o: &Options, live| boot(o, &dev, Some(live)))
-        } else if realtime {
+            gui::run(screen, Some(o), defaults, keep.clone(), move |o: &Options, live| boot(o, &dev, Some(live)).map(drop))?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        // (A run to a number of steps, or under the debugger, is not looked in on.)
+        if dev.gdb.is_none() && (dev.max_steps.is_none() || dev.seconds.is_some() || realtime) {
+            interrupt::watch();
+        }
+        if realtime {
             let (mut live, _commands) = live::Live::new();
             live.report = true;
             boot(&o, &dev, Some(live))
         } else {
             boot(&o, &dev, None)
         }
+        .map(ExitCode::from)
     };
     match cmd {
         Cmd::VkProbe => vk_probe()?,
@@ -89,15 +100,15 @@ fn main() -> Result<()> {
         Cmd::Run(a) => run::run(&core, a)?,
         Cmd::Boot(a) => {
             let (o, dev, realtime) = boot_flags(a, core)?;
-            launch(o, dev, realtime)?
+            return launch(o, dev, realtime);
         }
         Cmd::Play { script, seconds } => {
             let o = replay_of(&script, &core)?;
             let dev = Dev { seconds: seconds.or_else(|| recording_end(&script)), ..Dev::window() };
-            launch(o, dev, false)?
+            return launch(o, dev, false);
         }
     }
-    Ok(())
+    Ok(ExitCode::SUCCESS)
 }
 
 /// The window to run in, open; or why the run is without one: asked for (`cli`: `None`), or

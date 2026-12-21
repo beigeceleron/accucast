@@ -20,7 +20,8 @@ pub const KEEP: usize = 20_000;
 pub enum Source {
     /// The emulator's own.
     Accucast,
-    /// The emulated console's, sent down its serial port.
+    /// The emulated console's, sent down its serial port, or by a program started with
+    /// `--elf` to dcload's console.
     Serial,
 }
 
@@ -43,6 +44,12 @@ pub fn say(text: std::fmt::Arguments) {
 /// to stderr as `  serial <seconds> s: <line>`, and kept as the console's.
 pub fn serial(seconds: f64, line: &str) {
     eprintln!("  serial {seconds:9.4} s: {line}");
+    keep(Source::Serial, &format!("{seconds:9.4} s: {line}"));
+}
+
+/// A line a program wrote to dcload's console, complete at `seconds`: kept as the console's.
+/// (The program's output goes to stdout itself, as it is written.)
+pub fn program(seconds: f64, line: &str) {
     keep(Source::Serial, &format!("{seconds:9.4} s: {line}"));
 }
 

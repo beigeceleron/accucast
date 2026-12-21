@@ -108,8 +108,14 @@ pub struct Machine<M: PhysMem> {
     /// has run: its own code then lives where the stand-ins hook.
     pub hle_bios: bool,
     /// Stop with [`Stop::GdromCall`] when the CPU reaches one of the ROM's GD-ROM syscalls
-    /// ([`Machine::boot_rom`]).
+    /// ([`Machine::boot_rom`]). In a save state, so one from before a program was started
+    /// still says it is to be.
     pub stop_at_gdrom: bool,
+    /// Asleep at or after this cycle, [`Machine::run`] returns ([`Stop::Limit`]) with steps
+    /// left. A step of a sleeping CPU can take as long as a device takes to wake it, so a
+    /// number of steps says little about the time they take; awake, they are not cut short.
+    #[serde(skip)]
+    pub nap_until: Option<u64>,
     /// The fast core ([`crate::sh4::fast`]), if [`Machine::run`] is to use it for the runs
     /// between interrupt checks; the interpreter otherwise.
     #[serde(skip)]
@@ -130,7 +136,7 @@ fn irl_priority(code: u32) -> u32 {
 
 impl<M: PhysMem> Machine<M> {
     pub fn new(mem: M) -> Self {
-        Self { cpu: Cpu::new(), pipe: Pipeline::new(), bus: CacheBus::new(OnChip::new(mem)), dcload: Dcload::new(), bios: Bios::new(), steps: 0, cycles: 0, slept: 0, irq_log: None, irq_since: None, hle_dcload: false, hle_bios: false, stop_at_gdrom: false, fast: None, quiet_runs: 0, single_steps: 0 }
+        Self { cpu: Cpu::new(), pipe: Pipeline::new(), bus: CacheBus::new(OnChip::new(mem)), dcload: Dcload::new(), bios: Bios::new(), steps: 0, cycles: 0, slept: 0, irq_log: None, irq_since: None, hle_dcload: false, hle_bios: false, stop_at_gdrom: false, nap_until: None, fast: None, quiet_runs: 0, single_steps: 0 }
     }
 
     /// The physical memory behind the caches and on-chip registers.
@@ -170,7 +176,7 @@ impl<M: PhysMem> Machine<M> {
         self.hle_dcload = true;
         self.dcload.exit_code = None;
         self.bus.write_back_all();
-        Dcload::install(&mut self.bus.mem);
+        Dcload::install(self.dcload.kind, &mut self.bus.mem);
         elf.load(&mut self.bus.mem);
         // The DMAC and CH2-DMA as the boot ROM and dcload-ip leave them (dma_suite).
         self.bus.mem.dmac = crate::sh4::dmac::Dmac::at_boot();
@@ -302,7 +308,7 @@ impl<M: PhysMem> Machine<M> {
         // run's step is the step `step` would make there.
         let mut left = max_steps;
         loop {
-            if left == 0 {
+            if left == 0 || self.napped() {
                 break Stop::Limit;
             }
             let (n, stop) = self.run_quiet_fast(left);
@@ -320,6 +326,10 @@ impl<M: PhysMem> Machine<M> {
             }
             left -= 1;
         }
+    }
+
+    fn napped(&self) -> bool {
+        self.cpu.sleeping && self.nap_until.is_some_and(|t| self.cycles >= t)
     }
 
     /// The stop for an exception a debugger watches for, if the last step raised it.
@@ -395,7 +405,7 @@ impl<M: PhysMem> Machine<M> {
     pub fn run_with(&mut self, max_steps: u64, mut observe: impl FnMut(&Cpu, u64)) -> Stop {
         let mut left = max_steps;
         let stop = loop {
-            if left == 0 {
+            if left == 0 || self.napped() {
                 break Stop::Limit;
             }
             observe(&self.cpu, self.steps);
@@ -546,6 +556,14 @@ mod tests {
         // 10 counts of Pφ/4 = 160 CPU cycles after TSTR was written, which is itself
         // some 200 cycles in: the code's cache misses and five writes on the peripheral bus.
         assert!((160..400).contains(&m.cycles), "{}", m.cycles);
+        // Told to come back once asleep it does, and goes on to the same end.
+        let mut n = Machine::new(Dreamcast::new());
+        n.boot_dcload(&elf);
+        n.nap_until = Some(0);
+        assert_eq!(n.run(100), Stop::Limit);
+        assert!(n.cpu.sleeping && n.steps < 20);
+        n.nap_until = None;
+        assert_eq!((n.run(100), n.cycles, n.steps), (stop, m.cycles, m.steps));
     }
 
     #[test]

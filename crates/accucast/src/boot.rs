@@ -2,14 +2,17 @@
 //! run, as fast as the host goes or in real time, then a report of where it stopped.
 
 use anyhow::Result;
+use accucast_core::dcload::Kind;
+use accucast_core::elf::Elf;
 use accucast_core::machine::{Machine, Stop};
+use anyhow::Context;
 use accucast_pvr::system::System;
 
 use crate::cli::Dev;
 use crate::console::{BBA_MAC, drive, drive_profile, new_machine, play_input, plug_maple, read_bios, read_flash, read_state, save_flash, save_vmu, write_ram, write_state, write_wav};
 use crate::options::Options;
 use crate::recording::{self, flush_input, record_input_to, stop_input};
-use crate::{gdb, live, log, net, perf, present, regs, video, vmu};
+use crate::{gdb, interrupt, live, log, net, perf, present, regs, video, vmu};
 
 /// Run the machine for at most `max_steps`, under GDB first if a port is given (the
 /// observer then sees only what runs after GDB detaches).
@@ -33,9 +36,60 @@ pub(crate) fn run_under_gdb(m: &mut Machine<System>, gdb: Option<(u16, u64)>, ma
     Ok(m.run_with(max_steps, observe))
 }
 
+/// [`run_under_gdb`] with no GDB, and `program` started when the boot ROM gets to where it
+/// would look for a disc ([`Machine::stop_at_gdrom`]). (With none, a state from such a boot
+/// was loaded into another: the ROM goes on to the disc.)
+fn run_program(m: &mut Machine<System>, program: Option<&Elf>, max_steps: u64, mut observe: impl FnMut(&accucast_core::sh4::Cpu, u64)) -> Result<Stop> {
+    let from = m.steps;
+    loop {
+        let left = max_steps.saturating_sub(m.steps - from);
+        let stop = run_under_gdb(m, None, left, &mut observe)?;
+        if stop != Stop::GdromCall {
+            return Ok(stop);
+        }
+        start_program(m, program);
+    }
+}
+
+/// The boot ROM is at its first GD-ROM call: enter `program` as dcload would.
+fn start_program(m: &mut Machine<System>, program: Option<&Elf>) {
+    m.stop_at_gdrom = false;
+    if let Some(elf) = program {
+        say!("boot ROM done at {:.4} s console: starting the program", seconds_of(m.cycles));
+        m.start_dcload(elf);
+    }
+}
+
+fn seconds_of(cycles: u64) -> f64 {
+    cycles as f64 / accucast_core::spg::CPU_HZ as f64
+}
+
+/// Keep the lines the console has said since the last time: down its serial port, and to
+/// dcload's console. With `all`, the ones still open too.
+fn take_output(m: &mut Machine<System>, all: bool) {
+    for (at, line) in m.bus.mem.scif.take_lines(all) {
+        log::serial(seconds_of(at), &line);
+    }
+    for (at, line) in m.dcload.take_lines(all) {
+        log::program(seconds_of(at), &line);
+    }
+}
+
+/// The process's exit code for a run without the window that was started with `--elf`: the
+/// program's own (what a shell keeps of it), 0 if it went back to dcload or was stopped by a limit
+/// given, 1 if the console could not go on.
+fn exit_code(stop: Stop, program: Option<u32>) -> u8 {
+    match stop {
+        Stop::Exit => program.unwrap_or(0) as u8,
+        Stop::Returned | Stop::Limit => 0,
+        _ => 1,
+    }
+}
+
 /// Power the console on with `o` and run it: as fast as it goes, or in real time with
-/// `live` (whose commands then end it).
-pub(crate) fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -> Result<()> {
+/// `live` (whose commands then end it). Returns what the process is to exit with, if this
+/// run is all it does.
+pub(crate) fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<System>>>) -> Result<u8> {
     let Dev { max_steps, seconds, trace, ref dump_ram, ref audio, gdb, stop_at, ref input, ref record_input, phases, ref load_state, ref save_state } = *dev;
     // A recording to play is its own script, state and phases.
     let (input, load_state, phases) = match &o.replay {
@@ -43,6 +97,13 @@ pub(crate) fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<S
         None => (input.as_ref(), load_state.as_ref(), phases),
     };
     let _ = recording::PHASES.set(phases);
+    let program = match &o.program {
+        Some(p) => {
+            let bytes = std::fs::read(&p.elf).with_context(|| format!("reading {}", p.elf.display()))?;
+            Some(Elf::parse(&bytes).with_context(|| format!("{} is not a program for the Dreamcast", p.elf.display()))?)
+        }
+        None => None,
+    };
     let image = read_bios(&o.bios)?;
     let mut m = new_machine(&o.core)?;
     let (refresh_phase, aica_phase) = phases;
@@ -118,6 +179,19 @@ pub(crate) fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<S
         }
         m.mem().dc.bba = Some(accucast_core::bba::Bba::new(BBA_MAC, Some(Box::new(cable))));
     }
+    if let Some(p) = &o.program {
+        m.stop_at_gdrom = true;
+        m.dcload.kind = if p.dcload { Kind::Serial } else { Kind::Unattended };
+        m.dcload.echo = true;
+        if p.dcload {
+            let root = p.pc_root();
+            say!("program: {} (its /pc is {})", p.elf.display(), root.display());
+            m.dcload.root = Some(root);
+        } else {
+            say!("program: {} (with no dcload)", p.elf.display());
+        }
+    }
+    // (The state says whether the program is still to be started.)
     if let Some(p) = load_state {
         read_state(&mut m, p)?;
     }
@@ -135,14 +209,23 @@ pub(crate) fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<S
     // the program says shows as it comes.
     let seconds = seconds.or((live.is_some() || (max_steps.is_none() && gdb.is_none())).then_some(f64::INFINITY));
     let max_steps = max_steps.unwrap_or(u64::MAX);
+    // The debugger gets a program at its entry.
+    let mut early = None;
+    if gdb.is_some() {
+        while m.stop_at_gdrom && early.is_none() {
+            match m.run(max_steps) {
+                Stop::GdromCall => start_program(&mut m, program.as_ref()),
+                s => early = Some(s),
+            }
+        }
+    }
     m.cpu.watch_exc = stop_at;
     let stop = match seconds {
+        _ if early.is_some() => early.unwrap(),
         None if stop_at.is_some() && gdb.is_some() => {
             // At full speed to the exception, then the debugger.
             let stop = m.run(max_steps);
-            for (at, line) in m.bus.mem.scif.take_lines(true) {
-                log::serial(at as f64 / accucast_core::spg::CPU_HZ as f64, &line);
-            }
+            take_output(&mut m, true);
             match stop {
                 Stop::Exception { code, pc, tea } => {
                     m.before_exception();
@@ -153,10 +236,12 @@ pub(crate) fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<S
                 s => s,
             }
         }
-        None => run_under_gdb(&mut m, gdb, max_steps, observe)?,
-        Some(s) => run_for(&mut m, s, &mut live, &mut saves, &speaker, &sound, t0, observe)?,
+        None if gdb.is_some() => run_under_gdb(&mut m, gdb, max_steps, observe)?,
+        None => run_program(&mut m, program.as_ref(), max_steps, observe)?,
+        Some(s) => run_for(&mut m, program.as_ref(), s, &mut live, &mut saves, &speaker, &sound, t0, observe)?,
     };
     let secs = t0.elapsed().as_secs_f64();
+    take_output(&mut m, true);
     // Where a run the window shows stopped: its registers as it left them.
     if live.is_some() {
         regs::publish(regs::Registers::of(&mut m));
@@ -168,10 +253,15 @@ pub(crate) fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<S
     if let Some(note) = stop_input(&mut m) {
         say!("{note}");
     }
-    say!("host time, the whole run:");
-    perf::Counters::now(&mut m, t0).report(&perf::Counters::default());
-    if let Some(f) = &m.fast {
-        say!("  fast core: {:?}", f.stats);
+    // A program that ended as it should has said what it had to; anything else gets the
+    // whole report.
+    let done = program.is_some() && matches!(stop, Stop::Exit | Stop::Returned);
+    if !done {
+        say!("host time, the whole run:");
+        perf::Counters::now(&mut m, t0).report(&perf::Counters::default());
+        if let Some(f) = &m.fast {
+            say!("  fast core: {:?}", f.stats);
+        }
     }
     if let Some(sound) = &sound {
         let t = m.cycles;
@@ -187,20 +277,42 @@ pub(crate) fn boot(o: &Options, dev: &Dev, mut live: Option<live::Live<Machine<S
     if let Some(p) = dump_ram {
         write_ram(&mut m, p)?;
     }
-    report(&mut m, stop, secs, &jumps);
-    report_devices(&mut m);
+    if done {
+        let how = match (stop, m.dcload.exit_code) {
+            (Stop::Exit, Some(c)) => format!("exited with code {}", c as i32),
+            _ => "returned".into(),
+        };
+        say!("the program {how} at {:.4} s console ({secs:.1} s here)", seconds_of(m.cycles));
+    } else {
+        report(&mut m, stop, secs, &jumps);
+        if let Some(elf) = &program {
+            say!("in the program: pc {}, pr {}", crate::run::name(elf, m.cpu.pc), crate::run::name(elf, m.cpu.pr));
+            if let Stop::DcloadException { expevt, spc, .. } = stop {
+                say!("exception {expevt:03x} at {}", crate::run::name(elf, spc));
+            }
+        }
+        report_devices(&mut m);
+    }
+    if let Some((path, host)) = &m.dcload.lost {
+        say!("the program looked for {path}, and there is no folder {}: --pc-root DIR says which folder its /pc is", host.parent().unwrap_or(host).display());
+    }
     save_flash(m.mem(), o)?;
     save_vmu(&card, &o.ports)?;
-    Ok(())
+    Ok(match program {
+        _ if interrupt::asked() => 130,
+        Some(_) => exit_code(stop, m.dcload.exit_code),
+        None => 0,
+    })
 }
 
 /// Run the console to `seconds` of its own time (or with `live`, until its commands end
-/// the run), a slice at a time: after each, the input's `saves` due written, the input
+/// the run, or without a window, Ctrl-C), a slice at a time: after each, the input's `saves` due written, the input
 /// recording's file and the sound brought up to date, what the window shows published,
 /// the serial port's lines logged, and every few console seconds the host's time.
 #[allow(clippy::too_many_arguments)]
 fn run_for(
     m: &mut Machine<System>,
+    program: Option<&Elf>,
     seconds: f64,
     live: &mut Option<live::Live<Machine<System>>>,
     saves: &mut Vec<(u64, std::path::PathBuf)>,
@@ -217,16 +329,24 @@ fn run_for(
     let mut last = perf::Counters::now(m, t0);
     // When a real-time run last gave the window its counters.
     let mut published = t0;
+    let realtime = live.is_some();
+    // A slice of `n` steps is one of about 4 cycles each, also when the CPU sleeps.
+    let mut run = |m: &mut Machine<System>, n: u64| {
+        let until = m.cycles.saturating_add(4 * n);
+        // (A slice in real time runs whole, past the end of the run if it is there.)
+        m.nap_until = Some(if realtime { until } else { until.min(end) });
+        run_program(m, program, n, &mut observe)
+    };
     Ok(loop {
         let stop = match live {
-            Some(l) => match l.slice(m, |m, n| run_under_gdb(m, None, n, &mut observe))? {
+            Some(l) => match l.slice(m, &mut run)? {
                 Some(stop) => stop,
                 None => break Stop::Limit,
             },
             // Near a save, short slices, so that it lands close to its time.
             None => {
                 let n = saves.first().map_or(5_000_000, |s| (s.0.saturating_sub(m.cycles) / 4).clamp(1_000, 5_000_000));
-                run_under_gdb(m, None, n, &mut observe)?
+                run(m, n)?
             }
         };
         while saves.first().is_some_and(|s| m.cycles >= s.0) {
@@ -254,11 +374,9 @@ fn run_for(
             vmu::publish_all(m);
         }
         let t = m.cycles as f64 / hz;
-        // What the program sent down the serial port (KOS's debug output).
-        let done = stop != Stop::Limit || m.cycles >= end;
-        for (at, line) in m.bus.mem.scif.take_lines(done) {
-            log::serial(at as f64 / hz, &line);
-        }
+        // What the program said (KOS's debug output).
+        let done = stop != Stop::Limit || m.cycles >= end || interrupt::asked();
+        take_output(m, done);
         if t >= next {
             say!("{t:6.1} s console, {:6.1} s here, {} renders", t0.elapsed().as_secs_f64(), m.mem().renders);
             let now = perf::Counters::now(m, t0);
@@ -268,7 +386,7 @@ fn run_for(
                 next += every;
             }
         }
-        if stop != Stop::Limit || m.cycles >= end {
+        if done {
             break stop;
         }
     })
@@ -398,5 +516,18 @@ impl Jumps {
         for (step, vec, expevt, intevt, spc) in exceptions {
             say!("  step {step:>10} vbr+{vec:03x} expevt {expevt:03x} intevt {intevt:03x} spc {spc:08x}");
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn exit_codes() {
+        assert_eq!(exit_code(Stop::Exit, Some(7)), 7);
+        assert_eq!(exit_code(Stop::Exit, Some(-1i32 as u32)), 255);
+        assert_eq!((exit_code(Stop::Returned, None), exit_code(Stop::Limit, None)), (0, 0));
+        assert_eq!(exit_code(Stop::Asleep, None), 1);
     }
 }

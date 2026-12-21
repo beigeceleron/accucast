@@ -232,10 +232,10 @@ mod window {
         }
     }
 
-    /// The quick slot's file for a run: one per disc (by its file's name), in the data
+    /// The quick slot's file for a run: one per program or disc (by its file's name), in the data
     /// folder's `states`.
     fn quick_slot(o: &Options) -> Option<PathBuf> {
-        let name = o.disc.as_ref().and_then(|d| d.file_stem()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "no-disc".into());
+        let name = o.program.as_ref().map(|p| &p.elf).or(o.disc.as_ref()).and_then(|d| d.file_stem()).map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "no-disc".into());
         let dir = directories::ProjectDirs::from("", "", "accucast")?.data_dir().join("states");
         Some(dir.join(format!("{name}.state")))
     }
