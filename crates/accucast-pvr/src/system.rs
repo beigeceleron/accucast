@@ -1235,6 +1235,7 @@ pub fn load_state(m: &mut accucast_core::machine::Machine<System>, b: &[u8]) -> 
         ns.dc.adopt_host(&mut os.dc, &saved.aica, &saved.devices)?;
         std::mem::swap(&mut ns.renderer, &mut os.renderer);
     }
+    new.dcload.adopt_host(&mut m.dcload);
     // A fast core like the run's, with nothing generated yet.
     new.fast = m.fast.take().map(|f| {
         let mut n = accucast_core::sh4::fast::FastCore::new();

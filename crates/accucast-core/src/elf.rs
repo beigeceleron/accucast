@@ -5,6 +5,11 @@
 //! (`vaddr & 0x1FFF_FFFF`, so a P1 link address lands in RAM) and zeroes the
 //! part of each segment past its file bytes (`.bss`).
 //!
+//! A segment outside system RAM with nothing in the file is left alone: KOS's linker
+//! script puts `.ocram` (variables in the operand cache's RAM, `0x7C00_1000`) in one, and
+//! the program sets that up itself. One with file bytes cannot be loaded, and the file is
+//! refused.
+//!
 //! dc-tool itself sends each allocated section with file contents, not the
 //! segments, and leaves `.bss` alone (KOS's startup clears it). The bytes that
 //! reach memory are the same; the zeroing only matters for programs that do not
@@ -28,6 +33,9 @@ pub enum ElfError {
     NotElf,
     /// Not 32-bit little-endian, or not an SH executable.
     Unsupported(&'static str),
+    /// A segment with file bytes to load that is not (all) in system RAM: its address and
+    /// size in memory.
+    OutsideRam { vaddr: u32, size: u32 },
 }
 
 impl fmt::Display for ElfError {
@@ -36,6 +44,7 @@ impl fmt::Display for ElfError {
             ElfError::Truncated => write!(f, "truncated ELF file"),
             ElfError::NotElf => write!(f, "not an ELF file"),
             ElfError::Unsupported(why) => write!(f, "unsupported ELF: {why}"),
+            ElfError::OutsideRam { vaddr, size } => write!(f, "a segment to load at {vaddr:08x} ({size} bytes) is outside the console's 16 MB of RAM (8c000000-8cffffff)"),
         }
     }
 }
@@ -93,6 +102,12 @@ impl Reader<'_> {
     }
 }
 
+/// Whether `size` bytes at `vaddr` are all in system RAM (16 MB at `0x0C00_0000`), by any
+/// address but the on-chip ones.
+fn in_ram(vaddr: u32, size: u32) -> bool {
+    vaddr < 0xE000_0000 && (vaddr & 0x1FFF_FFFF).checked_sub(0x0C00_0000).is_some_and(|at| at as u64 + size as u64 <= 0x100_0000)
+}
+
 impl Elf {
     pub fn parse(file: &[u8]) -> Result<Elf, ElfError> {
         let r = Reader(file);
@@ -123,6 +138,13 @@ impl Elf {
             let (filesz, memsz) = (r.u32(ph + 16)? as usize, r.u32(ph + 20)?);
             if memsz == 0 {
                 continue;
+            }
+            let size = memsz.max(filesz as u32);
+            if !in_ram(vaddr, size) {
+                if filesz == 0 {
+                    continue;
+                }
+                return Err(ElfError::OutsideRam { vaddr, size });
             }
             segments.push(Segment { vaddr, data: r.bytes(offset, filesz)?.to_vec(), memsz });
         }
@@ -249,6 +271,25 @@ mod tests {
         f[18] = 3;
         assert!(matches!(Elf::parse(&f), Err(ElfError::Unsupported(_))));
         assert_eq!(Elf::parse(&tiny()[..0x60]).unwrap_err(), ElfError::Truncated);
+    }
+
+    #[test]
+    fn segments_outside_ram() {
+        let at = |vaddr: u32, filesz: u32, memsz: u32| {
+            let mut f = tiny();
+            for (o, v) in [(0x48, vaddr), (0x50, filesz), (0x54, memsz)] {
+                f[o..o + 4].copy_from_slice(&v.to_le_bytes());
+            }
+            Elf::parse(&f).map(|e| e.segments.len())
+        };
+        // KOS's `.ocram`: nothing to load.
+        assert_eq!(at(0x7C00_1000, 0, 64), Ok(0));
+        assert_eq!(at(0x7C00_1000, 4, 64), Err(ElfError::OutsideRam { vaddr: 0x7C00_1000, size: 64 }));
+        assert_eq!(at(0, 4, 4), Err(ElfError::OutsideRam { vaddr: 0, size: 4 }));
+        // To RAM's last byte, and one past it; a size that would wrap round.
+        assert_eq!(at(0x8CFF_FFF8, 4, 8), Ok(1));
+        assert_eq!(at(0x0CFF_FFF8, 4, 9), Err(ElfError::OutsideRam { vaddr: 0x0CFF_FFF8, size: 9 }));
+        assert!(at(0x8C01_0000, 4, u32::MAX).is_err());
     }
 
     #[test]

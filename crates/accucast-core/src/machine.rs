@@ -45,7 +45,7 @@ const _: () = assert!(low(bios::STUBS) && low(bios::STUBS + 0x100));
 /// Why [`Machine::run`] stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Stop {
-    /// The program called `DCLOAD_EXIT`.
+    /// The program called `DCLOAD_EXIT` (its code: [`Dcload::exit_code`]).
     Exit,
     /// The program returned to dcload's restart address.
     Returned,
@@ -168,6 +168,7 @@ impl<M: PhysMem> Machine<M> {
     /// dcload starting.
     pub fn start_dcload(&mut self, elf: &Elf) {
         self.hle_dcload = true;
+        self.dcload.exit_code = None;
         self.bus.write_back_all();
         Dcload::install(&mut self.bus.mem);
         elf.load(&mut self.bus.mem);
@@ -199,6 +200,7 @@ impl<M: PhysMem> Machine<M> {
             }
             if self.hle_dcload && Dcload::at_entry(pc) {
                 self.steps += 1;
+                self.dcload.now = self.cycles;
                 return match self.dcload.call(&mut self.cpu, &mut self.bus) {
                     Outcome::Exit => Some(Stop::Exit),
                     Outcome::Continue => None,
