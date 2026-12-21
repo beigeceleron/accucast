@@ -128,18 +128,19 @@ mod tests {
         let mut tab = RegistersTab::default();
         let mut drawn = |tab: &mut RegistersTab| {
             let frame = |ui: &imgui::Ui| ui.window("w").size([900.0, 1400.0], imgui::Condition::Always).build(|| tab.show(ui));
-            ui.frame_of([900.0, 1400.0], [1.0, 1.0], frame).0.indices.len()
+            ui.frame_of([900.0, 1400.0], [1.0, 1.0], frame).0
         };
         let none = drawn(&mut tab);
         tab.shown = Some(Registers { cycles: 5, r: [0x8c010000; 16], groups: vec![regs::Group { name: "PVR", regs: vec![("FB_R_CTRL", 0xd)] }], ..Default::default() });
         // Its cycle has just moved: running.
         tab.moved = Some(Instant::now());
         let running = drawn(&mut tab);
-        assert!(running > none);
+        assert!(running.indices.len() > none.indices.len());
+        assert!(drawn(&mut tab).vertices == running.vertices);
         // Not moved since before the program started, as good as: stopped. The line saying
-        // so is shorter than the one it replaces.
+        // so is another than the one it replaces, whatever their wording.
         tab.moved = None;
-        assert!(drawn(&mut tab) < running);
+        assert!(drawn(&mut tab).vertices != running.vertices);
     }
 
     /// A reading is taken once, and a newer one replaces it.
