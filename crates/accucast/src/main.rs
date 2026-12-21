@@ -5,6 +5,9 @@ use std::path::PathBuf;
 // (First: its `say!` is for every module after it.)
 #[macro_use]
 mod log;
+// (And its `tr!`.)
+#[macro_use]
+mod text;
 mod boot;
 mod cli;
 mod console;
@@ -22,6 +25,9 @@ mod run;
 mod settings;
 mod video;
 mod vmu;
+
+// The windows' wording, built in from `locales/` (see `text.rs`).
+rust_i18n::i18n!("locales", fallback = "en-US");
 
 use boot::boot;
 use cli::{Cli, Cmd, Dev, boot_flags};

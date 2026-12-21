@@ -258,64 +258,64 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
     let running = view.state.running();
     let paused = matches!(view.state, State::Running { paused: true, .. });
     ui.main_menu_bar(|| {
-        ui.menu("Console", || {
-            if ui.menu_item_config("Pause").shortcut("P").selected(paused).enabled(running).build() {
+        ui.menu(tr!("console.menu"), || {
+            if ui.menu_item_config(tr!("console.pause")).shortcut("P").selected(paused).enabled(running).build() {
                 actions.push(Action::Pause(!paused));
             }
             ui.separator();
-            if ui.menu_item_config("Quick save state").shortcut("F5").enabled(running).build() {
+            if ui.menu_item_config(tr!("console.quick_save")).shortcut("F5").enabled(running).build() {
                 actions.push(Action::QuickSave);
             }
-            if ui.menu_item_config("Quick load state").shortcut("F8").enabled(running).build() {
+            if ui.menu_item_config(tr!("console.quick_load")).shortcut("F8").enabled(running).build() {
                 actions.push(Action::QuickLoad);
             }
-            if ui.menu_item_config("Save state...").enabled(running).build() {
+            if ui.menu_item_config(tr!("console.save_state")).enabled(running).build() {
                 actions.push(Action::Browse(Target::SaveState));
             }
-            if ui.menu_item_config("Load state...").enabled(running).build() {
+            if ui.menu_item_config(tr!("console.load_state")).enabled(running).build() {
                 actions.push(Action::Browse(Target::LoadState));
             }
             ui.separator();
             // Each VMU's card, by where the VMU is; with none, the lines greyed.
             let vmus: Vec<usize> = (0..PORTS).filter(|&p| running && view.running.is_some_and(|o| *o.ports[p].plugged_vmu() != crate::options::Vmu::None)).collect();
             for &p in &vmus {
-                if ui.menu_item(format!("Save VMU card ({}1)...", letter(p))) {
+                if ui.menu_item(tr!("console.save_vmu_port", port = letter(p))) {
                     actions.push(Action::Browse(Target::VmuSave(p as u8)));
                 }
-                if ui.menu_item(format!("Load VMU card ({}1)...", letter(p))) {
+                if ui.menu_item(tr!("console.load_vmu_port", port = letter(p))) {
                     actions.push(Action::Browse(Target::VmuLoad(p as u8)));
                 }
             }
             if vmus.is_empty() {
-                ui.menu_item_config("Save VMU card...").enabled(false).build();
-                ui.menu_item_config("Load VMU card...").enabled(false).build();
+                ui.menu_item_config(tr!("console.save_vmu")).enabled(false).build();
+                ui.menu_item_config(tr!("console.load_vmu")).enabled(false).build();
             }
             ui.separator();
             // The player's input as an `--input` script, to the SH-4 cycle.
-            if ui.menu_item_config("Record input...").enabled(running && !view.recording).build() {
+            if ui.menu_item_config(tr!("console.record_input")).enabled(running && !view.recording).build() {
                 actions.push(Action::Browse(Target::InputRecord));
             }
-            if ui.menu_item_config("Restart and record input...").enabled(view.running.is_some()).build() {
+            if ui.menu_item_config(tr!("console.restart_record_input")).enabled(view.running.is_some()).build() {
                 actions.push(Action::Browse(Target::InputRecordRestart));
             }
-            if ui.menu_item_config("Stop recording input").enabled(running && view.recording).build() {
+            if ui.menu_item_config(tr!("console.stop_recording")).enabled(running && view.recording).build() {
                 actions.push(Action::StopRecording);
             }
             // A recording made so: the console booted as its header says, and played.
-            if ui.menu_item("Play input recording...") {
+            if ui.menu_item(tr!("console.play_recording")) {
                 actions.push(Action::Browse(Target::InputPlay));
             }
             ui.separator();
             if let Some(o) = view.running
-                && ui.menu_item("Restart (same settings)")
+                && ui.menu_item(tr!("console.restart"))
             {
                 actions.push(Action::Boot(o.clone()));
             }
-            if ui.menu_item("Settings...") {
+            if ui.menu_item(tr!("console.settings")) {
                 menu.settings = true;
             }
             ui.separator();
-            if ui.menu_item("Quit") {
+            if ui.menu_item(tr!("console.quit")) {
                 actions.push(Action::Quit);
             }
         });

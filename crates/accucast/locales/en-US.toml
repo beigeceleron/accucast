@@ -1,0 +1,30 @@
+# The wording of accucast's windows and menus, in English (US).
+#
+# Change the text to the right of a `=` and build again. The names to the left are what the
+# program asks for (`tr!("console.pause")` is `pause` under `[console]`): leave them as they
+# are. `%{name}` stands for a value the program fills in; keep it, wherever in the line it
+# reads best. Another language is a copy of this file under its own name (`fr-FR.toml`).
+#
+# The built-in font has the Latin-1 letters only: no curly quotes, dashes or "…".
+
+_version = 1
+
+# The Console menu.
+[console]
+menu = "Console"
+pause = "Pause"
+quick_save = "Quick save state"
+quick_load = "Quick load state"
+save_state = "Save state..."
+load_state = "Load state..."
+save_vmu_port = "Save VMU card (%{port}1)..."
+load_vmu_port = "Load VMU card (%{port}1)..."
+save_vmu = "Save VMU card..."
+load_vmu = "Load VMU card..."
+record_input = "Record input..."
+restart_record_input = "Restart and record input..."
+stop_recording = "Stop recording input"
+play_recording = "Play input recording..."
+restart = "Restart (same settings)"
+settings = "Settings..."
+quit = "Quit"

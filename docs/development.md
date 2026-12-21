@@ -12,6 +12,7 @@ emulator itself is in the [README](../README.md).
 | `crates/accucast-pvr` | The PowerVR2: the Tile Accelerator model (`ta`; `docs/ta-model.md`), the PVR/TA glue that lets a CPU bus render (`system`), the per-polygon ISP/TSP model (`isp`, `tsp`), and the Vulkan 1.2 compute renderer that does every frame's per-pixel work (`render`, `shaders/`). A Vulkan device is required |
 | `crates/accucast-hil` | Hardware-in-the-loop harness: `dc-tool-ip` driver, fixtures, framebuffer/VRAM diffing |
 | `crates/accucast` | The `accucast` program: `accucast run <elf>`, `accucast boot` (`docs/running-programs.md`) |
+| `crates/accucast/locales/en-US.toml` | The wording of the windows and menus: the one file to edit to change what a label says (`src/text.rs`, the `tr!` macro; `rust-i18n`). Being moved there a window at a time |
 | `hil/tests/<name>` | KallistiOS test programs that run on the Dreamcast and dump state to `/pc` |
 | `fixtures/<name>` | Captured hardware ground truth (zstd-compressed) used by `cargo test` |
 | `docs/` | Design notes |
