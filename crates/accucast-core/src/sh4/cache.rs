@@ -1689,7 +1689,14 @@ impl<M: PhysMem> Bus for CacheBus<M> {
                 // line is not there; `hil/tests/mmu_timing` "M off hit".)
                 self.bsc.cache_op(hit.then_some(base), if hit { 0 } else { 2 });
                 if dirty {
-                    self.bsc.write_back(base, 0);
+                    if base >> 24 == 1 {
+                        // The expansion port's queue may hold it.
+                        let ready = self.mem.bus_ready(base, LINE, true, self.bsc.access_at());
+                        let s = self.bsc.write_back_from(base, 0, ready);
+                        self.mem.bus_start(s);
+                    } else {
+                        self.bsc.write_back(base, 0);
+                    }
                 } else if hit {
                     self.bsc.cache_op_busy();
                 }

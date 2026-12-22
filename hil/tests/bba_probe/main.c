@@ -140,7 +140,9 @@ int main(void) {
          * ring empty (any value: the read pointer, +-4, +-0x4000, 0x7ff0, 0, ...) left CMD's
          * empty bit set every time and CAPR read back without its low two bits; afterwards
          * the next frames dcload-ip received went unseen (the program hung in its next
-         * syscall until enough frames had come). */
+         * syscall until enough frames had come). hil/tests/bba_time shows why: such a write raises
+         * ISR bit 5, a link change to dcload-ip, which then restarts auto-negotiation; the
+         * chip hides no frame. */
         irq_restore(old);
         file_t f = fs_open("/pc" HIL_OUT_DIR "/sram.bin", O_WRONLY | O_TRUNC);
         if(f >= 0) { fs_write(f, mem, sizeof mem); fs_close(f); }

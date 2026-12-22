@@ -120,6 +120,8 @@ pub struct Dreamcast {
     pub gdrom: crate::gdrom::Gdrom,
     /// A Broadband Adapter in the expansion port.
     pub bba: Option<crate::bba::Bba>,
+    /// The CPU's writes on their way to it.
+    bba_posted: crate::bba::Posted,
     /// Where the picture goes, if anywhere ([`Dreamcast::show`]), and the last one.
     #[serde(skip)]
     display: Option<(Box<dyn crate::display::Display>, crate::display::Area)>,
@@ -281,6 +283,7 @@ impl Dreamcast {
             rtc: crate::rtc::Rtc::from_host(),
             gdrom: crate::gdrom::Gdrom::new(None),
             bba: None,
+            bba_posted: Default::default(),
             display: None,
             frame: Default::default(),
             g1_log: Vec::new(),
@@ -604,12 +607,20 @@ impl Dreamcast {
             (0, _) => 1237,
             _ => 1412,
         };
-        self.g2_end[ch as usize] = Some(self.now + blocks * per);
+        // The Broadband Adapter's packet buffer (`hil/tests/bba_time`, channel 1, 32 bytes to
+        // 16 KB): 419 cycles a block there and 296 back, and 139 and 264 for each transfer.
+        let g2a = self.g2_reg(ch, g2::STAG) & 0x1FFF_FFE0;
+        let (first, per) = match self.g2_reg(ch, g2::DIR) & 1 {
+            _ if self.bba.is_none() || !crate::bba::BUFFER.contains(&g2a) => (0, per),
+            0 => (139, 419),
+            _ => (264, 296),
+        };
+        self.g2_end[ch as usize] = Some(self.now + first + blocks * per);
         self.reschedule();
     }
 
     /// The end of a G2 DMA: the data moves (the G2 memory modelled is AICA RAM and the
-    /// Broadband Adapter's packet buffer, whose pace is not measured: the AICA's), the
+    /// Broadband Adapter's packet buffer), the
     /// status clears, the enable too if the length's bit 31 asked, and the channel's end
     /// interrupt is raised (all as measured).
     fn g2_finish(&mut self, ch: u32) {
@@ -628,9 +639,9 @@ impl Dreamcast {
                 }
                 if to_g2 {
                     let v = u32::from_le_bytes(self.ram[r..r + 4].try_into().unwrap());
-                    self.bba_write(a - crate::bba::BASE, 4, v);
+                    self.bba_write(a - crate::bba::BASE, 4, v, self.now);
                 } else {
-                    let v = self.bba_read(a - crate::bba::BASE, 4);
+                    let v = self.bba.as_mut().unwrap().read(a - crate::bba::BASE, 4, self.now);
                     self.ram[r..r + 4].copy_from_slice(&v.to_le_bytes());
                 }
             }
@@ -841,14 +852,26 @@ impl Dreamcast {
         let now = self.now;
         let b = self.bba.as_mut().unwrap();
         b.advance(now);
-        b.read(off, n, now)
+        let wait = b.read_wait(off, now);
+        let v = b.read(off, n, now);
+        self.read_hold = wait;
+        v
     }
 
-    fn bba_write(&mut self, off: u32, n: u32, v: u32) {
+    /// A write of the CPU's: into its queue to the adapter.
+    fn bba_posted_write(&mut self, off: u32, n: u32, v: u32) {
+        let s = self.bus_cycle();
+        let at = self.bba_posted.write(off, n as usize, s);
+        self.bba_write(off, n, v, at);
+    }
+
+    /// A write that reaches the adapter at cycle `at`.
+    fn bba_write(&mut self, off: u32, n: u32, v: u32, at: u64) {
         self.io_writes += 1;
         let now = self.now;
         let b = self.bba.as_mut().unwrap();
         b.advance(now);
+        b.reaches(at);
         b.write(off, n, v, now);
         let irq = b.irq();
         self.intc.set_external(holly::ext::EXPANSION, irq);
@@ -944,11 +967,6 @@ impl Dreamcast {
         let s = self.g2w.write_ready(s);
         let at = self.g2w.write(s);
         self.aica_q.push_back(AicaWrite::Word { at, space, off: off as u32, size, v });
-    }
-
-    /// Whether physical `p` is in the AICA's G2 area.
-    fn is_aica(&self, p: u32) -> bool {
-        matches!(self.locate(p), Loc::AicaReg(_) | Loc::AicaRam(_))
     }
 
     fn maple_start(&mut self) {
@@ -1124,7 +1142,7 @@ impl Dreamcast {
             // Registers are 32-bit access only; sub-word writes are dropped and logged.
             Loc::Intc(_) | Loc::TaPoly | Loc::TaYuv | Loc::Rtc(_) => self.note(a, Access::Write),
             Loc::AicaReg(o) => self.aica_write(crate::aica::Space::Reg, o, 1, v as u32),
-            Loc::Bba(o) => self.bba_write(o, 1, v as u32),
+            Loc::Bba(o) => self.bba_posted_write(o, 1, v as u32),
             Loc::AicaRam(o) => self.aica_write(crate::aica::Space::Ram, o, 1, v as u32),
             Loc::Ram(o) => self.ram[o] = v,
             Loc::Vram(o) => self.vram.at(o, 1)[0] = v,
@@ -1167,8 +1185,10 @@ impl PhysMem for Dreamcast {
         if write && self.pd.copy.is_some() && matches!(self.locate(p), Loc::Vram(_)) {
             return at + self.pd.wait(at, crate::pvr_dma::slow::VRAM_WRITE);
         }
-        if !self.is_aica(p) {
-            return at;
+        match self.locate(p) {
+            Loc::Bba(_) => return self.bba_posted.ready(n, write, at),
+            Loc::AicaReg(_) | Loc::AicaRam(_) => {}
+            _ => return at,
         }
         match (write, n) {
             (true, 32) => self.g2w.burst_ready(at),
@@ -1277,6 +1297,15 @@ impl PhysMem for Dreamcast {
                 self.aica_q.push_back(AicaWrite::Line { at, off: o as u32, data: *d });
                 return;
             }
+            Loc::Bba(o) if self.bba.is_some() => {
+                // Its eight words, across the bus as one.
+                let s = self.bus_cycle();
+                let at = self.bba_posted.write(o, crate::sh4::cache::LINE, s);
+                for (i, w) in d.chunks_exact(4).enumerate() {
+                    self.bba_write(o + 4 * i as u32, 4, u32::from_le_bytes(w.try_into().unwrap()), at);
+                }
+                return;
+            }
             // The two usual lines, as their eight words' writes below leave them: a
             // write-back to RAM, a store queue's burst into the TA's polygon FIFO.
             Loc::Ram(o) if a as usize % crate::sh4::cache::LINE == 0 => {
@@ -1308,7 +1337,7 @@ impl PhysMem for Dreamcast {
             Loc::Gdrom(o) => return self.gdrom_write(o, v),
             Loc::AicaReg(o) if a & 1 == 0 => return self.aica_write(crate::aica::Space::Reg, o, 2, v as u32),
             Loc::AicaRam(o) if a & 1 == 0 => return self.aica_write(crate::aica::Space::Ram, o, 2, v as u32),
-            Loc::Bba(o) if a & 1 == 0 => return self.bba_write(o, 2, v as u32),
+            Loc::Bba(o) if a & 1 == 0 => return self.bba_posted_write(o, 2, v as u32),
             _ => {}
         }
         if a & 1 == 0 {
@@ -1337,7 +1366,7 @@ impl PhysMem for Dreamcast {
                 return;
             }
             Loc::Gdrom(o) => return self.gdrom_write(o, v as u16),
-            Loc::Bba(o) if a & 3 == 0 => return self.bba_write(o, 4, v),
+            Loc::Bba(o) if a & 3 == 0 => return self.bba_posted_write(o, 4, v),
             Loc::AicaReg(o) if a & 3 == 0 => return self.aica_write(crate::aica::Space::Reg, o, 4, v),
             Loc::AicaRam(o) if a & 3 == 0 => return self.aica_write(crate::aica::Space::Ram, o, 4, v),
             Loc::Rtc(o) => {

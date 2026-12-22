@@ -1,0 +1,704 @@
+# hil/tests/bba_time on the HIL console, 2026-12-21, run 3 of 3 (each a new start of the program).
+# Frame checksums are masked (xxxxxxxx): the frames carry the console's MAC address.
+I bridge was on, bmsr 782d, tcr 77000100 rcr 00004980
+K as found: 0+2135:bmsr=782d,msr=00,isr=0,bmcr=1100,lpa=c5e1
+K soft reset, nothing else: 0+2133:bmsr=782d,msr=00,isr=0,bmcr=1100,lpa=c5e1
+K set up: 0+1921:bmsr=782d,msr=00,isr=0,bmcr=1100,lpa=c5e1
+K loopback on: 0+1965:bmsr=782d,msr=00,isr=0,bmcr=1100,lpa=c5e1 60+95463:bmsr=782d,msr=00,isr=2,bmcr=1100,lpa=c5e1
+K loopback off: 0+2001:bmsr=7809,msr=0c,isr=1,bmcr=1000,lpa=0000 1428+157829:bmsr=7809,msr=04,isr=0,bmcr=1100,lpa=c5e1 1447+190117:bmsr=7809,msr=04,isr=2,bmcr=1100,lpa=c5e1 1491+157541:bmsr=7809,msr=04,isr=1,bmcr=1100,lpa=c5e1 1491+165537:bmsr=782d,msr=00,isr=0,bmcr=1100,lpa=c5e1
+K restart with the PHY reset: 0+2147:bmsr=7809,msr=0c,isr=3,bmcr=9000,lpa=0000 0+151309:bmsr=7809,msr=0c,isr=2,bmcr=1000,lpa=0000 59+183293:bmsr=7809,msr=0c,isr=2,bmcr=1000,lpa=0000 1630+179421:bmsr=7809,msr=04,isr=0,bmcr=1100,lpa=c5e1 1676+49765:bmsr=7809,msr=04,isr=2,bmcr=1100,lpa=c5e1 1714+163293:bmsr=7809,msr=04,isr=1,bmcr=1100,lpa=c5e1 1714+171259:bmsr=782d,msr=00,isr=0,bmcr=1100,lpa=c5e1
+K bmcr 2100: 0+2035:bmsr=780d,msr=00,isr=0,bmcr=2100,lpa=0000
+K loopback on: 0+2049:bmsr=780d,msr=00,isr=0,bmcr=2100,lpa=0000 60+199853:bmsr=780d,msr=00,isr=2,bmcr=2100,lpa=0000
+K frame rok 3036
+K frame rok 3011
+K frame rok 3011
+K frame rok 3025
+K restart with the PHY reset: 0+2095:bmsr=7809,msr=0c,isr=0,bmcr=9000,lpa=0000 1618+89537:bmsr=7809,msr=04,isr=0,bmcr=1100,lpa=c5e1 1651+2009:bmsr=7809,msr=04,isr=2,bmcr=1100,lpa=c5e1 1691+181793:bmsr=782d,msr=00,isr=1,bmcr=1100,lpa=c5e1
+K restart with the PHY reset: 0+2125:bmsr=7809,msr=0c,isr=3,bmcr=9000,lpa=0000 0+150535:bmsr=7809,msr=0c,isr=2,bmcr=1000,lpa=0000 66+56703:bmsr=7809,msr=0c,isr=2,bmcr=1000,lpa=0000 1590+72759:bmsr=7809,msr=04,isr=0,bmcr=1100,lpa=c5e1 1651+31879:bmsr=7809,msr=04,isr=2,bmcr=1100,lpa=c5e1 1695+40783:bmsr=782d,msr=00,isr=1,bmcr=1100,lpa=c5e1
+W thr64 60 tok 2257 2255 2227 tsd 0002a03c
+W thr64 64 tok 2361 2331 2329 tsd 0002a040
+W thr64 100 tok 2913 2929 2931 tsd 0002a064
+W thr64 128 tok 3377 3371 3397 tsd 0002a080
+W thr64 256 tok 5421 5439 5441 tsd 0002a100
+W thr64 512 tok 9493 9485 9505 tsd 0002a200
+W thr64 1024 tok 17697 17665 17681 tsd 0002a400
+W thr64 1514 tok 25505 25493 25523 tsd 0002a5ea
+W thr0 60 tok 1597 1575 1581 tsd 0000a03c
+W thr0 64 tok 1635 1619 1655 tsd 0000a040
+W thr0 100 tok 2207 2227 2189 tsd 0000a064
+W thr0 128 tok 2673 2673 2651 tsd 0000a080
+W thr0 256 tok 4697 4725 4713 tsd 0000a100
+W thr0 512 tok 8811 8775 8787 tsd 0000a200
+W thr0 1024 tok 16969 16963 16975 tsd 0000a400
+W thr0 1514 tok 24781 24787 24777 tsd 0000a5ea
+W thr2016 60 tok 2239 2227 2267 tsd 003fa03c
+W thr2016 64 tok 2339 2329 2355 tsd 003fa040
+W thr2016 100 tok 3453 3459 3449 tsd 003fa064
+W thr2016 128 tok 4241 4255 4229 tsd 003fa080
+W thr2016 256 tok 7999 8033 8043 tsd 003fa100
+W thr2016 512 tok 15555 15571 15579 tsd 003fa200
+W thr2016 1024 tok 30643 30607 30633 tsd 003fa400
+W thr2016 1514 tok 45119 45141 45141 tsd 003fa5ea
+K restart with the PHY reset: 0+2281:bmsr=7809,msr=0c,isr=3,bmcr=9000,lpa=0000 0+152989:bmsr=7809,msr=0c,isr=2,bmcr=1000,lpa=0000 63+21733:bmsr=7809,msr=0c,isr=2,bmcr=1000,lpa=0000 1583+595:bmsr=7809,msr=04,isr=0,bmcr=1100,lpa=c5e1 1648+12837:bmsr=7809,msr=04,isr=2,bmcr=1100,lpa=c5e1 1656+92741:bmsr=782d,msr=00,isr=1,bmcr=1100,lpa=c5e1
+B wire 4x60 written 68 tsad 1955:0003 2403:1003 2803:1007 3651:100f 3859:300f 5099:700f 6507:f00f
+B wire 4x60 written 68 cbr 1950:0000
+B wire 4x512 written 68 tsad 2051:0000 7427:0001 9667:1001 14595:1003 18179:3003 21763:3007 27139:7007 28931:700f 35339:f00f
+B wire 4x512 written 68 cbr 2050:0000
+B wire 4x1514 written 68 tsad 2053:0000 21525:0001 26005:1001 42789:1003 50165:3003 66053:3007 75141:7007 90581:700f 99389:f00f
+B wire 4x1514 written 68 cbr 2052:0000
+K restart with the PHY reset: 0+2147:bmsr=7809,msr=0c,isr=3,bmcr=9000,lpa=0000 0+152133:bmsr=7809,msr=0c,isr=2,bmcr=1000,lpa=0000 61+77749:bmsr=7809,msr=0c,isr=2,bmcr=1000,lpa=0000 1639+177717:bmsr=7809,msr=04,isr=0,bmcr=1100,lpa=c5e1 1675+136245:bmsr=7809,msr=04,isr=2,bmcr=1100,lpa=c5e1 1681+194677:bmsr=782d,msr=00,isr=1,bmcr=1100,lpa=c5e1
+Q dcload 60 tsd 715:2003c 1115:2203c 2419:2a03c
+Q dcload 60 isr 684:0 2484:4
+Q dcload 60 cbr 684:0
+Q dcload 60 cmd 684:d
+Q dcload 60 head 356:deadbeef
+Q dcload 60 ersr 702:d000000
+Q dcload 60 lastword 356:deadbeef
+Q dcload 512 tsd 708:20200 7428:22200 9812:2a200
+Q dcload 512 isr 684:0 9604:4
+Q dcload 512 cbr 684:0
+Q dcload 512 cmd 678:d
+Q dcload 512 head 356:deadbeef
+Q dcload 512 ersr 708:d000000
+Q dcload 512 lastword 294:deadbeef
+Q dcload 1514 tsd 708:205ea 21540:225ea 25660:2a5ea
+Q dcload 1514 isr 684:0 25700:4
+Q dcload 1514 cbr 684:0
+Q dcload 1514 cmd 684:d
+Q dcload 1514 head 350:deadbeef
+Q dcload 1514 ersr 708:d000000
+Q dcload 1514 lastword 292:deadbeef
+Q thr0 60 tsd 708:3c 1108:203c 1772:a03c
+Q thr0 60 isr 684:0 1684:4
+Q thr0 60 cbr 684:0
+Q thr0 60 cmd 684:d
+Q thr0 60 head 350:deadbeef
+Q thr0 60 ersr 708:d000000
+Q thr0 60 lastword 292:deadbeef
+Q thr0 512 tsd 702:200 7422:2200 8950:a200
+Q thr0 512 isr 684:0 9004:4
+Q thr0 512 cbr 678:0
+Q thr0 512 cmd 684:d
+Q thr0 512 head 356:deadbeef
+Q thr0 512 ersr 702:d000000
+Q thr0 512 lastword 292:deadbeef
+Q thr0 1514 tsd 708:5ea 21532:25ea 25004:a5ea
+Q thr0 1514 isr 684:0 24900:4
+Q thr0 1514 cbr 684:0
+Q thr0 1514 cmd 678:d
+Q thr0 1514 head 356:deadbeef
+Q thr0 1514 ersr 708:d000000
+Q thr0 1514 lastword 294:deadbeef
+Q kos 60 tsd 702:3c 1102:203c 1758:a03c
+Q kos 60 isr 678:0 1678:4
+Q kos 60 cbr 684:0
+Q kos 60 cmd 678:d
+Q kos 60 head 356:deadbeef
+Q kos 60 ersr 708:d000000
+Q kos 60 lastword 294:deadbeef
+Q kos 512 tsd 708:200 7428:2200 8948:a200
+Q kos 512 isr 678:0 8998:4
+Q kos 512 cbr 684:0
+Q kos 512 cmd 678:d
+Q kos 512 head 364:deadbeef
+Q kos 512 ersr 708:d000000
+Q kos 512 lastword 292:deadbeef
+Q kos 1514 tsd 708:5ea 21532:25ea 25004:a5ea
+Q kos 1514 isr 684:0 24900:4
+Q kos 1514 cbr 678:0
+Q kos 1514 cmd 684:d
+Q kos 1514 head 356:deadbeef
+Q kos 1514 ersr 708:d000000
+Q kos 1514 lastword 294:deadbeef
+K 100 Mbit/s without negotiation: 0+2207:bmsr=780d,msr=00,isr=0,bmcr=2100,lpa=0000
+A gaps_r32 64 9773
+A gaps_r32 64 9748
+A gaps_r16 64 8229
+A gaps_r16 64 8220
+A gaps_r8 64 8211
+A gaps_r8 64 8213
+A pci_r32 64 13873
+A pci_r32 64 13866
+A rtl_r32 64 13867
+A rtl_r32 64 13855
+A rtl_r16 64 12331
+A rtl_r16 64 12319
+A rtl_r8 64 12333
+A rtl_r8 64 12321
+A sram_r32 64 11829
+A sram_r32 64 11808
+A sram_r16 64 10288
+A sram_r16 64 10280
+A sram_r8 64 10302
+A sram_r8 64 10265
+A window_r32 64 11818
+A window_r32 64 11811
+A gaps_w32 1 86 263
+A gaps_w32 2 42 351
+A gaps_w32 3 54 439
+A gaps_w32 4 62 527
+A gaps_w32 6 104 695
+A gaps_w32 8 152 871
+A gaps_w32 16 456 1583
+A gaps_w32 64 4680 5807
+A rtl_w32 1 60 327
+A rtl_w32 2 42 415
+A rtl_w32 3 54 519
+A rtl_w32 4 72 607
+A rtl_w32 6 104 807
+A rtl_w32 8 152 999
+A rtl_w32 16 472 1767
+A rtl_w32 64 5080 6367
+A rtl_w16 1 34 271
+A rtl_w16 2 22 343
+A rtl_w16 3 36 415
+A rtl_w16 4 50 487
+A rtl_w16 6 102 639
+A rtl_w16 8 154 783
+A rtl_w16 16 378 1359
+A rtl_w16 64 3824 4815
+A rtl_w8 1 60 271
+A rtl_w8 2 22 343
+A rtl_w8 3 36 415
+A rtl_w8 4 50 487
+A rtl_w8 6 102 639
+A rtl_w8 8 154 783
+A rtl_w8 16 378 1359
+A rtl_w8 64 3824 4815
+A sram_w32 1 48 311
+A sram_w32 2 24 415
+A sram_w32 3 38 519
+A sram_w32 4 52 623
+A sram_w32 6 104 831
+A sram_w32 8 156 1039
+A sram_w32 16 502 1871
+A sram_w32 64 5486 6863
+A sram_w16 1 34 255
+A sram_w16 2 24 343
+A sram_w16 3 38 415
+A sram_w16 4 52 503
+A sram_w16 6 104 663
+A sram_w16 8 156 823
+A sram_w16 16 412 1463
+A sram_w16 64 4242 5303
+A sram_w8 1 38 255
+A sram_w8 2 24 343
+A sram_w8 3 38 415
+A sram_w8 4 52 503
+A sram_w8 6 88 663
+A sram_w8 8 136 823
+A sram_w8 16 408 1463
+A sram_w8 64 4248 5303
+A window_w32 1 38 311
+A window_w32 2 24 415
+A window_w32 3 38 519
+A window_w32 4 52 623
+A window_w32 6 88 831
+A window_w32 8 136 1039
+A window_w32 16 504 1871
+A window_w32 64 5496 6863
+A line_fill 1 326
+A line_read 1 374
+A line_writeback 1 34 440
+A store_queue 1 11 433
+A line_fill 2 648
+A line_read 2 696
+A line_writeback 2 35 656
+A store_queue 2 31 673
+A line_fill 3 968
+A line_read 3 1040
+A line_writeback 3 93 896
+A store_queue 3 89 919
+A line_fill 4 1304
+A line_read 4 1384
+A line_writeback 4 329 1128
+A store_queue 4 325 1145
+A line_fill 8 2576
+A line_read 8 2760
+A line_writeback 8 1273 2072
+A store_queue 8 1269 2089
+A line_fill 16 5200
+A line_read 16 5512
+A line_writeback 16 3161 3960
+A store_queue 16 3157 3991
+A line_fill 48 15496
+A line_read 48 16520
+A line_writeback 48 10713 11512
+A store_queue 48 10709 11529
+M 0 01840000 32 558 556 556 bad 0
+M 0 01840000 64 958 970 980 bad 0
+M 0 01840000 128 1816 1816 1830 bad 0
+M 0 01840000 256 3506 3478 3502 bad 0
+M 0 01840000 512 6870 6832 6838 bad 0
+M 0 01840000 1024 13512 13536 13564 bad 0
+M 0 01840000 1536 20212 20248 20274 bad 0
+M 0 01840000 4096 53750 53724 53668 bad 0
+M 0 01840000 16384 214804 214798 214678 bad 0
+M 0 01848000 32 556 556 560 bad 0
+M 0 01848000 64 962 994 994 bad 0
+M 0 01848000 128 1816 1816 1816 bad 0
+M 0 01848000 256 3506 3478 3502 bad 0
+M 0 01848000 512 6810 6840 6838 bad 0
+M 0 01848000 1024 13528 13538 13518 bad 0
+M 0 01848000 1536 20246 20286 20276 bad 0
+M 0 01848000 4096 53718 53724 53668 bad 0
+M 0 01848000 16384 214538 214878 214652 bad 0
+M 1 01840000 32 554 564 564 bad 0
+M 1 01840000 64 872 872 872 bad 0
+M 1 01840000 128 1458 1458 1458 bad 0
+M 1 01840000 256 2648 2636 2636 bad 0
+M 1 01840000 512 5016 5016 5016 bad 0
+M 1 01840000 1024 9752 9752 9752 bad 0
+M 1 01840000 1536 14470 14476 14476 bad 0
+M 1 01840000 4096 38136 38150 38150 bad 0
+M 1 01840000 16384 151832 151820 151814 bad 0
+M 1 01848000 32 558 564 564 bad 0
+M 1 01848000 64 872 872 872 bad 0
+M 1 01848000 128 1458 1458 1458 bad 0
+M 1 01848000 256 2648 2644 2648 bad 0
+M 1 01848000 512 5004 5016 5004 bad 0
+M 1 01848000 1024 9740 9740 9752 bad 0
+M 1 01848000 1536 14470 14488 14488 bad 0
+M 1 01848000 4096 38150 38150 38150 bad 0
+M 1 01848000 16384 151832 151830 151814 bad 0
+R 289 0
+R 267 0
+R 268 0
+R 272 0
+R 272 0
+R 270 0
+R 272 0
+R 272 0
+S before 00 00 00 00 00 00 00 00 00 78 56 34 12 f0 de bc 9a
+S before 10 2c e1 00 00 46 a0 00 00 00 20 00 00 00 20 00 00
+S before 20 00 60 84 01 00 68 84 01 00 70 84 01 00 78 84 01
+S before 30 00 00 84 01 00 00 0e 0c f0 ff 84 01 10 00 07 00
+S before 40 00 01 06 77 8a 49 00 00 0f a7 05 4c 00 00 00 00
+S before 50 00 10 bc 00 df 9b 57 13 00 40 80 00 34 02 10 00
+S before 60 0f 31 00 21 0d 78 e1 01 00 00 00 00 03 00 00 00
+S before 70 00 00 00 00 c0 77 0f 00 b9 43 f2 b0 43 df 36 8a
+S before 80 1a 00 00 00 ff ff ff df ff ff ff ff ff df bf ff
+S before 90 ef ff ff ff fd ff ff df ff ff ff df 7f ff ff ff
+S before a0 ff ef ff 7f ff fd ff ff ff ff ff 7f ff ff 7e 7f
+S before b0 ff fd ff f3 f7 ff ff ff ff fb ff ff ff ff fd ff
+S before c0 df df ff ff fd bf ff ff ff 7f ff ff ff df fb ff
+S before d0 ff ff df fe 00 00 00 00 04 00 00 00 00 00 00 00
+S after 00 00 00 00 00 00 00 00 00 78 56 34 12 f0 de bc 9a
+S after 10 00 20 00 00 00 20 00 00 00 20 00 00 00 20 00 00
+S after 20 00 60 84 01 00 68 84 01 00 70 84 01 00 78 84 01
+S after 30 00 00 84 01 00 00 00 01 f0 ff 00 00 00 00 20 00
+S after 40 00 00 00 74 00 00 00 00 2f 5d 06 4c 00 00 00 00
+S after 50 00 10 bc 00 df 9b 57 13 04 40 80 00 34 02 10 00
+S after 60 0f 00 00 21 09 78 e1 01 00 00 00 00 01 00 00 00
+S after 70 00 00 00 00 c0 7b 0f 00 b9 43 f2 b0 43 d7 36 7a
+S after 80 1a 00 00 00 ff ff ff df ff ff ff ff ff df bf ff
+S after 90 ef ff ff ff fd ff ff df ff ff ff df 7f ff ff ff
+S after a0 ff ef ff 7f ff fd ff ff ff ff ff 7f ff ff 7e 7f
+S after b0 ff fd ff f3 f7 ff ff ff ff fb ff ff ff ff fd ff
+S after c0 df df ff ff fd bf ff ff ff 7f ff ff ff df fb ff
+S after d0 ff ff df fe 00 00 00 00 04 00 00 00 00 00 00 00
+T count first 6 at 315, 12500027 ticks in 100000216 cycles
+T count first 6 at 318, 12500028 ticks in 100000224 cycles
+T count first 6 at 314, 12500028 ticks in 100000224 cycles
+T interrupt at 1: 214 210 210 isr 0000 tctr 57
+T interrupt at 100: 1008 990 1000 isr 4000 tctr 153
+T interrupt at 1000: 8216 8200 8200 isr 4000 tctr 1053
+T interrupt at 10000: 80210 80186 80186 isr 4000 tctr 10051
+T interrupt at 1000000: 8000216 8000196 8000184 isr 4000 tctr 1000051
+L dcload 60 tok 2249 2255 2251 rok 3061 3037 3011
+L dcload 64 tok 2361 2357 2387 rok 3137 3119 3137
+L dcload 100 tok 2909 2919 2939 rok 3673 3661 3683
+L dcload 128 tok 3387 3387 3375 rok 4099 4141 4155
+L dcload 256 tok 5429 5435 5417 rok 6251 6283 6239
+L dcload 512 tok 14449 15401 15401 rok 16657 15193 15183
+L dcload 1024 tok 22633 24079 24087 rok 25473 25809 25461
+L dcload 1514 tok 53599 53597 47137 rok 52283 47843 47841
+L thr0 60 tok 1597 1559 1583 rok 2347 2355 2369
+L thr0 64 tok 1659 1633 1641 rok 2409 2407 2407
+L thr0 100 tok 2199 2227 2227 rok 2931 2937 2917
+L thr0 128 tok 2651 2681 2671 rok 3431 3423 3401
+L thr0 256 tok 7623 7603 7593 rok 8333 8347 8371
+L thr0 512 tok 11685 11691 11679 rok 12761 12759 12789
+L thr0 1024 tok 30427 30417 30441 rok 31179 31169 31195
+L thr0 1514 tok 38241 38247 38249 rok 39757 39775 39777
+L thr2016 60 tok 2221 2229 2251 rok 3013 3009 3033
+L thr2016 64 tok 2347 2355 2357 rok 3115 3139 3137
+L thr2016 100 tok 3475 3451 3449 rok 4205 4177 4203
+L thr2016 128 tok 4243 4257 4231 rok 4981 4981 4979
+L thr2016 256 tok 8021 8011 8043 rok 8773 8753 8763
+L thr2016 512 tok 15557 15559 15559 rok 16315 16291 16283
+L thr2016 1024 tok 30635 30623 30623 rok 31361 31401 31383
+L thr2016 1514 tok 45137 45123 45123 rok 45879 45847 45873
+L txburst16 60 tok 2355 2331 2363 rok 3139 3119 3163
+L txburst16 64 tok 2441 2459 2461 rok 3241 3241 3225
+L txburst16 100 tok 3033 3049 3033 rok 3735 3723 3753
+L txburst16 128 tok 3485 3477 3453 rok 4205 4231 4231
+L txburst16 256 tok 9201 9195 9193 rok 9953 9961 9933
+L txburst16 512 tok 21535 21547 21551 rok 22281 22277 22299
+L txburst16 1024 tok 46175 46149 46133 rok 46883 46883 30523
+L txburst16 1514 tok 53979 53957 53963 rok 54687 54669 54663
+L txburst2048 60 tok 2199 2179 2203 rok 2991 2989 2955
+L txburst2048 64 tok 2309 2291 2303 rok 3103 3085 3067
+L txburst2048 100 tok 2913 2903 2877 rok 3619 3609 3605
+L txburst2048 128 tok 3325 3345 3345 rok 4073 4073 4115
+L txburst2048 256 tok 5395 5393 5347 rok 6133 6135 6115
+L txburst2048 512 tok 9453 9467 9423 rok 11365 11381 11361
+L txburst2048 1024 tok 17651 17617 17633 rok 22303 22301 22301
+L txburst2048 1514 tok 25459 25437 25457 rok 32807 32803 32801
+L txburst2048thr2016 60 tok 2205 2173 2201 rok 2971 2985 2985
+L txburst2048thr2016 64 tok 2303 2307 2313 rok 3093 3059 3085
+L txburst2048thr2016 100 tok 3307 3345 3293 rok 4051 4021 4049
+L txburst2048thr2016 128 tok 4109 4093 4099 rok 4861 4855 4853
+L txburst2048thr2016 256 tok 7663 7697 7693 rok 8427 8449 8429
+L txburst2048thr2016 512 tok 14839 14825 14843 rok 15581 15583 15585
+L txburst2048thr2016 1024 tok 29149 29167 29169 rok 29905 29883 29893
+L txburst2048thr2016 1514 tok 42875 42863 42859 rok 43593 43597 43585
+L rxburstmax 60 tok 2229 2255 2227 rok 2997 3007 2981
+L rxburstmax 64 tok 2343 2359 2331 rok 3085 3089 3091
+L rxburstmax 100 tok 2919 2937 2931 rok 3555 3527 3579
+L rxburstmax 128 tok 3387 3383 3383 rok 4095 4095 4095
+L rxburstmax 256 tok 5405 5417 5425 rok 6155 6117 6137
+L rxburstmax 512 tok 14349 14361 14339 rok 15073 15045 15091
+L rxburstmax 1024 tok 34631 34643 34621 rok 35317 35323 35369
+L rxburstmax 1514 tok 42451 42453 42453 rok 43575 43127 43127
+L rxthrall 60 tok 2235 2225 2227 rok 3037 3035 3023
+L rxthrall 64 tok 2365 2367 2355 rok 3165 3193 3163
+L rxthrall 100 tok 2909 2937 2927 rok 4089 4097 4097
+L rxthrall 128 tok 3389 3383 3397 rok 4791 4797 4787
+L rxthrall 256 tok 5433 5413 5441 rok 8065 8091 8035
+L rxthrall 512 tok 9503 9493 9517 rok 14549 14547 14555
+L rxthrall 1024 tok 17669 17695 17683 rok 27495 27491 27477
+L rxthrall 1514 tok 25515 25511 25521 rok 39907 39933 39907
+L rxthr16 60 tok 2243 2257 2235 rok 2655 2669 2669
+L rxthr16 64 tok 2361 2357 2355 rok 2747 2671 2779
+L rxthr16 100 tok 2935 2931 2955 rok 3293 3319 3289
+L rxthr16 128 tok 3379 3401 3371 rok 3791 3787 3787
+L rxthr16 256 tok 5407 5439 5419 rok 6279 6261 6249
+L rxthr16 512 tok 14363 14345 14361 rok 14763 14699 14779
+L rxthr16 1024 tok 37667 37669 38637 rok 38953 39029 38949
+L rxthr16 1514 tok 46445 46449 46439 rok 46855 45949 46883
+L whole,rx16 60 tok 2231 2255 2253 rok 3163 3193 3171
+L whole,rx16 64 tok 2329 2357 2339 rok 3267 3225 3241
+L whole,rx16 100 tok 3463 3461 3453 rok 4247 4223 4205
+L whole,rx16 128 tok 4241 4229 4255 rok 5107 5099 5113
+L whole,rx16 256 tok 8011 8009 8021 rok 8875 8839 8869
+L whole,rx16 512 tok 15561 15537 15583 rok 16423 16431 16421
+L whole,rx16 1024 tok 30647 30653 30627 rok 31477 31485 31475
+L whole,rx16 1514 tok 45115 45123 45141 rok 45959 45943 45979
+L whole,rx32,all 60 tok 2247 2251 2253 rok 3033 3033 3015
+L whole,rx32,all 64 tok 2329 2357 2359 rok 3163 3163 3141
+L whole,rx32,all 100 tok 3465 3449 3451 rok 4639 4613 4619
+L whole,rx32,all 128 tok 4257 4233 4247 rok 5647 5673 5663
+L whole,rx32,all 256 tok 8023 8021 8011 rok 10655 10637 10661
+L whole,rx32,all 512 tok 15551 15561 15575 rok 20573 20611 20619
+L whole,rx32,all 1024 tok 30637 30623 30625 rok 40457 40459 40445
+L whole,rx32,all 1514 tok 45139 45107 45119 rok 59569 59571 59547
+L whole,rx256,all 60 tok 2237 2263 2251 rok 2995 3011 3009
+L whole,rx256,all 64 tok 2361 2371 2331 rok 3137 3145 3163
+L whole,rx256,all 100 tok 3479 3449 3455 rok 4545 4529 4539
+L whole,rx256,all 128 tok 4259 4259 4229 rok 5543 5547 5541
+L whole,rx256,all 256 tok 8005 8021 8015 rok 10351 10351 10345
+L whole,rx256,all 512 tok 15553 15561 15557 rok 19949 19969 19965
+L whole,rx256,all 1024 tok 30627 30629 30651 rok 39223 39235 39233
+L whole,rx256,all 1514 tok 45155 45145 45145 rok 57731 57747 57739
+L whole,rxmax,all 60 tok 2245 2257 2257 rok 3007 3039 3023
+L whole,rxmax,all 64 tok 2369 2359 2355 rok 3125 3167 3151
+L whole,rxmax,all 100 tok 3451 3449 3475 rok 4497 4553 4567
+L whole,rxmax,all 128 tok 4255 4255 4249 rok 5515 5533 5553
+L whole,rxmax,all 256 tok 8007 8011 8011 rok 10325 10341 10349
+L whole,rxmax,all 512 tok 15559 15533 15557 rok 19915 19921 19921
+L whole,rxmax,all 1024 tok 30637 30655 30625 rok 39079 39099 39083
+L whole,rxmax,all 1514 tok 45129 45117 45131 rok 57521 57543 57541
+L whole,rxmax,16 60 tok 2215 2253 2227 rok 2705 2681 2681
+L whole,rxmax,16 64 tok 2331 2357 2363 rok 2761 2693 2773
+L whole,rxmax,16 100 tok 3453 3477 3475 rok 3829 3841 3813
+L whole,rxmax,16 128 tok 4227 4229 4233 rok 4567 4583 4659
+L whole,rxmax,16 256 tok 8003 7991 8019 rok 8355 8429 8399
+L whole,rxmax,16 512 tok 15535 15557 15557 rok 15953 15873 15873
+L whole,rxmax,16 1024 tok 30623 30643 30643 rok 31033 30953 31059
+L whole,rxmax,16 1514 tok 45103 45127 45147 rok 45563 45565 45561
+L whole,tx64 60 tok 2203 2227 2201 rok 2971 2963 2995
+L whole,tx64 64 tok 2319 2307 2305 rok 3069 3059 3085
+L whole,tx64 100 tok 3377 3349 3371 rok 4103 4075 4081
+L whole,tx64 128 tok 4139 4151 4147 rok 4887 4879 4879
+L whole,tx64 256 tok 7813 7803 7829 rok 8557 8581 8557
+L whole,tx64 512 tok 15181 15169 15193 rok 15891 15911 15947
+L whole,tx64 1024 tok 29851 29869 29863 rok 30633 30619 30629
+L whole,tx64 1514 tok 43973 43979 43953 rok 44677 44701 44675
+L whole,tx128 60 tok 2205 2209 2225 rok 2969 2981 2981
+L whole,tx128 64 tok 2315 2303 2331 rok 3063 3085 3085
+L whole,tx128 100 tok 3327 3319 3319 rok 4047 4047 4047
+L whole,tx128 128 tok 4115 4099 4073 rok 4809 4843 4825
+L whole,tx128 256 tok 7731 7749 7727 rok 8459 8477 8453
+L whole,tx128 512 tok 14969 14967 14991 rok 15745 15719 15719
+L whole,tx128 1024 tok 29467 29479 29493 rok 30241 30239 30211
+L whole,tx128 1514 tok 43387 43407 43387 rok 44119 44117 44131
+L whole,tx256 60 tok 2211 2199 2201 rok 2985 2955 3009
+L whole,tx256 64 tok 2277 2307 2289 rok 3085 3085 3085
+L whole,tx256 100 tok 3325 3319 3319 rok 4021 4025 4023
+L whole,tx256 128 tok 4111 4103 4099 rok 4855 4851 4853
+L whole,tx256 256 tok 7663 7697 7673 rok 8427 8423 8451
+L whole,tx256 512 tok 14893 14879 14869 rok 15631 15615 15639
+L whole,tx256 1024 tok 29283 29299 29285 rok 30043 30069 30055
+L whole,tx256 1514 tok 43127 43129 43097 rok 43821 43817 43851
+L kos 60 tok 1575 1561 1583 rok 1981 2017 2005
+L kos 64 tok 1643 1643 1653 rok 2043 1975 2035
+L kos 100 tok 2205 2227 2239 rok 2589 2607 2595
+L kos 128 tok 2647 2653 2643 rok 3045 3009 3021
+L kos 256 tok 4705 4699 4699 rok 5605 5573 5573
+L kos 512 tok 8765 8789 8797 rok 10715 10707 10707
+L kos 1024 tok 25465 25455 25463 rok 25777 25855 25887
+L kos 1514 tok 33287 33275 33273 rok 33689 33711 33709
+P dcload 60 tsd 708:2003c 1108:2203c 2412:2a03c
+P dcload 60 isr 678:0 2766:4 3286:5
+P dcload 60 cbr 678:0 2766:24 3086:44
+P dcload 60 cmd 678:d 3302:c
+P dcload 60 head 356:deadbeef 2820:404001
+P dcload 60 ersr 708:d000000 2804:d020024 3124:d020044 3356:c0a0000
+P dcload 60 lastword 356:deadbeef 3708:xxxxxxxx
+P dcload 512 tsd 702:20200 6046:24200 10238:26200 14862:2e200
+P dcload 512 isr 678:0 6022:2 14862:6 15414:7
+P dcload 512 cbr 678:0 2822:24 3622:48 4422:6c 5222:90 6022:b4 6470:0 7718:24 8518:48 9318:6c 10118:90 10918:b4 11270:d8 11622:fc 11974:120 12294:140 12790:164 13078:180 13830:1a4 14118:1c0 14870:1e4 15222:208
+P dcload 512 cmd 684:d 15428:c
+P dcload 512 head 350:deadbeef 3526:fff0xxxx 6398:fff0fff5 21350:2044001
+P dcload 512 ersr 702:d000000 2846:d020024 3646:d020048 4446:d02006c 5246:d020090 6046:d0600b4 7390:d060000 7742:d060024 8542:d060048 9342:d06006c 10142:d060090 10942:d0600b4 11294:d0600d8 11646:d0600fc 11998:d060120 12318:d060140 12798:d060164 13086:d060180 13822:d0601a4 14110:d0601c0 14838:d0601e4 15190:d060208 15414:c0e0000
+P dcload 512 lastword 356:deadbeef 21228:xxxxxxxx
+P dcload 1514 tsd 708:205ea 6052:245ea 34556:265ea 46044:2e5ea
+P dcload 1514 isr 678:0 6022:2 45294:6 46046:7
+P dcload 1514 cbr 678:0 2822:24 3622:48 4422:6c 5222:90 6022:b4 6470:0 7718:24 8518:48 9318:6c 10118:90 10918:b4 11718:d8 12518:fc 13318:120 14118:144 14918:168 15718:18c 16518:1b0 17318:1d4 18118:1f8 18918:21c 19718:240 20518:264
+P dcload 1514 cmd 678:d 46030:c
+P dcload 1514 head 356:deadbeef 3532:fff0xxxx 6276:fff0fff5 59836:5ee4001
+P dcload 1514 ersr 708:d000000 2852:d020024 3652:d020048 4452:d02006c 5252:d020090 6052:d0600b4 7844:d060000 8196:d060024 8996:d060048 9796:d06006c 10596:d060090 11396:d0600b4 12196:d0600d8 12996:d0600fc 13796:d060120 14596:d060144 15396:d060168 16196:d06018c 16996:d0601b0 17796:d0601d4 18596:d0601f8 19396:d06021c 20196:d060240 20996:d060264
+P dcload 1514 lastword 356:deadbeef 59796:xxxxxxxx
+P thr0 60 tsd 702:3c 1102:203c 1758:a03c
+P thr0 60 isr 678:0 1678:4 2590:5
+P thr0 60 cbr 678:0 2078:24 2398:44
+P thr0 60 cmd 678:d 2598:c
+P thr0 60 head 356:deadbeef 2052:404001
+P thr0 60 ersr 708:d000000 2132:d020024 2452:d020044 2676:c0a0000
+P thr0 60 lastword 356:deadbeef 2788:xxxxxxxx
+P thr0 512 tsd 702:200 3198:4200 10238:6200 12350:e200
+P thr0 512 isr 678:0 3622:2 12326:6 13430:7
+P thr0 512 cbr 684:0 2380:24 3180:48 3628:0 5772:24 6572:48 7372:6c 8172:90 8972:b4 9772:d8 10572:fc 10924:120 11276:144 11628:168 11980:18c 12332:1b0 12684:1d4 13036:1f8 13236:208
+P thr0 512 cmd 678:d 13430:c
+P thr0 512 head 356:deadbeef 2284:fff0xxxx 3796:fff0fff5 23388:2044001
+P thr0 512 ersr 708:d000000 2404:d020024 3204:d020048 3652:d060048 5444:d060000 5796:d060024 6596:d060048 7396:d06006c 8196:d060090 8996:d0600b4 9796:d0600d8 10596:d0600fc 10948:d060120 11300:d060144 11652:d060168 12004:d06018c 12356:d0601b0 12708:d0601d4 13060:d0601f8 13332:d060208 13556:c0e0000
+P thr0 512 lastword 350:deadbeef 23830:xxxxxxxx
+P thr0 1514 tsd 708:5ea 3204:45ea 34556:65ea 39484:e5ea
+P thr0 1514 isr 684:0 3628:2 39452:6 41652:7
+P thr0 1514 cbr 684:0 2380:24 3180:48 3628:0 5772:24 6572:48 7372:6c 8172:90 8972:b4 9772:d8 10572:fc 11372:120 12172:144 12972:168 13772:18c 14572:1b0 15020:0 16716:24 17516:48 18316:6c 19116:90 19916:b4 20716:d8 21516:fc
+P thr0 1514 cmd 684:d 41652:c
+P thr0 1514 head 356:deadbeef 2284:fff0xxxx 3796:fff0fff5 62180:5ee4001
+P thr0 1514 ersr 708:d000000 2404:d020024 3204:d020048 3652:d060048 5444:d060000 5796:d060024 6596:d060048 7396:d06006c 8196:d060090 8996:d0600b4 9796:d0600d8 10596:d0600fc 11396:d060120 12196:d060144 12996:d060168 13796:d06018c 14596:d0601b0 16388:d060000 16740:d060024 17540:d060048 18340:d06006c 19140:d060090 19940:d0600b4 20740:d0600d8
+P thr0 1514 lastword 356:deadbeef 62444:xxxxxxxx
+P kos 60 tsd 1044:203c 1980:a03c
+P kos 60 isr 1020:0 1924:4 2124:5
+P kos 60 cbr 1020:0 1340:20 1580:30 1924:44
+P kos 60 cmd 1020:d 2156:c
+P kos 60 head 372:deadbeef 1484:fff0xxxx 2476:404001
+P kos 60 ersr 1038:d000000 1358:d020020 1590:d020030 1958:d020044 2182:c0a0000
+P kos 60 lastword 356:deadbeef 2268:xxxxxxxx
+P kos 512 tsd 2340:200 3492:4200 12092:6200 20444:e200
+P kos 512 isr 2316:0 3468:2 20364:6 20764:7
+P kos 512 cbr 2310:0 3494:8 5574:0 7430:e0 11558:1d8 11846:8 12470:10 12694:20 12950:30 13206:40 13462:50 13718:60 13974:70 14230:80 14486:90 14734:a0 14990:b0 15246:c0 15502:d0 15758:e0 16014:f0 16270:100 16526:110 16782:120
+P kos 512 cmd 2316:d 20748:c
+P kos 512 head 350:deadbeef 9670:fff0fff5 16086:2044001
+P kos 512 ersr 2340:d000000 3492:d060088 5572:d060000 7428:d0600e0 11556:d0601d8 11876:d0601ec 12532:d060010 12756:d060020 12980:d060030 13228:d060040 13484:d060050 13740:d060060 13996:d060070 14252:d060080 14508:d060090 14756:d0600a0 15012:d0600b0 15268:d0600c0 15524:d0600d0 15780:d0600e0 16036:d0600f0 16292:d060100 16548:d060110 16804:d060120
+P kos 512 lastword 356:deadbeef 16060:xxxxxxxx
+P kos 1514 tsd 2334:5ea 3518:45ea 36798:e5ea
+P kos 1514 isr 2316:0 3500:2 36780:6 36980:7
+P kos 1514 cbr 2316:0 3468:4 5548:0 7404:e0 11532:1d8 13612:0 15084:b0 19212:1a8 23340:2a0 27468:398 31596:490 35724:588 36748:5f4
+P kos 1514 cmd 2316:d 36948:c
+P kos 1514 head 356:deadbeef 9676:fff0fff5 56076:5ee4001
+P kos 1514 ersr 2334:d000000 3486:d060088 5566:d060000 7422:d0600e0 11550:d0601d8 13630:d060000 15102:d0600b0 19230:d0601a8 23358:d0602a0 27486:d060398 31614:d060490 35742:d060588 36766:d0605f4 37022:c0e0000
+P kos 1514 lastword 356:deadbeef 55956:xxxxxxxx
+B loop 4x60 written 68 tsad 1955:0003 2403:1003 2803:1007 3923:3007 4323:300f 5475:700f 6395:f00f
+B loop 4x60 written 68 cbr 1956:0000 3156:0024 3924:0044 4676:0068 4996:0088 5460:00ac 5780:00cc 6804:00f0 7124:0110
+B loop 4x512 written 68 tsad 2053:0000 6053:0100 10245:0101 14597:1101 22621:1103 23421:3103 26973:3503 34997:3507 36149:7507 39349:7d07 47373:7d0f 48429:fd0f
+B loop 4x512 written 68 cbr 2052:0000 2852:0024 3652:0048 4452:006c 5252:0090 6052:00b4 6500:0000 7748:0024 8548:0048 9348:006c 10148:0090 10948:00b4 11748:00d8 12548:00fc 13348:0120 14148:0144 14948:0168 15748:018c 16548:01b0 17348:01d4 18148:01f8 18796:0208 20124:022c 20924:0250 21724:0274 22524:0298 22972:0208 25116:022c 25916:0250 26716:0274 27516:0298 28316:02bc
+B loop 4x1514 written 68 tsad 2051:0000 6051:0100 34899:0101 45203:1101 63475:1301 72579:1303 88163:3303 106083:3703 114835:3707 130771:7707 149491:7f07 157443:7f0f 174547:ff0f
+B loop 4x1514 written 68 cbr 2050:0000 2850:0024 3650:0048 4450:006c 5250:0090 6050:00b4 6498:0000 8194:0024 8994:0048 9794:006c 10594:0090 11394:00b4 12194:00d8 12994:00fc 13794:0120 14594:0144 15394:0168 16194:018c 16994:01b0 17794:01d4 18594:01f8 19394:021c 20194:0240 20994:0264 21442:0000 23138:0024 23938:0048 24738:006c 25538:0090 26338:00b4 27138:00d8 27938:00fc
+E set up                       cmd 0d capr fff0 cbr 0000 isr 0000 mpc 0 ersr 00
+E three frames                 cmd 0c capr fff0 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=0034                    cmd 0c capr 0034 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=0078                    cmd 0c capr 0078 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=00bc                    cmd 0d capr 00bc cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=00bc                    cmd 0d capr 00bc cbr 00cc isr 0025 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 00bc cbr 0110 isr 0025 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 00bc cbr 0154 isr 0025 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 00bc cbr 0198 isr 0025 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 00bc cbr 01dc isr 0025 mpc 0 ersr 0a
+E set up                       cmd 0d capr fff0 cbr 0000 isr 0000 mpc 0 ersr 00
+E three frames                 cmd 0c capr fff0 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=00bc                    cmd 0c capr 00bc cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=00bc                    cmd 0c capr 00bc cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=00bc                    cmd 0d capr 00bc cbr 00cc isr 0005 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 00bc cbr 0110 isr 0005 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 00bc cbr 0154 isr 0005 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 00bc cbr 0198 isr 0005 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 00bc cbr 01dc isr 0005 mpc 0 ersr 0a
+E set up                       cmd 0d capr fff0 cbr 0000 isr 0000 mpc 0 ersr 00
+E three frames                 cmd 0c capr fff0 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=fff0                    cmd 0c capr fff0 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=fff0                    cmd 0c capr fff0 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=fff0                    cmd 0d capr fff0 cbr 00cc isr 0005 mpc 0 ersr 0a
+E one more frame               cmd 0c capr fff0 cbr 0110 isr 0005 mpc 0 ersr 0a
+E one more frame               cmd 0c capr fff0 cbr 0154 isr 0005 mpc 0 ersr 0a
+E one more frame               cmd 0c capr fff0 cbr 0198 isr 0005 mpc 0 ersr 0a
+E one more frame               cmd 0c capr fff0 cbr 01dc isr 0005 mpc 0 ersr 0a
+E set up                       cmd 0d capr fff0 cbr 0000 isr 0000 mpc 0 ersr 00
+E three frames                 cmd 0c capr fff0 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=0034                    cmd 0c capr 0034 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=0034                    cmd 0c capr 0034 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=0034                    cmd 0d capr 0034 cbr 00cc isr 0005 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 0034 cbr 0110 isr 0005 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 0034 cbr 0154 isr 0005 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 0034 cbr 0198 isr 0005 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 0034 cbr 01dc isr 0005 mpc 0 ersr 0a
+E set up                       cmd 0d capr fff0 cbr 0000 isr 0000 mpc 0 ersr 00
+E three frames                 cmd 0c capr fff0 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=7ff0                    cmd 0c capr 7ff0 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=3ff0                    cmd 0c capr 3ff0 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=0054                    cmd 0d capr 0054 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=00bc                    cmd 0d capr 00bc cbr 00cc isr 0025 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 00bc cbr 0110 isr 0025 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 00bc cbr 0154 isr 0025 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 00bc cbr 0198 isr 0025 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 00bc cbr 01dc isr 0025 mpc 0 ersr 0a
+E set up                       cmd 0d capr fff0 cbr 0000 isr 0000 mpc 0 ersr 00
+E three frames                 cmd 0c capr fff0 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=0004                    cmd 0c capr 0004 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=0008                    cmd 0c capr 0008 cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=000c                    cmd 0d capr 000c cbr 00cc isr 0005 mpc 0 ersr 0a
+E capr=0010                    cmd 0d capr 0010 cbr 00cc isr 0025 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 0010 cbr 0110 isr 0025 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 0010 cbr 0154 isr 0025 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 0010 cbr 0198 isr 0025 mpc 0 ersr 0a
+E one more frame               cmd 0c capr 0010 cbr 01dc isr 0025 mpc 0 ersr 0a
+E empty, capr=fff0 x3          cmd 0d capr fff0 cbr 0000 isr 0020 mpc 0 ersr 00
+E a frame                      cmd 0c capr fff0 cbr 0044 isr 0025 mpc 0 ersr 0a
+E a frame                      cmd 0c capr fff0 cbr 0088 isr 0025 mpc 0 ersr 0a
+E a frame                      cmd 0c capr fff0 cbr 00cc isr 0025 mpc 0 ersr 0a
+E a frame                      cmd 0c capr fff0 cbr 0110 isr 0025 mpc 0 ersr 0a
+E a frame                      cmd 0c capr fff0 cbr 0154 isr 0025 mpc 0 ersr 0a
+O ring 8K nowrap
+O frame 1                      cmd 0c capr fff0 cbr 05f4 isr 0007 mpc 0 ersr 0e
+O frame 2                      cmd 0c capr fff0 cbr 0be8 isr 0007 mpc 0 ersr 0e
+O frame 3                      cmd 0c capr fff0 cbr 11dc isr 0007 mpc 0 ersr 0e
+O frame 4                      cmd 0c capr fff0 cbr 17d0 isr 0007 mpc 0 ersr 0e
+O frame 5                      cmd 0c capr fff0 cbr 1dc4 isr 0007 mpc 0 ersr 0e
+O frame 6                      cmd 0c capr fff0 cbr 1ff8 isr 0017 mpc 0 ersr 0e
+O frame 7                      cmd 0c capr fff0 cbr 1ff8 isr 0057 mpc 1 ersr 0e
+O frame 8                      cmd 0c capr fff0 cbr 1ff8 isr 0057 mpc 2 ersr 0e
+O first frame read             cmd 0c capr 05e0 cbr 1ff8 isr 0057 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 05e0 cbr 1ff8 isr 0057 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 05e0 cbr 1ff8 isr 0057 mpc 2 ersr 0e
+O isr cleared                  cmd 0c capr 05e0 cbr 2064 isr 0000 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 05e0 cbr 2484 isr 0005 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 05e0 cbr 24c8 isr 0005 mpc 2 ersr 0e
+O all read, isr cleared        cmd 0c capr 24b8 cbr 24c8 isr 0000 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 24b8 cbr 250c isr 0005 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 24b8 cbr 2550 isr 0005 mpc 2 ersr 0e
+O ring 8K wrap
+O frame 1                      cmd 0c capr fff0 cbr 05f4 isr 0007 mpc 0 ersr 0e
+O frame 2                      cmd 0c capr fff0 cbr 0be8 isr 0007 mpc 0 ersr 0e
+O frame 3                      cmd 0c capr fff0 cbr 11dc isr 0007 mpc 0 ersr 0e
+O frame 4                      cmd 0c capr fff0 cbr 17d0 isr 0007 mpc 0 ersr 0e
+O frame 5                      cmd 0c capr fff0 cbr 1dc4 isr 0007 mpc 0 ersr 0e
+O frame 6                      cmd 0c capr fff0 cbr 1ff8 isr 0017 mpc 0 ersr 0e
+O frame 7                      cmd 0c capr fff0 cbr 1ff8 isr 0057 mpc 1 ersr 0e
+O frame 8                      cmd 0c capr fff0 cbr 1ff8 isr 0057 mpc 2 ersr 0e
+O first frame read             cmd 0c capr 05e0 cbr 1ff8 isr 0057 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 05e0 cbr 1ff8 isr 0057 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 05e0 cbr 1ff8 isr 0057 mpc 2 ersr 0e
+O isr cleared                  cmd 0c capr 05e0 cbr 2048 isr 0000 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 05e0 cbr 2484 isr 0005 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 05e0 cbr 24c8 isr 0005 mpc 2 ersr 0e
+O all read, isr cleared        cmd 0c capr 24b8 cbr 24c8 isr 0000 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 24b8 cbr 250c isr 0005 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 24b8 cbr 2550 isr 0005 mpc 2 ersr 0e
+O ring 16K nowrap
+O frame 1                      cmd 0c capr fff0 cbr 05f4 isr 0007 mpc 0 ersr 0e
+O frame 2                      cmd 0c capr fff0 cbr 0be8 isr 0007 mpc 0 ersr 0e
+O frame 3                      cmd 0c capr fff0 cbr 11dc isr 0007 mpc 0 ersr 0e
+O frame 4                      cmd 0c capr fff0 cbr 17d0 isr 0007 mpc 0 ersr 0e
+O frame 5                      cmd 0c capr fff0 cbr 1dc4 isr 0007 mpc 0 ersr 0e
+O frame 6                      cmd 0c capr fff0 cbr 23b8 isr 0007 mpc 0 ersr 0e
+O frame 7                      cmd 0c capr fff0 cbr 29ac isr 0007 mpc 0 ersr 0e
+O frame 8                      cmd 0c capr fff0 cbr 2fa0 isr 0007 mpc 0 ersr 0e
+O frame 9                      cmd 0c capr fff0 cbr 3594 isr 0007 mpc 0 ersr 0e
+O frame 10                     cmd 0c capr fff0 cbr 3b88 isr 0007 mpc 0 ersr 0e
+O frame 11                     cmd 0c capr fff0 cbr 3ff8 isr 0017 mpc 0 ersr 0e
+O frame 12                     cmd 0c capr fff0 cbr 3ff8 isr 0017 mpc 0 ersr 0e
+O frame 13                     cmd 0c capr fff0 cbr 3ff8 isr 0057 mpc 1 ersr 0e
+O first frame read             cmd 0c capr 05e0 cbr 3ff8 isr 0057 mpc 1 ersr 0e
+O 60 bytes                     cmd 0c capr 05e0 cbr 3ff8 isr 0057 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 05e0 cbr 3ff8 isr 0057 mpc 2 ersr 0e
+O isr cleared                  cmd 0c capr 05e0 cbr 4064 isr 0000 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 05e0 cbr 45e8 isr 0015 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 05e0 cbr 45e8 isr 0015 mpc 2 ersr 0e
+O all read, isr cleared        cmd 0c capr 45d8 cbr 4654 isr 0000 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 45d8 cbr 4880 isr 0005 mpc 2 ersr 0e
+O 60 bytes                     cmd 0c capr 45d8 cbr 48c4 isr 0005 mpc 2 ersr 0e
+O ring 8K nowrap, small
+O 60 bytes                     cmd 0c capr fff0 cbr 1e08 isr 0007 mpc 0 ersr 0e
+O 60 bytes                     cmd 0c capr fff0 cbr 1e4c isr 0007 mpc 0 ersr 0e
+O 60 bytes                     cmd 0c capr fff0 cbr 1e90 isr 0007 mpc 0 ersr 0e
+O 60 bytes                     cmd 0c capr fff0 cbr 1ed4 isr 0007 mpc 0 ersr 0e
+O 60 bytes                     cmd 0c capr fff0 cbr 1f18 isr 0007 mpc 0 ersr 0e
+O 60 bytes                     cmd 0c capr fff0 cbr 1f5c isr 0007 mpc 0 ersr 0e
+O 60 bytes                     cmd 0c capr fff0 cbr 1fa0 isr 0007 mpc 0 ersr 0e
+O 60 bytes                     cmd 0c capr fff0 cbr 1fe4 isr 0007 mpc 0 ersr 0e
+O 60 bytes                     cmd 0c capr fff0 cbr 1ff8 isr 0017 mpc 0 ersr 0e
+O 60 bytes                     cmd 0c capr fff0 cbr 1ff8 isr 0017 mpc 0 ersr 0e
+O 60 bytes                     cmd 0c capr fff0 cbr 1ff8 isr 0017 mpc 0 ersr 0e
+O 60 bytes                     cmd 0c capr fff0 cbr 1ff8 isr 0017 mpc 0 ersr 0e
+F mine                   tsd 0002a03c head 00404001 tail@60 xxxxxxxx xxxxxxxx deadbeef deadbeef
+F mine                         cmd 0c capr fff0 cbr 0044 isr 0005 mpc 0 ersr 0a
+F broadcast              tsd 0002a03c head 00402001 tail@60 xxxxxxxx xxxxxxxx deadbeef deadbeef
+F broadcast                    cmd 0c capr fff0 cbr 0044 isr 0005 mpc 0 ersr 0a
+F multicast no hash      tsd 0002a03c head deadbeef tail@60 deadbeef deadbeef deadbeef deadbeef
+F multicast no hash            cmd 0d capr fff0 cbr 0000 isr 0004 mpc 0 ersr 00
+F multicast all          tsd 0002a03c head deadbeef tail@60 deadbeef deadbeef deadbeef deadbeef
+F multicast all                cmd 0d capr fff0 cbr 0000 isr 0004 mpc 0 ersr 00
+F other                  tsd 0002a03c head deadbeef tail@60 deadbeef deadbeef deadbeef deadbeef
+F other                        cmd 0d capr fff0 cbr 0000 isr 0004 mpc 0 ersr 00
+F other promiscuous      tsd 0002a03c head 00404001 tail@60 xxxxxxxx xxxxxxxx deadbeef deadbeef
+F other promiscuous            cmd 0c capr fff0 cbr 0044 isr 0005 mpc 0 ersr 0a
+F mine promiscuous only  tsd 0002a03c head 00404001 tail@60 xxxxxxxx xxxxxxxx deadbeef deadbeef
+F mine promiscuous only        cmd 0c capr fff0 cbr 0044 isr 0005 mpc 0 ersr 0a
+F runt 20                tsd 0002a014 head deadbeef tail@20 deadbeef deadbeef deadbeef deadbeef
+F runt 20                      cmd 0d capr fff0 cbr 0000 isr 0004 mpc 0 ersr 00
+F runt 20 accepted       tsd 0002a014 head 00184011 tail@20 xxxxxxxx xxxxxxxx deadbeef deadbeef
+F runt 20 accepted             cmd 0c capr fff0 cbr 001c isr 0005 mpc 0 ersr 0a
+F runt 59                tsd 0002a03b head deadbeef tail@56 deadbeef deadbeef deadbeef deadbeef
+F runt 59                      cmd 0d capr fff0 cbr 0000 isr 0004 mpc 0 ersr 00
+F runt 59 accepted       tsd 0002a03b head 003f4011 tail@56 xxxxxxxx xxxxxxxx xxxxxxxx deadbeef
+F runt 59 accepted             cmd 0c capr fff0 cbr 0044 isr 0005 mpc 0 ersr 0a
+F 1515                   tsd 0002e5eb head 05ef4001 tail@1512 xxxxxxxx xxxxxxxx xxxxxxxx deadbeef
+F 1515                         cmd 0c capr fff0 cbr 05f4 isr 0007 mpc 0 ersr 0e
+F 1518                   tsd 0002e5ee head 05f24001 tail@1516 xxxxxxxx xxxxxxxx xxxxxxxx deadbeef
+F 1518                         cmd 0c capr fff0 cbr 05f8 isr 0007 mpc 0 ersr 0e
+F 1700                   tsd 0002e6a4 head 06a84001 tail@1700 xxxxxxxx xxxxxxxx deadbeef deadbeef
+F 1700                         cmd 0c capr fff0 cbr 06ac isr 0007 mpc 0 ersr 0e
+F 1792                   tsd 0002e700 head 07044001 tail@1792 xxxxxxxx xxxxxxxx deadbeef deadbeef
+F 1792                         cmd 0c capr fff0 cbr 0708 isr 0007 mpc 0 ersr 0e
+F size 61                tsd 0002a03d head 00414001 tail@60 xxxxxxxx xxxxxxxx xxxxxxxx deadbeef
+F size 61                      cmd 0c capr fff0 cbr 0048 isr 0005 mpc 0 ersr 0a
+F size 62                tsd 0002a03e head 00424001 tail@60 xxxxxxxx xxxxxxxx xxxxxxxx deadbeef
+F size 62                      cmd 0c capr fff0 cbr 0048 isr 0005 mpc 0 ersr 0a
+C idle sram_r32 total 37662: 220 224 184 184 184 184 184 184 184 184 184 184 184 184 184 184 208 224 184 184 184 184 184 184 184 184 184 184 184 184 184 184 208 224 184 184 184 184 184 184 184 184 184 184 184 184 184 184 208 224 184 184 184 184 184 184 184 184 184 184 184 184 184 184 208 224 184 184 184 184 184 184 184 184 184 184 184 184 184 184 208 224 184 184 184 184 184 184 184 184 184 184 184 184 184 184 208 224 184 184 184 184 184 184 184 184 184 184 184 184 184 184 208 224 184 184 184 184 184 184 184 184 184 184 184 184 184 184 208 224 184 184 184 184 184 184 184 184 184 184 184 184 184 184 208 224 184 184 184 184 184 184 184 184 184 184 184 184 184 184 208 224 184 184 184 184 184 184 184 184 184 184 184 184 184 184 208 224 184 184 184 184 184 184 184 184 184 184 184 184 184 184 208 224 184 184 184 184 184 184
+C idle rtl_r16 total 38592: 250 196 192 192 192 192 192 192 192 192 192 200 192 192 192 192 192 192 192 192 192 192 192 192 192 192 200 192 192 192 192 192 192 192 192 192 192 192 192 192 192 192 200 192 192 192 192 192 192 192 192 192 192 192 192 192 192 192 200 192 192 192 192 192 192 192 192 192 192 192 192 192 192 200 192 192 192 192 192 192 192 192 192 192 192 192 192 192 192 200 192 192 192 192 192 192 192 192 192 192 192 192 192 192 200 192 192 192 192 192 192 192 192 192 192 192 192 192 192 192 200 192 192 192 192 192 192 192 192 192 192 192 192 192 192 192 200 192 192 192 192 192 192 192 192 192 192 192 192 192 192 200 192 192 192 192 192 192 192 192 192 192 192 192 192 192 192 200 192 192 192 192 192 192 192 192 192 192 192 192 192 192 192 200 192 192 192 192 192 192 192 192 192 192 192 192 192 192 200 192
+C idle gaps_r32 total 30613: 234 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152
+C idle sram_w32 total 19913: 60 12 10 14 14 14 22 24 24 24 24 24 24 24 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 122 86 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 118 90 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 118 90 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 118 90 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 118 90 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 118 90 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104
+C busy sram_r32 total 41070: 280 216 216 184 216 216 184 216 216 184 216 216 184 216 216 184 200 200 200 216 216 200 200 184 216 216 184 216 216 184 200 200 200 216 216 200 200 200 216 216 184 200 200 200 216 216 200 200 200 216 216 192 200 200 200 216 216 216 216 216 216 216 216 200 200 200 216 216 184 200 200 200 216 216 200 200 200 216 216 184 200 200 200 216 216 200 200 200 216 216 184 200 200 200 216 216 200 200 200 216 216 184 200 200 200 216 216 200 200 200 216 216 184 200 200 200 216 216 200 200 200 216 216 184 216 216 184 216 216 184 200 200 200 216 216 200 200 200 216 216 184 200 200 200 216 216 200 200 200 216 216 184 200 200 200 216 216 200 200 200 216 216 184 200 200 200 216 216 200 200 200 216 216 184 200 200 200 216 216 200 200 200 216 216 184 200 200 200 216 216 200 200 200 216 216 184 200 200 200 216
+C busy rtl_r16 total 61024: 678 436 448 448 448 352 448 352 448 352 448 352 448 352 448 448 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 448 448 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 448 352 208 352 352 352 352 352 352 352 352 352 352 352 352 352 352 352 352 352 288 192 392 288 200 192 352 288 192 192 352 288 192 192 352 288 488 192 192 192 192 192 192 192 192 192 192 192 192 200 192 192 192 192 192 192 192 192 192 192 192 192 192 192 192 200 192 192 192 192 192 192 192 192 192 192 192 192 192 192 200 192 192 192 192 192 192 192 192 192 192 192 192 192 192 192 200 192 192 192 192 192 192 192 192 192 192 192 192 192 192 192 200 192 192 192 192
+C busy gaps_r32 total 30629: 240 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 160 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152 152
+C busy sram_w32 total 20468: 80 12 10 14 14 14 22 24 24 24 24 24 24 56 104 104 104 104 104 104 104 104 104 122 86 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 120 120 120 120 104 104 104 118 90 104 104 104 104 104 104 104 104 104 104 104 104 120 120 120 120 104 104 104 104 104 104 104 104 104 120 134 106 120 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 134 106 120 120 104 104 104 104 104 104 104 104 104 120 120 120 120 104 104 104 104 104 104 104 104 104 120 120 134 106 104 104 104 104 104 104 104 104 104 120 120 120 120 104 104 104 104 104 104 104 104 104 120 120 120 118 90 104 104 104 104 104 104 104 104 104 104 104 104 104 104 104 120 120 120 120 104 104 104 104 104 104 104 104 118 106 120 120 120 104 104 104
+C frame 1514 rok with nothing: 52305 47850 47838
+C frame 1514 rok with sram reads: 71778 71842 71738
+C frame 1514 rok with g2 dma: 87890 87922 87830
+I end bmsr 780d isr 0007
+K restart with the PHY reset: 0+2313:bmsr=7809,msr=0c,isr=0,bmcr=9000,lpa=0000 1750+81465:bmsr=7809,msr=04,isr=0,bmcr=1100,lpa=c5e1 1762+157673:bmsr=7809,msr=04,isr=2,bmcr=1100,lpa=c5e1 1813+81817:bmsr=782d,msr=00,isr=1,bmcr=1100,lpa=c5e1
+I dcload's rtl at 8c00940a
+I log complete

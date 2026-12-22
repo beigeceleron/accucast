@@ -204,27 +204,31 @@ struct Device {
     /// For a cacheable device whose line transfers were measured: cycles from a line
     /// fill's start to its data, and how long a line written back has the bus.
     line: Option<(u64, u64)>,
+    /// Reads of a word start on a multiple of so many cycles.
+    edge: u64,
 }
 
 /// The cost of an access of `n` bytes (a line is 32) to physical `p`.
 fn device(p: u32, n: usize) -> Option<Device> {
-    let d = |read, write_hold, write_busy| Some(Device { read, write_hold, write_busy, line: None });
-    // The Broadband Adapter on G2's expansion area (hil/tests/bba_probe, 64 accesses in a
-    // row): the 16-bit bus takes a 32-bit access as two, 24 cycles more; back-to-back
-    // 32-bit writes go one per 82 cycles (8- and 16-bit writes not measured).
+    let d = |read, write_hold, write_busy| Some(Device { read, write_hold, write_busy, line: None, edge: 1 });
+    // The Broadband Adapter on G2's expansion area (hil/tests/bba_probe and bba_time, 64
+    // accesses in a row): the 16-bit bus takes a 32-bit access as two, 24 cycles more. Writes
+    // wait in a queue (crate::bba::Posted), so the CPU's bus is soon free. An access starts on
+    // a G2 clock edge (`Device::edge`): loops of different lengths take the same multiple of 8.
     let bba = |narrow: u64, wide: u64| Some(Device {
         read: if n >= 4 { wide } else { narrow },
         write_hold: 8,
-        write_busy: 82,
-        // Through the cache: a line fill 316 cycles to its first word, a write-back 222.
-        line: Some((316, 222)),
+        write_busy: 12,
+        // Through the cache: a line fill every 325 cycles with the loop's own.
+        line: Some((316, 12)),
+        edge: 8,
     });
     match p >> 24 {
         0x0C..=0x0F => None, // system RAM: the SDRAM model
         0x01 => match p {
-            0x0100_1400..=0x0100_15FF => bba(125, 148), // GAPS bridge registers
-            0x0100_1600..=0x0100_17FF => bba(189, 213), // PCI configuration, RTL8139 registers
-            _ => bba(157, 181),                         // packet memory (0x0184_0000) and the rest
+            0x0100_1400..=0x0100_15FF => bba(121, 145), // GAPS bridge registers
+            0x0100_1600..=0x0100_17FF => bba(185, 209), // PCI configuration, RTL8139 registers
+            _ => bba(153, 177),                         // packet memory (0x0184_0000) and the rest
         },
         0x00 => match p {
             0x0000_0000..=0x001F_FFFF => d(204, 8, 24),  // boot ROM: 205.1 a read
@@ -482,6 +486,7 @@ impl Bsc {
         let (s, data) = match device(p, n) {
             Some(d) => {
                 let s = self.free(t, false);
+                let s = if n == 32 { s } else { s.next_multiple_of(d.edge) };
                 (s, s + if n == 32 { d.line.map_or(d.read, |l| l.0) } else { d.read })
             }
             None => {
@@ -562,17 +567,24 @@ impl Bsc {
     /// MOVCA.L's victim (`hold` 2): the pipeline waits for the bus to take it and no
     /// longer.
     pub fn write_back(&mut self, p: u32, hold: u64) {
-        let t = self.at();
+        self.write_back_from(p, hold, 0);
+    }
+
+    /// [`Bsc::write_back`], not starting before `not_before` (a device holding the line):
+    /// the cycle it starts.
+    pub fn write_back_from(&mut self, p: u32, hold: u64, not_before: u64) -> u64 {
+        let t = self.at().max(not_before);
         if let Some((_, busy)) = device(p, 32).and_then(|d| d.line) {
             let s = self.free(t, false);
             self.busy = s + busy;
             self.hold_until(Side::Operand, s + hold);
-            return;
+            return s;
         }
         // The pipeline does not wait for the bus clock, only for the bus.
         let s = self.free(t, true);
         self.busy = even(s) + WRITE_LINE + if self.row(p) { WRITE_ROW } else { 0 };
         self.hold_until(Side::Operand, s + hold);
+        s
     }
 
     /// The operand-cache line at physical `base` is filled for an access to its word
