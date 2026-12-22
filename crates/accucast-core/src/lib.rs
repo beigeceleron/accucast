@@ -13,6 +13,7 @@ extern crate alloc;
 pub mod aica;
 #[cfg(feature = "std")]
 pub mod bba;
+mod bba_pci;
 #[cfg(feature = "std")]
 pub mod bios;
 #[cfg(feature = "std")]

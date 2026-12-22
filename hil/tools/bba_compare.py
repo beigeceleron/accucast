@@ -49,13 +49,9 @@ for key, vals in emu.items():
         print("not on the console:", key)
         continue
     if key[0] in "EOF":
-        # Left out: the bad frame an underrun in loopback leaves (ISR bit 1, ERSR bit 2: not
-        # modelled), and CBR where the log read it while a copy was going on.
+        # Left out: CBR where the log read it while a copy was going on.
         if " cmd " in vals[0]:
-            def clean(s):
-                s = re.sub(r"isr (\w{4}) ", lambda m: f"isr {int(m[1], 16) & ~2:04x} ", s)
-                s = re.sub(r"ersr (\w\w)", lambda m: f"ersr {int(m[1], 16) & ~4:02x}", s)
-                return re.sub(r"cbr \w+", "", s) if "isr cleared" in s else s
+            clean = lambda s: re.sub(r"cbr \w+", "", s) if "isr cleared" in s else s
         else:
             clean = lambda s: re.sub(r"\b(?!deadbeef)[0-9a-fx]{8}(?= |$)", "*", s)
         if clean(vals[0]) != clean(runs[0][0]):

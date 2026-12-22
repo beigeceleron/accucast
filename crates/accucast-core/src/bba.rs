@@ -27,21 +27,19 @@
 //! the PHY alone.
 //!
 //! What the chip does takes the time it took on the console (`hil/tests/bba_time`, within
-//! about 50 cycles for frames sent, 150 for frames received). It copies frames to and from the
-//! packet memory over PCI, whose clock is G2's (8 CPU cycles), in bursts as long as TCR and RCR
-//! allow, 48 cycles a word read and 32 a word written ([`read_time`], [`write_time`]). A frame
+//! about 50 cycles for frames sent, 150 for frames received, one at a time). It copies frames to
+//! and from the packet memory over PCI, whose clock is G2's (8 CPU cycles), in bursts as long as
+//! TCR and RCR allow ([`crate::bba_pci`]: also what happens when it does both at once). A frame
 //! goes on the wire once as much of it is in as the descriptor's early-transmit threshold asks,
 //! and one that arrives starts for the ring at RCR's threshold; the wire has the network
-//! chip's own crystal ([`on_wire`]). While a frame is copied `CBR` moves on burst by burst and
+//! chip's own crystal. While a frame is copied `CBR` moves on burst by burst and
 //! the frame's header holds a size of `FFF0`; the real one goes in last, then ROK.
 //! The chip fills the ring up to eight bytes before the read pointer and then stops (Rx
 //! Buffer Overflow) until that bit is cleared; meanwhile frames wait in its 2 KB FIFO, and one
 //! that does not fit there is missed (`MPC`, Rx FIFO Overflow).
 //!
-//! Not modelled: the FIFO underrun of a frame sent while one is received (loopback at
-//! dcload-ip's settings always has it from 512 bytes on: the frame is sent again and takes up to
-//! twice as long; the console's times then vary from run to run), the chip's copies made
-//! slower by the CPU's or G2 DMA's use of the packet memory (a third to two thirds), the tens
+//! Not modelled: the chip's copies made slower by the CPU's or G2 DMA's use of the packet
+//! memory (a third to two thirds), the tens
 //! of milliseconds before the receiver hears a loopback just switched on, a 10 Mbit/s link, and
 //! what the bridge does with a PCI address outside its packet memory (here: the low 15 bits
 //! pick the byte).
@@ -49,6 +47,8 @@
 //! The cable is a [`Wire`]: frames the chip transmits go out through it, and frames
 //! waiting on it are taken in every millisecond of console time. With no wire the cable
 //! is unplugged: the link never comes up.
+
+use crate::bba_pci::{Event, Limits, Pci, on_wire};
 
 /// The first and last physical address the adapter answers (G2's expansion area).
 pub const BASE: u32 = 0x0100_0000;
@@ -152,6 +152,7 @@ pub mod reg {
 /// Interrupt status bits.
 pub mod int {
     pub const ROK: u16 = 0x0001;
+    pub const RER: u16 = 0x0002;
     pub const TOK: u16 = 0x0004;
     pub const RXOVW: u16 = 0x0010;
     /// The link changed, or `CAPR` was written with the ring empty.
@@ -166,6 +167,8 @@ const CMD_TE: u8 = 0x04;
 const CMD_BUFE: u8 = 0x01;
 const TSD_OWN: u32 = 0x2000;
 const TSD_TOK: u32 = 0x8000;
+/// The frame ran dry on the wire and was sent again.
+const TSD_TUN: u32 = 0x4000;
 /// The RTL8139C's hardware version in TCR (bits 30-26 `11101`, 23-22 `00`).
 const TCR_VERSION: u32 = 0x7400_0000;
 /// BMSR with no link: 100/10 full and half duplex, can negotiate, extended registers.
@@ -208,12 +211,6 @@ const PCI_CLOCK: u64 = 8;
 /// The bus holds a chip's burst no longer than this while the CPU waits (the latency timer
 /// dcload-ip and KOS set, F0 clocks, and the word under way).
 const LONGEST_BURST: u64 = 2176;
-/// From a descriptor's write reaching the chip to its first burst; from a frame's last byte
-/// on the wire to TOK at Holly.
-const TX_START: u64 = 60;
-const TX_DONE: u64 = 114;
-/// From the last burst of a received frame to ROK at Holly: the header's write and `CBR`'s.
-const RX_DONE: u64 = 272;
 /// From the timer's match to its interrupt at Holly.
 const TIMER_DONE: u64 = 80;
 /// The receive FIFO, and what each frame takes in it beside its bytes.
@@ -226,18 +223,6 @@ const RING_GAP: usize = 8;
 /// data).
 fn burst(code: u32) -> usize {
     16 << (code & 7)
-}
-
-/// How long the chip takes to read `n` bytes of packet memory in bursts of `burst`: six PCI
-/// clocks a word, and six for each burst.
-fn read_time(n: usize, burst: usize) -> u64 {
-    48 * (n.div_ceil(4) + n.div_ceil(burst)) as u64
-}
-
-/// How long it takes to write one burst of `n` bytes: four clocks a word and
-/// about five.
-fn write_time(n: usize) -> u64 {
-    32 * n.div_ceil(4) as u64 + 43
 }
 
 /// How often frames waiting on the wire are taken in: 1 ms.
@@ -273,23 +258,13 @@ const CHIP_HIGH: [u8; 0x6C] = [
 /// A frame in the receive FIFO.
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
 struct Rx {
-    /// When its first byte arrives.
-    start: u64,
     /// The frame with its FCS.
     data: Vec<u8>,
     status: u32,
     /// How much of it is in the ring.
     copied: usize,
-}
-
-/// What the receiver does next ([`Bba::rx_step`]).
-enum Step {
-    /// A burst of so many bytes, over at this cycle.
-    Burst(usize, u64),
-    /// The ring has room for so many bytes of the burst due at this cycle, no more.
-    Full(u64, usize),
-    /// The frame is in: its header, and ROK, at this cycle.
-    Done(u64),
+    /// The descriptor it comes from, in loopback.
+    from: Option<usize>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -320,12 +295,10 @@ pub struct Bba {
     arriving: std::collections::VecDeque<(u64, Vec<u8>)>,
     /// Frames in the receive FIFO, the first being copied to the ring.
     fifo: std::collections::VecDeque<Rx>,
-    /// The receiver's PCI side is free from here.
-    rx_free: u64,
-    /// Rx Buffer Overflow: nothing more is copied until ISR's bit is cleared.
-    stalled: bool,
-    /// When the frame being copied is done or stalls, as things stand.
-    rx_due: Option<u64>,
+    /// Its copies to and from the packet memory, and when they next change something a program
+    /// is told of.
+    bus: Pci,
+    due: Option<u64>,
     /// When the last frame on the wire to the chip ends.
     wire_free: u64,
     /// When the timer reaches `TIMERINT`.
@@ -335,13 +308,10 @@ pub struct Bba {
     now: u64,
     reaches: u64,
     tsd: [u32; 4],
-    /// A descriptor's transmission: (frame, when the chip has read it, when it is sent).
-    tx: [Option<(Vec<u8>, u64, u64)>; 4],
+    /// The frame of each descriptor being sent.
+    tx: [Option<Vec<u8>>; 4],
     /// A descriptor written while the transmitter was off.
     tx_waiting: [bool; 4],
-    /// When the transmitter's PCI side is free for the next frame, and when the wire is.
-    tx_read: u64,
-    tx_free: u64,
     tcr: u32,
     rcr: u32,
     tctr_base: u64,
@@ -384,9 +354,8 @@ impl Bba {
             pending: 0,
             arriving: Default::default(),
             fifo: Default::default(),
-            rx_free: 0,
-            stalled: false,
-            rx_due: None,
+            bus: Pci::default(),
+            due: None,
             wire_free: 0,
             timer_at: None,
             now: 0,
@@ -394,8 +363,6 @@ impl Bba {
             tsd: [TSD_OWN; 4],
             tx: [None, None, None, None],
             tx_waiting: [false; 4],
-            tx_read: 0,
-            tx_free: 0,
             tcr: 0,
             rcr: 0,
             tctr_base: 0,
@@ -452,10 +419,8 @@ impl Bba {
         self.regs[0x34..0x37].fill(0);
         self.arriving.clear();
         self.fifo.clear();
-        self.stalled = false;
-        self.rx_due = None;
-        self.tx_read = 0;
-        self.tx_free = 0;
+        self.bus = Pci::default();
+        self.due = None;
         self.cmd = 0;
         self.isr = 0;
         self.imr = 0;
@@ -474,11 +439,8 @@ impl Bba {
 
     pub fn next_event(&self) -> Option<u64> {
         let mut t = self.phy_next.map_or(u64::MAX, |n| n.0);
-        for at in [self.arriving.front().map(|a| a.0), self.rx_due, self.timer_at].into_iter().flatten() {
+        for at in [self.arriving.front().map(|a| a.0), self.due, self.timer_at].into_iter().flatten() {
             t = t.min(at);
-        }
-        for (_, own, ok) in self.tx.iter().flatten() {
-            t = t.min(*own).min(*ok);
         }
         if self.wire.is_some() {
             t = t.min(self.poll_at);
@@ -522,33 +484,12 @@ impl Bba {
                 }
             };
         }
-        for k in 0..4 {
-            let Some((_, own, ok)) = &self.tx[k] else { continue };
-            let (own, ok) = (*own, *ok);
-            if own <= now {
-                self.tsd[k] |= TSD_OWN;
-                if let Some(t) = &mut self.tx[k] {
-                    t.1 = u64::MAX;
-                }
-            }
-            if ok <= now {
-                let (frame, _, _) = self.tx[k].take().unwrap();
-                self.tsd[k] |= TSD_TOK;
-                self.isr |= int::TOK;
-                self.sent += 1;
-                if self.link_up()
-                    && !self.looped()
-                    && let Some(w) = &mut self.wire
-                {
-                    w.send(&frame);
-                }
-            }
-        }
         // Each poll at its own time, however late the call: when the chip is next told the
         // time must not move them (the poll times followed the calls, and an extra call
         // changed when a frame arrived and so the program's path).
         while self.wire.is_some() && self.poll_at <= now {
             let t = self.poll_at;
+            self.run(t);
             self.poll_at = t + POLL;
             if self.held.is_none() {
                 self.held = self.wire.as_mut().and_then(|w| w.recv());
@@ -567,13 +508,142 @@ impl Bba {
                 }
             }
         }
-        // Frames reach the FIFO as they arrive, and leave it for the ring.
-        while let Some(at) = self.arriving.front().map(|a| a.0).filter(|&at| at <= now) {
-            self.run_rx(at);
-            let (at, f) = self.arriving.pop_front().unwrap();
-            self.arrive(&f, at);
+        self.run(now);
+    }
+
+    fn limits(&self) -> Limits {
+        Limits {
+            tx_burst: burst(self.tcr >> 8),
+            rx_burst: match self.rcr >> 8 & 7 {
+                7 => usize::MAX,
+                k => burst(k),
+            },
+            // 16 bytes to 1 KB, or (7) the whole frame.
+            rx_threshold: match self.rcr >> 13 & 7 {
+                7 => None,
+                k => Some(burst(k)),
+            },
         }
-        self.run_rx(now);
+    }
+
+    /// Frames arrive, and are copied to and from the packet memory, up to cycle `now`.
+    fn run(&mut self, now: u64) {
+        let mut moved = false;
+        loop {
+            let arrives = self.arriving.front().map(|a| a.0).filter(|&at| at <= now);
+            if let Some((at, e)) = self.bus.next(&self.limits(), arrives.unwrap_or(now)) {
+                self.happened(at, e);
+            } else if arrives.is_some() {
+                let (at, f) = self.arriving.pop_front().unwrap();
+                self.arrive(&f, at, None);
+            } else {
+                break;
+            }
+            moved = true;
+        }
+        if moved {
+            self.plan();
+        }
+    }
+
+    /// Find when the copies next change something a program is told of, as things stand.
+    fn plan(&mut self) {
+        let mut bus = self.bus.clone();
+        let limits = self.limits();
+        self.due = loop {
+            match bus.next(&limits, u64::MAX) {
+                Some((_, Event::Copied(_) | Event::Underrun(..))) => {}
+                // (In loopback the receiver has it then.)
+                Some((_, Event::Started(_))) if !self.looped() => {}
+                e => break e.map(|e| e.0),
+            }
+        };
+    }
+
+    fn happened(&mut self, at: u64, e: Event) {
+        match e {
+            Event::Read(k) => self.tsd[k] |= TSD_OWN,
+            Event::Underrun(k, sent) => {
+                self.tsd[k] |= TSD_TUN;
+                if self.looped()
+                    && let Some(f) = self.fifo.back_mut().filter(|f| f.from == Some(k))
+                {
+                    f.data.truncate(sent.max(f.copied));
+                }
+            }
+            Event::Started(k) => {
+                if self.looped()
+                    && let Some(f) = self.tx[k].clone()
+                {
+                    self.arrive(&f, at, Some(k));
+                }
+            }
+            Event::Sent(k) => {
+                let Some(frame) = self.tx[k].take() else { return };
+                self.tsd[k] |= TSD_TOK;
+                self.isr |= int::TOK;
+                self.sent += 1;
+                if self.link_up()
+                    && !self.looped()
+                    && let Some(w) = &mut self.wire
+                {
+                    w.send(&frame);
+                }
+            }
+            Event::Copied(n) => self.copied(n),
+            Event::Full(n) => {
+                self.copied(n);
+                self.isr |= int::RXOVW;
+            }
+            Event::Received => {
+                let Some(f) = self.fifo.pop_front() else { return };
+                let head = self.head(&f);
+                self.ring_write(head, &(f.status | (f.data.len() as u32) << 16).to_le_bytes());
+                // The next frame starts at the next word (the write position runs on past the
+                // ring's end: it is used modulo the ring).
+                self.cbr = self.cbr.wrapping_add(3) & !3;
+                self.regs[0x34..0x36].fill(0);
+                self.regs[reg::ERSR as usize] |= 0x08;
+                self.pending += 1;
+                self.isr |= int::ROK;
+            }
+            Event::Bad => {
+                let Some(f) = self.fifo.pop_front() else { return };
+                if f.copied > 0 {
+                    self.cbr = self.cbr.wrapping_sub(4 + f.copied as u16);
+                }
+                self.bus.set_room(self.room());
+                self.regs[0x34..0x36].fill(0);
+                self.regs[reg::ERSR as usize] |= 0x04;
+                self.isr |= int::RER;
+            }
+        }
+    }
+
+    /// Where the header of the frame being copied is: `CBR` until its first burst, behind it
+    /// after.
+    fn head(&self, f: &Rx) -> usize {
+        let behind = if f.copied == 0 { 0 } else { 4 + f.copied as u16 };
+        self.cbr.wrapping_sub(behind) as usize % self.ring()
+    }
+
+    /// `n` more bytes of the frame arriving go to the ring.
+    fn copied(&mut self, n: usize) {
+        if n == 0 {
+            return;
+        }
+        let Some(mut f) = self.fifo.pop_front() else { return };
+        let head = self.head(&f);
+        if f.copied == 0 {
+            self.ring_write(head, &0xFFF0_FFF5u32.to_le_bytes());
+            self.cbr = self.cbr.wrapping_add(4);
+            self.regs[reg::ERSR as usize] |= 0x02;
+        }
+        self.ring_write(head + 4 + f.copied, &f.data[f.copied..f.copied + n]);
+        self.cbr = self.cbr.wrapping_add(n as u16);
+        f.copied += n;
+        self.regs[0x34..0x36].copy_from_slice(&(f.copied as u16 + 4).to_le_bytes());
+        self.fifo.push_front(f);
     }
 
     /// The access about to be made reaches the chip at `at`, behind writes still on their way.
@@ -614,18 +684,16 @@ impl Bba {
 
     /// A frame arrives, all at once (for tests).
     pub fn receive(&mut self, frame: &[u8]) {
-        self.arrive(frame, self.now);
         // Not at the wire's pace: every byte is there, and the copy takes no time.
-        if let Some(f) = self.fifo.back_mut() {
-            f.start = 0;
-        }
-        self.rx_free = 0;
-        self.run_rx(u64::MAX);
-        self.rx_free = 0;
+        self.bus.idle();
+        self.arrive(frame, 0, None);
+        self.run(u64::MAX);
+        self.bus.idle();
     }
 
-    /// A frame's first byte arrives at cycle `at`: the filter, and room in the FIFO.
-    fn arrive(&mut self, frame: &[u8], at: u64) {
+    /// A frame's first byte arrives at cycle `at` (from descriptor `from`, in loopback): the
+    /// filter, and room in the FIFO.
+    fn arrive(&mut self, frame: &[u8], at: u64, from: Option<usize>) {
         if !self.accepting() || frame.len() < 14 {
             self.dropped += 1;
             self.note("dropped: receiver off or no link", frame);
@@ -665,7 +733,7 @@ impl Bba {
         let fcs = crc32(&data);
         data.extend_from_slice(&fcs.to_le_bytes());
         let held: usize = self.fifo.iter().map(|f| f.data.len() - f.copied + RX_FIFO_ENTRY).sum();
-        if self.stalled && held + data.len() + RX_FIFO_ENTRY > RX_FIFO {
+        if self.bus.stalled() && held + data.len() + RX_FIFO_ENTRY > RX_FIFO {
             self.isr |= int::FOVW;
             self.mpc = (self.mpc + 1) & 0xFF_FFFF;
             self.dropped += 1;
@@ -678,107 +746,11 @@ impl Bba {
             | if broadcast { 0x2000 } else { 0 }
             | if unicast { 0x4000 } else { 0 }
             | if multicast { 0x8000 } else { 0 };
-        self.fifo.push_back(Rx { start: at, data, status, copied: 0 });
+        self.bus.set_room(self.room());
+        self.bus.arrive(at, data.len(), from);
+        self.fifo.push_back(Rx { data, status, copied: 0, from });
         self.received += 1;
         self.note("received", frame);
-        self.plan_rx();
-    }
-
-    /// What the receiver does next with a frame of which `copied` bytes are in the ring, its
-    /// PCI side free from `free` on and the ring having `room`.
-    fn rx_step(&self, f: &Rx, copied: usize, free: u64, room: usize) -> Step {
-        let left = f.data.len() - copied;
-        if left == 0 {
-            return Step::Done(free + RX_DONE);
-        }
-        // The threshold: 16 bytes to 1 KB, or (7) the whole frame.
-        let threshold = match self.rcr >> 13 & 7 {
-            7 => left,
-            k => left.min(16 << k),
-        };
-        let from = free.max(f.start + on_wire(8 + copied + threshold));
-        let there = ((from - f.start) * 100 / 1596).saturating_sub(8) as usize;
-        let there = there.clamp(copied + threshold, f.data.len()) - copied;
-        let n = there.min(match self.rcr >> 8 & 7 {
-            7 => usize::MAX,
-            k => burst(k),
-        });
-        // Whole words, but for the frame's end.
-        let n = if n < left { n & !3 } else { n };
-        // (The header's word goes in front.)
-        let room = room.saturating_sub(if copied == 0 { 4 } else { 0 });
-        if n > room { Step::Full(from, room) } else { Step::Burst(n, from + write_time(n)) }
-    }
-
-    /// Find when the frame at the FIFO's head is done, or stalls, as things stand.
-    fn plan_rx(&mut self) {
-        self.rx_due = None;
-        let Some(f) = self.fifo.front().filter(|_| !self.stalled) else { return };
-        let (mut copied, mut free, mut room) = (f.copied, self.rx_free, self.room());
-        self.rx_due = Some(loop {
-            match self.rx_step(f, copied, free, room) {
-                Step::Burst(n, end) => {
-                    room = room.saturating_sub(n + if copied == 0 { 4 } else { 0 });
-                    copied += n;
-                    free = end;
-                }
-                Step::Full(at, _) | Step::Done(at) => break at,
-            }
-        });
-    }
-
-    /// Copy what has arrived by cycle `now` to the ring.
-    fn run_rx(&mut self, now: u64) {
-        let mut moved = false;
-        while !self.stalled
-            && let Some(mut f) = self.fifo.pop_front()
-        {
-            let step = self.rx_step(&f, f.copied, self.rx_free, self.room());
-            let (at, n) = match step {
-                Step::Burst(n, end) => (end, n),
-                Step::Full(at, n) => (at, n),
-                Step::Done(at) => (at, 0),
-            };
-            if at > now {
-                self.fifo.push_front(f);
-                break;
-            }
-            moved = true;
-            let ring = self.ring();
-            // Where the frame's header is: `CBR` until its first burst, behind it after.
-            let first = f.copied == 0;
-            let head = if first { self.cbr } else { self.cbr.wrapping_sub(4 + f.copied as u16) } as usize % ring;
-            if let Step::Done(at) = step {
-                self.ring_write(head, &(f.status | (f.data.len() as u32) << 16).to_le_bytes());
-                // The next frame starts at the next word (the write position runs on past the
-                // ring's end: it is used modulo the ring).
-                self.cbr = self.cbr.wrapping_add(3) & !3;
-                self.regs[0x34..0x36].fill(0);
-                self.regs[reg::ERSR as usize] |= 0x08;
-                self.rx_free = at;
-                self.pending += 1;
-                self.isr |= int::ROK;
-                continue;
-            }
-            if first && n > 0 {
-                self.ring_write(head, &0xFFF0_FFF5u32.to_le_bytes());
-                self.cbr = self.cbr.wrapping_add(4);
-                self.regs[reg::ERSR as usize] |= 0x02;
-            }
-            self.ring_write(head + 4 + f.copied, &f.data[f.copied..f.copied + n]);
-            self.cbr = self.cbr.wrapping_add(n as u16);
-            f.copied += n;
-            self.regs[0x34..0x36].copy_from_slice(&(f.copied as u16 + 4).to_le_bytes());
-            self.rx_free = at;
-            if let Step::Full(..) = step {
-                self.stalled = true;
-                self.isr |= int::RXOVW;
-            }
-            self.fifo.push_front(f);
-        }
-        if moved {
-            self.plan_rx();
-        }
     }
 
     /// Store bytes at offset `at` of the receive ring: past its end it goes on in the memory
@@ -812,42 +784,22 @@ impl Bba {
         let size = (self.tsd[k] & 0x1FFF) as usize;
         let at = u32::from_le_bytes(self.regs[0x20 + 4 * k..0x24 + 4 * k].try_into().unwrap());
         let frame: Vec<u8> = (0..size).map(|i| self.sram[self.sram_at(at.wrapping_add(i as u32))]).collect();
-        // Descriptors are read one after the other, and a frame is on the wire as soon as
-        // the one before it is off it and enough of its own is in the chip.
-        let burst = burst(self.tcr >> 8);
         let threshold = match (self.tsd[k] >> 16 & 0x3F) as usize {
             0 => 8,
             n => 32 * n,
         };
-        let from = self.tx_read.max(now.max(self.reaches) + TX_START);
-        let own = from + read_time(size, burst);
-        let start = self.tx_free.max(from + read_time(size.min(threshold), burst));
-        let end = start + on_wire(size + 12);
-        self.tx_read = own;
-        self.tx_free = end + on_wire(12);
-        if self.looped() {
-            self.arriving.push_back((start, frame.clone()));
-        }
-        self.tx[k] = Some((frame, own, end + TX_DONE));
+        self.bus.transmit(k, size, threshold, now.max(self.reaches));
+        self.tx[k] = Some(frame);
+        self.plan();
     }
 
     /// How much longer than on an idle PCI bus the CPU waits at `now` for a read at offset `off`:
     /// one of the chip's registers waits for the burst it is in the middle of; the packet
     /// memory takes turns.
     pub fn read_wait(&self, off: u32, now: u64) -> u64 {
-        let (end, burst) = if now < self.tx_read && self.tx.iter().flatten().any(|t| t.1 != u64::MAX) {
-            let b = burst(self.tcr >> 8);
-            (self.tx_read, read_time(b, b))
-        } else if let (Some(f), Some(at)) = (self.fifo.front(), self.rx_due)
-            && now > f.start + on_wire(8 + (16 << (self.rcr >> 13 & 7).min(6)))
-        {
-            (at, write_time(burst(self.rcr >> 8 & 7).min(64)))
-        } else {
-            return 0;
-        };
-        match off {
-            0x1600..=0x17FF => (burst.min(LONGEST_BURST).saturating_sub(176)).min(end.saturating_sub(now)),
-            0x84_0000..=0x84_FFFF => 21,
+        match (off, self.bus.busy(&self.limits(), now)) {
+            (0x1600..=0x17FF, Some(burst)) => burst.min(LONGEST_BURST).saturating_sub(176),
+            (0x84_0000..=0x84_FFFF, Some(_)) => 21,
             _ => 0,
         }
     }
@@ -1066,10 +1018,10 @@ impl Bba {
                 0x3D => self.imr = (self.imr & 0xFF) | (b as u16) << 8,
                 0x3E => {
                     self.isr &= !(b as u16);
-                    if b as u16 & int::RXOVW != 0 && self.stalled {
-                        self.stalled = false;
-                        self.rx_free = self.rx_free.max(now);
-                        self.plan_rx();
+                    if b as u16 & int::RXOVW != 0 && self.bus.stalled() {
+                        self.bus.set_room(self.room());
+                        self.bus.go_on(now);
+                        self.plan();
                     }
                 }
                 0x3F => self.isr &= !((b as u16) << 8),
@@ -1126,11 +1078,12 @@ impl Bba {
                 self.isr |= int::LINK_CHANGE;
             }
             self.pending = self.pending.saturating_sub(1);
-            self.plan_rx();
+            self.bus.set_room(self.room());
+            self.plan();
         }
         for (k, s) in started.into_iter().enumerate() {
             if s {
-                self.tsd[k] &= !(TSD_OWN | TSD_TOK | 0x4000 | 0xC000_0000);
+                self.tsd[k] &= !(TSD_OWN | TSD_TOK | TSD_TUN | 0xC000_0000);
                 self.tx[k] = None;
                 self.transmit(k, now);
             }
@@ -1155,12 +1108,6 @@ impl Bba {
         self.reset_lag = reset;
         self.phy_next = Some((now + DROP, Phy::Down));
     }
-}
-
-/// `n` bytes at 100 Mbit/s, in CPU cycles: 80 ns each, by the network chip's own crystal (the
-/// CPU runs at 199.5 MHz: 15.96 cycles).
-fn on_wire(n: usize) -> u64 {
-    n as u64 * 1596 / 100
 }
 
 /// A frame of `len` bytes (no FCS) on the wire, with the padding, FCS, preamble and
@@ -1499,8 +1446,7 @@ mod tests {
 
     /// The `E` and `O` lines: what each write to `CAPR`, each frame and each clearing of ISR
     /// leaves in the registers, past the ring's end and the FIFO's too. The log says what was
-    /// done; every register must be as it was (but ISR's Rx Error and ERSR's bad frame, from
-    /// the underruns that are not modelled).
+    /// done; every register must be as it was.
     #[test]
     fn the_ring_empties_fills_and_overflows_as_on_the_console() {
         let (mut b, mut t) = ready(&Loop::default());
@@ -1570,8 +1516,8 @@ mod tests {
             let missed = b.read(0x174C, 4, t);
             let odd = what == "60 bytes" && field("cbr") == 0x3FF8 && missed == 1;
             assert!(missed == field("mpc") || odd, "{line}: missed {missed}");
-            assert_eq!(b.read(0x173E, 2, t), field("isr") & !2, "{line}");
-            assert_eq!(b.read(0x1736, 1, t), field("ersr") & !4, "{line}");
+            assert_eq!(b.read(0x173E, 2, t), field("isr"), "{line}");
+            assert_eq!(b.read(0x1736, 1, t), field("ersr"), "{line}");
             if !moving {
                 assert_eq!(b.read(0x173A, 2, t), field("cbr"), "{line}");
             }
@@ -1580,6 +1526,120 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 131);
+    }
+
+    // And of hil/tests/bba_wire.
+    const WIRE_RUNS: [&str; 3] = [
+        include_str!("../../../hil/hw/bba_wire.txt"),
+        include_str!("../../../hil/hw/bba_wire_2.txt"),
+        include_str!("../../../hil/hw/bba_wire_3.txt"),
+    ];
+
+    /// Frames of `sizes` arriving one behind the other: when each is in and, with `tsd`, when a
+    /// frame handed over at the first is sent, all from the first.
+    fn burst_arrives(sizes: &[usize], tcr: u32, rcr: u32, tsd: Option<u32>) -> (Vec<u64>, u64) {
+        let w = Loop::default();
+        let (mut b, mut t) = ready(&w);
+        set_up(&mut b, &mut t, tcr, rcr);
+        for &n in sizes {
+            let mut f = MAC.to_vec();
+            f.resize(n, 0x55);
+            w.inbox.lock().unwrap().push(f);
+        }
+        let (mut roks, mut tok) = (vec![], 0);
+        while roks.len() < sizes.len() || tsd.is_some() && tok == 0 {
+            let e = b.next_event().unwrap();
+            b.advance(e);
+            let isr = b.read(0x173E, 2, e) as u16;
+            b.write(0x173E, 2, isr as u32, e);
+            if isr & int::TOK != 0 {
+                tok = e - roks[0];
+            }
+            if isr & int::ROK != 0 {
+                roks.push(e);
+                if let Some(v) = tsd.filter(|_| roks.len() == 1) {
+                    b.reaches(e + 420); // the probe reads and clears ISR, then writes this
+                    b.write(0x1710, 4, v, e);
+                }
+            }
+        }
+        if let Some(v) = tsd {
+            let ran_dry = v >> 16 != 63;
+            assert_eq!(b.read(0x1710, 4, 0), v | TSD_OWN | TSD_TOK | if ran_dry { TSD_TUN } else { 0 }, "TSD");
+        }
+        (roks.iter().map(|r| r - roks[0]).collect(), tok)
+    }
+
+    #[test]
+    fn frames_arrive_from_the_network_as_on_the_console() {
+        let (mut close, mut waited) = (0, 0);
+        for line in WIRE_RUNS.iter().flat_map(|r| r.lines()).filter(|l| l.starts_with("X ")) {
+            let mut w = line.split_whitespace().skip(1);
+            let rcr = match w.next().unwrap() {
+                "dcload" => RCR,
+                "kos" => 0x0E8A,
+                "rx16,16" => RCR & !0xE700,
+                "rxmax,64" => RCR | 0x700,
+                "rx32,256" => RCR & !0xE000 | 0x8000,
+                "rx32,all" => RCR | 0xE000,
+                _ => continue,
+            };
+            // A frame of someone else's among them, or one not seen: the times are not theirs.
+            if w.next() != Some("8/8:") {
+                continue;
+            }
+            let (sizes, console): (Vec<usize>, Vec<u64>) =
+                w.map(|p| p.split_once('@').unwrap()).map(|(n, t)| (n.parse::<usize>().unwrap(), t.parse::<u64>().unwrap())).unzip();
+            if sizes[0] != 1514 {
+                continue;
+            }
+            let (here, _) = burst_arrives(&sizes, 0x0300_0100, rcr, None);
+            // As far as the host kept the switch's queue filled: a later frame came later.
+            for i in 1..sizes.len() {
+                let gap = |t: &[u64]| t[i] - t[i - 1];
+                if gap(&console) > gap(&here) + 1000 {
+                    waited += 1;
+                    break;
+                }
+                assert!(gap(&here).abs_diff(gap(&console)) <= 150, "{line}: frame {i} here at {here:?}");
+                close += 1;
+            }
+        }
+        assert!(close > 300 && waited > 50, "{close} {waited}");
+    }
+
+    /// Frames of 1514 bytes arriving while one is sent: both take longer, and at dcload-ip's and
+    /// KOS's settings the one sent runs dry and is sent again.
+    #[test]
+    fn sending_while_receiving_shares_the_bus() {
+        let mut cases = 0;
+        for (name, tcr, rcr, threshold, sent_within) in [
+            ("dcload", 0x0300_0100, RCR, 2, 15),
+            ("thr256", 0x0300_0100, RCR, 8, 10),
+            ("thr2016", 0x0300_0100, RCR, 63, 10),
+            // Not good: the bus rule was fitted to short bursts.
+            ("thr8", 0x0300_0100, RCR, 0, 30),
+            ("kos", 0x600, 0x0E8A, 0, 30),
+            ("kos,thr2016", 0x600, 0x0E8A, 63, 15),
+        ] {
+            let (roks, tok) = burst_arrives(&[1514; 3], tcr, rcr, Some(1514 | threshold << 16));
+            for line in WIRE_RUNS.iter().flat_map(|r| r.lines()).filter(|l| l.starts_with(&format!("D {name} "))) {
+                let events: Vec<(u16, u64)> = line
+                    .split_whitespace()
+                    .filter_map(|p| p.split_once('@'))
+                    .map(|(i, t)| (u16::from_str_radix(i, 16).unwrap(), t.parse().unwrap()))
+                    .collect();
+                let console = events.iter().find(|e| e.0 & int::TOK != 0).unwrap().1;
+                let second = events.iter().filter(|e| e.0 & int::ROK != 0).nth(1).unwrap().1;
+                if second > 40_000 {
+                    continue; // the host was late: nothing arrived meanwhile
+                }
+                assert!(tok.abs_diff(console) * 100 <= console * sent_within, "{name}: sent at {tok}, console {console}");
+                assert!(roks[1].abs_diff(second) * 100 <= second * 15, "{name}: received at {roks:?}, console {second}");
+                cases += 1;
+            }
+        }
+        assert!(cases >= 60, "{cases}");
     }
 
     #[test]

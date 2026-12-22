@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run hil/tests/bba_time on the console and fetch its log.
+# Run hil/tests/bba_time (or bba_wire) on the console and fetch its log.
 #   hil/tools/bba_time.sh <elf> <out.txt> [seconds to wait, default 200]
 # dcload is deaf while the probe has the adapter, and the first system call after it is handed
 # back is sometimes lost (dcload sends a request once), so this does not wait for the program's
@@ -15,7 +15,7 @@ up() { ping -c 1 -W 1 "$IP" > /dev/null; }
 pid=$!
 end=$((SECONDS + WAIT)) deaf=0 ok=0
 while [ $SECONDS -lt $end ] && [ $ok -lt 8 ]; do
-    if ! grep -aq '^bba_time:' "$OUT.log"; then :
+    if ! grep -aq ': chip taken over' "$OUT.log"; then :
     elif up; then [ $deaf -ge 2 ] && ok=$((ok + 1))
     else deaf=$((deaf + 1)) ok=0; fi
     grep -aq '^T done' "$OUT.log" && break
