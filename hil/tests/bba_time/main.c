@@ -22,6 +22,11 @@
  *   C ...                                                                  accesses during a frame
  *   K ...                                                                  the link
  *   Q ...                                                                  as P, on the wire
+ *   N <config> <access> tok <cycles x3> n <accesses x3> of <cycles each> rok ... n ... of ...
+ *                                                                          a frame, the packet memory
+ *                                                                          in use meanwhile
+ *   U <config> <access> tok <cycles x3> tsd <x3>                           a frame on the wire while
+ *                                                                          the next is copied in
  *   W <size> tok <cycles x3>                                               one frame on the wire
  * SECTIONS (-DSECTIONS=...) picks some of them by letter.
  * The log stays in memory ("D <address> <size>"): hil/tools/bba_time.sh gets it.
@@ -443,6 +448,108 @@ static void contention(void) {
     }
 }
 
+/* One use of the packet memory (or, for comparison, of something else on G2). */
+enum { U_NONE, U_R32, U_R8, U_W32, U_W8, U_FILL, U_WBACK, U_SQ, U_RTL, U_GAPS, U_R32_500, U_R32_2000, U_W32_500, U_DMA_FROM, U_DMA_TO, U_N };
+static const char *un[U_N] = {"none", "sram_r32", "sram_r8", "sram_w32", "sram_w8", "line_fill", "line_writeback", "store_queue",
+                              "rtl_r16", "gaps_r32", "sram_r32/500", "sram_r32/2000", "sram_w32/500", "g2dma_from", "g2dma_to"};
+static inline void use(int u, int i) {
+    uintptr_t line = 0x81844800 + 32 * (i & 31);
+    switch(u) {
+        case U_R32: case U_R32_500: case U_R32_2000: (void)G2L(SRAM + 0x4800); break;
+        case U_R8: (void)G2B(SRAM + 0x4800); break;
+        case U_W32: case U_W32_500: G2L(SRAM + 0x4800) = i; break;
+        case U_W8: G2B(SRAM + 0x4800) = i; break;
+        case U_FILL: __asm__ volatile("ocbi @%0" : : "r"(line) : "memory"); (void)R32(line); break;
+        case U_WBACK: __asm__ volatile("movca.l r0,@%0\n\tocbwb @%0" : : "r"(line) : "r0", "memory"); break;
+        case U_SQ: __asm__ volatile("pref @%0" : : "r"(0xE1844800 + 32 * (i & 31)) : "memory"); break;
+        case U_RTL: (void)G2W(ISR); break;
+        case U_GAPS: (void)G2L(0x141C); break;
+        case U_DMA_FROM: case U_DMA_TO:
+            if(i == 0 || !(D(0x18) & 1)) {
+                D(0x00) = 0x01844000; D(0x04) = (uintptr_t)ram & 0x1FFFFFE0; D(0x08) = 8192 | 0x80000000;
+                D(0x0C) = u == U_DMA_FROM; D(0x10) = 0; D(0x14) = 1; D(0x18) = 1;
+            }
+            break;
+    }
+}
+
+static void memory_in_use(void) {
+    static const struct { const char *name; uint32_t tcr, rcr; } cs[] = {
+        {"32,32", TCR_LOOP, RCR_DC | 0xE000}, {"1024,1024", TCR_LOOP | 0x600, (RCR_DC & ~0x700) | 0xE600},
+        {"128,128", (TCR_LOOP & ~0x700) | 0x300, (RCR_DC & ~0x700) | 0xE300}};
+    static const int gap[U_N] = {[U_R32_500] = 500, [U_R32_2000] = 2000, [U_W32_500] = 500};
+    R32(0xFF000038) = 0;
+    R32(0xFF00003C) = 0;
+    for(int c = 0; c < 3; c++)
+        for(int u = 0; u < U_N; u++) {
+            uint32_t t[2][3], n[2][3], each[2][3];
+            setup(cs[c].tcr, cs[c].rcr);
+            frames(mac);
+            for(int r = 0; r < 6; r++) {
+                int w = r & 1, k = r / 2;
+                G2W(ISR) = 0xFFFF;
+                G2W(IMR) = w ? ROK : TOK;
+                wait_g2();
+                spin(3000);
+                uint32_t s = CTR(), a, b, in = 0;
+                int i = 0;
+                go(1514 | 63 << 16);
+                do {
+                    a = CTR();
+                    use(u, i++);
+                    in += CTR() - a;
+                    while((b = CTR()) - a < (uint32_t)gap[u]) {}
+                } while(!(ISTEXT & EXT_BBA) && b - s < 2000000);
+                t[w][k] = CTR() - s;
+                n[w][k] = i;
+                each[w][k] = in / i;
+                G2W(IMR) = 0;
+                spin(400000);
+                drain();
+            }
+            for(int i = 0; i < 32; i++) __asm__ volatile("ocbi @%0" : : "r"(0x81844800 + 32 * i) : "memory");
+            LOG("N %s %s", cs[c].name, un[u]);
+            for(int w = 0; w < 2; w++)
+                LOG(" %s %lu %lu %lu n %lu %lu %lu of %lu %lu %lu", w ? "rok" : "tok", UL(t[w][0]), UL(t[w][1]), UL(t[w][2]),
+                    UL(n[w][0]), UL(n[w][1]), UL(n[w][2]), UL(each[w][0]), UL(each[w][1]), UL(each[w][2]));
+            LOG("\n");
+        }
+}
+
+static void next_copied_in(void) {
+    static const struct { const char *name; uint32_t tcr, thr; } cs[] = {
+        {"dcload", TCR_WIRE, 2 << 16}, {"kos", 0x600, 0}, {"thr256", TCR_WIRE, 8 << 16}, {"thr1024", TCR_WIRE, 32 << 16}};
+    static const int us[] = {U_NONE, U_WBACK, U_W32, U_W8, U_DMA_TO, U_DMA_FROM, U_FILL};
+    R32(0xFF000038) = 0;
+    R32(0xFF00003C) = 0;
+    for(int c = 0; c < 4; c++)
+        for(unsigned q = 0; q < sizeof us / sizeof us[0]; q++) {
+            uint32_t t[3], d[3];
+            int u = us[q], times = u == U_W32 ? 379 : u == U_W8 ? 1514 : u >= U_DMA_FROM ? 1 : 48;
+            setup(cs[c].tcr, RCR_DC);
+            frames(mac);
+            for(int r = 0; r < 3; r++) {
+                G2W(ISR) = 0xFFFF;
+                G2W(IMR) = TOK;
+                wait_g2();
+                spin(3000);
+                int k = txk, i = 0;
+                uint32_t s = CTR(), b;
+                go(1514 | cs[c].thr);
+                do {
+                    if(i < times) use(u, i++);
+                    b = CTR() - s;
+                } while(!(ISTEXT & EXT_BBA) && b < 2000000);
+                t[r] = CTR() - s;
+                G2W(IMR) = 0;
+                spin(400000);
+                d[r] = G2L(TSD(k));
+            }
+            for(int i = 0; i < 32; i++) __asm__ volatile("ocbi @%0" : : "r"(0x81844800 + 32 * i) : "memory");
+            LOG("U %s %s tok %lu %lu %lu tsd %08lx %08lx %08lx\n", cs[c].name, un[u], UL(t[0]), UL(t[1]), UL(t[2]), UL(d[0]), UL(d[1]), UL(d[2]));
+        }
+}
+
 static void wire(void) {
     static const int sizes[] = {60, 64, 100, 128, 256, 512, 1024, 1514};
     for(int c = 0; c < 3; c++)
@@ -482,6 +589,7 @@ int main(void) {
 #define IF(c) if(!SECTIONS[0] || strchr(SECTIONS, c))
     IF('K') link_section();
     IF('W') { relink(); wire(); }
+    IF('U') { relink(); next_copied_in(); }
     IF('B') { relink(); queued(0); }
     IF('Q') { relink(); polls(1); }
     /* Loopback: the link goes, so the PHY is set to 100 Mbit/s without negotiation. */
@@ -499,6 +607,7 @@ int main(void) {
     IF('O') overflow();
     IF('F') filter();
     IF('C') contention();
+    IF('N') memory_in_use();
     LOG("I end bmsr %04x isr %04x\n", G2W(0x1764), G2W(ISR));
 
     hand_back();

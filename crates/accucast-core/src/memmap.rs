@@ -615,7 +615,14 @@ impl Dreamcast {
             0 => (139, 419),
             _ => (264, 296),
         };
-        self.g2_end[ch as usize] = Some(self.now + first + blocks * per);
+        let end = self.now + first + blocks * per;
+        self.g2_end[ch as usize] = Some(end);
+        if first != 0
+            && let Some(b) = &mut self.bba
+        {
+            b.advance(self.now);
+            b.dma(end, first == 264);
+        }
         self.reschedule();
     }
 
@@ -853,15 +860,26 @@ impl Dreamcast {
         let b = self.bba.as_mut().unwrap();
         b.advance(now);
         let wait = b.read_wait(off, now);
+        b.used(off, n as usize, false, now);
         let v = b.read(off, n, now);
         self.read_hold = wait;
         v
+    }
+
+    /// The CPU uses the adapter's memory: the chip waits for it.
+    fn bba_used(&mut self, off: u32, n: usize, write: bool) {
+        let now = self.now;
+        let b = self.bba.as_mut().unwrap();
+        b.advance(now);
+        b.used(off, n, write, now);
+        self.reschedule();
     }
 
     /// A write of the CPU's: into its queue to the adapter.
     fn bba_posted_write(&mut self, off: u32, n: u32, v: u32) {
         let s = self.bus_cycle();
         let at = self.bba_posted.write(off, n as usize, s);
+        self.bba_used(off, n as usize, true);
         self.bba_write(off, n, v, at);
     }
 
@@ -1273,6 +1291,16 @@ impl PhysMem for Dreamcast {
             Loc::Ram(o) if a as usize % crate::sh4::cache::LINE == 0 => {
                 return self.ram[o..o + crate::sh4::cache::LINE].try_into().unwrap();
             }
+            Loc::Bba(o) => {
+                self.io_writes += 1;
+                self.bba_used(o, crate::sh4::cache::LINE, false);
+                let (now, b) = (self.now, self.bba.as_mut().unwrap());
+                let mut d = [0u8; crate::sh4::cache::LINE];
+                for (i, w) in d.chunks_exact_mut(4).enumerate() {
+                    w.copy_from_slice(&b.read(o + 4 * i as u32, 4, now).to_le_bytes());
+                }
+                return d;
+            }
             Loc::AicaRam(o) => {
                 let s = self.g2w.read_ready(self.now);
                 self.aica_flush(s);
@@ -1301,6 +1329,7 @@ impl PhysMem for Dreamcast {
                 // Its eight words, across the bus as one.
                 let s = self.bus_cycle();
                 let at = self.bba_posted.write(o, crate::sh4::cache::LINE, s);
+                self.bba_used(o, crate::sh4::cache::LINE, true);
                 for (i, w) in d.chunks_exact(4).enumerate() {
                     self.bba_write(o + 4 * i as u32, 4, u32::from_le_bytes(w.try_into().unwrap()), at);
                 }

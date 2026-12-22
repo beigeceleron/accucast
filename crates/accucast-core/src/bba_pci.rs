@@ -10,6 +10,13 @@
 //! of a frame's time); on the network's, which it was not fitted to, the time to send one is
 //! 13% off in the mean and 25% at worst (KOS's settings), where it was 27% with no sharing.
 
+//!
+//! The packet memory serves the console's side too: each use of it holds up the burst under way
+//! by as much ([`Use`]; the `N` lines: a frame's copy with the CPU or G2 DMA at the memory all
+//! the while, within 7% of its time; a lone read costs the chip two or three times this). The `U` lines, a
+//! frame sent while the next is copied in, were not fitted: whether it runs dry is right in 156
+//! of 168, the time 13% off in the mean and 1% for dcload-ip's way.
+
 use std::collections::VecDeque;
 
 /// From a descriptor's write reaching the chip to its first burst; from a frame's last byte
@@ -40,6 +47,29 @@ pub fn read_time(n: usize) -> u64 {
 /// How long it takes to write one: four clocks a word and about five.
 pub fn write_time(n: usize) -> u64 {
     32 * n.div_ceil(4) as u64 + 43
+}
+
+/// The console's use of the packet memory, or of the chip's registers.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Use {
+    Read(usize),
+    Write(usize),
+    Register,
+}
+
+impl Use {
+    /// The cycles the chip loses by it (32 bytes: a cache line or a store queue).
+    fn cost(self) -> u64 {
+        match self {
+            Use::Read(32) => 168,
+            Use::Read(4) => 62,
+            Use::Read(_) => 33,
+            Use::Write(32) => 148,
+            Use::Write(4) => 50,
+            Use::Write(_) => 27,
+            Use::Register => 13,
+        }
+    }
 }
 
 /// What TCR and RCR allow.
@@ -107,6 +137,12 @@ pub struct Pci {
     coming: usize,
     /// The ring was full: nothing is copied until [`Pci::go_on`].
     stalled: bool,
+    /// The descriptor whose frame starts on the wire as soon as enough of it is read (and not
+    /// when the wire is free).
+    awaited: Option<usize>,
+    /// G2 DMA has the packet memory until this cycle, and how much longer bursts take
+    /// meanwhile, in percent.
+    dma: (u64, u64),
     /// What is to come of the bursts already begun, by time.
     events: VecDeque<(u64, Event)>,
 }
@@ -141,6 +177,47 @@ impl Pci {
     /// Forget how long the bus is taken (for tests: frames that arrive all at once).
     pub fn idle(&mut self) {
         self.free = 0;
+    }
+
+    /// The console uses the packet memory at `now`: a burst under way takes longer (whether
+    /// there was one).
+    pub fn used(&mut self, now: u64, by: Use) -> bool {
+        if self.free <= now {
+            return false;
+        }
+        let cost = by.cost();
+        self.free += cost;
+        let awaited = self.awaited.filter(|&k| self.events.iter().any(|e| e.1 == Event::Started(k)));
+        for e in self.events.iter_mut().filter(|e| e.0 > now) {
+            e.0 += match e.1 {
+                Event::Read(_) | Event::Copied(_) | Event::Received | Event::Bad => cost,
+                Event::Started(k) | Event::Sent(k) if awaited == Some(k) => cost,
+                _ => 0,
+            };
+        }
+        if let Some(k) = awaited {
+            self.wire += cost;
+            if let Some(t) = self.tx.iter_mut().find(|t| t.k == k) {
+                t.start = t.start.map(|s| s + cost);
+            }
+        }
+        self.events.make_contiguous().sort_by_key(|e| e.0);
+        true
+    }
+
+    /// G2 DMA has the packet memory until `until`, reading it (`from`) or writing.
+    pub fn dma(&mut self, until: u64, from: bool) {
+        self.dma = (until, if from { 180 } else { 140 });
+    }
+
+    /// When a burst begun at `at` that takes `time` with the memory to itself is over.
+    fn over(&self, at: u64, time: u64) -> u64 {
+        let (until, slower) = self.dma;
+        if until <= at {
+            return at + time;
+        }
+        let meanwhile = (until - at) * 100 / slower;
+        if meanwhile >= time { at + time * slower / 100 } else { until + time - meanwhile }
     }
 
     fn push(&mut self, at: u64, e: Event) {
@@ -190,15 +267,18 @@ impl Pci {
                 self.push(at, Event::Underrun(t.k, t.read));
                 self.cut(t.k, t.read, at);
                 t.start = Some(dry + RETRY);
+                self.awaited = None;
                 self.push(dry + RETRY, Event::Started(t.k));
             }
         }
         let n = l.tx_burst.min(t.size - t.read);
-        let end = at + read_time(n);
+        let end = self.over(at, read_time(n));
         let enough = t.threshold.min(t.size);
         if t.start.is_none() && t.read + n >= enough {
             // The wire has its first bytes while the burst goes on.
-            let start = self.wire.max(at + read_time(enough - t.read));
+            let read = self.over(at, read_time(enough - t.read));
+            let start = self.wire.max(read);
+            self.awaited = (read > self.wire).then_some(t.k);
             t.start = Some(start);
             self.push(start, Event::Started(t.k));
         }
@@ -265,7 +345,7 @@ impl Pci {
         f.copied += n;
         self.room -= n + head;
         self.coming = n + head;
-        self.free = at + write_time(n);
+        self.free = self.over(at, write_time(n));
         self.push(self.free, Event::Copied(n));
         self.close(at);
     }

@@ -38,8 +38,7 @@
 //! Buffer Overflow) until that bit is cleared; meanwhile frames wait in its 2 KB FIFO, and one
 //! that does not fit there is missed (`MPC`, Rx FIFO Overflow).
 //!
-//! Not modelled: the chip's copies made slower by the CPU's or G2 DMA's use of the packet
-//! memory (a third to two thirds), the tens
+//! Not modelled: the tens
 //! of milliseconds before the receiver hears a loopback just switched on, a 10 Mbit/s link, and
 //! what the bridge does with a PCI address outside its packet memory (here: the low 15 bits
 //! pick the byte).
@@ -48,7 +47,7 @@
 //! waiting on it are taken in every millisecond of console time. With no wire the cable
 //! is unplugged: the link never comes up.
 
-use crate::bba_pci::{Event, Limits, Pci, on_wire};
+use crate::bba_pci::{Event, Limits, Pci, Use, on_wire};
 
 /// The first and last physical address the adapter answers (G2's expansion area).
 pub const BASE: u32 = 0x0100_0000;
@@ -804,6 +803,25 @@ impl Bba {
         }
     }
 
+    /// The console reads or writes `n` bytes (32: a cache line) at offset `off`, at cycle `now`:
+    /// the chip waits for the packet memory.
+    pub fn used(&mut self, off: u32, n: usize, write: bool, now: u64) {
+        let by = match off {
+            0x84_0000..=0x84_FFFF if write => Use::Write(n),
+            0x84_0000..=0x84_FFFF => Use::Read(n),
+            0x1600..=0x17FF => Use::Register,
+            _ => return,
+        };
+        if self.bus.used(now, by) {
+            self.plan();
+        }
+    }
+
+    /// A G2 DMA has the packet memory until `until`, reading it (`from`) or writing.
+    pub fn dma(&mut self, until: u64, from: bool) {
+        self.bus.dma(until, from);
+    }
+
     /// `TCR`; the link's other end loses the chip while it is in loopback, and is found again by
     /// auto-negotiation afterwards.
     fn set_tcr(&mut self, v: u32) {
@@ -1526,6 +1544,118 @@ mod tests {
             checked += 1;
         }
         assert_eq!(checked, 131);
+    }
+
+    /// The `N` lines: a frame's copies with the console at the packet memory all the while.
+    #[test]
+    fn the_consoles_use_of_the_packet_memory_slows_the_chip() {
+        let mut cases = 0;
+        let runs = [include_str!("../../../hil/hw/bba_time_use.txt"), include_str!("../../../hil/hw/bba_time_use_2.txt")];
+        for line in runs.iter().flat_map(|r| r.lines()).filter(|l| l.starts_with("N ")) {
+            let w: Vec<&str> = line.split_whitespace().collect();
+            let (tcr, rcr) = match w[1] {
+                "32,32" => (LOOPED, RCR | 0xE000),
+                "128,128" => (LOOPED & !0x700 | 0x300, RCR & !0x700 | 0xE300),
+                _ => (LOOPED | 0x600, RCR & !0x700 | 0xE600),
+            };
+            let (off, n, write) = match w[2] {
+                "sram_r8" => (0x84_4800, 1, false),
+                "sram_w32" | "sram_w32/500" => (0x84_4800, 4, true),
+                "sram_w8" => (0x84_4800, 1, true),
+                "line_fill" => (0x84_4800, 32, false),
+                "line_writeback" | "store_queue" => (0x84_4800, 32, true),
+                "rtl_r16" => (0x173E, 2, false),
+                "none" | "gaps_r32" | "g2dma_from" | "g2dma_to" => (0, 0, false),
+                _ => (0x84_4800, 4, false),
+            };
+            let at = |i: usize| w[i].parse::<u64>().unwrap();
+            for (bit, first) in [(int::TOK, 4), (int::ROK, 16)] {
+                let (console, period) = (at(first), at(first) / at(first + 4));
+                let (mut b, mut t) = ready(&Loop::default());
+                set_up(&mut b, &mut t, tcr, rcr);
+                b.reaches(t + TO_G2 + 96);
+                if w[2].starts_with("g2dma") {
+                    b.dma(t + 1_000_000, w[2] == "g2dma_from");
+                }
+                b.write(0x1710, 4, 1514 | 63 << 16, t);
+                let mut next = t + period;
+                let here = loop {
+                    let e = b.next_event().unwrap();
+                    if e > next && n != 0 {
+                        b.advance(next);
+                        b.used(off, n, write, next);
+                        next += period;
+                        continue;
+                    }
+                    b.advance(e);
+                    if b.isr & bit != 0 {
+                        break e - t;
+                    }
+                };
+                assert!(here.abs_diff(console) * 100 <= console * 7, "{line}: {here} for {console}");
+                cases += 1;
+            }
+        }
+        assert_eq!(cases, 2 * 45 * 2);
+    }
+
+    /// The `U` lines, which nothing was fitted to: a frame on the wire while the next one is
+    /// copied in (or another out) by the CPU or G2 DMA, as dcload-ip and KOS do.
+    #[test]
+    fn a_frame_sent_while_the_next_is_copied_in() {
+        let runs = [include_str!("../../../hil/hw/bba_time_copy.txt"), include_str!("../../../hil/hw/bba_time_copy_2.txt")];
+        let (mut off, mut worst, mut wrong, mut cases) = (0.0, 0.0f64, 0, 0);
+        for line in runs.iter().flat_map(|r| r.lines()).filter(|l| l.starts_with("U ")) {
+            let w: Vec<&str> = line.split_whitespace().collect();
+            let (tcr, thr) = match w[1] {
+                "dcload" => (0x0300_0100, 2),
+                "kos" => (0x600, 0),
+                "thr256" => (0x0300_0100, 8),
+                _ => (0x0300_0100, 32),
+            };
+            let (n, write, times, period) = match w[2] {
+                "line_writeback" => (32, true, 48, 236),
+                "sram_w32" => (4, true, 379, 104),
+                "sram_w8" => (1, true, 1514, 80),
+                "line_fill" => (32, false, 48, 395),
+                _ => (0, false, 0, 0),
+            };
+            let (mut b, mut t) = ready(&Loop::default());
+            set_up(&mut b, &mut t, tcr, RCR);
+            b.reaches(t + TO_G2 + 96);
+            if let Some(way) = w[2].strip_prefix("g2dma_") {
+                b.dma(t + if way == "from" { 76_000 } else { 107_000 }, way == "from");
+            }
+            b.write(0x1710, 4, 1514 | thr << 16, t);
+            let mut used = 0;
+            while b.isr & int::TOK == 0 {
+                let (e, next) = (b.next_event().unwrap(), t + TO_G2 + 96 + (used + 1) * period);
+                if used < times && e > next {
+                    b.advance(next);
+                    b.used(0x84_4800, n, write, next);
+                    used += 1;
+                } else {
+                    b.advance(e);
+                }
+            }
+            let here = b.now - t;
+            for i in 0..3 {
+                let console: u64 = w[4 + i].parse().unwrap();
+                let d = here as f64 / console as f64 - 1.0;
+                off += d.abs();
+                worst = if d.abs() > worst.abs() { d } else { worst };
+                cases += 1;
+                let dry = u32::from_str_radix(w[8 + i], 16).unwrap() & TSD_TUN;
+                wrong += (b.tsd[0] & TSD_TUN != dry) as u32;
+            }
+            // What dcload-ip does with every frame of a download.
+            if w[1] == "dcload" && w[2] == "line_writeback" {
+                assert!(here.abs_diff(w[4].parse().unwrap()) < 1000 && b.tsd[0] & TSD_TUN != 0, "{line}: {here}");
+            }
+        }
+        // As good as it was when written: whether it ran dry right in 156 of 168.
+        assert_eq!(cases, 168);
+        assert!(off / 168.0 < 0.13 && wrong <= 12, "mean {} worst {worst} wrong {wrong}", off / 168.0);
     }
 
     // And of hil/tests/bba_wire.
