@@ -111,8 +111,8 @@ pub enum Kind {
     /// dcload-ip, as on the HIL console.
     #[default]
     Ip,
-    /// dcload-serial: KOS gives it 64 KB of the heap to compress in, and does not start the
-    /// serial port.
+    /// dcload-serial: KOS gives it 64 KB of the heap to compress in, and leaves the serial
+    /// port as the loader set it ([`crate::sh4::scif::Scif::dcload_serial`]).
     Serial,
     /// dcload with no dc-tool listening (`dc-tool -n`): a program finds [`NO_CONSOLE`] and
     /// leaves the syscalls alone, so KOS's output goes down the serial port and there is

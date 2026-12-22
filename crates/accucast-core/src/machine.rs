@@ -181,6 +181,10 @@ impl<M: PhysMem> Machine<M> {
         // The DMAC and CH2-DMA as the boot ROM and dcload-ip leave them (dma_suite).
         self.bus.mem.dmac = crate::sh4::dmac::Dmac::at_boot();
         self.bus.mem.mem.write32(crate::memmap::SB_C2DSTAT, 0x1000_0000);
+        // Under dcload-serial (with or without a dc-tool) the serial port is the loader's, set up.
+        if self.dcload.kind != dcload::Kind::Ip {
+            self.bus.mem.scif.dcload_serial(self.cycles);
+        }
         self.bus.set_ccr(dcload::CCR);
         dcload::go_state(&mut self.cpu, elf.entry);
     }

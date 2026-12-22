@@ -75,6 +75,20 @@ impl Scif {
         Self { smr: 0, brr: 0xFF, scr: 0, fcr: 0, sptr: 0, flags: TEND | TDFE, read: 0, starts: VecDeque::new(), last_end: 0, lines: Vec::new(), open: Vec::new() }
     }
 
+    /// The port as dcload-serial leaves it for a program at dc-tool's default speed: 57,600
+    /// baud, 8 bits, no parity, one stop bit, modem control on, transmitter and receiver
+    /// enabled. (At reset it is at 6,100 baud, and KOS leaves the port alone when
+    /// dcload-serial started it.)
+    pub fn dcload_serial(&mut self, now: u64) {
+        self.write(SCSCR, 0, 0xFFFF, now);
+        self.write(SCFCR, 0x06, 0xFFFF, now); // both FIFOs emptied
+        self.write(SCSMR, 0, 0xFFFF, now);
+        self.write(SCBRR, 26, 0xFF, now); // 50 MHz / (32 * 57,600) - 1
+        self.write(SCFCR, 0x08, 0xFFFF, now);
+        self.write(SCSPTR, 0, 0xFFFF, now);
+        self.write(SCSCR, 0x30, 0xFFFF, now);
+    }
+
     /// CPU cycles a character takes on the line.
     pub fn char_cycles(&self) -> u64 {
         let bits = 1 + if self.smr & 0x40 != 0 { 7 } else { 8 } + (self.smr >> 5 & 1) + 1 + (self.smr >> 3 & 1);
@@ -205,6 +219,15 @@ mod tests {
         t.write(SCSMR, 0x69, 0xFFFF, 0); // 7 bits, parity, two stop bits, n = 1
         t.write(SCBRR, 9, 0xFF, 0);
         assert_eq!(t.char_cycles(), 11 * 512 * 10);
+    }
+
+    #[test]
+    fn dcload_leaves_the_port_at_its_speed() {
+        let mut s = Scif::new();
+        s.write(SCFTDR, b'x' as u32, 0xFF, 0);
+        s.dcload_serial(10);
+        assert_eq!(s.char_cycles(), kos().char_cycles());
+        assert_eq!((s.read(SCSCR, 10), s.read(SCFCR, 10), s.read(SCFSR, 10)), (0x30, 0x08, 0x60));
     }
 
     #[test]

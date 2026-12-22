@@ -6,7 +6,9 @@ ROM runs from reset to its first GD-ROM call (0.48 s of console time), then
 `Machine::start_dcload` enters the program with the ROM's own syscalls in RAM and dcload's
 calls served in Rust. The program finds dcload-serial there, not dcload-ip
 (`dcload::Kind`): under dcload-ip KOS moves its console to the network once a program turns
-it on, and here no dc-tool would be at the other end. Its `/pc` is the ELF's folder or
+it on, and here no dc-tool would be at the other end. The serial port is as dcload-serial
+leaves it at dc-tool's default speed, 57,600 baud (KOS does not set it up then); with `-n`
+KOS sets its own 115,200. Its `/pc` is the ELF's folder or
 `--pc-root`. The ELF is read again at every boot. A save state from before the program was
 started says so (`Machine::stop_at_gdrom`), and the program is started after the load; one
 from later holds the program. What follows is `run`, the harness the tests and hardware
