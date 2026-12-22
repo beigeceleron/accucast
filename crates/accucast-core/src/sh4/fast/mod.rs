@@ -681,11 +681,34 @@ impl FastTimer<'_> {
 
     #[cold]
     fn counters<B: Bus>(&mut self, bus: &mut B, a: u32, write: Option<(u32, u32)>) -> Option<u32> {
-        let mut x = 0;
-        walk(self.tp, self.b, self.entry, self.base, self.noacc | 1 << self.idx, self.idx + 1, self.taken, None, &mut x);
+        // (A program that watches the time reads a counter each time round, and needs
+        // no more than the clock for it.)
+        // (The check copies the whole pipeline: one read in some sixty, by the clock.)
+        #[cfg(debug_assertions)]
+        let as_replayed = (write.is_none() && self.now % 61 == 0).then(|| {
+            self.walk_here();
+            self.tp.answer_counters(&mut self.real.clone(), self.held + self.extra_hold, bus, a, None)
+        });
+        if write.is_none()
+            && let Some((v, hold)) = self.real.answer_time(self.now + self.extra_hold, bus, a)
+        {
+            #[cfg(debug_assertions)]
+            if let Some(r) = as_replayed {
+                assert_eq!(r, (Some(v), hold), "a counter's read at {a:08x}");
+            }
+            self.extra_hold += hold;
+            return Some(v);
+        }
+        self.walk_here();
         let (v, hold) = self.tp.answer_counters(self.real, self.held + self.extra_hold, bus, a, write);
         self.extra_hold += hold;
         v
+    }
+
+    /// The scratch pipeline as the block stands with this instruction issued.
+    fn walk_here(&mut self) {
+        let mut x = 0;
+        walk(self.tp, self.b, self.entry, self.base, self.noacc | 1 << self.idx, self.idx + 1, self.taken, None, &mut x);
     }
 }
 
@@ -2196,10 +2219,11 @@ impl FastCore {
             oc: bus.oc.as_mut_ptr(),
             evc: pipe.ev.counts_ptr(),
             settle: bus.bsc.settle_ptr(),
-            hit_ok: jit::hit_mode(bus.ccr()) as u64,
+            hit_ok: jit::load_mode(bus.ccr()) as u64,
             ram: bus.mem.ram_base(),
             ind: self.ind.as_ptr(),
-            oc_hit: if jit::hit_mode(bus.ccr()) { bus.oc.as_ptr() } else { jit::NO_LINES.as_ptr() },
+            oc_hit: if jit::load_mode(bus.ccr()) { bus.oc.as_ptr() } else { jit::NO_LINES.as_ptr() },
+            oc_store: if jit::hit_mode(bus.ccr()) { bus.oc.as_ptr() } else { jit::NO_LINES.as_ptr() },
             // SAFETY: the bus's own field.
             settle_at: bus.bsc.hit_free_from(),
             sq: bus.sq.as_mut_ptr() as *mut u8,

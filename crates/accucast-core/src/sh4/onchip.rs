@@ -635,6 +635,9 @@ impl<M: PhysMem> PhysMem for OnChip<M> {
     fn read_line(&mut self, a: u32) -> [u8; super::cache::LINE] {
         self.mem.read_line(a)
     }
+    fn ram_store(&mut self, p: u32, n: usize, v: u32) -> bool {
+        self.mem.ram_store(p, n, v)
+    }
     fn ram_base(&self) -> *const u8 {
         self.mem.ram_base()
     }

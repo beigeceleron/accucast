@@ -1208,12 +1208,12 @@ fn inline(op: Op, pc: u32, mode: u32, a: Option<&mut Asm>) -> bool {
 const CC_C: u8 = CC_B;
 
 /// The line of the address in eax among those the inline hit path looks in
-/// ([`Ctx::oc_hit`]), in rdx, and whether it holds the address: flags of a compare with
+/// ([`Ctx::oc_hit`], or for a store [`Ctx::oc_store`]), in rdx, and whether it holds the address: flags of a compare with
 /// the line's key ([`Line::key`]: a valid line's tag) of the address from bit 10 up,
 /// which is the tag alone only for an address where the path is for ([`Hits::area`]: in
 /// P1, or with [`Hits::p0`] in the first 512 MB of P0 too). Uses ecx (and edi with
 /// [`Hits::oix`]).
-fn hit_line<P: PhysMem>(a: &mut Asm, size: u32) {
+fn hit_line<P: PhysMem>(a: &mut Asm, size: u32, store: bool) {
     const { assert!(std::mem::size_of::<Line>() == 64) };
     let hits = a.6;
     if hits.oix {
@@ -1224,7 +1224,7 @@ fn hit_line<P: PhysMem>(a: &mut Asm, size: u32) {
         // mov ecx, eax; and ecx, 0x3FE0 (the line a >> 5 & 0x1FF, times 32)
         a.b(&[0x89, 0xC1, 0x81, 0xE1, 0xE0, 0x3F, 0, 0]);
     }
-    a.ld(true, RDX, R12, offset_of!(Ctx<P>, oc_hit) as i32);
+    a.ld(true, RDX, R12, if store { offset_of!(Ctx<P>, oc_store) } else { offset_of!(Ctx<P>, oc_hit) } as i32);
     // lea rdx, [rdx + rcx*2]
     a.b(&[0x48, 0x8D, 0x14, 0x4A]);
     // The address from bit 10 up, with the bits that an access of `size` bytes must have
@@ -1409,7 +1409,7 @@ fn mem_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, f: &Mem, i: usize, last: boo
     // An address where the path is for ([`Hits::area`]: P1, and P0 by the mode) whose line
     // (((a >> 13) & 1) * 256 + ((a >> 5) & 0xFF), which is
     // a >> 5 & 0x1FF) holds it, the cache in the mode handled.
-    hit_line::<P>(a, f.size);
+    hit_line::<P>(a, f.size, f.store);
     let other = a.jcc(CC_NE);
     // Nothing in flight at the issue cycle (in rsi: its constant offset from the clock):
     // settle <= the issue cycle.
@@ -1611,7 +1611,7 @@ fn pref_op<P: PhysMem>(a: &mut Asm, cold: &mut Cold, n: u8, i: usize, last: bool
     a.load(EAX, reg(n));
     // An address whose line holds it, the cache in the mode handled (as in
     // `mem_op`).
-    hit_line::<P>(a, 1);
+    hit_line::<P>(a, 1, false);
     slow.push(a.jcc(CC_NE));
     count(a, s.off[i]);
     a.flush_hist();

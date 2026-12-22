@@ -1277,6 +1277,12 @@ impl PhysMem for Dreamcast {
             self.get(a + 3),
         ])
     }
+    #[inline]
+    fn ram_store(&mut self, p: u32, n: usize, v: u32) -> bool {
+        let o = p as usize & (RAM_SIZE - 1);
+        self.ram[o..o + n].copy_from_slice(&v.to_le_bytes()[..n]);
+        true
+    }
     fn ram_base(&self) -> *const u8 {
         self.ram.as_ptr()
     }

@@ -42,8 +42,9 @@ pub(super) const EXIT: u32 = 3;
 #[repr(C)]
 pub(super) struct Ctx<P: PhysMem> {
     // What generated code reads most comes first, within a byte's displacement of r12.
-    /// Where the inline hit path looks for its line: the operand cache's lines in the mode
-    /// it handles, else lines that nothing hits ([`NO_LINES`]). And the cycle from which a
+    /// Where a load's inline hit path looks for its line (a store's: `oc_store`): the operand
+    /// cache's lines in the modes it handles ([`load_mode`]), else lines that nothing hits
+    /// ([`NO_LINES`]). And the cycle from which a
     /// hit issued waits for nothing ([`Bsc::hit_free_from`]), as it is after each call into
     /// Rust (nothing else moves it).
     pub oc_hit: *const Line,
@@ -69,10 +70,12 @@ pub(super) struct Ctx<P: PhysMem> {
     /// Set by [`hit_wait`] when the wait it took leaves the rest of the block to the
     /// interpreter: the generated code finishes its instruction and hands over.
     pub bail: u64,
+    /// `oc_hit` for a store ([`hit_mode`]).
+    pub oc_store: *const Line,
     /// The fetch history's next slot.
     pub ring: *mut u64,
     /// For the inline hit path: the operand cache's lines, the bus's settle cycle, whether
-    /// the cache is in the mode the hit path handles (1) or not (0).
+    /// the cache is in a mode the hit path handles for loads (1) or not (0).
     pub oc: *mut Line,
     pub hit_ok: u64,
     /// For stores to the store queues: their data, and when each one's last flush is over.
@@ -425,7 +428,7 @@ pub(super) fn mem_other<P: PhysMem>(ctx: *mut Ctx<P>, what: u32, a: u32, si: u32
     }
     // The issue cycle (the clock has no wait of this access's in it yet).
     let issue = c.run.base + c.run.held + off as u64;
-    let line = if c.hits.area(a) && c.hit_ok != 0 { hit_wait::<P>(ctx, what, a, si, off, end) } else { std::ptr::null_mut::<Line>() };
+    let line = if c.hits.area(a) && c.hit_ok != 0 && (store == 0 || hit_mode(bus.ccr())) { hit_wait::<P>(ctx, what, a, si, off, end) } else { std::ptr::null_mut::<Line>() };
     let cpu = c.cpu as *mut u8;
     let (data, base) = ((desc & 0x3FFF) as usize, (desc >> 14 & 0x3FFF) as usize);
     // SAFETY: `data` and `base` are places of registers in the CPU (`Mem`), the data's
@@ -800,10 +803,16 @@ fn mode_at(b: &Block, i: usize) -> u32 {
     b.ops[..i].iter().fold(b.fpscr, |f, &op| mode_after(op, f))
 }
 
-/// The cache mode the inline hit path handles: on, copy-back in P1, no RAM mode (with
-/// either way of numbering lines, `CCR.OIX`, and P0 by `CCR.WT`: [`super::Hits`]).
+/// The cache mode the inline hit path handles for stores: on, copy-back in P1, no RAM mode
+/// (with either way of numbering lines, `CCR.OIX`, and P0 by `CCR.WT`: [`super::Hits`]).
 pub(super) fn hit_mode(ccr: u32) -> bool {
-    ccr & (ccr::OCE | ccr::CB | ccr::ORA) == ccr::OCE | ccr::CB
+    load_mode(ccr) && ccr & ccr::CB != 0
+}
+
+/// The same for loads (and PREF): written through or copied back, a line that is there is
+/// read, and one that is not is filled, the same way (dcload keeps P1 written through).
+pub(super) fn load_mode(ccr: u32) -> bool {
+    ccr & (ccr::OCE | ccr::ORA) == ccr::OCE
 }
 
 /// The cache in RAM mode (`CCR.ORA`), as the inline paths for it take it: on, half of it RAM
@@ -853,7 +862,7 @@ fn run_off<P: PhysMem>(f: usize) -> i32 {
 
 host_fn! {
 /// A PREF by instruction `i` of `a` that is not a hit to pass over: one that flushes a store
-/// queue, or misses a line of system RAM (the cache in the mode [`hit_mode`]). What
+/// queue, or misses a line of system RAM (the cache in the mode [`load_mode`]). What
 /// [`FastCore::one`] and the helper after it do for the instruction. 0: done, generated
 /// code goes on (its record at the issue cycle, the clock with any wait after it, and out
 /// if `bail` is set); 2: nothing done, the helper's (anything else, and the block's last

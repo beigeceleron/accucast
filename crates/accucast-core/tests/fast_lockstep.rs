@@ -301,7 +301,11 @@ impl Gen {
     fn ccr(&mut self) {
         // KOS's settings, the operand cache write-through, the instruction cache off (its
         // lines kept) and its index mode (IIX).
-        let v = if self.variant & CACHE_MODES != 0 {
+        let v = if self.variant & WRITTEN_THROUGH != 0 {
+            // P1 written through, as dcload has it: also with P0, with OIX, with either
+            // cache emptied; and now and then copied back.
+            [0x101, 0x901, 0x109, 0x103, 0x181, 0x105][self.r.below(6) as usize]
+        } else if self.variant & CACHE_MODES != 0 {
             // And the operand cache numbering its lines by address bit 25 (OIX), with
             // P0's stores written through (WT), both, and with P1's written through too.
             [0x10D, 0x905, 0x105, 0x185, 0x107, 0x187, 0x183, 0x18D, 0x8185, 0x985][self.r.below(10) as usize]
@@ -709,10 +713,13 @@ const CACHE_MODES: u32 = 4;
 /// No interrupts (a program that keeps its own SPC and SSR: one taken would leave its
 /// return there).
 const NO_IRQS: u32 = 8;
+/// The cache starts with P1 written through (`CCR.CB` clear, as dcload has it), and the
+/// program's CCR writes mostly leave it so.
+const WRITTEN_THROUGH: u32 = 16;
 
 /// A machine with seed `seed`'s program, or `code` in its place (the rest from the seed).
 /// The seed's bits from 32 up choose a variant of the machine ([`DATA_IN_P0`],
-/// [`OIX_FIRST`], [`CACHE_MODES`]).
+/// [`OIX_FIRST`], [`CACHE_MODES`], [`WRITTEN_THROUGH`]).
 fn setup(seed: u64, fast: bool, code: Option<&[u16]>) -> Sim {
     let variant = (seed >> 32) as u32;
     let mut g = Gen { r: Rng(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) | 1), code: Vec::new(), variant };
@@ -766,7 +773,12 @@ fn setup(seed: u64, fast: bool, code: Option<&[u16]>) -> Sim {
         }
     }
     let mut bus = CacheBus::new(Mem(mem));
-    bus.set_ccr(if variant & OIX_FIRST != 0 { 0x185 } else { 0x105 });
+    bus.set_ccr(match (variant & WRITTEN_THROUGH != 0, variant & OIX_FIRST != 0) {
+        (false, false) => 0x105,
+        (false, true) => 0x185,
+        (true, false) => 0x101,
+        (true, true) => 0x181,
+    });
     bus.write32(0xFF00_0038, 0x10);
     bus.write32(0xFF00_003C, 0x10);
     bus.bsc = accucast_core::sh4::bsc::Bsc::new();
@@ -1086,9 +1098,21 @@ fn chains_into_lines_that_evict_each_other() {
 /// Taxi's is in P0, and Sonic Adventure runs with OIX.)
 #[test]
 fn fast_core_matches_the_interpreter_with_data_in_p0_and_the_caches_other_modes() {
+    matches_in_variants(1..8);
+}
+
+/// And with P1 written through, where generated code takes the loads that hit and leaves
+/// the stores to the bus: the data in P1 and in P0, the lines numbered either way.
+#[test]
+fn fast_core_matches_the_interpreter_with_p1_written_through() {
+    matches_in_variants(WRITTEN_THROUGH as u64..WRITTEN_THROUGH as u64 + 4);
+}
+
+/// Six programs in each of `variants`, on the interpreter and the fast core alike.
+fn matches_in_variants(variants: std::ops::Range<u64>) {
     let steps = std::env::var("FAST_STEPS").ok().and_then(|s| s.parse().ok()).unwrap_or(60_000u64);
     let mut fails = Vec::new();
-    for variant in 1..8u64 {
+    for variant in variants {
         for n in 1..=6u64 {
             let seed = variant << 32 | n;
             match lockstep(seed, steps, None) {

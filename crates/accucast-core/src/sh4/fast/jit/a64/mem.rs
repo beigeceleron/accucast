@@ -1,7 +1,7 @@
 //! Loads and stores ([`Mem`], the shared description of each form): the operand cache's hit
 //! inline, everything else by [`mem_other`], and what that declines by the helper.
 //!
-//! The hit path is the x86-64 backend's: the address's line among those [`Ctx::oc_hit`]
+//! The hit path is the x86-64 backend's: the address's line among those [`Ctx::oc_hit`] (a store's: [`Ctx::oc_store`])
 //! points at (the cache's lines in the mode the path handles, else lines nothing hits),
 //! the address from bit 10 up compared with the line's key ([`Line::key`]: valid and the
 //! tag in one compare, and an address not aligned hits nothing), and nothing in flight on
@@ -47,10 +47,10 @@ pub(super) fn mem_op<P: PhysMem>(a: &mut Asm, f: &Mem, i: usize, last: bool, s: 
         a.mov32(1, f.size);
         a64!(a; sub w0, w0, w1);
     }
-    // The line, in x2: ((a >> 5) & 0x1FF) lines into what `oc_hit` points at (with
+    // The line, in x2: ((a >> 5) & 0x1FF) lines into what `oc_hit` or `oc_store` points at (with
     // `CCR.OIX`, address bit 25 for bit 13: [`Hits::oix`]).
     const { assert!(std::mem::size_of::<Line>() == 64) };
-    a.ld64(2, CTX, offset_of!(Ctx<P>, oc_hit));
+    a.ld64(2, CTX, if f.store { offset_of!(Ctx<P>, oc_store) } else { offset_of!(Ctx<P>, oc_hit) });
     if a.hits.oix {
         a64!(a
             ; and w3, w0, 0x1FE0

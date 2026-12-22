@@ -1115,6 +1115,9 @@ impl PhysMem for System {
     fn read_line(&mut self, a: u32) -> [u8; accucast_core::sh4::cache::LINE] {
         self.dc.read_line(a)
     }
+    fn ram_store(&mut self, p: u32, n: usize, v: u32) -> bool {
+        self.dc.ram_store(p, n, v)
+    }
     fn ram_base(&self) -> *const u8 {
         self.dc.ram_base()
     }

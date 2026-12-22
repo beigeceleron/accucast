@@ -1855,6 +1855,34 @@ impl Pipeline {
         real.events[mode::HOLD_OC] += self.events[mode::HOLD_OC] - e0;
         (v, self.held - h0)
     }
+
+    /// [`Pipeline::answer_counters`] for a read by an instruction that issues at `now`
+    /// (the bus's holds in it), called on the machine's pipeline, where the clock is all
+    /// the answer needs: a control register, or a counter that is stopped or counts time.
+    /// `None`, with nothing done, for a counter of anything else (its events since the
+    /// block began are the translator's to find).
+    pub fn answer_time<B: Bus>(&mut self, now: u64, bus: &mut B, a: u32) -> Option<(u32, u64)> {
+        let reg = a & !3;
+        let timed = |i: usize| (self.pmu.pmcr[i] & 0x3F) as usize == mode::TIME;
+        let counter = reg.wrapping_sub(PMCTR1H) as usize / 8;
+        if !matches!(reg, PMCR1 | PMCR2) && self.pmu.running(counter) && !timed(counter) {
+            return None;
+        }
+        let wait = bus.index_wait(a).saturating_sub(3) + P4_HOLD;
+        self.events[mode::HOLD_OC] += wait;
+        let v = if matches!(reg, PMCR1 | PMCR2) {
+            self.pmu.pmcr[((reg - PMCR1) / 4) as usize] as u32
+        } else {
+            let mut c = self.pmu.acc[counter];
+            if self.pmu.running(counter) {
+                let k = if self.pmu.pmcr[counter] & Pmu::PMCLK != 0 { 12 } else { 1 };
+                c += ((now + wait - self.asleep) * k).wrapping_sub(self.pmu.base[counter]);
+            }
+            let c = c & ((1 << 48) - 1);
+            if (reg - PMCTR1H) % 8 == 0 { (c >> 32) as u32 } else { c as u32 }
+        };
+        Some((v >> (8 * (a & 3)), wait))
+    }
 }
 
 impl Timer for Pipeline {

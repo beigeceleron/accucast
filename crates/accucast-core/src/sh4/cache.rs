@@ -82,6 +82,12 @@ pub trait PhysMem {
     fn ram_base(&self) -> *const u8 {
         std::ptr::null()
     }
+    /// A store of `n` bytes (aligned) to `p` in system RAM, which holds nothing up and changes
+    /// nothing else: made here, the short way. Whether it was; if not it is
+    /// [`PhysMem::write32`]'s and its kin's.
+    fn ram_store(&mut self, _p: u32, _n: usize, _v: u32) -> bool {
+        false
+    }
     /// The access just asked about with [`PhysMem::bus_ready`] starts at cycle `s`; the
     /// read or write itself follows.
     fn bus_start(&mut self, _s: u64) {}
@@ -875,6 +881,17 @@ impl<M: PhysMem> CacheBus<M> {
 
     /// A write that goes to the bus (uncached, or written through).
     fn bus_write(&mut self, p: u32, n: usize, v: u32) {
+        // (RAM is never a device that holds an access. A program in write-through mode, as
+        // dcload is, makes all its stores here.)
+        if p & 0x1C00_0000 == 0x0C00_0000 {
+            let s = self.bsc.write_from(p, n, self.bsc.access_at());
+            self.mem.bus_start(s);
+            if !self.mem.ram_store(p, n, v) {
+                self.mem_write(p, n, v);
+            }
+            self.dma_sync();
+            return;
+        }
         let ready = self.mem.bus_ready(p, n, true, self.bsc.access_at());
         let s = self.bsc.write_from(p, n, ready);
         self.mem.bus_start(s);
