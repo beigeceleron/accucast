@@ -296,6 +296,8 @@ previous tile's finished image) and differs from a capture by about as
 much as two captures differ from each other. See its `meta.json` notes. It
 is skipped by the bit-exact tests.
 
+Tests waiting for the console are listed in [console-tests-to-do.md](console-tests-to-do.md).
+
 ### When the Dreamcast stops responding
 
 dcload-ip keeps accepting uploads after a program hangs, but it silently
