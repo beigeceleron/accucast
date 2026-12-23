@@ -178,3 +178,27 @@ fn renders_take_the_consoles_time() {
     assert!(n > 250, "{n}");
     assert!(bad.is_empty(), "{} differ:\n{}", bad.len(), bad.join("\n"));
 }
+
+/// Presorted translucency (`tr_presort`, and `region_presort`'s half of the tiles): the
+/// triangles that write their depth hide what comes behind them, which the TSP then does
+/// not shade; each render the console's time within 1% (`hil/hw/pvr_render_times_1.txt`,
+/// the display off).
+#[test]
+fn presorted_polygons_hide_those_behind_them() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let text = std::fs::read_to_string(root.join("hil/hw/pvr_render_times_1.txt")).unwrap();
+    for name in ["tr_presort", "region_presort"] {
+        let mut hw: Vec<u64> = text
+            .lines()
+            .map(|l| l.split_whitespace().collect::<Vec<_>>())
+            .filter(|f| f.len() >= 9 && f[1] == "render" && f[2] == name && f[7] == "disp=0")
+            .map(|f| f[6].strip_prefix("tsp=").unwrap().parse().unwrap())
+            .collect();
+        let hw = median(&mut hw) as f64;
+        let fx = accucast_hil::fixture::Fixture::load(root.join("fixtures").join(name)).unwrap();
+        let vram = accucast_core::vram::Vram::from_dump64(&fx.vram_pre).unwrap();
+        let w = accucast_pvr::timing::work(&vram, fx.regs());
+        let model = accucast_pvr::timing::done_at(&w, 0, |_| false)[2] as f64;
+        assert!((model / hw - 1.0).abs() < 0.01, "{name}: {model} against the console's {hw}");
+    }
+}

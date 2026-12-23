@@ -23,7 +23,7 @@ def const(name, text):
     assert n == 1, name
 def arr(text):
     return '[' + ', '.join(num(x) for x in text.strip('[]').split(',')) + ']'
-consts = {'ss': 'SS_PX', 'presort_tr': 'PRESORT_TR', 'pal32_px': 'PAL32_PX', 'run_slack': 'RUN_SLACK', 'fixed': 'FIXED'}
+consts = {'ss': 'SS_PX', 'pal32_px': 'PAL32_PX', 'run_slack': 'RUN_SLACK', 'fixed': 'FIXED'}
 skip = {'isp_ahead', 'mem_stage', 'isp_hide', 'overlap', 'fixed'}
 groups = {}
 for k, v in vals.items():

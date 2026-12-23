@@ -73,7 +73,6 @@ const SCALARS: &[(&str, Acc)] = &[
     ("mix2", |c| &mut c.mix2),
     ("ss_point", |c| &mut c.ss_px[0]),
     ("ss_bilinear", |c| &mut c.ss_px[1]),
-    ("presort_tr", |c| &mut c.presort_tr),
     ("pal32_px", |c| &mut c.pal32_px),
     ("isp_fetch", |c| &mut c.isp_fetch),
     ("isp_fetch_free", |c| &mut c.isp_fetch_free),

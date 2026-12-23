@@ -146,8 +146,6 @@ const TSP_OPAQUE: f64 = 2082.0;
 const RUN_COST: [f64; 7] = [6.6364, 3.9859, 1.3667, 0.8396, 0.0, 1.0451, 1.954];
 /// [`Costs::ss_px`] (fitted, `ss_*`).
 const SS_PX: [f64; 2] = [5.1262, 13.2123];
-/// [`Costs::presort_tr`] (fitted).
-const PRESORT_TR: f64 = 0.6844;
 /// [`Costs::pal32_px`] (fitted).
 const PAL32_PX: f64 = 1.9463;
 const RUN_SLACK: f64 = 116.205;
@@ -385,8 +383,6 @@ pub struct Costs {
     /// The TSP a super-sampled textured pixel, on top of its texture's cost (`ss_*`):
     /// point sampled, filtered.
     pub ss_px: [f64; 2],
-    /// The translucent TSP terms' factor when presorted (`tr_presort`, `region_presort`).
-    pub presort_tr: f64,
     /// The TSP a paletted textured pixel from an ARGB8888 palette (`pal_argb8888`).
     pub pal32_px: f64,
     /// The TSP a textured entry whose texture the tile before did not use (its first reads
@@ -808,7 +804,8 @@ pub struct TileFeatures {
     pub tr_layers: u32,
     pub tr_layers_vis: u32,
     /// Translucent polygons presorted (`ISP_FEED_CFG` bit 0 or the region's Pre Sort): the
-    /// ISP takes each once, in order, instead of once a layer (`tr_presort`).
+    /// ISP takes each once, in order, instead of once a layer, and those that write their
+    /// depth hide what comes behind them (`tr_presort`).
     pub presort: bool,
     /// The rows with a pixel of each triangle (the ISP works a row of a triangle at a time).
     pub isp_rows: u32,
@@ -1050,7 +1047,6 @@ pub static COSTS: Costs = Costs {
     mem_stage: 0.0,
     fixed: FIXED,
     ss_px: SS_PX,
-    presort_tr: PRESORT_TR,
     pal32_px: PAL32_PX,
     size: [0.0, 1.0, 1.0277, 0.6885, 1.0276, 1.3492, 1.0289, 1.0297],
     tex_cold: 0.0,
@@ -1159,7 +1155,7 @@ pub fn price_tile_after(t: &TileFeatures, table: &Costs, cache: Option<&mut Para
     };
     let mut op = tile.tsp + table.mix2 * t.mix2 as f64 + bus;
     let tr_tsp = table.tr_poly * t.tile.tr as f64 + table.tr_row * t.tr_rows as f64 + table.tr_pixel * t.tr_px;
-    let mut tr = if t.presort { table.presort_tr * tr_tsp } else { tr_tsp } + table.tsp_trmod * t.mod_entries[1] as f64;
+    let mut tr = tr_tsp + table.tsp_trmod * t.mod_entries[1] as f64;
     // The spans' own work, each primitive's with it (a narrow primitive's spans are
     // shaded while the next is set up: `hil/gen/sorter.recipe`'s quads of up to 4 rows
     // cost a setup each however many share their rows): the opaque runs' less the
@@ -1167,7 +1163,7 @@ pub fn price_tile_after(t: &TileFeatures, table: &Costs, cache: Option<&mut Para
     let op_runs: f64 = t.runs.iter().zip(table.run_cost).map(|(&k, c)| k as f64 * c).sum();
     let op_scale = if op_runs > 0.0 { table.run_scale * (op_runs - table.run_slack).max(0.0) / op_runs } else { 0.0 };
     let op_cost = table.run_cost.map(|c| c * op_scale);
-    let tr_cost = table.run_cost.map(|c| c * table.tr_run * if t.presort { table.presort_tr } else { 1.0 });
+    let tr_cost = table.run_cost.map(|c| c * table.tr_run);
     for u in &t.tex {
         let (ts, m) = table.price(u);
         let (ts, m) = (ts * table.tex_old, m * table.tex_old);

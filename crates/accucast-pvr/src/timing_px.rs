@@ -569,6 +569,7 @@ impl<'a> Pixels<'a> {
                 }
             });
         }
+        let presort = cfg.presort || reg.presort;
         let mut zb = [bg; 1024];
         // Which triangle shows at each pixel (0 the background; one number a triangle, a
         // strip's apart: the console's tags are by triangle). Its entry is the pixel's
@@ -645,6 +646,16 @@ impl<'a> Pixels<'a> {
                                 // (A pixel on the edge two of the entry's triangles
                                 // share is the first one's.)
                                 let pass = depth_mask(p.depth, &zb[r * 32 + c0..=r * 32 + c1], c0, (tri.z.0, tri.z_row(r), tri.z.2)) << c0;
+                                // (Presorted, one that writes its depth hides what
+                                // comes behind it: `tr_presort`'s triangles.)
+                                if presort && !p.no_z_write {
+                                    let mut m = pass;
+                                    while m != 0 {
+                                        let c = m.trailing_zeros() as usize;
+                                        zb[r * 32 + c] = tri.z.0 * c as f64 + tri.z_row(r) + tri.z.2;
+                                        m &= m - 1;
+                                    }
+                                }
                                 let new = pass & !vis[r];
                                 vis[r] |= new;
                                 span[r] += new.count_ones() as u8;
@@ -969,7 +980,7 @@ impl<'a> Pixels<'a> {
             }
             f.spans += rows.count_ones();
         }
-        f.presort = cfg.presort || reg.presort;
+        f.presort = presort;
         t.tsp += PT_LAYERS[pt_layers.min(3) as usize] * pt_cover;
         t.mem += PT_MEM[pt_layers.min(3) as usize] * pt_cover;
         t.pt = pt_layers;
