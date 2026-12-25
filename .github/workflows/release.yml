@@ -129,6 +129,10 @@ jobs:
             fi
             zip -r "$dir.zip" "$dir"
           else
+            # The menu entry and icon, and the script that installs them.
+            cp assets/linux/* "$dir"/
+            mkdir "$dir/icons"
+            cp assets/logo/painting/hedgehog-painting-face-*.png "$dir/icons"/
             tar czf "$dir.tar.gz" "$dir"
           fi
 

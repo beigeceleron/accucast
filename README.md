@@ -68,6 +68,15 @@ Vulkan 1.1 driver (`accucast.exe vk-probe` says whether it is enough).
 
 The program is `target/release/accucast`.
 
+### In the applications menu (Linux)
+
+```sh
+assets/linux/install.sh               # or ./install.sh in a release's folder
+```
+
+This puts accucast, its menu entry and its icon in `~/.local`, for you alone;
+`sudo PREFIX=/usr/local` before it, for every user. `--uninstall` takes them away.
+
 ## Running
 
 ```sh

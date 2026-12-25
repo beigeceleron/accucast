@@ -417,6 +417,8 @@ mod window {
         /// go to. The program then runs without the window, so this must be all that can
         /// fail for want of a display.
         pub fn open() -> Result<Screen> {
+            // The desktop knows the windows as the program its menu lists by this name.
+            let _ = sdl3::set_app_metadata(Some("accucast"), None, Some(super::icon::APP_ID));
             let sdl = sdl3::init().map_err(|e| anyhow!("starting SDL: {e}"))?;
             let video = sdl.video().map_err(|e| anyhow!("{e}"))?;
             let mut window = video

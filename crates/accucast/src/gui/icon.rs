@@ -3,11 +3,16 @@
 //!
 //! On Windows the icon is a resource of the .exe's (`build.rs`), which SDL gives every
 //! window: Windows then has each size as it was drawn. Elsewhere SDL is given the
-//! pictures here, and the desktop scales them.
+//! pictures here, and the desktop scales them. A Wayland desktop that takes no icon from
+//! a program looks up [`APP_ID`]'s, where `assets/linux/install.sh` has put it.
 
 use sdl3::iostream::IOStream;
 use sdl3::surface::Surface;
 use sdl3::video::Window;
+
+/// The program's name to the desktop: that of its `.desktop` file and icon
+/// (`assets/linux`), the windows' app ID on Wayland and their class on X11.
+pub const APP_ID: &str = "io.github.beigeceleron.accucast";
 
 /// The icon, and the same at twice the size for a desktop that scales its windows.
 const ICON: &[u8] = include_bytes!("../../../../assets/logo/painting/hedgehog-painting-face-128.png");
@@ -39,6 +44,18 @@ pub fn set(window: &mut Window) {
 
 #[cfg(test)]
 mod tests {
+    /// The `.desktop` file goes by the windows' ID, and names its icon and class so.
+    #[test]
+    fn the_desktop_file_has_the_windows_id() {
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/linux");
+        let id = super::APP_ID;
+        let entry = std::fs::read_to_string(format!("{dir}/{id}.desktop")).unwrap();
+        for line in [format!("Icon={id}"), format!("StartupWMClass={id}")] {
+            assert!(entry.lines().any(|l| l == line), "no {line}");
+        }
+        assert!(std::fs::read_to_string(format!("{dir}/install.sh")).unwrap().contains(&format!("\nid={id}\n")));
+    }
+
     /// The pictures built in read as PNGs, the larger one twice the other.
     #[test]
     fn the_icon_loads() {

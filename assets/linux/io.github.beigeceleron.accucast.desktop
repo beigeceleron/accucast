@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=accucast
+GenericName=Dreamcast Emulator
+Comment=Cycle-accurate Dreamcast emulator for homebrew development and testing
+Exec=accucast
+Icon=io.github.beigeceleron.accucast
+Terminal=false
+Categories=System;Emulator;
+Keywords=Dreamcast;emulator;homebrew;SH-4;PowerVR;
+StartupWMClass=io.github.beigeceleron.accucast
