@@ -1,6 +1,6 @@
-# Build accucast for Linux x64 and Windows x64 and publish them as a
-# GitHub release. Run by hand only (Actions > Release > Run workflow), and only by the
-# repository's owner.
+# Build accucast for Linux x64 (an archive, and .deb, .rpm and Arch packages) and Windows
+# x64, and publish them as a GitHub release. Run by hand only (Actions > Release > Run
+# workflow), and only by the repository's owner.
 name: Release
 
 on:
@@ -32,6 +32,9 @@ env:
   CARGO_TERM_COLOR: always
   # The tag of the first release, when there is none yet and no tag is given.
   FIRST_VERSION: v0.1.0
+  # nFPM makes the .deb, .rpm and Arch packages (its version, and its archive's SHA-256).
+  NFPM: 2.49.2
+  NFPM_SHA256: 494554fc9105c0bcea5c5e8e6cb9b4ac155ff5b22f27501c9e9e8d8803ca1c15
 
 jobs:
   version:
@@ -136,12 +139,28 @@ jobs:
             tar czf "$dir.tar.gz" "$dir"
           fi
 
+      - name: Linux packages
+        if: matrix.target == 'x86_64-unknown-linux-gnu'
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/nfpm.tar.gz" "https://github.com/goreleaser/nfpm/releases/download/v$NFPM/nfpm_${NFPM}_Linux_x86_64.tar.gz"
+          echo "$NFPM_SHA256  $RUNNER_TEMP/nfpm.tar.gz" | sha256sum -c
+          mkdir "$RUNNER_TEMP/nfpm" packages
+          tar xzf "$RUNNER_TEMP/nfpm.tar.gz" -C "$RUNNER_TEMP/nfpm" nfpm
+          tag=${{ needs.version.outputs.tag }}
+          PATH="$RUNNER_TEMP/nfpm:$PATH" packaging/build.sh "$tag" "accucast-$tag-${{ matrix.name }}" packages
+          # Each installed, run and taken off again on the systems it is for.
+          packaging/test.sh packages
+          mv packages/* .
+
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
           path: |
             accucast-*.tar.gz
             accucast-*.zip
+            accucast_*.deb
+            accucast-*.rpm
+            accucast-*.pkg.tar.zst
           if-no-files-found: error
 
   release:

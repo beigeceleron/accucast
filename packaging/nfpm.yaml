@@ -1,0 +1,56 @@
+# The Linux packages (.deb, .rpm, Arch), made by nFPM (https://nfpm.goreleaser.com) from
+# what assets/linux/install.sh installs. packaging/build.sh runs it in the folder installed
+# into (`src`), and sets VERSION and GLIBC (the oldest glibc the program runs with).
+name: accucast
+arch: amd64
+platform: linux
+version: ${VERSION}
+version_schema: semver
+release: 1
+section: otherosfs
+priority: optional
+maintainer: Beige Celeron <338233837+beigeceleron@users.noreply.github.com>
+homepage: https://github.com/beigeceleron/accucast
+license: MIT AND BSD-3-Clause AND Zlib AND CC-BY-SA-4.0
+description: |
+  Cycle-accurate Dreamcast emulator
+  For homebrew development and testing. Needs a processor with AVX2 (x86-64-v3)
+  and a Vulkan 1.2 driver; the console's boot ROM and flash are not included.
+
+contents:
+  - src: usr/bin/accucast
+    dst: /usr/bin/accucast
+  - src: usr/share/applications/io.github.beigeceleron.accucast.desktop
+    dst: /usr/share/applications/io.github.beigeceleron.accucast.desktop
+  - src: usr/share/icons/hicolor
+    dst: /usr/share/icons/hicolor
+  - src: usr/share/doc/accucast/README.md
+    dst: /usr/share/doc/accucast/README.md
+  - src: usr/share/doc/accucast/NOTICE
+    dst: /usr/share/doc/accucast/NOTICE
+  - src: usr/share/doc/accucast/LICENSE
+    dst: /usr/share/doc/accucast/copyright
+    packager: deb
+  - src: usr/share/doc/accucast/LICENSE
+    dst: /usr/share/licenses/accucast/LICENSE
+    packager: rpm
+  - src: usr/share/doc/accucast/LICENSE
+    dst: /usr/share/licenses/accucast/LICENSE
+    packager: archlinux
+
+# The window's libraries (X11, Wayland, sound) are loaded if they are there: a desktop has
+# them. ffmpeg records video.
+overrides:
+  deb:
+    depends: ["libc6 (>= ${GLIBC})", libgcc-s1, libvulkan1]
+    recommends: [mesa-vulkan-drivers, hicolor-icon-theme]
+    suggests: [ffmpeg]
+  rpm:
+    depends: ["glibc >= ${GLIBC}", libgcc, vulkan-loader]
+    recommends: [mesa-vulkan-drivers, hicolor-icon-theme]
+    suggests: [ffmpeg]
+  archlinux:
+    depends: ["glibc>=${GLIBC}", gcc-libs, vulkan-icd-loader, hicolor-icon-theme]
+
+archlinux:
+  packager: Beige Celeron <338233837+beigeceleron@users.noreply.github.com>

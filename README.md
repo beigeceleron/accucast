@@ -68,13 +68,27 @@ Vulkan 1.1 driver (`accucast.exe vk-probe` says whether it is enough).
 
 The program is `target/release/accucast`.
 
+### Linux packages
+
+Each [release](https://github.com/beigeceleron/accucast/releases) has them beside the
+plain archive. They need glibc 2.38 or later (Ubuntu 24.04, Debian 13), and do not
+update themselves.
+
+```sh
+sudo apt install ./accucast_*_amd64.deb            # Debian, Ubuntu
+sudo dnf install ./accucast-*.x86_64.rpm           # Fedora
+sudo pacman -U accucast-*-x86_64.pkg.tar.zst       # Arch
+```
+
+`packaging/build.sh` makes them, with [nFPM](https://nfpm.goreleaser.com).
+
 ### In the applications menu (Linux)
 
 ```sh
 assets/linux/install.sh               # or ./install.sh in a release's folder
 ```
 
-This puts accucast, its menu entry and its icon in `~/.local`, for you alone;
+The packages do this already. The script puts accucast, its menu entry and its icon in `~/.local`, for you alone;
 `sudo PREFIX=/usr/local` before it, for every user. `--uninstall` takes them away.
 
 ## Running
