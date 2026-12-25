@@ -219,4 +219,7 @@ Testing against a real console (dcload-ip on a Broadband Adapter) is described i
 MIT (`LICENSE`). Two small parts follow code under other licences, Berkeley
 SoftFloat (BSD-3-Clause) and the PowerVR Series 1 simulator (MIT), and the window
 builds in Dear ImGui (MIT) and SDL3 (Zlib); their notices are in
-`NOTICE`, which goes with any copy of accucast, source or binary.
+`NOTICE`, which goes with any copy of accucast, source or binary. The icon
+(`assets/logo`) is not under MIT but CC BY-SA 4.0: it is adapted from
+[Hedgehog2 2019.1.22](https://commons.wikimedia.org/wiki/File:Hedgehog2_2019.1.22.png)
+by Sinyk.

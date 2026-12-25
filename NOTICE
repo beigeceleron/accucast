@@ -168,3 +168,16 @@ freely, subject to the following restrictions:
 2. Altered source versions must be plainly marked as such, and must not be
    misrepresented as being the original software.
 3. This notice may not be removed or altered from any source distribution.
+
+
+The hedgehog icon (CC BY-SA 4.0, not MIT)
+-----------------------------------------
+
+Used in: accucast's icon (assets/logo/painting, built into the binary).
+
+Adapted from "Hedgehog2 2019.1.22" by Sinyk
+(https://commons.wikimedia.org/wiki/File:Hedgehog2_2019.1.22.png), licensed under
+the Creative Commons Attribution-ShareAlike 4.0 International licence
+(https://creativecommons.org/licenses/by-sa/4.0/). Changes: cropped, the white
+background made transparent, and scaled down. The adapted images are under the
+same licence. Sinyk has not endorsed accucast or these changes.
