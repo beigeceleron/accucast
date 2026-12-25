@@ -6,6 +6,8 @@
 //! so the .exe needs none of MinGW's DLLs. Dear ImGui's crate asks for `stdc++`, which
 //! the linker would take as the DLL; a folder holding only the static library, searched
 //! first, makes it the static one (`-static` in `.cargo/config.toml` does the rest).
+//! The icon goes in as a resource (MinGW's `windres`): Explorer shows the .exe with it,
+//! and SDL gives it to the windows.
 
 use std::path::Path;
 use std::process::Command;
@@ -14,6 +16,7 @@ fn main() {
     println!("cargo:rerun-if-changed=shaders");
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
         static_cxx();
+        icon();
     }
     let out = std::env::var("OUT_DIR").unwrap();
     for name in ["overlay.vert", "overlay.frag"] {
@@ -28,6 +31,20 @@ fn main() {
             .expect("glslc (shaderc) is needed to build the window's shaders");
         assert!(st.success(), "glslc failed on {}", src.display());
     }
+}
+
+/// The .exe's icon, `assets/logo/painting/hedgehog-painting.ico`, as a resource linked in.
+fn icon() {
+    let ico = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/logo/painting/hedgehog-painting.ico");
+    println!("cargo:rerun-if-changed={}", ico.display());
+    let out = std::env::var("OUT_DIR").unwrap();
+    let (rc, obj) = (Path::new(&out).join("icon.rc"), Path::new(&out).join("icon.o"));
+    std::fs::copy(&ico, Path::new(&out).join("icon.ico")).expect("the icon is in assets/logo/painting");
+    std::fs::write(&rc, "1 ICON \"icon.ico\"\n").unwrap();
+    let windres = format!("{}-w64-mingw32-windres", std::env::var("CARGO_CFG_TARGET_ARCH").unwrap());
+    let st = Command::new(&windres).current_dir(&out).args(["-O", "coff", "-i"]).arg(&rc).arg("-o").arg(&obj).status().unwrap_or_else(|e| panic!("{windres} (from MinGW's binutils) is needed: {e}"));
+    assert!(st.success(), "{windres} failed on the icon");
+    println!("cargo:rustc-link-arg-bins={}", obj.display());
 }
 
 /// MinGW's static libstdc++ alone in a folder of `OUT_DIR`, searched for libraries.

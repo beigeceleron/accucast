@@ -356,6 +356,11 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
                 menu.mapping = true;
             }
         });
+        ui.menu(tr!("help.menu"), || {
+            if ui.menu_item(tr!("help.about")) {
+                menu.about = true;
+            }
+        });
         // The console's state at the right.
         let status = match view.state {
             State::Idle => tr!("status.idle").to_string(),
@@ -391,6 +396,37 @@ fn draw(ui: &imgui::Ui, menu: &mut Menu, view: &View, actions: &mut Vec<Action>)
     if menu.mapping {
         mapping(ui, menu, view, actions);
     }
+    if menu.about {
+        about(ui, menu, actions);
+    }
+}
+
+/// Where the icon's painting is, and the licence it and the icon are under (as in
+/// `NOTICE`).
+const ICON_PAGE: &str = "https://commons.wikimedia.org/wiki/File:Hedgehog2_2019.1.22.png";
+const ICON_LICENSE: &str = "https://creativecommons.org/licenses/by-sa/4.0/";
+
+/// The About window: what accucast is, whose picture its icon is, what is built in.
+fn about(ui: &imgui::Ui, menu: &mut Menu, actions: &mut Vec<Action>) {
+    let size = ui.io().display_size;
+    ui.window(tr_id!("about.title")).opened(&mut menu.about).always_auto_resize(true).collapsible(false).position([size[0] / 2.0, size[1] / 2.0], Condition::Appearing).position_pivot([0.5, 0.5]).build(|| {
+        ui.text(tr!("about.what"));
+        ui.text(tr!("about.license"));
+        ui.separator();
+        ui.text(tr!("about.icon"));
+        ui.text(tr!("about.icon_license"));
+        ui.text_disabled(tr!("about.icon_changes"));
+        for (label, url) in [(tr!("about.icon_page"), ICON_PAGE), (tr!("about.icon_license_page"), ICON_LICENSE)] {
+            if ui.button(label) {
+                actions.push(Action::OpenPage(url));
+            }
+            ui.same_line();
+            ui.text_disabled(url);
+        }
+        ui.separator();
+        ui.text(tr!("about.built_with"));
+        ui.text_disabled(tr!("about.notices"));
+    });
 }
 
 /// The mappings the Mapping window can show: the keyboard's, each model of gamepad
@@ -869,6 +905,28 @@ mod tests {
         let (plain, recording) = (drawn(false), drawn(true));
         // The words saying so more: two triangles a letter.
         assert_eq!(recording, plain + tr!("status.recording").replace(' ', "").len() * 6);
+    }
+
+    /// The About window credits the icon as its licence asks: the painter, the painting's
+    /// page, the licence and what was changed.
+    #[test]
+    fn the_about_window_credits_the_icon() {
+        assert!(tr!("about.icon").contains("Sinyk") && tr!("about.icon_license").contains("CC BY-SA 4.0"));
+        let notice = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../NOTICE")).unwrap();
+        assert!(notice.contains(ICON_PAGE) && notice.contains(ICON_LICENSE));
+        let (mut ui, _) = Ui::new(None);
+        let mut menu = Menu::new(&Options::no_disc("ref"), true);
+        let v = view(&State::Idle, None);
+        let mut drawn = |about| {
+            menu.about = about;
+            ui.frame([1280.0, 720.0], [1.0, 1.0], &mut menu, &v);
+            let (overlay, actions) = ui.frame([1280.0, 720.0], [1.0, 1.0], &mut menu, &v);
+            assert!(actions.is_empty() && menu.about == about);
+            overlay.indices.len()
+        };
+        let shut = drawn(false);
+        // (Two triangles a letter: at least the addresses are there to read.)
+        assert!(drawn(true) > shut + (ICON_PAGE.len() + ICON_LICENSE.len()) * 6);
     }
 
     /// What is plugged in, in the settings window's line.

@@ -97,6 +97,26 @@ menu = "Controllers"
 controllers = "Controllers..."
 mapping = "Controller mapping..."
 
+# The Help menu.
+[help]
+menu = "Help"
+about = "About accucast..."
+
+# The About window. The icon's lines are the credit its license asks for: keep the
+# painter, the painting's name, the license and the changes in them.
+[about]
+title = "About accucast"
+what = "accucast: a cycle-accurate Dreamcast emulator"
+license = "Free software under the MIT license."
+icon = "Icon: \"Hedgehog2 2019.1.22\" by Sinyk, from Wikimedia Commons."
+icon_license = "The painting and the icon made from it are licensed under CC BY-SA 4.0."
+icon_changes = "Changes: cropped, white background made transparent, scaled down."
+icon_page = "Painting"
+icon_license_page = "License"
+built_with = "Built with SDL3 (Zlib) and Dear ImGui (MIT)."
+notices = "Every notice is in the NOTICE file that comes with accucast."
+no_browser = "No browser opened: %{error}"
+
 # The console's state, at the right of the menu bar.
 [status]
 idle = "stopped"

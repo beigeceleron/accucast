@@ -145,6 +145,8 @@ pub enum Action {
     Maps(Maps),
     /// Ask for a file with a dialog.
     Browse(Target),
+    /// Show a web page in the desktop's browser (the About window's links).
+    OpenPage(&'static str),
     Quit,
 }
 
@@ -166,6 +168,8 @@ pub struct Menu {
     pub controllers: bool,
     /// What its last choice moved (a gamepad from another port), said in it.
     pub moved: Option<String>,
+    /// The About window is open.
+    pub about: bool,
     pub form: Form,
     /// The last thing to tell the user (a boot that failed, a file dialog missing).
     pub message: Option<String>,
@@ -177,7 +181,7 @@ impl Menu {
     /// The menu as the window opens: shown, with the settings for `options` (the console's,
     /// or with none running the defaults, the settings window open to pick a disc).
     pub fn new(options: &Options, running: bool) -> Self {
-        Self { shown: true, settings: !running, mapping: false, map_source: None, capture: None, map_note: None, controllers: false, moved: None, form: Form::from(options), message: None, note: None }
+        Self { shown: true, settings: !running, mapping: false, map_source: None, capture: None, map_note: None, controllers: false, moved: None, about: false, form: Form::from(options), message: None, note: None }
     }
 
     /// Escape: hide the menu, or show it; with no console running it stays.

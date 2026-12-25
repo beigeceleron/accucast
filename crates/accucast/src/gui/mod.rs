@@ -41,6 +41,7 @@
 mod assign;
 mod bind;
 mod gamepad;
+mod icon;
 mod keys;
 mod menu;
 mod output;
@@ -418,7 +419,7 @@ mod window {
         pub fn open() -> Result<Screen> {
             let sdl = sdl3::init().map_err(|e| anyhow!("starting SDL: {e}"))?;
             let video = sdl.video().map_err(|e| anyhow!("{e}"))?;
-            let window = video
+            let mut window = video
                 .window(tr!("title.idle"), SIZE.0, SIZE.1)
                 .vulkan()
                 .resizable()
@@ -426,6 +427,7 @@ mod window {
                 .position_centered()
                 .build()
                 .context("opening the window")?;
+            super::icon::set(&mut window);
             let extensions = window.vulkan_instance_extensions().map_err(|e| anyhow!("Vulkan surface extensions: {e}"))?;
             let vk = Arc::new(vulkan::Instance::new(&extensions)?);
             let surface = unsafe { window.vulkan_create_surface(vk.instance.handle()) }.map_err(|e| anyhow!("making the window's Vulkan surface: {e}"))?;
@@ -913,6 +915,11 @@ mod window {
                             Target::InputRecord | Target::InputRecordRestart | Target::InputPlay => &slot,
                         };
                         browse(&window, t, current, &answers);
+                    }
+                    Action::OpenPage(url) => {
+                        if let Err(e) = sdl3::url::open_url(url) {
+                            menu.note = Some(tr!("about.no_browser", error = e));
+                        }
                     }
                     Action::Quit => break 'events,
                 }
